@@ -138,7 +138,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
       ${!plain && html`<${Button} size="sm" disabled=${busy} title="Name somebody" aria-label="Name somebody" onClick=${() => box.current.mention()}>@<//>
       <${Button} size="sm" disabled=${busy} pressed=${asking} title="Ask one agent: the thread waits for their answer"
         onClick=${() => change({ asking: !asking, ask: '' })}>?<span class="chat-word"> Ask</span><//>`}
-      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} aria-label=${busy ? 'Sending…' : null} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a block of code too. Shift+Enter starts a new line." onClick=${send}>${busy && !oneLine ? 'Sending…' : 'Send'}<//>
+      <${Button} variant="primary" size="sm" class="chat-send" disabled=${busy} busy=${busy} aria-label=${busy ? 'Sending…' : null} title="Send (Enter). Ctrl+Enter or ⌘ Enter sends from a list or a quote too. Shift+Enter starts a new line." onClick=${send}>${busy && !oneLine ? 'Sending…' : 'Send'}<//>
       ${onSpawn && html`<${Button} size="sm" class="chat-spawn-with" disabled=${busy} title="Start a new agent with this (Ctrl+Shift+Enter or ⌘ Shift+Enter). It opens the form first." onClick=${spawn}><${SpawnIcon} /><span class="chat-spawn-word">Spawn</span><//>`}
     </div>
     ${phone && about && status}

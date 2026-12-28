@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // taskboard_context.go is the dashboard's read of every task board the caller
@@ -34,7 +35,7 @@ const (
 
 // taskboardContextTask is a task row without its body. The task view
 // carries the assignment and the last report.
-type taskboardContextTask = taskboardTaskView
+type taskboardContextTask = core.TaskboardTaskView
 
 // taskboardCounts are a board's counts. Live is every open or blocked task
 // not parked in the backlog;

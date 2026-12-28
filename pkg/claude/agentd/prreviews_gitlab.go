@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -150,10 +151,10 @@ var glBotUsernameRE = regexp.MustCompile(`^(project|group)_\d+_bot(_[0-9a-f]+)?$
 // The row's link is the user's page on the instance, built from a username
 // that has passed GitLab's own character rule, rather than a URL from the
 // response.
-func glReviewers(base string, approvedBy, reviewers []glReviewUser) []prReviewer {
+func glReviewers(base string, approvedBy, reviewers []glReviewUser) []core.PrReviewer {
 	base = strings.TrimRight(base, "/")
 	seen := map[string]bool{}
-	out := []prReviewer{}
+	out := []core.PrReviewer{}
 	add := func(u glReviewUser, state string) {
 		login := strings.TrimSpace(u.Username)
 		key := strings.ToLower(login)
@@ -161,7 +162,7 @@ func glReviewers(base string, approvedBy, reviewers []glReviewUser) []prReviewer
 			return
 		}
 		seen[key] = true
-		out = append(out, prReviewer{
+		out = append(out, core.PrReviewer{
 			Login: login,
 			State: state,
 			Bot:   u.Bot || glBotUsernameRE.MatchString(login),

@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // usage_fleet_api.go — the HTTP surface for fleet usage limits and the fleet
@@ -127,7 +128,7 @@ func collectUsageFleetOverview(ctx context.Context, withNodes, fresh bool, now t
 	if fresh {
 		maxAge = 5 * time.Second
 	}
-	ctx, cancel := context.WithTimeout(ctx, fedPeerViewTimeout+5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, core.FedPeerViewTimeout+5*time.Second)
 	defer cancel()
 	reads := readUsageFleetPeers(ctx, trusted, maxAge, now)
 	for _, p := range trusted {

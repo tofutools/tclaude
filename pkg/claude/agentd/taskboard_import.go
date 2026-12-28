@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Ref import (tcl-mjlf51, docs/taskboard.md): `taskboard add --from-awb /
@@ -73,8 +74,8 @@ type taskboardImportItem struct {
 
 // taskboardImportResult is one item's outcome on the wire.
 type taskboardImportResult struct {
-	Input string             `json:"input"`
-	Task  *taskboardTaskView `json:"task,omitempty"`
+	Input string                  `json:"input"`
+	Task  *core.TaskboardTaskView `json:"task,omitempty"`
 	// Resolved is set for a ref whose title came from its tracker.
 	Resolved bool `json:"resolved,omitempty"`
 	// Note says why a ref's id became its title.
@@ -248,7 +249,7 @@ func handleTaskboardImport(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 			results[i].Task = &views[0]
 		} else {
 			// Created all the same: report the task without its derived fields.
-			results[i].Task = &taskboardTaskView{ID: t.ID, Group: g.Name, Title: t.Title, Stage: t.Stage,
+			results[i].Task = &core.TaskboardTaskView{ID: t.ID, Group: g.Name, Title: t.Title, Stage: t.Stage,
 				Status: t.Status, DependsOn: []string{}}
 		}
 		created++
@@ -377,7 +378,7 @@ func resolveTaskboardRefLink(r *http.Request, kind, refURL, label string) string
 	}
 	// The lookup gave no link: one its team's workspace already gives will do.
 	linker := taskRefLinker{}
-	ref := &taskboardRef{Kind: kind, Label: label}
+	ref := &core.TaskboardRef{Kind: kind, Label: label}
 	linker.add(ref)
 	linker.finish()
 	if ref.URL != "" {

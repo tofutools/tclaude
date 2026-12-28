@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -91,7 +92,7 @@ func (rt *fedRuntime) flushProposalEvents(now time.Time) {
 			continue
 		}
 		if row == nil {
-			_, err = queueFederatedEnvelope(fedOutgoing{envelopeID: event.ID, peer: peer, kind: event.Kind, toLabel: peerDisplay(peer), subject: "Peer proposal", preview: "Group sharing and communication proposal", ttl: time.Until(event.ExpiresAt), payload: json.RawMessage(event.Payload)})
+			_, err = queueFederatedEnvelope(fedOutgoing{EnvelopeID: event.ID, Peer: peer, Kind: event.Kind, ToLabel: peerDisplay(peer), Subject: "Peer proposal", Preview: "Group sharing and communication proposal", Ttl: time.Until(event.ExpiresAt), Payload: json.RawMessage(event.Payload)})
 			if err != nil {
 				logLink("could not queue to the peer", "proposal", event.ProposalID, "peer", event.Peer, "kind", event.Kind, "envelope", event.ID, "reason", err.Error())
 				continue
@@ -690,7 +691,7 @@ func applyProposalDecision(row db.FederationPeerProposal, p proto.PeerProposalPa
 	if human || db.FederationPeerUnrestricted(row.Peer) {
 		openChannelsOnAccept(decided, shown)
 	}
-	tellOfLinkChannelsSoon()
+	core.TellOfLinkChannelsSoon()
 	logProposalLinkChanges(p, before, "decision "+d.Decision)
 	logLink("decision applied, sending it to the peer", "proposal", p.ID, "revision", p.Revision, "peer", row.Peer, "decision", d.Decision, "items", d.ItemIDs, "applied_here", d.AppliedIDs, "envelope", event.ID, "by_operator", human)
 	if rt := currentFederation(); rt != nil {
@@ -847,7 +848,7 @@ func handlePeerProposalDecision(w http.ResponseWriter, r *http.Request) {
 func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Envelope) {
 	refuse := func(reason string) {
 		logLink("refused a proposal from the peer", "peer", peer.InstanceID, "envelope", env.ID, "reason", reason)
-		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: fedCodeMalformed, Reason: reason})
+		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: core.FedCodeMalformed, Reason: reason})
 	}
 	if env.From.Agent != "" {
 		refuse("peer proposals require an operator actor")
@@ -989,7 +990,7 @@ func (rt *fedRuntime) acceptPeerProposal(peer *db.FederationPeer, env *proto.Env
 func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *proto.Envelope) {
 	refuse := func(reason string) {
 		logLink("refused the peer's decision", "peer", peer.InstanceID, "envelope", env.ID, "reason", reason)
-		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: fedCodeMalformed, Reason: reason})
+		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: core.FedCodeMalformed, Reason: reason})
 	}
 	if env.From.Agent != "" {
 		refuse("proposal decisions require an operator actor")
@@ -1057,7 +1058,7 @@ func (rt *fedRuntime) acceptPeerProposalDecision(peer *db.FederationPeer, env *p
 		return
 	}
 	logProposalLinkChanges(p, before, "peer applied its half")
-	tellOfLinkChannelsSoon()
+	core.TellOfLinkChannelsSoon()
 	// A link that opened may share member status with the peer now.
 	broadcastFederationCatalogs()
 	local, _ := proposalLocalID()
@@ -1338,7 +1339,7 @@ func handleRemoteGroupLinkUpdate(w http.ResponseWriter, r *http.Request, g *db.A
 		broadcastFederationCatalogs()
 	}
 	out := map[string]any{"id": id, "member_visibility": !link.MembersHidden, "messaging": !link.MessagingOff}
-	if on := remoteLinkChannelsShown(link); on != nil {
+	if on := core.RemoteLinkChannelsShown(link); on != nil {
 		out["channels"] = *on
 	}
 	writeJSON(w, 200, out)

@@ -8,6 +8,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Three paginated, server-filtered GET endpoints that carry the dashboard
@@ -182,7 +183,7 @@ func handleDashboardRetired(w http.ResponseWriter, r *http.Request) {
 			AgentID:          e.AgentID,
 			ConvID:           e.CurrentConvID,
 			Title:            agentwire.ShownTitle(agentwire.CachedTitleFromParts(convIndex[e.CurrentConvID], convAgents[e.CurrentConvID].PendingName), e.AgentID),
-			Online:           isConvOnlineInSessions(sessions[e.CurrentConvID], alive),
+			Online:           core.IsConvOnlineInSessions(sessions[e.CurrentConvID], alive),
 			RetiredAt:        retiredAt,
 			RetiredBy:        e.RetiredBy,
 			RetiredByDisplay: displayFor(e.RetiredBy, e.RetiredByAgent),

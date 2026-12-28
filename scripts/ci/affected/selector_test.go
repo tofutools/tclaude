@@ -157,6 +157,35 @@ func TestBuildTestClosureIncludesTestImportDependencies(t *testing.T) {
 	}
 }
 
+// The shared test helpers lie where `./...` doesn't look. On the real tree, a
+// change in one, and in a package that only a helper brings in, selects the
+// tests built from it.
+func TestSelectorKnowsTheSharedTestHelpers(t *testing.T) {
+	s, err := newSelector()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const module = "github.com/tofutools/tclaude/"
+	for _, file := range []string{"pkg/testdata/testharness/flow.go", "pkg/testdata/flowtest/flow.go"} {
+		changed, reason := s.mapChangedFiles([]string{file})
+		if reason != "" {
+			t.Fatalf("%s: %s", file, reason)
+		}
+		got := s.affectedBy(changed)
+		for _, want := range []string{"pkg/claude/agentd", "pkg/claude/daemon/flowtest/chat"} {
+			if !got[module+want] {
+				t.Errorf("a change in %s doesn't select %s", file, want)
+			}
+		}
+	}
+	// chat's tests import neither themselves.
+	for _, through := range []string{"pkg/testdata/testharness", "pkg/claude/harness/copilotfixture"} {
+		if !s.testClosure[module+"pkg/claude/daemon/flowtest/chat"][module+through] {
+			t.Errorf("chat's flow tests don't count %s, which the helpers bring in", through)
+		}
+	}
+}
+
 func TestSelectForDegradesToTheFullShard(t *testing.T) {
 	s := testSelector()
 	want := []string{"m/pkg/leaf", "m/pkg/other"}

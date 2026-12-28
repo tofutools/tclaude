@@ -20,6 +20,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -186,11 +187,6 @@ func (e *taskUploadTooLarge) Error() string {
 	return fmt.Sprintf("attachment %q is larger than %d MiB", e.name, taskAttachmentMaxBytes>>20)
 }
 
-func isMultipart(r *http.Request) bool {
-	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	return err == nil && mt == "multipart/form-data"
-}
-
 // readTaskboardMultipart reads a multipart request: the "task" part's JSON
 // (nil when absent) and the "file" parts. It writes the refusal itself.
 func readTaskboardMultipart(w http.ResponseWriter, r *http.Request) ([]byte, []taskboardUpload, bool) {
@@ -259,7 +255,7 @@ func parseTaskboardMultipart(r *http.Request) (task []byte, files []taskboardUpl
 // itself, or a multipart request's "task" part, whose "file" parts it
 // returns.
 func decodeTaskboardRequest(w http.ResponseWriter, r *http.Request, v any) ([]taskboardUpload, bool) {
-	if !isMultipart(r) {
+	if !core.IsMultipart(r) {
 		return nil, decodeTaskboardBody(w, r, v)
 	}
 	task, files, ok := readTaskboardMultipart(w, r)
@@ -303,31 +299,10 @@ func storeTaskUploadsOrFail(w http.ResponseWriter, files []taskboardUpload, acto
 
 // ---- wire ----
 
-type taskboardAttachmentView struct {
-	ID          int64  `json:"id"`
-	Name        string `json:"name"`
-	Size        int64  `json:"size"`
-	ContentType string `json:"content_type"`
-	SHA256      string `json:"sha256"`
-	Image       bool   `json:"image,omitempty"`
-	// Previewable, Markdown, Video and Audio are the verdicts a notification's
-	// files carry (dashboardHumanMessageAttachment), decided the same way
-	// from the stored bytes, so the dashboard opens a task's file in the
-	// same viewer the Messages tab does.
-	Previewable bool   `json:"previewable,omitempty"`
-	Markdown    bool   `json:"markdown,omitempty"`
-	Video       bool   `json:"video,omitempty"`
-	Audio       bool   `json:"audio,omitempty"`
-	AddedBy     string `json:"added_by"`
-	AddedAt     string `json:"added_at"`
-	// Drawing is a drawing-board export's reference back to its board.
-	Drawing *taskboardDrawingRef `json:"drawing,omitempty"`
-}
-
-func taskboardAttachmentViews(atts []db.GroupTaskAttachment) []taskboardAttachmentView {
-	out := make([]taskboardAttachmentView, 0, len(atts))
+func taskboardAttachmentViews(atts []db.GroupTaskAttachment) []core.TaskboardAttachmentView {
+	out := make([]core.TaskboardAttachmentView, 0, len(atts))
 	for _, a := range atts {
-		v := taskboardAttachmentView{ID: a.ID, Name: a.Name, Size: a.SizeBytes, ContentType: a.ContentType,
+		v := core.TaskboardAttachmentView{ID: a.ID, Name: a.Name, Size: a.SizeBytes, ContentType: a.ContentType,
 			SHA256: a.SHA256, Image: strings.HasPrefix(a.ContentType, "image/"), AddedBy: a.AddedBy, AddedAt: rfc3339(a.AddedAt)}
 		if d, ok := drawingRefOf(a); ok {
 			v.Drawing = &d
@@ -338,8 +313,8 @@ func taskboardAttachmentViews(atts []db.GroupTaskAttachment) []taskboardAttachme
 			probe := &db.HumanMessageAttachment{Filename: a.Name, ContentType: a.ContentType, SizeBytes: a.SizeBytes, StoragePath: path}
 			v.Previewable = humanMessageAttachmentPreviewable(probe)
 			v.Markdown = humanMessageAttachmentMarkdown(probe)
-			v.Video = humanMessageAttachmentVideoType(probe) != ""
-			v.Audio = humanMessageAttachmentAudioType(probe) != ""
+			v.Video = core.HumanMessageAttachmentVideoType(probe) != ""
+			v.Audio = core.HumanMessageAttachmentAudioType(probe) != ""
 		}
 		out = append(out, v)
 	}
@@ -358,7 +333,7 @@ func handleTaskboardAttach(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	if !requireTaskboardTaskChange(w, r, g, t) {
 		return
 	}
-	if !isMultipart(r) {
+	if !core.IsMultipart(r) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "send the files as multipart/form-data file parts")
 		return
 	}

@@ -7,7 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 // Scenario: a post names the Steward without the ending of its name.

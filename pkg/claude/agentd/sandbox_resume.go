@@ -561,7 +561,7 @@ func prepareRelaunchSandbox(req relaunchSandboxRequest) (*relaunchSandbox, *spaw
 	if relaunchPolicyMode(req.convID, sandboxProfileContentsField) == launchspec.ModeReuse {
 		stored, err := db.AgentEffectiveSandboxConfigForConv(req.convID)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", "read the stored sandbox policy: " + err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "read the stored sandbox policy: " + err.Error()}
 		}
 		reuse, note := reuseStoredProfileContents(req.convID, stored)
 		if reuse {
@@ -637,8 +637,8 @@ func relaunchSandboxGateFailure(harnessName, mode, implementation string, snapsh
 	// Every relaunch (resume, reincarnate, clone, a layer change) carries the
 	// agent's deny overlay, so one whose mode confines nothing is refused.
 	if snapshot != nil && len(snapshot.DenyOverlay) > 0 && sandboxProfileTierInert(harnessName, mode, implementation) {
-		return &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-			"this agent carries a sandbox deny overlay (" + strings.Join(snapshot.DenyOverlay, ", ") +
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+			Msg: "this agent carries a sandbox deny overlay (" + strings.Join(snapshot.DenyOverlay, ", ") +
 				"), and the relaunch's sandbox mode would not enforce it"}
 	}
 	if fail := sandboxProfileCapabilityFailure(harnessName, mode, snapshot, implementation); fail != nil {
@@ -663,7 +663,7 @@ func prepareRelaunchSandboxFrom(req relaunchSandboxRequest, useStored bool) (*re
 	policy, err := resolveResumeSandboxPolicyFrom(req.convID, req.sshWorkaround, req.sshLaunchKey,
 		req.harness, req.builtinMode, req.implementation, useStored)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusConflict, "sandbox_profile_changed", err.Error()},
+		return nil, &spawnFailure{Status: http.StatusConflict, Kind: "sandbox_profile_changed", Msg: err.Error()},
 			isRelaunchChainUnusable(err)
 	}
 	cleanup := func(fail *spawnFailure) *spawnFailure {
@@ -675,8 +675,8 @@ func prepareRelaunchSandboxFrom(req relaunchSandboxRequest, useStored bool) (*re
 	if policy != nil && policy.Snapshot != nil {
 		refreshed, refreshErr := finalizeCodexSSHWorkaroundForRelaunch(*policy.Snapshot, policy.SSHWorkaround)
 		if refreshErr != nil {
-			return nil, cleanup(&spawnFailure{http.StatusInternalServerError, "spawn",
-				"prepare SSH workaround: " + refreshErr.Error()}), false
+			return nil, cleanup(&spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn",
+				Msg: "prepare SSH workaround: " + refreshErr.Error()}), false
 		}
 		policy.Snapshot = &refreshed
 	}
@@ -687,7 +687,7 @@ func prepareRelaunchSandboxFrom(req relaunchSandboxRequest, useStored bool) (*re
 	if effective != nil && req.revalidate {
 		validated, err := sandboxpolicy.RevalidateSnapshot(*effective)
 		if err != nil {
-			return nil, cleanup(&spawnFailure{http.StatusConflict, "sandbox_profile_changed", err.Error()}), true
+			return nil, cleanup(&spawnFailure{Status: http.StatusConflict, Kind: "sandbox_profile_changed", Msg: err.Error()}), true
 		}
 		effective = &validated
 		policy.Snapshot = effective
@@ -697,8 +697,8 @@ func prepareRelaunchSandboxFrom(req relaunchSandboxRequest, useStored bool) (*re
 		// agent whose overlay promises a denied subtree stays unreachable is
 		// refused it rather than relaunched without that promise.
 		if effective != nil && len(effective.DenyOverlay) > 0 {
-			return nil, cleanup(&spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-				"this agent carries a sandbox deny overlay (" + strings.Join(effective.DenyOverlay, ", ") +
+			return nil, cleanup(&spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+				Msg: "this agent carries a sandbox deny overlay (" + strings.Join(effective.DenyOverlay, ", ") +
 					"), which a temporary sandbox-off relaunch would not enforce"}), false
 		}
 		effective = temporarySandboxLaunchSnapshot(req.harness, effective)

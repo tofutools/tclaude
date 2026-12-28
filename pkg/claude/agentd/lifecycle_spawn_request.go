@@ -15,6 +15,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/managedinstructions"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -95,7 +97,7 @@ type spawnRequest struct {
 
 	// Set by resolveIdentity.
 	identityNotes []string
-	identity      launchIdentity
+	identity      core.LaunchIdentity
 
 	// Set by resolveContextFeatures.
 	contextFeatures     map[string]string
@@ -138,7 +140,7 @@ type spawnRequest struct {
 	// saved prompts. Set by normalizeInitialMessage.
 	requestedTask string
 	// chat is the thread that it goes to. Set by resolveChatStart.
-	chat *chatStart
+	chat chatseam.Thread
 }
 
 // decodeSpawnRequest reads the request body and refuses a non-interactive
@@ -167,7 +169,7 @@ func decodeSpawnRequest(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 	body := &req.body
 	requestedSpawnConfigJSON, decoded := decodeSpawnBody(w, r, body)
 	if !decoded {
-		return nil, errSpawnResponseWritten
+		return nil, core.ErrSpawnResponseWritten
 	}
 	req.requestedSpawnConfigJSON = requestedSpawnConfigJSON
 	// Taken before any profile tier fills the request in.
@@ -177,8 +179,8 @@ func decodeSpawnRequest(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 		body.TaskURL != "" || body.TaskLabel != "" || body.AutoFocus || body.AutoFocusWeb ||
 		body.IsOwner || len(body.PermissionOverrides) > 0 || len(body.UsageProfiles) > 0 || body.RemoteControl != nil ||
 		body.CopilotAPI != nil || body.CodexAppServer != nil || body.PiDrive != nil || body.AutoReview) {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_request",
-			"non-interactive spawn does not accept identity (other than name), messaging, or interactive drive settings"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_request",
+			Msg: "non-interactive spawn does not accept identity (other than name), messaging, or interactive drive settings"}
 	}
 	return req, nil
 }
@@ -208,7 +210,7 @@ func (req *spawnRequest) authorize(w http.ResponseWriter, r *http.Request) *spaw
 	g, body := req.g, &req.body
 	req.externalSpawn = peerFromContext(r.Context()).ExternalSteward
 	if req.externalSpawn && !prepareExternalStewardSpawn(w, r, body) {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	req.sandboxProfileForScope = resolvedSandboxProfileNameForScope(g, body.SandboxProfile)
 	spawnActionContext := ActionContext{
@@ -218,16 +220,16 @@ func (req *spawnRequest) authorize(w http.ResponseWriter, r *http.Request) *spaw
 	req.teleportAuthority = teleportLandingFromRequest(r)
 	if req.teleportAuthority != nil {
 		if req.teleportAuthority.record.Landing.GroupID != g.ID {
-			return &spawnFailure{403, "teleport_group", "teleport landing group changed"}
+			return &spawnFailure{Status: 403, Kind: "teleport_group", Msg: "teleport landing group changed"}
 		}
 		if err := req.teleportAuthority.check(); err != nil {
-			return &spawnFailure{403, "teleport_revoked", err.Error()}
+			return &spawnFailure{Status: 403, Kind: "teleport_revoked", Msg: err.Error()}
 		}
 	} else {
 		var ok bool
 		req.spawnerConvID, ok = requireSpawnPermission(w, r, g, spawnActionContext)
 		if !ok {
-			return errSpawnResponseWritten
+			return core.ErrSpawnResponseWritten
 		}
 		// Read here: later gates overwrite what is on the request.
 		req.spawnSudoGrant = authorizedSudoGrantIDForRequest(r)
@@ -244,44 +246,44 @@ func (req *spawnRequest) authorize(w http.ResponseWriter, r *http.Request) *spaw
 		if slug != PermAgentSpawn || !req.sandboxScopePinned ||
 			!scopePinsDimension(r, req.spawnerConvID, slug, spawnActionContext, ScopeDimGroup) ||
 			!scopePinsDimension(r, req.spawnerConvID, slug, spawnActionContext, ScopeDimSpawnProfile) {
-			return &spawnFailure{http.StatusForbidden, externalStewardCeilingCode,
-				"an external steward starts workers only through its pinned agent.spawn grant"}
+			return &spawnFailure{Status: http.StatusForbidden, Kind: externalStewardCeilingCode,
+				Msg: "an external steward starts workers only through its pinned agent.spawn grant"}
 		}
 		if strings.TrimSpace(g.DefaultCwd) == "" {
-			return &spawnFailure{http.StatusConflict, "external_steward_no_directory",
-				fmt.Sprintf("group %q has no default directory, which is where an external steward's worker has to start", g.Name)}
+			return &spawnFailure{Status: http.StatusConflict, Kind: "external_steward_no_directory",
+				Msg: fmt.Sprintf("group %q has no default directory, which is where an external steward's worker has to start", g.Name)}
 		}
 		release, ok := claimExternalStewardChild(w, req.spawnerConvID)
 		if !ok {
-			return errSpawnResponseWritten
+			return core.ErrSpawnResponseWritten
 		}
 		req.releaseExternalChild = release
 	}
 	if !requireGroupActive(w, g) {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	if !routeMembershipMutationAllowed(w, g) {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	if body.AllowUnenforcedSandbox && !isDashboardSpawnPeer(r) && !fedSpawnSandboxAuthorized(r) {
-		return &spawnFailure{http.StatusForbidden, "unenforced_sandbox_override_restricted",
-			"only the human operator may allow an unenforced sandbox through the dashboard spawn dialog"}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "unenforced_sandbox_override_restricted",
+			Msg: "only the human operator may allow an unenforced sandbox through the dashboard spawn dialog"}
 	}
 	if fail := rejectBreakGlassSpawn(body.BreakGlassAcknowledged); fail != nil {
 		return fail
 	}
 	body.SandboxProfile = strings.TrimSpace(body.SandboxProfile)
 	if body.OmitSandboxProfiles && len(body.SandboxDeny) > 0 {
-		return &spawnFailure{http.StatusBadRequest, "invalid_sandbox_deny",
-			"sandbox_deny needs the sandbox profiles omit_sandbox_profiles leaves out"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_deny",
+			Msg: "sandbox_deny needs the sandbox profiles omit_sandbox_profiles leaves out"}
 	}
 	if body.OmitSandboxProfiles && body.SandboxProfile != "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_sandbox_profile",
-			"sandbox_profile and omit_sandbox_profiles are mutually exclusive"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_profile",
+			Msg: "sandbox_profile and omit_sandbox_profiles are mutually exclusive"}
 	}
 	if body.OmitSandboxProfiles && classify(peerFromContext(r.Context())) != classHuman && !fedSpawnSandboxAuthorized(r) {
-		return &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-			"only the human operator may omit inherited sandbox profiles"}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+			Msg: "only the human operator may omit inherited sandbox profiles"}
 	}
 	return nil
 }
@@ -291,14 +293,14 @@ func (req *spawnRequest) authorize(w http.ResponseWriter, r *http.Request) *spaw
 func (req *spawnRequest) validateLaunchOptions(w http.ResponseWriter, r *http.Request) *spawnFailure {
 	body := &req.body
 	if !validateSpawnHarnessConfig(w, r, body.HarnessConfig) {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	if err := launchspec.ValidateOverrides(body.RelaunchPolicy, true); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_relaunch_policy", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_relaunch_policy", Msg: err.Error()}
 	}
 	spawnUsageProfiles, usageOK := resolveSpawnUsageProfiles(w, r, body.UsageProfiles)
 	if !usageOK {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	req.spawnUsageProfiles = spawnUsageProfiles
 	return nil
@@ -342,14 +344,14 @@ func (req *spawnRequest) normalizeInitialMessage() *spawnFailure {
 	body := &req.body
 	body.InitialMessage = strings.TrimSpace(body.InitialMessage)
 	if !isValidInitialMessage(body.InitialMessage) {
-		return &spawnFailure{http.StatusBadRequest, "invalid_initial_message",
-			fmt.Sprintf("initial_message must be at most %d characters; newlines and tabs "+
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_initial_message",
+			Msg: fmt.Sprintf("initial_message must be at most %d characters; newlines and tabs "+
 				"are allowed (it is delivered to the agent's inbox, not typed into "+
 				"its pane), but other control characters are not", agentwire.MaxInitialMessageBytes)}
 	}
 	req.requestedTask = body.InitialMessage
 	if body.NonInteractive && body.InitialMessage == "" && len(cleanRoleRefs(body.PromptRefs)) == 0 {
-		return &spawnFailure{http.StatusBadRequest, "invalid_initial_message", "non_interactive requires initial_message"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_initial_message", Msg: "non_interactive requires initial_message"}
 	}
 	return nil
 }
@@ -384,8 +386,8 @@ func (req *spawnRequest) normalizeName() *spawnFailure {
 		}
 	}
 	if !isValidSpawnName(body.Name) {
-		return &spawnFailure{http.StatusBadRequest, "invalid_name",
-			fmt.Sprintf("name must be 1-%d characters from [A-Za-z0-9_-] (letters, "+
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_name",
+			Msg: fmt.Sprintf("name must be 1-%d characters from [A-Za-z0-9_-] (letters, "+
 				"digits, underscore, dash); spaces, punctuation, and unicode are not "+
 				"allowed (the name doubles as a git worktree branch name and becomes "+
 				"the conversation title)", agentwire.MaxSpawnNameLen)}
@@ -408,7 +410,7 @@ func (req *spawnRequest) normalizeName() *spawnFailure {
 func (req *spawnRequest) normalizeAttachments() *spawnFailure {
 	attachments, attErr := sanitizeSpawnAttachments(req.body.Attachments)
 	if attErr != "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_attachments", attErr}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_attachments", Msg: attErr}
 	}
 	req.attachments = attachments
 	return nil
@@ -433,7 +435,7 @@ func (req *spawnRequest) normalizeAttachments() *spawnFailure {
 func (req *spawnRequest) normalizePermissionOverrides() *spawnFailure {
 	permOverrides, povErr := normalizeSpawnPermissionOverrides(req.body.PermissionOverrides)
 	if povErr != "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_permission_overrides", povErr}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_permission_overrides", Msg: povErr}
 	}
 	req.permOverrides = permOverrides
 	return nil
@@ -451,14 +453,14 @@ func (req *spawnRequest) resolveReplyTo(w http.ResponseWriter, r *http.Request) 
 	if rt := strings.TrimSpace(req.body.ReplyTo); rt != "" {
 		res, _, rtErr := agentwire.ResolveSelector(rt)
 		if rtErr != nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_reply_to",
-				fmt.Sprintf("reply_to %q: %v", rt, rtErr)}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_reply_to",
+				Msg: fmt.Sprintf("reply_to %q: %v", rt, rtErr)}
 		}
 		// The briefing is from this actor, so its child could answer a Steward
 		// the spawner may not write to.
 		if spawnerConvID != "" && res.ConvID != spawnerConvID && isLiveSteward(res.ConvID) {
 			if _, _, ok := resolveMessageRouting(w, r, spawnerConvID, res.ConvID); !ok {
-				return errSpawnResponseWritten
+				return core.ErrSpawnResponseWritten
 			}
 		}
 		req.replyToConv = res.ConvID
@@ -500,7 +502,7 @@ func (req *spawnRequest) resolveProfiles(w http.ResponseWriter, r *http.Request)
 	}
 	relaunchExplicit, relaunchOK := gateSpawnRelaunchOverrides(w, r, req.body.RelaunchPolicy, req.relaunchTiers)
 	if !relaunchOK {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	req.relaunchExplicit = relaunchExplicit
 	return nil
@@ -523,7 +525,7 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 		namedProfileHandle = name
 		namedProfile, profileErr = db.ResolveSpawnProfile(name)
 		if profileErr != nil || namedProfile == nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_profile", fmt.Sprintf("spawn profile %q does not exist", name)}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_profile", Msg: fmt.Sprintf("spawn profile %q does not exist", name)}
 		}
 		if fail := profileSpawnFailure(namedProfile, spawnerConvID); fail != nil {
 			return fail
@@ -585,7 +587,7 @@ func (req *spawnRequest) resolveLaunchTarget(r *http.Request) *spawnFailure {
 	// conv-id-poll timeout into an immediate, actionable error.
 	cwd, cwdErr := resolveSpawnCwd(body.Cwd)
 	if cwdErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_cwd", cwdErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_cwd", Msg: cwdErr.Error()}
 	}
 
 	// Validate the optional worktree dir the same way — it must exist
@@ -596,7 +598,7 @@ func (req *spawnRequest) resolveLaunchTarget(r *http.Request) *spawnFailure {
 	if strings.TrimSpace(body.WorktreePath) != "" {
 		wt, wtErr := resolveSpawnCwd(body.WorktreePath)
 		if wtErr != nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_worktree", wtErr.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_worktree", Msg: wtErr.Error()}
 		}
 		worktreePath = wt
 	}
@@ -610,16 +612,16 @@ func (req *spawnRequest) resolveLaunchTarget(r *http.Request) *spawnFailure {
 	// Claude Code's.
 	h, harnessErr := resolveSpawnHarness(body.Harness)
 	if harnessErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_harness", harnessErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_harness", Msg: harnessErr.Error()}
 	}
 	if constraints, ok := r.Context().Value(federationPlacementConstraintsKey{}).(string); ok {
 		if err := validateLocalPlacementRequirements(constraints, h.Name); err != nil {
-			return &spawnFailure{409, "node_incompatible", err.Error()}
+			return &spawnFailure{Status: 409, Kind: "node_incompatible", Msg: err.Error()}
 		}
 	}
 	if body.NonInteractive && h.Name == harness.ShellName && body.IncludeGroupContext != nil && *body.IncludeGroupContext {
-		return &spawnFailure{http.StatusBadRequest, "invalid_group_context",
-			"--group-context is not meaningful for a shell command"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_group_context",
+			Msg: "--group-context is not meaningful for a shell command"}
 	}
 	// Cross-harness spawn policy is evaluated only after the complete profile
 	// stack has resolved the target vendor. That closes the indirect path where
@@ -658,11 +660,11 @@ func (req *spawnRequest) resolveLaunchValues(r *http.Request) *spawnFailure {
 	if body.ModelProxy != "" && body.ModelProxy != "off" && spawnerConvID != "" {
 		peer, name, err := resolveModelProxyReference(body.ModelProxy)
 		if err != nil {
-			return &spawnFailure{400, "invalid_model_proxy", err.Error()}
+			return &spawnFailure{Status: 400, Kind: "invalid_model_proxy", Msg: err.Error()}
 		}
 		allowed, _, err := permissionAllowsAction(r, spawnerConvID, PermModelsProxy, ActionContext{RemotePeer: peer.InstanceID, HTTPProxy: name})
 		if err != nil || !allowed {
-			return &spawnFailure{403, "permission_denied", "models.proxy is required for this model gateway"}
+			return &spawnFailure{Status: 403, Kind: "permission_denied", Msg: "models.proxy is required for this model gateway"}
 		}
 	}
 	validateModel := func(raw string) (string, error) {
@@ -813,8 +815,8 @@ func (req *spawnRequest) resolveLaunchBools() *spawnFailure {
 	// spawn that asks for it gets it.
 	piDrive := body.PiDrive != nil && *body.PiDrive
 	if piDrive && h.Name != harness.PiName {
-		return &spawnFailure{http.StatusBadRequest, "invalid_request",
-			fmt.Sprintf("pi_drive is a pi-only drive; harness %q has none", h.Name)}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_request",
+			Msg: fmt.Sprintf("pi_drive is a pi-only drive; harness %q has none", h.Name)}
 	}
 	if _, fail := resolveLaunchBoolFields(h, profileTiers, &launchBools, launchBoolCodexAppServer); fail != nil {
 		return fail
@@ -885,7 +887,7 @@ func (req *spawnRequest) resolveName() (note string) {
 // resolveBirth is resolveLaunchIdentity for the request. With a refusal, the spawner may not
 // give by itself what the identity has: that is what the operator can be asked for, and what
 // is used then.
-func (req *spawnRequest) resolveBirth(r *http.Request, federationJob bool, workerDefaults map[string]db.PermissionOverride) (identity launchIdentity, refusal, fail *spawnFailure) {
+func (req *spawnRequest) resolveBirth(r *http.Request, federationJob bool, workerDefaults map[string]db.PermissionOverride) (identity core.LaunchIdentity, refusal, fail *spawnFailure) {
 	asked := launchIdentityRequest{
 		body: req.body, overrides: req.permOverrides, group: req.g, harness: req.h.Name, tiers: req.profileTiers,
 		spawner: req.spawnerConvID, request: r, oneShot: req.body.NonInteractive && !federationJob,
@@ -930,11 +932,11 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 	if reservedID, ok := r.Context().Value(reservedAgentIDContextKey{}).(string); ok {
 		defaults, err := db.GetFederationWorkerDefaults(reservedID)
 		if err != nil {
-			return &spawnFailure{500, "worker_defaults", err.Error()}
+			return &spawnFailure{Status: 500, Kind: "worker_defaults", Msg: err.Error()}
 		}
 		if defaults != nil && len(defaults.Permissions) > 0 {
 			if body.NonInteractive && !federationJob {
-				return &spawnFailure{400, "worker_defaults", "profile worker defaults require an enrolled agent"}
+				return &spawnFailure{Status: 400, Kind: "worker_defaults", Msg: "profile worker defaults require an enrolled agent"}
 			}
 			workerDefaults = defaults.Permissions
 		}
@@ -948,12 +950,12 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 	}
 	if refusal != nil {
 		if !askToHandOut(w, r, spawnerConvID, PermPermissionsGrant, refusal, req.sayNew(identity)) {
-			return errSpawnResponseWritten
+			return core.ErrSpawnResponseWritten
 		}
 		req.birthAsked = true
 	}
-	identityNotes = append(identityNotes, identity.notes...)
-	body.RoleRefs = identity.roleRefs
+	identityNotes = append(identityNotes, identity.Notes...)
+	body.RoleRefs = identity.RoleRefs
 	if body.RoleRefs == nil {
 		body.RoleRefs = []string{}
 	}
@@ -961,14 +963,14 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 	if len(body.RoleRefs) > 0 {
 		body.RoleRef = body.RoleRefs[0]
 	}
-	body.Role, body.Descr = identity.role, identity.descr
+	body.Role, body.Descr = identity.Role, identity.Descr
 	// A profile's initial_message is a replaceable task default: it fills the
 	// brief only when the caller sent none. Durable per-profile guidance is
 	// startup_context, resolved separately above and never overridden by a task.
 	body.InitialMessage, _, _ = resolveIdentityLaunchField(
 		initialMessageField, body.InitialMessage, body.InitialMessageSpecified(), profileTiers,
 		func(p *db.SpawnProfile) string { return p.InitialMessage }, nil)
-	promptRefs := identity.promptRefs
+	promptRefs := identity.PromptRefs
 	if len(promptRefs) > 0 {
 		composed, fail := composeSavedPrompts(promptRefs, body.InitialMessage)
 		if fail != nil {
@@ -978,8 +980,8 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 	}
 	body.PromptRefs = promptRefs
 	if h.Name == harness.ShellName && !body.NonInteractive && body.InitialMessage != "" {
-		return &spawnFailure{http.StatusBadRequest, "invalid_initial_message",
-			"shell spawn requires non_interactive when initial_message is set"}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_initial_message",
+			Msg: "shell spawn requires non_interactive when initial_message is set"}
 	}
 	// Name an otherwise unnamed group spawn before building spawnParams and its
 	// durable/audit snapshots. executeSpawn retains the same fallback for
@@ -1001,7 +1003,7 @@ func (req *spawnRequest) resolveIdentity(w http.ResponseWriter, r *http.Request)
 	// Fold the access decisions back onto the working body for subsequent
 	// resolution. The original request was captured before this mutation;
 	// resolved launch state is persisted separately.
-	body.IsOwner, body.PermissionOverrides = identity.isOwner, identity.overrides
+	body.IsOwner, body.PermissionOverrides = identity.IsOwner, identity.Overrides
 	req.identityNotes = identityNotes
 	req.identity = identity
 	return nil
@@ -1030,7 +1032,7 @@ func (req *spawnRequest) resolveContextFeatures() *spawnFailure {
 	// Profile guidance resolves as one whole text block from the highest
 	// compatible tier. It has no per-spawn override: unlike initial_message this
 	// is policy attached to the selected model/profile, not a task default.
-	profileContext, profileContextNote := identity.startupContext, identity.startupContextNote
+	profileContext, profileContextNote := identity.StartupContext, identity.StartupContextNote
 	req.contextFeatures = contextFeatures
 	req.profileContext = profileContext
 	req.profileContextNote = profileContextNote
@@ -1161,7 +1163,7 @@ func (req *spawnRequest) resolveHarnessModes() *spawnFailure {
 	// so this Codex-specific guard doesn't apply to it.)
 	harnessBuiltinMode, sbErr := harness.ResolveHarnessBuiltinMode(h, body.HarnessBuiltinMode)
 	if sbErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_sandbox", sbErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox", Msg: sbErr.Error()}
 	}
 	harnessBuiltinMode, fieldFail = resolveSandboxImplementationMode(
 		h, harnessBuiltinMode, body.SandboxImplementation)
@@ -1181,7 +1183,7 @@ func (req *spawnRequest) resolveHarnessModes() *spawnFailure {
 	approvalUnset := strings.TrimSpace(body.ApprovalPolicy) == ""
 	approvalPolicy, apErr := harness.ResolveApprovalPolicy(h, body.ApprovalPolicy)
 	if apErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_approval", apErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_approval", Msg: apErr.Error()}
 	}
 	if approvalUnset {
 		defaultApprovalPolicy := approvalPolicy
@@ -1193,13 +1195,13 @@ func (req *spawnRequest) resolveHarnessModes() *spawnFailure {
 	}
 	toolGovernance, tgErr := harness.ResolveToolGovernance(h, body.ToolGovernance)
 	if tgErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_tools", tgErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_tools", Msg: tgErr.Error()}
 	}
 	if h.Name == harness.OpenCodeName {
 		// Refused here rather than at launch so the preview says so too.
 		if err := harness.ValidateOpenCodeToolsCombination(
 			harnessBuiltinMode, approvalPolicy, toolGovernance); err != nil {
-			return &spawnFailure{http.StatusUnprocessableEntity, "invalid_tools", err.Error()}
+			return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_tools", Msg: err.Error()}
 		}
 		// Said on every OpenCode launch, so an agent that never delegates (or
 		// one that runs tools tclaude never audited) is not a mystery.
@@ -1222,13 +1224,13 @@ func (req *spawnRequest) resolveHarnessModes() *spawnFailure {
 		harness.SpawnSandboxInfo(h, harnessBuiltinMode)...)
 	autoReview, arErr := harness.ResolveAutoReview(h, body.AutoReview)
 	if arErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_auto_review", arErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_review", Msg: arErr.Error()}
 	}
 	if body.NonInteractive {
 		autoReview = false
 	}
 	if home, herr := os.UserHomeDir(); herr == nil && harness.CodexSandboxCwdConflict(harnessBuiltinMode, cwd, home) {
-		return &spawnFailure{http.StatusBadRequest, "invalid_cwd", fmt.Sprintf(
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_cwd", Msg: fmt.Sprintf(
 			"refusing to spawn a %s agent in %q under sandbox %q: it would expose "+
 				"~/.tclaude / ~/.codex / ~/.claude to the agent's writes; spawn in a "+
 				"project subdirectory or set sandbox %q to opt out",
@@ -1288,8 +1290,8 @@ func (req *spawnRequest) checkSandboxLineage() *spawnFailure {
 	// state; this server-side rule also covers CLI callers and older tabs.
 	if spawnerConvID != "" && body.SandboxProfile != "" &&
 		sandboxProfilesDisabled(h.Name, harnessBuiltinMode, body.SandboxImplementation) {
-		return &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-			"the resolved launch mode omits sandbox profiles and cannot satisfy a named sandbox-profile selection"}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+			Msg: "the resolved launch mode omits sandbox profiles and cannot satisfy a named sandbox-profile selection"}
 	}
 	// A grant scoped to a sandbox profile authorized this spawn on the promise
 	// that the child runs under that profile, so the profile has to actually
@@ -1304,13 +1306,13 @@ func (req *spawnRequest) checkSandboxLineage() *spawnFailure {
 	// is not by itself a reason to refuse them.
 	if sandboxScopePinned &&
 		sandboxProfileTierInert(h.Name, harnessBuiltinMode, body.SandboxImplementation) {
-		return &spawnFailure{http.StatusForbidden, "sandbox_profile_restricted",
-			fmt.Sprintf("this spawn is authorized by a grant scoped to sandbox profile %q, "+
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "sandbox_profile_restricted",
+			Msg: fmt.Sprintf("this spawn is authorized by a grant scoped to sandbox profile %q, "+
 				"and the resolved launch mode would not enforce it", sandboxProfileForScope)}
 	}
 	if externalSpawn && !externalStewardApprovalHolds(h.Name, childLaunchSandbox) {
-		return &spawnFailure{http.StatusForbidden, externalStewardCeilingCode,
-			"this launch can run commands without asking a human: Claude's own sandbox does, and so does OpenCode's bash; an external steward's worker can't use either"}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: externalStewardCeilingCode,
+			Msg: "this launch can run commands without asking a human: Claude's own sandbox does, and so does OpenCode's bash; an external steward's worker can't use either"}
 	}
 
 	return nil
@@ -1352,10 +1354,10 @@ func (req *spawnRequest) resolveSandboxPolicy() *spawnFailure {
 	}
 	launchEnvironment, launchEnvironmentOverrides, envErr := resolveCommonLaunchEnvironmentParts(g, profileTiers, body.Environment)
 	if envErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_environment", envErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: envErr.Error()}
 	}
 	if _, envErr := sandboxpolicy.MergeEnvironment(effectiveSandbox.Effective.Environment, launchEnvironment); envErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_environment", envErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_environment", Msg: envErr.Error()}
 	}
 	effectiveSandbox.LaunchEnvironment = launchEnvironment
 	effectiveSandbox.RefreshGroupEnvironment = true
@@ -1443,13 +1445,13 @@ func (req *spawnRequest) proveLaunchDirs(w http.ResponseWriter, r *http.Request)
 		codexGitCommonDir, gerr = spawnGitCommonDir(
 			h.Name, harnessBuiltinMode, body.SandboxImplementation, cwd)
 		if gerr != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", gerr.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: gerr.Error()}
 		}
 		gitWorktreeWriteDirs = spawnRepositoryWriteDirs(cwd, codexGitCommonDir, worktreePath)
 	}
 	autoTrustSiblingWorktree, trustLayoutErr := defaultSiblingWorktreeTrust(h.Name, cwd, codexGitCommonDir)
 	if trustLayoutErr != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", trustLayoutErr.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: trustLayoutErr.Error()}
 	}
 	// A child with no cwd write (Codex read-only) normally needs no proof — it
 	// receives no write access to anchor. But the caller-owned trust exemption
@@ -1479,7 +1481,7 @@ func (req *spawnRequest) proveLaunchDirs(w http.ResponseWriter, r *http.Request)
 			resolved, ok = requireDirWriteProof(w, r, spawnerConvID, body.WriteProofToken, dirs)
 		}
 		if !ok {
-			return errSpawnResponseWritten
+			return core.ErrSpawnResponseWritten
 		}
 		if resolved != nil {
 			proofToken = token
@@ -1546,7 +1548,7 @@ func (req *spawnRequest) resolveHarnessOptions() *spawnFailure {
 	// opt-in, already overlaid from the group default profile above.
 	askTimeout, atErr := harness.ResolveAskTimeoutMode(h, body.AskUserQuestionTimeout)
 	if atErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_ask_user_question_timeout", atErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_ask_user_question_timeout", Msg: atErr.Error()}
 	}
 
 	// Same gate for the auto-compaction window, already normalized and overlaid
@@ -1555,7 +1557,7 @@ func (req *spawnRequest) resolveHarnessOptions() *spawnFailure {
 	// ask-timeout re-resolve does.
 	autoCompactWindow, acwErr := harness.ResolveAutoCompactWindow(h, body.AutoCompactWindow)
 	if acwErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_auto_compact_window", acwErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_auto_compact_window", Msg: acwErr.Error()}
 	}
 
 	// Gate the opt-in dir-trust request: it means something only for a harness
@@ -1567,7 +1569,7 @@ func (req *spawnRequest) resolveHarnessOptions() *spawnFailure {
 	// See JOH-205 inc4 / JOH-369.
 	trustDir, tdErr := harness.ResolveTrustDir(h, body.TrustDir)
 	if tdErr != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_trust_dir", tdErr.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_trust_dir", Msg: tdErr.Error()}
 	}
 	if autoTrustSiblingWorktree {
 		trustDir = true
@@ -1575,7 +1577,7 @@ func (req *spawnRequest) resolveHarnessOptions() *spawnFailure {
 	if spawnerConvID != "" && trustDir && !autoTrustSiblingWorktree {
 		callerOwned, ownErr := callerOwnedDirTrustProved(spawnerConvID, cwd, proofToken, proofDirs)
 		if ownErr != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", ownErr.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: ownErr.Error()}
 		}
 		if !callerOwned {
 			return trustDirFailure(spawnerConvID, cwd)
@@ -1654,10 +1656,10 @@ func (req *spawnRequest) validateTaskRef() *spawnFailure {
 	// out of the dashboard's Task-column href.
 	if u := strings.TrimSpace(body.TaskURL); u != "" {
 		if err := validateTaskRefURL(u); err != nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_task_url", err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_task_url", Msg: err.Error()}
 		}
 		if err := validateTaskRefLabel(strings.TrimSpace(body.TaskLabel)); err != nil {
-			return &spawnFailure{http.StatusBadRequest, "invalid_task_label", err.Error()}
+			return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_task_label", Msg: err.Error()}
 		}
 	}
 
@@ -1692,7 +1694,7 @@ func (req *spawnRequest) queueOrClaimRateSlot(w http.ResponseWriter, r *http.Req
 		body: body, rawBody: requestedSpawnConfigJSON, spawnerConv: spawnerConvID, sudoGrant: spawnSudoGrant,
 		proofToken: proofToken, proofDirs: proofDirs, cwd: cwd, attachments: attachments, externalPeer: externalSpawn, birthAsked: req.birthAsked,
 	}) {
-		return errSpawnResponseWritten
+		return core.ErrSpawnResponseWritten
 	}
 	if remotePrincipal, _ := r.Context().Value(federationSpawnRateKey{}).(string); remotePrincipal != "" {
 		if fail := claimDaemonSpawnRateSlot(remotePrincipal); fail != nil {
@@ -1850,9 +1852,9 @@ func (req *spawnRequest) buildSpawnParams(r *http.Request) (*spawnParams, *spawn
 		SpawnedByConv:               spawnerConvID,
 		RequesterPeer:               peerNodeOf(r),
 		externalStewardGated:        externalSpawn,
-		IsOwner:                     identity.isOwner,
-		PermissionOverrides:         identity.overrides,
-		PermissionSources:           identity.overrideSources,
+		IsOwner:                     identity.IsOwner,
+		PermissionOverrides:         identity.Overrides,
+		PermissionSources:           identity.OverrideSources,
 		Timeout:                     timeout,
 		// Verbatim decoded request captured at the HTTP boundary, before the
 		// working body was resolved or normalized. enrollSpawnedConv persists it
@@ -1885,7 +1887,7 @@ func (req *spawnRequest) buildSpawnParams(r *http.Request) (*spawnParams, *spawn
 		p.capacityPreAdmitted = true
 		row, err := db.GetFederationTeleport("in", offer.Peer, offer.Descriptor.ID)
 		if err != nil || row == nil {
-			return nil, &spawnFailure{503, "teleport_provenance", "teleport provenance unavailable"}
+			return nil, &spawnFailure{Status: 503, Kind: "teleport_provenance", Msg: "teleport provenance unavailable"}
 		}
 		p.launchAuthority = func() error {
 			if teleportFrozen() {
@@ -1939,10 +1941,10 @@ func (req *spawnRequest) buildSpawnParams(r *http.Request) (*spawnParams, *spawn
 	}))
 	if p.ClaudeSubscription.peer != "" {
 		if body.NonInteractive || (p.Harness != "" && p.Harness != harness.DefaultName) {
-			return nil, &spawnFailure{400, "claude_subscription", "a peer's Claude subscription runs an ordinary Claude Code worker only"}
+			return nil, &spawnFailure{Status: 400, Kind: "claude_subscription", Msg: "a peer's Claude subscription runs an ordinary Claude Code worker only"}
 		}
 		if p.ModelProxy != "" && p.ModelProxy != "off" {
-			return nil, &spawnFailure{400, "claude_subscription", "a worker on a peer's Claude subscription cannot also use a model gateway"}
+			return nil, &spawnFailure{Status: 400, Kind: "claude_subscription", Msg: "a worker on a peer's Claude subscription cannot also use a model gateway"}
 		}
 		p.ModelProxy = ""
 	}
@@ -1988,7 +1990,7 @@ func (req *spawnRequest) serveOneShot(w http.ResponseWriter, r *http.Request, p 
 		writeSpawnFailure(w, runErr)
 		return
 	}
-	if chat := req.chat.view(); chat != nil && strings.TrimSpace(body.ChatChannel) != "" {
+	if chat := spawnChatView(req.chat); chat != nil && strings.TrimSpace(body.ChatChannel) != "" {
 		result.Notes = append(result.Notes, "no thread in the chat: "+chat.Reason)
 	}
 	writeJSON(w, http.StatusOK, result)
@@ -2017,7 +2019,7 @@ func (req *spawnRequest) finishSpawnParams(p *spawnParams) {
 
 // reconcileLaunchEcho corrects the launch echo to what executeSpawn actually
 // launched, and records the final resolution in the audit.
-func (req *spawnRequest) reconcileLaunchEcho(r *http.Request, p *spawnParams, outcome *spawnOutcome) {
+func (req *spawnRequest) reconcileLaunchEcho(r *http.Request, p *spawnParams, outcome *core.SpawnOutcome) {
 	globalProfile := req.globalProfile
 	groupProfile := req.groupProfile
 	namedProfile := req.namedProfile
@@ -2075,7 +2077,7 @@ func (req *spawnRequest) reconcileLaunchEcho(r *http.Request, p *spawnParams, ou
 
 // spawnResponse is the success body: where the agent landed, how to attach,
 // its stable id, the resolved launch, and the task-link and focus state.
-func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *spawnOutcome) map[string]any {
+func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *core.SpawnOutcome) map[string]any {
 	g := req.g
 	resolvedLaunch := req.resolvedLaunch
 	resp := map[string]any{
@@ -2114,7 +2116,7 @@ func (req *spawnRequest) spawnResponse(p *spawnParams, outcome *spawnOutcome) ma
 		resp["task_ref_url"] = p.TaskURL
 		resp["task_ref_state"] = taskRefBindState(outcome.ConvID, p.TaskURL)
 	}
-	if chat := req.chat.view(); chat != nil {
+	if chat := spawnChatView(req.chat); chat != nil {
 		resp["chat"] = chat
 	}
 	if outcome.BriefNote != "" {

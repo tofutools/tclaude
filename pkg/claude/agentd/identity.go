@@ -23,6 +23,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -446,7 +447,6 @@ const (
 	PermAgentDebugExport             = "agent.debug-export"
 	PermAgentTask                    = "agent.task"
 	PermAgentAbout                   = "agent.about"
-	PermAgentPR                      = "agent.pr"
 	PermAgentTags                    = "agent.tags"
 	PermAgentSpawn                   = "agent.spawn"
 	PermGroupsAdmin                  = "groups.admin"
@@ -512,7 +512,6 @@ const (
 	PermAgentPromote                      = "agent.promote"
 	PermAgentRetire                       = "agent.retire"
 	PermAgentStanddown                    = "agent.standdown"
-	PermMessageDirect                     = "message.direct"
 	PermGroupsExport                      = "groups.export"
 	PermGroupsImport                      = "groups.import"
 	PermTemplatesManage                   = "templates.manage"
@@ -558,7 +557,6 @@ const (
 	PermTriggersManage         = "triggers.manage"
 	PermGroupsTriggersRead     = "groups.triggers.read"
 	PermGroupsTriggersManage   = "groups.triggers.manage"
-	PermHumanNotify            = "human.notify"
 	PermHumanClipboard         = "human.clipboard"
 	// PermSettingsDefaultModel gates writing the user-level default
 	// model into ~/.claude/settings.json — a file in the human's home
@@ -604,27 +602,6 @@ const (
 	PermAWBWrite    = "proxy.awb.write"
 )
 
-// permResolution is the verdict of the non-interactive permission
-// sources — everything the daemon consults before the human-approval
-// popup. requirePermission and its cross-agent / boolean siblings all
-// route through resolvePermission so the precedence is defined once.
-type permResolution int
-
-const (
-	// permUndecided: no source spoke for this (conv, slug). The caller
-	// falls through to its own extra checks (e.g. group-owner bypass)
-	// and finally the popup / 403.
-	permUndecided permResolution = iota
-	// permAllow: an allow-source granted it — an active sudo grant, a
-	// per-conv grant override, or the config default-permissions list.
-	permAllow
-	// permDeny: an explicit per-conv deny override. Authoritative below
-	// sudo: it suppresses the config default and any structural bypass.
-	// The caller still offers the human-approval popup as the one-off
-	// escape hatch.
-	permDeny
-)
-
 // resolvePermission evaluates the non-interactive permission sources
 // for (convID, slug) in precedence order:
 //
@@ -644,7 +621,7 @@ const (
 // the defaults. Every one from before db.GrantRule does.
 //
 // Nothing matched => permUndecided.
-func resolvePermission(convID, slug string) permResolution {
+func resolvePermission(convID, slug string) core.PermResolution {
 	resolution, _ := resolvePermissionWithSudoGrantID(convID, slug)
 	return resolution
 }
@@ -653,7 +630,7 @@ func resolvePermission(convID, slug string) permResolution {
 // resolvePermission while carrying the exact sudo row that made the decision.
 // Callers writing an audit record can therefore preserve decision-time
 // provenance without re-querying a grant that may expire or be replaced.
-func resolvePermissionWithSudoGrantID(convID, slug string) (permResolution, int64) {
+func resolvePermissionWithSudoGrantID(convID, slug string) (core.PermResolution, int64) {
 	cfg, _ := config.LoadShared()
 	v := resolveEffectivePermissionVerdict(convID, slug,
 		cfg.HasDefaultPermission(slug), cfg.HasDefaultPermission(permissionUmbrellaFor(slug)))
@@ -688,7 +665,7 @@ func resolveEffectivePermissionVerdict(convID, slug string, defaultAllowed, umbr
 
 func resolveEffectivePermissionVerdictFrom(src permSources, slug string, defaultAllowed, umbrellaDefaultAllowed bool) permVerdict {
 	if !IsKnownPermSlug(slug) {
-		return permVerdict{Resolution: permUndecided, Source: permSourceNone}
+		return permVerdict{Resolution: core.PermUndecided, Source: permSourceNone}
 	}
 	exact := resolvePermissionVerdictFrom(src, slug, defaultAllowed)
 	// What is below a sudo grant is this whole question again without it, the
@@ -713,13 +690,13 @@ func resolveEffectivePermissionVerdictFrom(src permSources, slug string, default
 	if admin.Source == permSourceSudo && contextFreeResolution(exact) != permAllow {
 		return overSudo(admin)
 	}
-	if exact.Resolution == permUndecided && admin.Resolution == permAllow {
+	if exact.Resolution == core.PermUndecided && admin.Resolution == permAllow {
 		return admin
 	}
 	// A scoped dedicated allow may not cover this particular action. An
 	// unscoped umbrella still does, so prefer it here; otherwise the gate would
 	// stop at the unsatisfied dedicated scope and never reach the umbrella.
-	if exact.Resolution == permAllow && contextFreeResolution(exact) == permUndecided &&
+	if exact.Resolution == permAllow && contextFreeResolution(exact) == core.PermUndecided &&
 		admin.Resolution == permAllow && contextFreeResolution(admin) == permAllow {
 		return admin
 	}
@@ -745,9 +722,9 @@ func resolveEffectivePermissionVerdictFrom(src permSources, slug string, default
 // structural owner bypass and the ask-human popup stay reachable exactly as
 // they are for an agent holding no grant at all — narrowing the owner bypass
 // itself is Phase 6.
-func contextFreeResolution(v permVerdict) permResolution {
+func contextFreeResolution(v permVerdict) core.PermResolution {
 	if v.Resolution == permAllow && !evalPermissionScope(v, "", ActionContext{}).Unscoped {
-		return permUndecided
+		return core.PermUndecided
 	}
 	return v.Resolution
 }
@@ -785,7 +762,7 @@ const (
 type permVerdict struct {
 	// Slug is what the tier grants: the one asked for, or an umbrella over it.
 	Slug        string
-	Resolution  permResolution
+	Resolution  core.PermResolution
 	Source      permSource
 	SudoGrantID int64
 	// ScopeJSON carries the winning tier's persisted scope rows — one entry
@@ -1034,7 +1011,7 @@ func resolveGroupBoundPermissionVerdictForRequest(r *http.Request, convID, slug 
 // slug, paying no more queries than a single gate check.
 func resolvePermissionVerdictFrom(src permSources, slug string, defaultAllowed bool) permVerdict {
 	if !src.resolvable {
-		return permVerdict{Slug: slug, Resolution: permUndecided, Source: permSourceNone}
+		return permVerdict{Slug: slug, Resolution: core.PermUndecided, Source: permSourceNone}
 	}
 	if src.externalSteward {
 		if externalStewardRefuses(slug) {
@@ -1078,7 +1055,7 @@ func (src permSources) belowOverride(slug string, defaultAllowed bool) permVerdi
 	if defaultAllowed {
 		return permVerdict{Slug: slug, Resolution: permAllow, Source: permSourceDefault}
 	}
-	return permVerdict{Slug: slug, Resolution: permUndecided, Source: permSourceNone}
+	return permVerdict{Slug: slug, Resolution: core.PermUndecided, Source: permSourceNone}
 }
 
 // sudoWhere returns the grants that keep accepts, in a map of its own.
@@ -1187,7 +1164,7 @@ func requireSpawnPermission(w http.ResponseWriter, r *http.Request, g *db.AgentG
 	// otherwise keep the established group-scoped error/popup vocabulary.
 	fallback := PermGroupsMembersSpawn
 	if classify(p) == classAgent &&
-		resolvePermissionVerdictForRequest(r, p.ConvID, PermAgentSpawn).Resolution != permUndecided {
+		resolvePermissionVerdictForRequest(r, p.ConvID, PermAgentSpawn).Resolution != core.PermUndecided {
 		fallback = PermAgentSpawn
 	}
 	convID, ok := requirePermissionEx(w, r, fallback, actx)
@@ -1489,7 +1466,7 @@ func permissionVerdictAllowsAction(v permVerdict, convID, perm string, actx Acti
 			return false, ""
 		}
 		return structuralPermissionMatch(convID, perm, actx)
-	case permUndecided:
+	case core.PermUndecided:
 		return structuralPermissionMatch(convID, perm, actx)
 	case permDeny:
 		return false, ""

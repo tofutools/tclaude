@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 var (
@@ -215,8 +216,8 @@ func staleNudgeTargetOffline(m *db.AgentMessage) bool {
 		}
 		conv = head
 	}
-	_, probe := probeNudgeSession(conv)
-	return probe == nudgeSessionOffline
+	_, probe := core.ProbeNudgeSession(conv)
+	return probe == core.NudgeSessionOffline
 }
 
 func releaseExpiredNudgeClaims(now time.Time) {

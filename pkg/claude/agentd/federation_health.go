@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -714,7 +715,7 @@ func (rt *fedRuntime) acceptSpawnAttemptFailure(peer *db.FederationPeer, env *pr
 	if !rt.allowInbound(peer.InstanceID) {
 		return
 	}
-	if fresh, err := db.MarkFederationEnvelopeSeen(peer.InstanceID, "spawnfail:"+f.Request+":"+f.Attempt, time.Now().Add(fedMailTTL)); err == nil && fresh {
+	if fresh, err := db.MarkFederationEnvelopeSeen(peer.InstanceID, "spawnfail:"+f.Request+":"+f.Attempt, time.Now().Add(core.FedMailTTL)); err == nil && fresh {
 		rt.observeFleetFailure(peer.InstanceID, "spawn/"+f.Request+"/"+f.Attempt, time.Now())
 	}
 }

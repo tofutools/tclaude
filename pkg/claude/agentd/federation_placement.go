@@ -9,11 +9,13 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 const fedPlacementVersion = 1
-const fedCodeNodeBusy = "node_busy" // terminal: no request or launch was created
+
+// terminal: no request or launch was created
 
 type fedPlacementCandidate struct {
 	Peer         string   `json:"peer"`
@@ -250,7 +252,7 @@ func handleFederationPlacement(w http.ResponseWriter, r *http.Request, req fedSp
 		}
 		settled := waitPlacementReceipt(r.Context(), queued)
 		row.Attempt = settled.State
-		if settled.State == db.FedOutboxRefused && strings.HasPrefix(settled.LastError, fedCodeNodeBusy+":") {
+		if settled.State == db.FedOutboxRefused && strings.HasPrefix(settled.LastError, core.FedCodeNodeBusy+":") {
 			row.Eligible = false
 			row.Reason = "receiver terminally refused: busy"
 			continue

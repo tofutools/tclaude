@@ -61,9 +61,6 @@ export const countText = (tasks) => {
   const done = tasks.filter((task) => task.status === 'done').length;
   return `${tasks.length} tasks${done ? `, ${done} done` : ''}`;
 };
-// isThread: there is a thread to speak of. A post has a state too for its tasks alone, and keeps
-// it when they are taken off.
-export const isThread = (state) => !!state && !(!state.replies && !state.done && !state.waits_for && !state.proposed);
 
 const toneOf = (task) => (task.status === 'done' ? 'done' : task.blocked || task.status === 'blocked' ? 'blocked' : task.assignee && task.status !== 'dropped' ? 'going' : 'quiet');
 const prText = ({ number, state }) => `PR #${number}${state ? `, ${state}` : ''}`;
@@ -107,16 +104,20 @@ function AllOver({ post, one, actions }) {
 const FEW = 2;
 
 // TaskLines is under a thread's first post. full is in the thread itself: all of them, with
-// what can be done about them. In a channel more than two are one line until it is clicked.
-export function TaskLines({ post, actions = null, full = false }) {
+// what can be done about them. In a channel more than two are one line until it is clicked, and prs,
+// the marks of the pull requests, stand beside them.
+export function TaskLines({ post, actions = null, full = false, prs = null }) {
   const tasks = useTasks(post.state);
   const [open, setOpen] = useState(false);
   const link = full && actions?.linkTask && !post.deleted_at;
   if (!tasks.length && !link && !(full && post.state?.prs?.length)) return null;
   const many = !full && tasks.length > FEW;
   return html`<div class=${`chat-tasks${full ? ' chat-tasks-full' : ''}`}>
-    ${many && html`<button data-ui-exempt type="button" class="chat-task-line chat-tasks-count" aria-expanded=${open} onClick=${() => setOpen(!open)}><span class="chat-task-mark" aria-hidden="true">☑</span> ${countText(tasks)} <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`}
-    ${tasks.length > 0 && (!many || open) && html`<ul aria-label="Tasks">${tasks.map((task) => html`<${TaskLine} key=${task.id} task=${task} onUnlink=${link ? () => actions.linkTask(post.id, task, false) : null} />`)}</ul>`}
+    <div class="chat-tasks-list">
+      ${many && html`<button data-ui-exempt type="button" class="chat-task-line chat-tasks-count" aria-expanded=${open} onClick=${() => setOpen(!open)}><span class="chat-task-mark" aria-hidden="true">☑</span> ${countText(tasks)} <span aria-hidden="true">${open ? '▴' : '▾'}</span></button>`}
+      ${tasks.length > 0 && (!many || open) && html`<ul aria-label="Tasks">${tasks.map((task) => html`<${TaskLine} key=${task.id} task=${task} onUnlink=${link ? () => actions.linkTask(post.id, task, false) : null} />`)}</ul>`}
+    </div>
+    ${!full && prs}
     ${full && !post.deleted_at && html`<${PRLines} post=${post} onUnlink=${link && actions.linkPR ? (pr) => actions.linkPR(post.id, pr, false) : null} />`}
     ${link && html`<div class="chat-tasks-foot"><${Button} size="sm" class="chat-task-add" onClick=${() => { linking.value = post; }}>＋ Link a task<//><${Button} size="sm" class="chat-task-add" onClick=${() => { creating.value = post; }}>＋ New task<//>${actions.linkPR && html`<${Button} size="sm" class="chat-task-add" onClick=${() => { linkingPR.value = post; }}>＋ Link a PR<//>`}
       ${allOver(tasks) && !post.state.done && !post.state.proposed && html`<${AllOver} post=${post} one=${tasks.length === 1} actions=${actions} />`}</div>`}

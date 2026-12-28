@@ -182,7 +182,7 @@ func awaitLifecycleTargetExit(target *lifecycleTarget, deadline time.Duration, l
 	if target == nil {
 		return softExitClosed
 	}
-	if waitForLifecycleTargetGone(target, softExitEscalationDeadline) {
+	if waitForLifecycleTargetGone(target, deadline) {
 		return softExitClosed
 	}
 	return escalateStuckSoftExitUnderLaunchLock(target, lifecycleAction, relatedEventID, reason)
@@ -333,8 +333,7 @@ func escalateStuckSoftExitUnderLaunchLock(target *lifecycleTarget, lifecycleActi
 	slog.Warn("soft exit did not close the pane; escalating to kill",
 		"conv", short8(target.convID), "session", target.sessionID,
 		"tmux_session", target.tmuxSession, "pane_id", target.paneID,
-		"pane_pid", probe.panePID, "deadline", softExitEscalationDeadline,
-		"reason", reason,
+		"pane_pid", probe.panePID, "reason", reason,
 		"pane_screen", softExitPaneScreenTail(target))
 
 	// Step 1: the identity-guarded tmux kill force-stop already uses.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A task's refs (tk_01ad0884): a task may link to several things at once,
@@ -196,17 +197,6 @@ func withAddedTaskRefs(r *http.Request, kind, refURL, label string, addRefs []st
 	return list[0].Kind, list[0].URL, list[0].Label, list[1:], nil
 }
 
-// taskboardRefPR is a pull request ref's status, the agent rows' PR shape
-// (presentedPRView): its number, state and title, its CI summary and its
-// reviews. Each is what the cache holds, and absent when it holds none.
-type taskboardRefPR struct {
-	Number  int              `json:"number,omitempty"`
-	State   string           `json:"state,omitempty"`
-	Title   string           `json:"title,omitempty"`
-	Checks  *prChecksSummary `json:"checks,omitempty"`
-	Reviews *prReviewSummary `json:"reviews,omitempty"`
-}
-
 // taskRefPRNumber is the number of a GitHub pull request or GitLab merge
 // request URL; ok is false for any other link.
 func taskRefPRNumber(rawURL string) (int, bool) {
@@ -228,7 +218,7 @@ func taskRefPRNumber(rawURL string) (int, bool) {
 // dashboard's ref lookup make, fill those caches. A board read adds none.
 //
 // whole adds each one's title and who reviewed it (taskboardShowsPRTitles).
-func stampTaskRefStatus(views []taskboardTaskView, whole bool) {
+func stampTaskRefStatus(views []core.TaskboardTaskView, whole bool) {
 	stampTaskRefTrackers(views)
 	var urls []string
 	for i := range views {
@@ -251,7 +241,7 @@ func stampTaskRefStatus(views []taskboardTaskView, whole bool) {
 				continue
 			}
 			key := prStateKey(ref.URL)
-			ref.PR = &taskboardRefPR{Number: n, State: states[key].state, Checks: checks[key], Reviews: reviews[key].counts()}
+			ref.PR = &core.TaskboardRefPR{Number: n, State: states[key].state, Checks: checks[key], Reviews: reviews[key].Counts()}
 			if whole {
 				ref.PR.Title, ref.PR.Reviews = titles[key], reviews[key]
 			}
@@ -264,14 +254,6 @@ func stampTaskRefStatus(views []taskboardTaskView, whole bool) {
 // node get neither, and nor does what is built for nobody in particular (a nil request).
 func taskboardShowsPRTitles(r *http.Request) bool {
 	return r != nil && callerIsHuman(r) && peerActionFromRequest(r) == nil && peerGrantFromRequest(r) == nil
-}
-
-// taskboardRefTracker is what a tracker said about a ref's issue at its
-// last lookup: its title and status, and when.
-type taskboardRefTracker struct {
-	Title     string `json:"title,omitempty"`
-	Status    string `json:"status,omitempty"`
-	FetchedAt string `json:"fetched_at,omitempty"`
 }
 
 // taskRefTrackerCacheKey is the git cache key of a ref's issue, "" for a
@@ -302,7 +284,7 @@ func saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status string) 
 		return
 	}
 	now := time.Now()
-	data, err := json.Marshal(taskboardRefTracker{Title: title, Status: status, FetchedAt: rfc3339(now)})
+	data, err := json.Marshal(core.TaskboardRefTracker{Title: title, Status: status, FetchedAt: rfc3339(now)})
 	if err != nil {
 		return
 	}
@@ -313,8 +295,8 @@ func saveTaskRefTracker(kind, refURL, resolvedURL, label, title, status string) 
 
 // stampTaskRefTrackers gives every tracker ref in views (not a pull request)
 // its issue's title and status from its last lookup, in one batch read.
-func stampTaskRefTrackers(views []taskboardTaskView) {
-	keyOf := map[*taskboardRef]string{}
+func stampTaskRefTrackers(views []core.TaskboardTaskView) {
+	keyOf := map[*core.TaskboardRef]string{}
 	var keys []string
 	for i := range views {
 		for _, ref := range views[i].Refs {
@@ -343,7 +325,7 @@ func stampTaskRefTrackers(views []taskboardTaskView) {
 		if row == nil {
 			continue
 		}
-		var info taskboardRefTracker
+		var info core.TaskboardRefTracker
 		if json.Unmarshal(row.Data, &info) == nil {
 			ref.Tracker = &info
 		}

@@ -6,6 +6,7 @@ import (
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // prepareLaunchCommand picks how the pane is forked (a fresh session, or a
@@ -94,7 +95,7 @@ func (f *spawnFocus) open(tmuxSession string) {
 }
 
 // launchedOutcome is the spawnOutcome of a launch that forked.
-func launchedOutcome(p spawnParams, label, convID, tmuxSession, focusMode string) *spawnOutcome {
-	return &spawnOutcome{AgentID: p.AgentID, ConvID: convID, Label: label, TmuxSession: tmuxSession, FocusMode: focusMode,
+func launchedOutcome(p spawnParams, label, convID, tmuxSession, focusMode string) *core.SpawnOutcome {
+	return &core.SpawnOutcome{AgentID: p.AgentID, ConvID: convID, Label: label, TmuxSession: tmuxSession, FocusMode: focusMode,
 		Harness: p.Harness, Model: p.Model, Effort: p.Effort}
 }

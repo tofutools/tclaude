@@ -165,7 +165,7 @@ func recreateMissingSavedPrompts(prompts []db.SavedPrompt) ([]string, *spawnFail
 		}
 		existing, err := db.GetSavedPrompt(p.Name)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if existing != nil {
 			if existing.Body != p.Body {
@@ -177,7 +177,7 @@ func recreateMissingSavedPrompts(prompts []db.SavedPrompt) ([]string, *spawnFail
 		if err := db.SaveSavedPrompt("", p); errors.Is(err, db.ErrPromptNameTaken) {
 			warnings = append(warnings, fmt.Sprintf("saved prompt %q already exists here — kept the local version", p.Name))
 		} else if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		} else {
 			warnings = append(warnings, fmt.Sprintf("imported saved prompt %q", p.Name))
 		}
@@ -192,11 +192,11 @@ func resolveSavedPromptRefs(refs []string) ([]string, *spawnFailure) {
 	for _, ref := range out {
 		p, err := db.GetSavedPrompt(ref)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if p == nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_prompt",
-				fmt.Sprintf("no saved prompt named %q", ref)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_prompt",
+				Msg: fmt.Sprintf("no saved prompt named %q", ref)}
 		}
 	}
 	return out, nil
@@ -211,11 +211,11 @@ func composeSavedPrompts(refs []string, brief string) (string, *spawnFailure) {
 	for _, ref := range refs {
 		p, err := db.GetSavedPrompt(ref)
 		if err != nil {
-			return "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if p == nil {
-			return "", &spawnFailure{http.StatusBadRequest, "invalid_prompt",
-				fmt.Sprintf("saved prompt %q does not name a prompt in the library", ref)}
+			return "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_prompt",
+				Msg: fmt.Sprintf("saved prompt %q does not name a prompt in the library", ref)}
 		}
 		if body := strings.TrimSpace(p.Body); body != "" {
 			parts = append(parts, body)
@@ -226,8 +226,8 @@ func composeSavedPrompts(refs []string, brief string) (string, *spawnFailure) {
 	}
 	msg := strings.Join(parts, "\n\n")
 	if !isValidInitialMessage(msg) {
-		return "", &spawnFailure{http.StatusBadRequest, "invalid_initial_message",
-			fmt.Sprintf("the selected saved prompts and initial message together exceed %d bytes", agentwire.MaxInitialMessageBytes)}
+		return "", &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_initial_message",
+			Msg: fmt.Sprintf("the selected saved prompts and initial message together exceed %d bytes", agentwire.MaxInitialMessageBytes)}
 	}
 	return msg, nil
 }

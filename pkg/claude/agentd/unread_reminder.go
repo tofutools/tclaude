@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -184,11 +185,11 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 		// Select and status-check the actual pane only after the other DB gate,
 		// keeping the check as close to injection as practical. As with first
 		// delivery, status can still change while the pane lock is awaited.
-		sess := pickNudgeSession(conv)
+		sess := core.PickNudgeSession(conv)
 		if sess == nil {
 			continue // offline — nothing to nudge; reconsider next tick
 		}
-		if !remindableStatus(sess.Status) || harnessStarting(sess, time.Now()) {
+		if !remindableStatus(sess.Status) || core.HarnessStarting(sess, time.Now()) {
 			continue // it works, or a dialog is up — look again next tick
 		}
 		// Command-input panes use the durable inbox rather than a prompt
@@ -217,17 +218,17 @@ func runUnreadReminderTickWith(now time.Time, st *unreadReminderState) {
 func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessage, now time.Time) bool {
 	unlock := lockNotices(conv)
 	defer unlock()
-	if anything, taken := noticeWaits(conv, sess, noticeNow()); anything || taken {
+	if anything, taken := noticeWaits(conv, sess, core.NoticeNow()); anything || taken {
 		return false
 	}
-	newest, gap := list[len(list)-1].ID, noticeGap() > 0
+	newest, gap := list[len(list)-1].ID, core.NoticeGap() > 0
 	last, _ := db.LastAgentNotice(conv)
 	if gap {
-		if err := db.SetAgentNotice(conv, newest, noticeNow()); err != nil {
+		if err := db.SetAgentNotice(conv, newest, core.NoticeNow()); err != nil {
 			slog.Warn("unread-reminder: the notice's time could not be stored", "error", err, "conv", conv)
 		}
 	}
-	text, told := withReactionNews(conv, unreadReminderText(list))
+	text, told := theChat.Notices.WithNews(conv, unreadReminderText(list))
 	// A number of its own: a harness that keeps the ids of what it was sent would
 	// take the message's own for a repeat.
 	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, text) {
@@ -292,7 +293,7 @@ func unreadReminderText(list []*db.AgentMessage) string {
 		m := list[0]
 		// Pasted into the recipient's pane like the nudge, so the sender is
 		// named only when the label is paste-safe.
-		if sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && pasteSafeLine(sender) {
+		if sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && core.PasteSafeLine(sender) {
 			return fmt.Sprintf(
 				"[system: reminder — unread agent message #%d from %s is still unread. read it with: tclaude agent inbox read %d]",
 				m.ID, sender, m.ID)
@@ -301,8 +302,8 @@ func unreadReminderText(list []*db.AgentMessage) string {
 			"[system: reminder — agent message #%d is still unread. read it with: tclaude agent inbox read %d]",
 			m.ID, m.ID)
 	}
-	if items, err := waitingItems(list); noticeGap() > 0 && err == nil && len(items) > 0 {
-		return summaryNotice("reminder — still unread: ", items, 0, noticeNow())
+	if items, err := waitingItems(list); core.NoticeGap() > 0 && err == nil && len(items) > 0 {
+		return summaryNotice("reminder — still unread: ", items, 0, core.NoticeNow())
 	}
 	return fmt.Sprintf(
 		"[system: reminder — you have %d unread agent messages (oldest #%d). list them with: tclaude agent inbox ls]",

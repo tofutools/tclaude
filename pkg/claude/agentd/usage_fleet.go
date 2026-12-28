@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // usage_fleet.go — fleet usage limits: one rule over spend summed across
@@ -226,7 +227,7 @@ func servePeerUsageSummary(w http.ResponseWriter, _ *http.Request, v *peerView, 
 var usageFleetExchange = func(ctx context.Context, peer *db.FederationPeer, method, uri string, body []byte) (int, []byte, error) {
 	rt := currentFederation()
 	if rt == nil {
-		return 0, nil, errPeerViewOffline
+		return 0, nil, core.ErrPeerViewOffline
 	}
 	header := http.Header{}
 	if body != nil {
@@ -307,7 +308,7 @@ func fetchUsageSummary(ctx context.Context, peer *db.FederationPeer) (usageNodeS
 	var out usageNodeSummary
 	status, body, err := usageFleetExchange(ctx, peer, http.MethodGet, "/api/usage/node-summary", nil)
 	if err != nil {
-		if errors.Is(err, errPeerViewOffline) || errors.Is(err, errPeerViewTimeout) {
+		if errors.Is(err, core.ErrPeerViewOffline) || errors.Is(err, errPeerViewTimeout) {
 			return out, errors.New("offline")
 		}
 		return out, err
@@ -479,7 +480,7 @@ func pollUsageFleet(now time.Time) {
 		peers = append(peers, p)
 	}
 	sort.Slice(peers, func(i, j int) bool { return peers[i].InstanceID < peers[j].InstanceID })
-	ctx, cancel := context.WithTimeout(context.Background(), 2*fedPeerViewTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*core.FedPeerViewTimeout)
 	defer cancel()
 	reads := readUsageFleetPeers(ctx, peers, usageFleetPollInterval/2, now)
 	self, selfErr := localUsageTotals(now)
@@ -825,7 +826,7 @@ func postUsageFleetEnforce(peer string, req usageFleetEnforceRequest) (*usageFle
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), fedPeerViewTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), core.FedPeerViewTimeout)
 	defer cancel()
 	status, resp, err := usageFleetExchange(ctx, p, http.MethodPost, "/api/usage/fleet-enforce", body)
 	if err != nil {

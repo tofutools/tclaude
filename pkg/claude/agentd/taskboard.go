@@ -19,6 +19,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Group task board (tcl-uzmtah, docs/taskboard.md): a short-term, ordered list
@@ -270,7 +271,7 @@ func handleTaskboardTask(access taskboardAccess, fn func(http.ResponseWriter, *h
 		// line in (taskboard_limits.go).
 		if access != taskboardReadAccess {
 			taskboardFillLanes(g)
-			chatLive.publish()
+			core.ChatLive.Publish()
 		}
 	}
 }
@@ -352,150 +353,6 @@ func taskTextForbidden(r rune, multiline bool) bool {
 
 // ---- wire shapes ----
 
-type taskboardRef struct {
-	Kind  string `json:"kind"`
-	URL   string `json:"url,omitempty"`
-	Label string `json:"label,omitempty"`
-	// Local marks an awb ref whose link is this node's awb server's (the
-	// configured agent.awb_proxy.url, which may be a local address). A move
-	// to another node sends the id instead (ID), and that node links it on
-	// its own awb server.
-	Local bool   `json:"local,omitempty"`
-	ID    string `json:"id,omitempty"`
-	// LinkNote says why a ref has no link (no awb server configured, a
-	// Linear workspace not yet known): set only when URL is empty
-	// (taskboard_reflinks.go).
-	LinkNote string `json:"link_note,omitempty"`
-	// PR is a GitHub pull request's or GitLab merge request's status, as
-	// the agent rows show it, from the same caches (taskboard_refs.go).
-	// Its title and who reviewed it are for the operator alone.
-	PR *taskboardRefPR `json:"pr,omitempty"`
-	// Tracker is a tracker issue's title and status at its last lookup.
-	Tracker *taskboardRefTracker `json:"tracker,omitempty"`
-}
-
-type taskboardTaskView struct {
-	ID          string `json:"id"`
-	Group       string `json:"group"`
-	Title       string `json:"title"`
-	Body        string `json:"body,omitempty"`
-	Stage       string `json:"stage"`
-	Status      string `json:"status"`
-	Rank        string `json:"rank"`
-	BlockReason string `json:"block_reason,omitempty"`
-	// BlockedOn is the task a blocked task waits on (block --on, add
-	// --blocks): closing it as done reopens this one.
-	BlockedOn string `json:"blocked_on,omitempty"`
-	// Process is the task's own choice of process against its board's
-	// default way of working: a template id, "none", or "" to follow the
-	// board (process_run_task.go).
-	Process string `json:"process,omitempty"`
-	// ProcessStart is the process run this write started for the task (add
-	// --process, or the task's way of working when it started), or why it
-	// could not start. Only on the answer to that write.
-	ProcessStart *taskProcessStart `json:"process_start,omitempty"`
-	Ref          *taskboardRef     `json:"ref,omitempty"`
-	// ResolveNotes are why a resolve_ref in this write linked a ref not:
-	// "<id>: <reason>" each (an add's or an edit's answer only).
-	ResolveNotes []string `json:"resolve_notes,omitempty"`
-	// Refs are all of the task's refs, Ref first (tk_01ad0884); [] without
-	// one, never absent: a node from before sends no refs at all, and that
-	// is how the dashboard tells it takes one ref only.
-	Refs      []*taskboardRef `json:"refs"`
-	DependsOn []string        `json:"depends_on"`
-	// Unmet lists the dependencies not yet done; an open task with any is
-	// queued.
-	Unmet []string `json:"unmet,omitempty"`
-	// Queued marks a task that waits: on its dependencies (Unmet), or in
-	// line for a full lane (QueuedFor). QueuedReason says why, for people:
-	// "waiting on tk_…" or "In progress is full, 1st in line".
-	Queued       bool   `json:"queued,omitempty"`
-	QueuedReason string `json:"queued_reason,omitempty"`
-	// QueuedFor is the full lane the task is in line for: in_progress or a
-	// custom column's slug (docs/taskboard.md "Limits"); QueuedPosition its
-	// place in that line, from 1, and QueuedAt when it got in line.
-	QueuedFor      string `json:"queued_for,omitempty"`
-	QueuedPosition int    `json:"queued_position,omitempty"`
-	QueuedAt       string `json:"queued_at,omitempty"`
-	// Limit is set on a write's answer only: the full lane the write met,
-	// and what came of it (queued, warned, over).
-	Limit *taskboardLimitNote `json:"limit,omitempty"`
-	// Assignee is the task's one assignee; absent when unassigned.
-	Assignee   *taskboardAgentRef `json:"assignee,omitempty"`
-	AssignedBy string             `json:"assigned_by,omitempty"`
-	AssignedAt string             `json:"assigned_at,omitempty"`
-	// Held marks a live task its assignee holds without starting it: it
-	// sits in its stage in the assignee's lane, not in progress
-	// (tk_3826822a). StartedAt is when a started one was started. A node
-	// that predates holding sends neither: its assigned tasks are started.
-	Held      bool   `json:"held,omitempty"`
-	StartedAt string `json:"started_at,omitempty"`
-	// Column is the custom column (its slug) a live task of stage next
-	// stands in, such as in-review; absent for none (tcl-plby5h). A task in
-	// a custom column never stalls.
-	Column string `json:"column,omitempty"`
-	// Questions are the questions asked on the task, in order, each with
-	// its state and answer (tk_8b2c86f7); OpenQuestions counts those still
-	// waiting on the operator. Question is a question task's own question
-	// (ask-operator <group>, tk_aa049a67): its first. Waiting marks a task
-	// whose asker is polling for an answer (ask-operator --wait) right now.
-	Questions     []*taskboardQuestionView `json:"questions,omitempty"`
-	OpenQuestions int                      `json:"open_questions,omitempty"`
-	Question      *taskboardQuestionView   `json:"question,omitempty"`
-	Waiting       bool                     `json:"waiting,omitempty"`
-	Outcome       string                   `json:"outcome,omitempty"`
-	OutcomeNote   string                   `json:"outcome_note,omitempty"`
-	Failures      int                      `json:"failures,omitempty"`
-	// Stalled marks an open task whose assignee has sat idle past
-	// taskboard.idle_grace without reporting; IdleSince is since when.
-	// Derived on read: a new turn or a report clears it.
-	Stalled   bool   `json:"stalled,omitempty"`
-	IdleSince string `json:"idle_since,omitempty"`
-	// Attachments are the task's files, in the order they were added.
-	Attachments []taskboardAttachmentView `json:"attachments,omitempty"`
-	// CommentCount counts the comments not deleted; LastEditedBy (with
-	// LastEditedByName for an agent) and LastEditedAt are the latest edit
-	// of the task's text, ref or dependencies (tcl-jipq70).
-	CommentCount     int    `json:"comment_count"`
-	LastEditedBy     string `json:"last_edited_by,omitempty"`
-	LastEditedByName string `json:"last_edited_by_name,omitempty"`
-	LastEditedAt     string `json:"last_edited_at,omitempty"`
-	CreatedBy        string `json:"created_by"`
-	CreatedByName    string `json:"created_by_name,omitempty"`
-	CreatedAt        string `json:"created_at"`
-	UpdatedAt        string `json:"updated_at"`
-	ClosedAt         string `json:"closed_at,omitempty"`
-	// ArchivedAt is when a closed task was archived (by hand or by the
-	// sweep); an archived task is on no list but ls --archived.
-	ArchivedAt string `json:"archived_at,omitempty"`
-	// URL is the task's dashboard link (taskboard_link.go), on show and
-	// add only, for a caller on this node: a linked node's caller could not
-	// open this node's dashboard listener.
-	URL string `json:"url,omitempty"`
-	// Kind is "epic" for an epic (a container of the board's tasks), absent
-	// for a task. ParentID is the epic a task is in.
-	Kind     string `json:"kind,omitempty"`
-	ParentID string `json:"parent_id,omitempty"`
-	// Progress counts an epic's children by where they stand (always set
-	// on an epic). CloseSuggestedAt is when its last open child closed:
-	// the board asks "close epic?" until it is closed or a child reopens.
-	Progress         *db.GroupTaskEpicProgress `json:"progress,omitempty"`
-	CloseSuggestedAt string                    `json:"close_suggested_at,omitempty"`
-	// Children are an epic's tasks, archived ones included, on show only.
-	Children []taskboardTaskView `json:"children,omitempty"`
-	// Threads are the chat threads that the task is on, those that the reader can read.
-	Threads []taskboardThreadView `json:"threads,omitempty"`
-}
-
-// taskboardAgentRef names an agent on the wire.
-type taskboardAgentRef struct {
-	AgentID string `json:"agent_id"`
-	Name    string `json:"name,omitempty"`
-	// Operator marks the operator of the board's node as the assignee
-	// (agent_id and name are "operator").
-	Operator bool `json:"operator,omitempty"`
-}
-
 // taskboardAgentName is an agent's display name, "" when unknown, and for one that would
 // pass for the operator.
 func taskboardAgentName(agentID string) string {
@@ -530,14 +387,7 @@ type taskboardEventView struct {
 	PreviousBody string                `json:"previous_body,omitempty"`
 }
 
-func rfc3339(t time.Time) string {
-	if t.IsZero() {
-		return ""
-	}
-	return t.UTC().Format(time.RFC3339)
-}
-
-func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]taskboardTaskView, error) {
+func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]core.TaskboardTaskView, error) {
 	var depIDs []string
 	for _, t := range tasks {
 		depIDs = append(depIDs, t.DependsOn...)
@@ -588,13 +438,13 @@ func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]tas
 		names[id] = taskboardAgentName(id)
 		return names[id]
 	}
-	out := make([]taskboardTaskView, 0, len(tasks))
+	out := make([]core.TaskboardTaskView, 0, len(tasks))
 	now := time.Now()
 	staller := newTaskboardStaller(now)
 	queues := taskboardQueueLines{}
 	var linker taskRefLinker // links the refs that have none stored
 	for _, t := range tasks {
-		v := taskboardTaskView{
+		v := core.TaskboardTaskView{
 			ID: t.ID, Group: group, Title: t.Title, Body: t.Body, Stage: t.Stage, Status: t.Status, Rank: t.Rank,
 			BlockReason: t.BlockReason, DependsOn: t.DependsOn, CreatedBy: t.CreatedBy,
 			CreatedAt: rfc3339(t.CreatedAt), UpdatedAt: rfc3339(t.UpdatedAt), ClosedAt: rfc3339(t.ClosedAt),
@@ -603,12 +453,12 @@ func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]tas
 		if v.DependsOn == nil {
 			v.DependsOn = []string{}
 		}
-		v.Refs = []*taskboardRef{}
+		v.Refs = []*core.TaskboardRef{}
 		for i, stored := range t.Refs() {
 			if stored.Kind == "" {
 				continue
 			}
-			ref := &taskboardRef{Kind: stored.Kind, URL: stored.URL, Label: stored.Label}
+			ref := &core.TaskboardRef{Kind: stored.Kind, URL: stored.URL, Label: stored.Label}
 			// A ref stored without a link (an awb id from before its server
 			// was known, a Linear id never looked up) is linked as it is read
 			// whenever its tracker's link can be known, and says why not.
@@ -642,9 +492,9 @@ func taskboardViews(r *http.Request, group string, tasks []*db.GroupTask) ([]tas
 		switch t.AssigneeID {
 		case "":
 		case db.OperatorAssignee:
-			v.Assignee = &taskboardAgentRef{AgentID: db.OperatorAssignee, Name: db.OperatorAssignee, Operator: true}
+			v.Assignee = &core.TaskboardAgentRef{AgentID: db.OperatorAssignee, Name: db.OperatorAssignee, Operator: true}
 		default:
-			v.Assignee = &taskboardAgentRef{AgentID: t.AssigneeID, Name: taskboardAgentName(t.AssigneeID)}
+			v.Assignee = &core.TaskboardAgentRef{AgentID: t.AssigneeID, Name: taskboardAgentName(t.AssigneeID)}
 		}
 		if t.AssigneeID != "" {
 			v.AssignedBy, v.AssignedAt = t.AssignedBy, rfc3339(t.AssignedAt)
@@ -699,7 +549,7 @@ func writeTaskboardTask(w http.ResponseWriter, r *http.Request, status int, g *d
 
 // writeTaskboardTaskLimit is writeTaskboardTask with the limit the write
 // met.
-func writeTaskboardTaskLimit(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask, note *taskboardLimitNote, started ...*taskProcessStart) {
+func writeTaskboardTaskLimit(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask, note *core.TaskboardLimitNote, started ...*core.TaskProcessStart) {
 	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -715,7 +565,7 @@ func writeTaskboardTaskLimit(w http.ResponseWriter, r *http.Request, status int,
 // writeTaskboardTaskLinked is writeTaskboardTask with the task's dashboard
 // link, for show and add: a caller on this node gets it, a linked node's
 // does not (its operator opens the task from its own dashboard).
-func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask, note *taskboardLimitNote, started ...*taskProcessStart) {
+func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int, g *db.AgentGroup, t *db.GroupTask, note *core.TaskboardLimitNote, started ...*core.TaskProcessStart) {
 	views, err := taskboardViews(r, g.Name, []*db.GroupTask{t})
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
@@ -726,7 +576,7 @@ func writeTaskboardTaskLinked(w http.ResponseWriter, r *http.Request, status int
 		views[0].ProcessStart = started[0]
 	}
 	views[0].ResolveNotes = refResolveNotes(r)
-	stampTaskThreads(r, views)
+	theChat.Reads.StampTasks(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}
@@ -869,7 +719,7 @@ func awbBaseURL() string {
 
 // linkLocalAWBRef links a link-less awb ref (its label the id) on the awb
 // server at base, and marks a ref linked there as Local, with its id.
-func linkLocalAWBRef(ref *taskboardRef, base string) {
+func linkLocalAWBRef(ref *core.TaskboardRef, base string) {
 	if base == "" {
 		return
 	}
@@ -1007,13 +857,13 @@ func handleTaskboardList(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	stampTaskThreads(r, views)
+	theChat.Reads.StampTasks(r, views)
 	lock, err := db.GetTaskboardLock(g.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	columns, err := taskboardColumnViews(g)
+	columns, err := core.TaskboardColumnViews(g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -1346,7 +1196,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 	var thread *db.ChatPost
 	var linker chatCaller
 	if body.Thread != "" {
-		if linker, thread, ok = taskboardNewTaskThread(w, r, body.Thread); !ok {
+		if linker, thread, ok = theChat.Reads.TaskThread(w, r, body.Thread); !ok {
 			return
 		}
 	}
@@ -1416,7 +1266,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		}
 		pushOperatorQuestion(r, g.Name, q)
 	}
-	var started *taskProcessStart
+	var started *core.TaskProcessStart
 	if process != "" {
 		if err := db.SetGroupTaskProcess(t.ID, process); err != nil {
 			slog.Warn("taskboard: record the task's process", "task", t.ID, "error", err)
@@ -1437,7 +1287,7 @@ func handleTaskboardCreate(w http.ResponseWriter, r *http.Request, g *db.AgentGr
 		n := newTaskboardNotice(r, g, t, boardopts.EventAssigned)
 		if assignee != self {
 			setAuditTargetConv(r, assigneeConv)
-			if note.queued() && t.QueuedFor == db.QueueLaneInProgress {
+			if note.Queued() && t.QueuedFor == db.QueueLaneInProgress {
 				subject, text := taskboardQueuedNote(g, t, by, note)
 				sent = n.mail(boardopts.RecipientAssignee, assignee, assigneeConv, subject, taskboardWithNote(r, by, words, text))
 			} else if !t.Started() {
@@ -1477,7 +1327,7 @@ func handleTaskboardShow(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	stampTaskThreads(r, views)
+	theChat.Reads.StampTasks(r, views)
 	if taskboardPeerAuthor(r) == "" {
 		views[0].URL = taskboardTaskURL(g.Name, t.ID)
 	}
@@ -1666,7 +1516,7 @@ func handleTaskboardEdit(w http.ResponseWriter, r *http.Request, t *db.GroupTask
 		return
 	}
 	setAuditDetail(r, "edited "+t.ID)
-	var started *taskProcessStart
+	var started *core.TaskProcessStart
 	if body.Process != nil {
 		if err := db.SetGroupTaskProcess(out.ID, *body.Process); err != nil {
 			writeError(w, http.StatusInternalServerError, "db", err.Error())

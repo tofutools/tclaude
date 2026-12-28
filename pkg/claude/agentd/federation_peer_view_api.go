@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func registerFederationPeerViewRoutes(mux *http.ServeMux) {
@@ -75,14 +76,14 @@ func handleFederationPeerAgentViews(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.Method == http.MethodPost {
 		setAuditDetail(r, "peer="+peer.InstanceID+" "+in.Policy)
-		tellingOfLinkChannels.Lock() // a message that is being made says who comes in
+		core.TellingOfLinkChannels.Lock() // a message that is being made says who comes in
 		err := db.SetFederationPeerAgentViews(peer.InstanceID, in.Policy)
-		tellingOfLinkChannels.Unlock()
+		core.TellingOfLinkChannels.Unlock()
 		if err != nil {
 			writeError(w, http.StatusServiceUnavailable, "io", "could not save the agent view policy")
 			return
 		}
-		tellOfLinkChannelsSoon()
+		core.TellOfLinkChannelsSoon()
 	}
 	policy, err := db.GetFederationPeerAgentViews(peer.InstanceID)
 	if err != nil {

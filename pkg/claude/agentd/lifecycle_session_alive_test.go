@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // listSessionsTmux swaps only what lifecycleSessionAlive touches: a
@@ -100,6 +101,6 @@ func TestLifecycleSessionAlive_DeadServerIsKnownOffline(t *testing.T) {
 // could in principle carry arbitrary stderr.
 func TestTmuxServerNotRunning_TimeoutStaysUnknown(t *testing.T) {
 	assert.False(t, tmuxServerNotRunning(
-		fmt.Errorf("%w after %s: no server running on /tmp/x", errTmuxCommandTimeout, time.Second)))
+		fmt.Errorf("%w after %s: no server running on /tmp/x", core.ErrTmuxCommandTimeout, time.Second)))
 	assert.False(t, tmuxServerNotRunning(nil))
 }

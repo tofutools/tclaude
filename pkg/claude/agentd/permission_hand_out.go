@@ -255,7 +255,7 @@ func mayHandOut(w http.ResponseWriter, r *http.Request, caller, perm string, ref
 	if caller == "" || refusal == nil || shownRightsOf(r).named && operatorApprovedRequest(r, caller) {
 		return true
 	}
-	return askToHandOut(w, r, caller, perm, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, says)
+	return askToHandOut(w, r, caller, perm, &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: refusal.Error()}, says)
 }
 
 // askToHandOut asks the operator for what caller may not give by itself, when the request says

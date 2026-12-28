@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -34,7 +35,7 @@ func TestDashboardPeerDownloadStagesAndStreamsUnderUnrestrictedTrust(t *testing.
 		req := httptest.NewRequest(method, uri, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		PeerViewHandler(id.ID()).ServeHTTP(rec, req)
-		require.LessOrEqual(t, rec.Body.Len(), fedPeerViewResponseBodyLimit, "every reply must fit one peer-view exchange")
+		require.LessOrEqual(t, rec.Body.Len(), core.FedPeerViewResponseBodyLimit, "every reply must fit one peer-view exchange")
 		return rec
 	}
 	previousStage, previousChunk := stagePeerDownload, fetchPeerDownloadChunk

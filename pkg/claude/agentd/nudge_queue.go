@@ -1,18 +1,15 @@
 package agentd
 
 import (
-	"errors"
-	"fmt"
-	"net/http"
 	"os"
 	"strings"
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
-
-const regularAgentMessageQueueLimit = 10
 
 // Async, per-target nudge delivery (JOH-310).
 //
@@ -100,7 +97,7 @@ func queueRegularAgentMessage(m *db.AgentMessage) (id int64, pending int, err er
 	if id, pending, handled, err := queueLocalHomeMail(m, nil); handled || err != nil {
 		return id, pending, err
 	}
-	id, pending, err = db.InsertAgentMessageBounded(m, regularAgentMessageQueueLimit)
+	id, pending, err = db.InsertAgentMessageBounded(m, core.RegularAgentMessageQueueLimit)
 	if err == nil {
 		enqueueDeliveryForConv(m.ToConv)
 	}
@@ -111,7 +108,7 @@ func queueRegularAgentMessageWithAttachments(m *db.AgentMessage, attachments []d
 	if id, pending, handled, err := queueLocalHomeMail(m, attachments); handled || err != nil {
 		return id, pending, err
 	}
-	id, pending, err = db.InsertAgentMessageWithAttachmentsBounded(m, attachments, regularAgentMessageQueueLimit)
+	id, pending, err = db.InsertAgentMessageWithAttachmentsBounded(m, attachments, core.RegularAgentMessageQueueLimit)
 	if err == nil {
 		enqueueDeliveryForConv(m.ToConv)
 	}
@@ -121,11 +118,11 @@ func queueRegularAgentMessageWithAttachments(m *db.AgentMessage, attachments []d
 // queueAgentMail queues one recipient's copy of an agent's mail, with the stored files
 // under names of its own, so that each goes with its message. The daemon stores only
 // bytes that the sender's command read and never opens a sender's path.
-func queueAgentMail(m *db.AgentMessage, files *chatPostFiles) (id int64, pending int, err error) {
-	if len(files.stored) == 0 {
+func queueAgentMail(m *db.AgentMessage, files chatseam.PostFiles) (id int64, pending int, err error) {
+	if len(files.Stored()) == 0 {
 		return queueRegularAgentMessage(m)
 	}
-	attachments, dir, err := files.forMessage()
+	attachments, dir, err := filesForMessage(files.Stored())
 	if err != nil {
 		return 0, 0, err
 	}
@@ -142,28 +139,7 @@ func messageInChat(fromConv, subject string) *db.AgentMessageChat {
 	if cfg, _ := config.Load(); !cfg.ChatEnabled() {
 		return nil
 	}
-	return &db.AgentMessageChat{Post: db.NewChatPost{AuthorName: chatAgentName(fromConv), Title: strings.TrimSpace(subject)}}
-}
-
-func agentMessageQueueFull(err error) (*db.AgentMessageQueueFullError, bool) {
-	var full *db.AgentMessageQueueFullError
-	ok := errors.As(err, &full)
-	return full, ok
-}
-
-func queueFullHint(pending, limit int) string {
-	return fmt.Sprintf("target message backlog is full (%d/%d unprocessed regular messages); no message was queued. Wait for the target to process or read pending messages, then retry", pending, limit)
-}
-
-func writeQueueFull(w http.ResponseWriter, target string, full *db.AgentMessageQueueFullError) {
-	writeJSON(w, http.StatusTooManyRequests, map[string]any{
-		"error":     queueFullHint(full.Pending, full.Limit),
-		"code":      "queue_full",
-		"target":    target,
-		"pending":   full.Pending,
-		"limit":     full.Limit,
-		"retryable": true,
-	})
+	return &db.AgentMessageChat{Post: db.NewChatPost{AuthorName: core.ChatAgentName(fromConv), Title: strings.TrimSpace(subject)}}
 }
 
 // enqueueDeliveryForConv routes a recipient conv-id to the right drain(s): the

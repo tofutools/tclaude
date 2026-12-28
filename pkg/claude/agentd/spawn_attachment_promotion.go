@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
@@ -58,7 +59,7 @@ func promoteSpawnAttachments(
 			cleanup()
 			return nil, func() {}, fmt.Errorf("attachment %d: %w", i, err)
 		}
-		name := uniqueAttachmentName(sanitizeAttachmentFilename(filepath.Base(stagedPath)), used)
+		name := core.UniqueAttachmentName(core.SanitizeAttachmentFilename(filepath.Base(stagedPath)), used)
 		destination := filepath.Join(batchDir, name)
 		dest, createErr := os.OpenFile(destination, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 		if createErr != nil {
@@ -66,7 +67,7 @@ func promoteSpawnAttachments(
 			cleanup()
 			return nil, func() {}, fmt.Errorf("attachment %d: create private copy: %w", i, createErr)
 		}
-		_, copyErr := io.Copy(dest, io.LimitReader(source, spawnAttachmentMaxFileBytes+1))
+		_, copyErr := io.Copy(dest, io.LimitReader(source, core.SpawnAttachmentMaxFileBytes+1))
 		sourceCloseErr := source.Close()
 		destCloseErr := dest.Close()
 		if copyErr != nil || sourceCloseErr != nil || destCloseErr != nil {
@@ -78,7 +79,7 @@ func promoteSpawnAttachments(
 			)
 		}
 		info, statErr := os.Stat(destination)
-		if statErr != nil || info.Size() > spawnAttachmentMaxFileBytes {
+		if statErr != nil || info.Size() > core.SpawnAttachmentMaxFileBytes {
 			cleanup()
 			return nil, func() {}, fmt.Errorf(
 				"attachment %d: private copy exceeds upload limit or is unreadable",

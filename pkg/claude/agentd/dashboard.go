@@ -154,7 +154,7 @@ func registerDashboardRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/taskboard/context", asDashboardHuman(handleTaskboardContext))
 	registerDashboardTaskboardRoutes(mux)
 	// The chat, as the operator.
-	registerDashboardChatRoutes(mux)
+	theChat.Routes.RegisterDashboard(mux, dashboardProcessRoute)
 	registerDashboardAboutRoutes(mux)
 	// Groups › Processes "+ start process" (G3) starts a group-scoped run.
 	mux.HandleFunc("POST /v1/process/runs", dashboardProcessRoute(handleProcessRuns))

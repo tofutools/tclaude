@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // openmrs_test.go covers the Open MRs poller's pure pieces and its lifecycle
@@ -70,7 +71,7 @@ func TestAuthoredOpenMRItem_MapsAMergeRequestOntoAFooterRow(t *testing.T) {
 		"the list query names no reviewer states, so the change request is GitLab's verdict alone")
 	assert.True(t, item.Reviews.ReviewersKnown)
 	require.Len(t, item.Reviews.Reviewers, 2, "the approvers are the reviewer rows")
-	assert.Equal(t, prReviewer{Login: "ann", State: "approved", URL: testMRBase + "/ann"}, item.Reviews.Reviewers[0])
+	assert.Equal(t, core.PrReviewer{Login: "ann", State: "approved", URL: testMRBase + "/ann"}, item.Reviews.Reviewers[0])
 	assert.Equal(t, "2026-11-02T10:00:00Z", item.UpdatedAt)
 
 	t.Run("no approvals is zero, whatever the project requires", func(t *testing.T) {
@@ -608,7 +609,7 @@ func TestAuthoredOpenMRsSnapshot_HidesListsReadWithAnotherToken(t *testing.T) {
 func TestStampOpenMRReviews_AProjectTabTakesAnAgentsBadgeReviews(t *testing.T) {
 	setupTestDB(t)
 	url := testMRBase + "/acme/sub/app/-/merge_requests/9"
-	own := &prReviewSummary{Approved: 1, ReviewersKnown: true}
+	own := &core.PrReviewSummary{Approved: 1, ReviewersKnown: true}
 	view := &dashboardAuthoredOpenMRs{Projects: []dashboardOpenMRProject{{
 		Project: "acme/sub/app",
 		Items: []dashboardAuthoredOpenPR{
@@ -616,7 +617,7 @@ func TestStampOpenMRReviews_AProjectTabTakesAnAgentsBadgeReviews(t *testing.T) {
 			{Number: 10, URL: testMRBase + "/acme/sub/app/-/merge_requests/10", Reviews: own},
 		},
 	}}}
-	badge := &prReviewSummary{Approved: 1, ChangesRequested: 1, ReviewersKnown: true}
+	badge := &core.PrReviewSummary{Approved: 1, ChangesRequested: 1, ReviewersKnown: true}
 	agents := []dashboardAgent{{repoLinksView: repoLinksView{BranchPRURL: url + "/diffs", BranchReviews: badge}}}
 	stampOpenMRReviews(view, agents)
 	assert.Same(t, badge, view.Projects[0].Items[0].Reviews, "the agent's badge, matched by the merge request, not the URL's spelling")

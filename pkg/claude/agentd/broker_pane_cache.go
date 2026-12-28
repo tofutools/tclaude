@@ -33,7 +33,7 @@ import (
 // a live pane is exactly the fallback case.
 
 // brokerPaneListFormat is the list-panes format the cache reads. Change it
-// together with the simulator's model of it in pkg/testharness.
+// together with the simulator's model of it in pkg/testdata/testharness.
 const brokerPaneListFormat = "#{session_name}|#{pane_id}|#{pane_pid}|#{pane_dead}|#{@tclaude_exit_generation}"
 
 // brokerPaneCacheTTL bounds how stale the shared table may be. Within it a

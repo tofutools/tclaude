@@ -9,10 +9,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 // Scenario: the operator turns one of the chat's switches off and one on while the dashboard is open. The next
@@ -155,7 +155,7 @@ func TestChatMarks_CountedAgainOnlyAfterAChange(t *testing.T) {
 func TestChatMarks_WorkedOutOnceForAll(t *testing.T) {
 	h := flowtest.NewChatFlow(t)
 	h.Say(flowtest.ChatAnn, "one")
-	count, restore := agentd.CountChatUnreadForTest()
+	count, restore := chat.CountChatUnreadForTest()
 	t.Cleanup(restore)
 	unread := func() int {
 		t.Helper()

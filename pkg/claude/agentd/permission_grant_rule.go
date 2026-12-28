@@ -456,7 +456,7 @@ func reapplyHeldBackFailure(caller, agentID string, parts reapplyGrantParts, pla
 	}
 	convID, err := db.CurrentConvForAgent(agentID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "read the agent: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "read the agent: " + err.Error()}
 	}
 	var opens []conferredGrant
 	for _, change := range plan.Changes {
@@ -465,12 +465,12 @@ func reapplyHeldBackFailure(caller, agentID string, parts reapplyGrantParts, pla
 		}
 		more, err := heldBackGrants(convID, change.Slug, change.Want)
 		if err != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		opens = append(opens, more...)
 	}
 	if err := checkHeldBack(caller, grantConferee{agentID: agentID}, opens); err != nil {
-		return handOut.collect(&spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}, sayHeldBack(who, opens))
+		return handOut.collect(&spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()}, sayHeldBack(who, opens))
 	}
 	return nil
 }

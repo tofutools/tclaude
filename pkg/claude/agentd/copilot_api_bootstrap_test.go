@@ -497,19 +497,12 @@ func TestTheCopilotAPIReconnectIssuesNoMutatingCall(t *testing.T) {
 	}
 }
 
-// copilotAPISymbolFiles returns the non-test files in this package that name
+// copilotAPISymbolFiles returns the non-test files of the daemon that name
 // the qualified selector pkg.Symbol.
 func copilotAPISymbolFiles(t *testing.T, guarded copilotAPIGuardedSelector) []string {
 	t.Helper()
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
-
 	var files []string
-	for _, entry := range entries {
-		name := entry.Name()
-		if entry.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
+	for _, name := range daemonSourceFiles(t) {
 		source, err := os.ReadFile(name)
 		require.NoError(t, err)
 		fset := token.NewFileSet()

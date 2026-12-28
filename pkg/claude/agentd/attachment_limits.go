@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -97,31 +98,12 @@ func (s attachmentLimitSpec) format() string {
 // show renders one value of the limit.
 func (s attachmentLimitSpec) show(n int64) string {
 	if s.bytes {
-		return formatAttachmentBytes(n)
+		return core.FormatAttachmentBytes(n)
 	}
 	if n == 1 {
 		return "1 file"
 	}
 	return fmt.Sprintf("%d files", n)
-}
-
-// formatAttachmentBytes renders n in the largest binary unit it reaches, and
-// adds the exact count when that unit rounds it: a quota message whose use and
-// limit read the same would explain nothing.
-func formatAttachmentBytes(n int64) string {
-	for _, u := range []struct {
-		size int64
-		name string
-	}{{common.TB, "TiB"}, {common.GB, "GiB"}, {common.MB, "MiB"}, {common.KB, "KiB"}} {
-		if n < u.size {
-			continue
-		}
-		if n%u.size == 0 {
-			return fmt.Sprintf("%d %s", n/u.size, u.name)
-		}
-		return fmt.Sprintf("%.1f %s (%d bytes)", float64(n)/float64(u.size), u.name, n)
-	}
-	return fmt.Sprintf("%d bytes", n)
 }
 
 // resolvedAttachmentLimits is the outcome of resolveAttachmentLimits.
@@ -210,11 +192,6 @@ func (r resolvedAttachmentLimits) apply(out io.Writer) {
 	slog.Info("attachment limits", attrs...)
 }
 
-// attachmentQuotaError is an upload refused by one or more limits.
-type attachmentQuotaError struct{ msg string }
-
-func (e *attachmentQuotaError) Error() string { return e.msg }
-
 // check returns an attachmentQuotaError naming every limit that storing
 // incoming on top of used would pass, or nil.
 func (l attachmentLimits) check(used, incoming attachmentLimits) error {
@@ -233,6 +210,6 @@ func (l attachmentLimits) check(used, incoming attachmentLimits) error {
 	if len(hit) == 0 {
 		return nil
 	}
-	return &attachmentQuotaError{msg: "attachment storage quota is full: " + strings.Join(hit, "; ") +
+	return &core.AttachmentQuotaError{Msg: "attachment storage quota is full: " + strings.Join(hit, "; ") +
 		". Delete older message attachments first, or have the limit raised."}
 }

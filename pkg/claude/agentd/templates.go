@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/cronexpr"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Group templates — reusable blueprints for instantiating a working
@@ -370,11 +371,11 @@ func availableHint(kind string, names []string) string {
 func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure) {
 	name := strings.TrimSpace(body.Name)
 	if err := validateGroupName(name); err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "template name: " + err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "template name: " + err.Error()}
 	}
 	ctx, err := normalizeGroupContext(body.DefaultContext)
 	if err != nil {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: err.Error()}
 	}
 	t := &db.GroupTemplate{
 		Name:              name,
@@ -387,33 +388,33 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	for i, a := range body.Agents {
 		an := strings.TrimSpace(a.Name)
 		if an == "" {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("agent #%d: name is required", i+1)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("agent #%d: name is required", i+1)}
 		}
 		if strings.ContainsAny(an, "/\\") {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("agent %q: name must not contain slashes", an)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("agent %q: name must not contain slashes", an)}
 		}
 		for _, r := range an {
 			if r < 0x20 || r == 0x7f {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-					fmt.Sprintf("agent %q: name must not contain control characters", an)}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+					Msg: fmt.Sprintf("agent %q: name must not contain control characters", an)}
 			}
 		}
 		if an == "all" {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				`agent name "all" is reserved — it is the work_pattern broadcast target`}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: `agent name "all" is reserved — it is the work_pattern broadcast target`}
 		}
 		if seenNames[an] {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("duplicate agent name %q — each agent in a template needs a distinct name", an)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("duplicate agent name %q — each agent in a template needs a distinct name", an)}
 		}
 		seenNames[an] = true
 
 		im := strings.TrimSpace(a.InitialMessage)
 		if !isValidInitialMessage(im) {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("agent %q: initial_message must be at most %d characters; newlines and tabs "+
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("agent %q: initial_message must be at most %d characters; newlines and tabs "+
 					"are allowed but other control characters are not", an, agentwire.MaxInitialMessageBytes)}
 		}
 
@@ -430,8 +431,8 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 		if a.ProfileInline != nil {
 			p, fail := buildInlineProfileFromJSON(*a.ProfileInline)
 			if fail != nil {
-				return nil, &spawnFailure{fail.Status, fail.Kind,
-					fmt.Sprintf("agent %q: %s", an, fail.Msg)}
+				return nil, &spawnFailure{Status: fail.Status, Kind: fail.Kind,
+					Msg: fmt.Sprintf("agent %q: %s", an, fail.Msg)}
 			}
 			inline = p
 		}
@@ -445,11 +446,11 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 		if roleRef != "" {
 			rl, err := db.GetRole(roleRef)
 			if err != nil {
-				return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+				return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 			}
 			if rl == nil {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_role",
-					fmt.Sprintf("agent %q: role_ref %q does not name a role in the role library — %s. "+
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_role",
+					Msg: fmt.Sprintf("agent %q: role_ref %q does not name a role in the role library — %s. "+
 						"Create it first (`tclaude agent roles create`, needs roles.manage) or clear role_ref.",
 						an, roleRef, availableHint("roles", knownRoleNames()))}
 			}
@@ -473,12 +474,12 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 		// Wave (JOH-244): the agent's staged-spawn wave. Non-negative; a sanity
 		// cap keeps a typo from scheduling an absurd number of deferred beats.
 		if a.Wave < 0 {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("agent %q: wave must be >= 0", an)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("agent %q: wave must be >= 0", an)}
 		}
 		if a.Wave > maxWaveNumber {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("agent %q: wave must be <= %d", an, maxWaveNumber)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("agent %q: wave must be <= %d", an, maxWaveNumber)}
 		}
 
 		t.Agents = append(t.Agents, db.GroupTemplateAgent{
@@ -507,25 +508,25 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	// a sanity bound, far above any real choreography.
 	const maxWorkPatternSteps = 32
 	if len(body.WorkPattern) > maxWorkPatternSteps {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("work_pattern: at most %d steps", maxWorkPatternSteps)}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("work_pattern: at most %d steps", maxWorkPatternSteps)}
 	}
 	for i, e := range body.WorkPattern {
 		sendTo := strings.TrimSpace(e.SendTo)
 		if sendTo != "all" && !seenNames[sendTo] {
 			targets := append([]string{`"all"`}, slices.Sorted(maps.Keys(seenNames))...)
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("work_pattern step #%d: send_to %q must be \"all\" (broadcast) or one of the "+
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("work_pattern step #%d: send_to %q must be \"all\" (broadcast) or one of the "+
 					"roster agent names — valid targets: %s", i+1, sendTo, strings.Join(targets, ", "))}
 		}
 		val := strings.TrimSpace(e.Value)
 		if val == "" {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("work_pattern step #%d: value is required", i+1)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("work_pattern step #%d: value is required", i+1)}
 		}
 		if !isValidInitialMessage(val) {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("work_pattern step #%d: value must be at most %d characters; newlines and tabs "+
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("work_pattern step #%d: value must be at most %d characters; newlines and tabs "+
 					"are allowed but other control characters are not", i+1, agentwire.MaxInitialMessageBytes)}
 		}
 		t.WorkPattern = append(t.WorkPattern, db.WorkPatternEntry{SendTo: sendTo, Value: val})
@@ -540,8 +541,8 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	// phase cap is a sanity bound, far above any real quest plan.
 	const maxProcessPhases = 64
 	if len(body.Process) > maxProcessPhases {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("process: at most %d phases", maxProcessPhases)}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("process: at most %d phases", maxProcessPhases)}
 	}
 	phases, fail := buildProcessFromJSON(body.Process)
 	if fail != nil {
@@ -552,7 +553,7 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	// Wave max-wait (JOH-244): the per-template cap on how long a wave gate
 	// waits for the prior wave to settle. Non-negative; 0 = built-in default.
 	if body.WaveMaxWait < 0 {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg", "wave_max_wait must be >= 0 (seconds)"}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: "wave_max_wait must be >= 0 (seconds)"}
 	}
 	t.WaveMaxWait = body.WaveMaxWait
 
@@ -563,11 +564,11 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	if len(body.OwnerScopes) > 0 {
 		raw, err := json.Marshal(body.OwnerScopes)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_owner_scopes", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_owner_scopes", Msg: err.Error()}
 		}
 		canonical, err := canonicalOwnerScopes(string(raw))
 		if err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_owner_scopes", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_owner_scopes", Msg: err.Error()}
 		}
 		t.OwnerScopesJSON = canonical
 	}
@@ -578,12 +579,12 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	if body.Taskboard != nil {
 		clean, warnings := sanitizeTaskboardSetup(body.Taskboard, nil)
 		if len(warnings) > 0 {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_taskboard", strings.Join(warnings, "; ")}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_taskboard", Msg: strings.Join(warnings, "; ")}
 		}
 		if clean != nil {
 			raw, err := json.Marshal(clean)
 			if err != nil {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_taskboard", err.Error()}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_taskboard", Msg: err.Error()}
 			}
 			t.TaskboardJSON = string(raw)
 		}
@@ -613,13 +614,13 @@ func buildProcessFromJSON(in []processPhaseJSON) ([]db.ProcessPhase, *spawnFailu
 	for i, ph := range in {
 		name := strings.TrimSpace(ph.Name)
 		if name == "" {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("process phase #%d: name is required", i+1)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("process phase #%d: name is required", i+1)}
 		}
 		key := strings.ToLower(name)
 		if seen[key] {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("duplicate process phase name %q — phase names must be unique (case-insensitive)", name)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("duplicate process phase name %q — phase names must be unique (case-insensitive)", name)}
 		}
 		seen[key] = true
 
@@ -627,8 +628,8 @@ func buildProcessFromJSON(in []processPhaseJSON) ([]db.ProcessPhase, *spawnFailu
 		for _, r := range ph.Roles {
 			r = strings.TrimSpace(r)
 			if r == "" {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-					fmt.Sprintf("process phase %q: a role entry is empty — remove it or name a role", name)}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+					Msg: fmt.Sprintf("process phase %q: a role entry is empty — remove it or name a role", name)}
 			}
 			roles = append(roles, r)
 		}
@@ -663,31 +664,31 @@ const rhythmRoleAll = "all"
 func buildRhythmsFromJSON(in []rhythmJSON) ([]db.Rhythm, *spawnFailure) {
 	out := []db.Rhythm{}
 	if len(in) > maxRhythms {
-		return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-			fmt.Sprintf("rhythms: at most %d", maxRhythms)}
+		return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+			Msg: fmt.Sprintf("rhythms: at most %d", maxRhythms)}
 	}
 	seen := map[string]bool{}
 	for i, rh := range in {
 		name := strings.TrimSpace(rh.Name)
 		if name == "" {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("rhythm #%d: name is required", i+1)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("rhythm #%d: name is required", i+1)}
 		}
 		if err := validateCronName(name); err != nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("rhythm %q: %s", name, err.Error())}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("rhythm %q: %s", name, err.Error())}
 		}
 		key := strings.ToLower(name)
 		if seen[key] {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("duplicate rhythm name %q — rhythm names must be unique (case-insensitive)", name)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("duplicate rhythm name %q — rhythm names must be unique (case-insensitive)", name)}
 		}
 		seen[key] = true
 
 		body := strings.TrimSpace(rh.Body)
 		if body == "" {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("rhythm %q: body is required (the message the nudge sends)", name)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("rhythm %q: body is required (the message the nudge sends)", name)}
 		}
 
 		cronSpec := strings.TrimSpace(rh.CronExpr)
@@ -695,25 +696,25 @@ func buildRhythmsFromJSON(in []rhythmJSON) ([]db.Rhythm, *spawnFailure) {
 		var intervalSeconds int64
 		switch {
 		case cronSpec != "" && intervalSpec != "":
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("rhythm %q: interval and cron_expr are mutually exclusive — pick one schedule mode", name)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("rhythm %q: interval and cron_expr are mutually exclusive — pick one schedule mode", name)}
 		case cronSpec == "" && intervalSpec == "":
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-				fmt.Sprintf("rhythm %q: one of interval / cron_expr is required", name)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+				Msg: fmt.Sprintf("rhythm %q: one of interval / cron_expr is required", name)}
 		case cronSpec != "":
 			if err := cronexpr.Validate(cronSpec); err != nil {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-					fmt.Sprintf("rhythm %q: %s", name, err.Error())}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+					Msg: fmt.Sprintf("rhythm %q: %s", name, err.Error())}
 			}
 		default:
 			d, err := time.ParseDuration(intervalSpec)
 			if err != nil {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-					fmt.Sprintf("rhythm %q: interval must be a Go duration like 10m / 1h / 30s; got %q", name, rh.Interval)}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+					Msg: fmt.Sprintf("rhythm %q: interval must be a Go duration like 10m / 1h / 30s; got %q", name, rh.Interval)}
 			}
 			if d < 30*time.Second {
-				return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
-					fmt.Sprintf("rhythm %q: interval must be >= 30s (the scheduler tick interval)", name)}
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg",
+					Msg: fmt.Sprintf("rhythm %q: interval must be >= 30s (the scheduler tick interval)", name)}
 			}
 			intervalSeconds = int64(d.Seconds())
 		}
@@ -781,7 +782,7 @@ func httpTemplateOwnerScopesGate(w http.ResponseWriter, r *http.Request) templat
 	return func() *spawnFailure {
 		for _, slug := range templateOwnerScopesSlugs {
 			if _, ok := requirePermission(w, r, slug); !ok {
-				return errSpawnResponseWritten
+				return core.ErrSpawnResponseWritten
 			}
 		}
 		return nil
@@ -801,16 +802,16 @@ func callerTemplateOwnerScopesGate(r *http.Request, caller string) templateOwner
 		for _, slug := range templateOwnerScopesSlugs {
 			allowed, matched, err := permissionAllowsAction(r, caller, slug, ActionContext{})
 			if err != nil {
-				return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+				return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 			}
 			if !allowed {
-				return &spawnFailure{http.StatusForbidden, "permission",
-					"changing or removing a template's owner scopes requires permission " + slug +
+				return &spawnFailure{Status: http.StatusForbidden, Kind: "permission",
+					Msg: "changing or removing a template's owner scopes requires permission " + slug +
 						" (import the template itself with --update --ask-human to ask the human for it via popup, and leave it out of the bundle)"}
 			}
 			if _, limited := limitedSudoSource(r, caller, slug, ActionContext{}); limited {
-				return &spawnFailure{http.StatusForbidden, "permission",
-					"a use-limited grant of " + slug + " cannot change a template's owner scopes from a bundle; edit or import the template itself"}
+				return &spawnFailure{Status: http.StatusForbidden, Kind: "permission",
+					Msg: "a use-limited grant of " + slug + " cannot change a template's owner scopes from a bundle; edit or import the template itself"}
 			}
 			recordAuditPermissionScope(r, slug, matched)
 		}

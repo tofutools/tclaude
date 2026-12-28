@@ -16,11 +16,11 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const (
 	maxAgentPRURLLen                         = 2048
-	maxAgentPRSummaryLen                     = 200
 	recentlyMergedPRPollInterval             = 10 * time.Second
 	recentlyMergedPRMaxBackoff               = 5 * time.Minute
 	recentlyMergedPRDashboardTargetWindow    = 10 * time.Minute
@@ -31,7 +31,6 @@ const (
 )
 
 var (
-	presentedPRInflight           sync.Map
 	presentedPRCacheMu            sync.Mutex
 	presentedPRInfoResolver       = livePresentedPRInfoResolver
 	presentedPRAccessValidator    = livePresentedPRAccessValidator
@@ -63,7 +62,7 @@ type presentedPRView struct {
 	// Checks is the CI summary for this PR — counts only; see prchecks.go.
 	Checks *prChecksSummary `json:"checks,omitempty"`
 	// Reviews is the review status for this PR; see prreviews.go.
-	Reviews   *prReviewSummary `json:"reviews,omitempty"`
+	Reviews   *core.PrReviewSummary `json:"reviews,omitempty"`
 	updatedAt time.Time
 }
 
@@ -123,29 +122,20 @@ func preloadPresentedPRsForDashboard(now time.Time) map[string][]db.AgentPR {
 }
 
 func terminalPresentedPRExpired(row db.AgentPR, now time.Time) bool {
-	if !isTerminalPresentedPRState(row.State) || row.UpdatedAt.IsZero() {
+	if !core.IsTerminalPresentedPRState(row.State) || row.UpdatedAt.IsZero() {
 		return false
 	}
-	return now.Sub(row.UpdatedAt) >= branchLinkTTL
+	return now.Sub(row.UpdatedAt) >= core.BranchLinkTTL
 }
 
 func presentedPRNeedsRefresh(row db.AgentPR, now time.Time) bool {
-	if !isForgePresentedPRURL(row.PRURL) || isTerminalPresentedPRState(row.State) {
+	if !isForgePresentedPRURL(row.PRURL) || core.IsTerminalPresentedPRState(row.State) {
 		return false
 	}
-	if row.State != "" && !row.UpdatedAt.IsZero() && now.Sub(row.UpdatedAt) < branchLinkTTL {
+	if row.State != "" && !row.UpdatedAt.IsZero() && now.Sub(row.UpdatedAt) < core.BranchLinkTTL {
 		return false
 	}
 	return !presentedPRCacheFresh(row.PRURL, now)
-}
-
-func isTerminalPresentedPRState(state string) bool {
-	switch strings.ToLower(strings.TrimSpace(state)) {
-	case "merged", "closed":
-		return true
-	default:
-		return false
-	}
 }
 
 type presentedPRInfo struct {
@@ -172,7 +162,7 @@ func presentedPRCacheFresh(rawURL string, now time.Time) bool {
 	if json.Unmarshal(row.Data, &info) != nil || info.FetchedAt.IsZero() {
 		return false
 	}
-	return now.Sub(info.FetchedAt) < branchLinkTTL
+	return now.Sub(info.FetchedAt) < core.BranchLinkTTL
 }
 
 // Title refreshes have their own clock: branch-state observations do not
@@ -184,16 +174,16 @@ func presentedPRTitleCacheFresh(rawURL string, now time.Time) bool {
 	}
 	var info presentedPRInfo
 	return json.Unmarshal(row.Data, &info) == nil && !info.TitleCheckedAt.IsZero() &&
-		now.Sub(info.TitleCheckedAt) < branchLinkTTL
+		now.Sub(info.TitleCheckedAt) < core.BranchLinkTTL
 }
 
 func schedulePresentedPRRefresh(agentID, rawURL string) {
 	key := presentedPRCacheKey(rawURL)
-	if _, busy := presentedPRInflight.LoadOrStore(key, struct{}{}); busy {
+	if _, busy := core.PresentedPRInflight.LoadOrStore(key, struct{}{}); busy {
 		return
 	}
 	goBackground(func() {
-		defer presentedPRInflight.Delete(key)
+		defer core.PresentedPRInflight.Delete(key)
 		refreshPresentedPR(agentID, rawURL, key)
 	})
 }
@@ -475,7 +465,7 @@ func dashboardPRSearchTargets(now time.Time) map[string]dashboardPRTarget {
 	seen := make(map[string]bool)
 	for _, c := range candidates {
 		u := strings.TrimSpace(c.url)
-		if u == "" || seen[u] || isTerminalPresentedPRState(c.state) || !isGitHubPresentedPRURL(u) {
+		if u == "" || seen[u] || core.IsTerminalPresentedPRState(c.state) || !isGitHubPresentedPRURL(u) {
 			continue
 		}
 		seen[u] = true
@@ -487,7 +477,7 @@ func dashboardPRSearchTargets(now time.Time) map[string]dashboardPRTarget {
 	known := cachedPresentedPRStates(urls)
 	out := make(map[string]dashboardPRTarget)
 	for _, u := range urls {
-		if obs, ok := known[prStateKey(u)]; ok && isTerminalPresentedPRState(obs.state) {
+		if obs, ok := known[prStateKey(u)]; ok && core.IsTerminalPresentedPRState(obs.state) {
 			continue
 		}
 		ref, ok := githubPRRefFromURL(u)
@@ -528,7 +518,7 @@ func pollRecentlyMergedPRs() (bool, error) {
 	reposByKey := make(map[string]string)
 	for _, rows := range all {
 		for _, row := range rows {
-			if isTerminalPresentedPRState(row.State) {
+			if core.IsTerminalPresentedPRState(row.State) {
 				continue
 			}
 			ref, ok := githubPRRefFromURL(row.PRURL)
@@ -800,13 +790,6 @@ func listVisiblePresentedPRs() (map[string][]db.AgentPR, error) {
 		return db.ListValidatedUnhandledAgentPRs()
 	}
 	return db.ListUnhandledAgentPRs()
-}
-
-func validateAgentPRSummary(summary string) error {
-	if len(summary) > maxAgentPRSummaryLen {
-		return fmt.Errorf("PR summary is too long (%d > %d chars)", len(summary), maxAgentPRSummaryLen)
-	}
-	return nil
 }
 
 func normalizeAgentPRState(state string) (string, error) {

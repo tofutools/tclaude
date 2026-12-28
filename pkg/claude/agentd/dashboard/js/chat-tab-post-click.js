@@ -1,5 +1,5 @@
 // chat-tab-post-click.js -- a click anywhere on a post of the channel opens its thread
-// (chat.click_opens_thread), as its Thread button or the line with its replies does, and one
+// (chat.click_opens_thread), as its Thread button or the bubble with its replies does, and one
 // on a row of Waiting for you as its Open button.
 // For the mouse: the keyboard and a screen reader have those.
 

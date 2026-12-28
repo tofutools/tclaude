@@ -80,9 +80,6 @@ func handoffInlineCap(args *clcommon.SpawnArgs, handoff string) int {
 	return limit
 }
 
-// wholeMailMaxChars bounds what is pasted into the pane of an agent that cannot read its inbox.
-const wholeMailMaxChars = 48 * 1024
-
 // recipientReadsInbox is convReadsInbox for the conversation that the recipient is in now.
 func recipientReadsInbox(m *db.AgentMessage) bool {
 	conv := m.ToConv

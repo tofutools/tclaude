@@ -13,8 +13,9 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 type humanChatFlow struct {
@@ -131,7 +132,7 @@ const humanChatTold = "can be answered from your other machines"
 
 func (h *humanChatFlow) tell() {
 	h.t.Helper()
-	require.NoError(h.t, agentd.TellOfPeerHumanChatForTest())
+	require.NoError(h.t, chat.TellOfPeerHumanChatForTest())
 }
 
 func (h *humanChatFlow) setOff(off bool) {
@@ -239,7 +240,7 @@ func TestPeerHumanChat_Answers(t *testing.T) {
 		assert.NotContains(t, over.Body.String(), "from bob", "what a machine is called here is nothing for another one: "+path)
 		assert.NotContains(t, over.Body.String(), "from_machine", path)
 	}
-	agentd.ForgetHumanChatShownForTest()
+	chat.ForgetHumanChatShownForTest()
 	rec = h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "blue, please", "key": "k"})
 	assert.Contains(t, rec.Body.String(), `"created":false`, "also after a restart")
 	assert.Equal(t, http.StatusNotFound, h.answer(h.operator, map[string]any{"thread": h.open.ID, "question": h.open.ID, "body": "green", "key": "l"}).Code)
@@ -315,9 +316,9 @@ func TestPeerHumanChat_Dismisses(t *testing.T) {
 	assert.Contains(t, page(), `"how":"will_explain"`)
 	assert.Contains(t, page(), "dismissed the question and will explain what to do instead. No option was chosen.")
 	assert.NotContains(t, page(), `"can_dismiss":true`)
-	agentd.ForgetHumanChatShownForTest()
+	chat.ForgetHumanChatShownForTest()
 	require.Equal(t, http.StatusOK, say(map[string]any{"body": "Paint it red."}), "the explanation, however long it takes")
-	agentd.ForgetHumanChatShownForTest()
+	chat.ForgetHumanChatShownForTest()
 	assert.Equal(t, http.StatusNotFound, say(map[string]any{"body": "Or not."}))
 }
 

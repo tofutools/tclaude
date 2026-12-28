@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -195,7 +196,7 @@ func pressAutoPermitAccept(convID string, accept session.AutoPermitAccept, toolN
 		return
 	}
 	if err := paneinput.SendKeys(target, paneinput.Options{
-		Run:              runTmuxCommand,
+		Run:              core.RunTmuxCommand,
 		AnswerHumanInput: true, // Explicit operator auto-permit authorization above.
 		LockTimeout:      paneInjectLockTimeout,
 		LockID:           target,

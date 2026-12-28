@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -462,7 +463,7 @@ func firePeerCronJob(j *db.AgentCronJob, subject string) string {
 		// One recipient's full backlog or failure leaves the others' runs.
 		_, err := db.InsertPeerCronMessage(&db.AgentMessage{GroupID: j.GroupID, ToConv: conv, Subject: subject, Body: body,
 			ToRecipients: []string{conv}}, db.FederationInbound{EnvelopeID: uuid.NewString(), FromInstance: p.InstanceID,
-			FromAgent: j.OwnerPeerAgent, FromName: name}, time.Now().Add(24*time.Hour), regularAgentMessageQueueLimit, j.ID)
+			FromAgent: j.OwnerPeerAgent, FromName: name}, time.Now().Add(24*time.Hour), core.RegularAgentMessageQueueLimit, j.ID)
 		if err != nil {
 			failed++
 			continue

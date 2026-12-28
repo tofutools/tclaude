@@ -13,8 +13,9 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // Scenario: Ann and the operator here react to a post of Bob's on the laptop. Both sides see who
@@ -79,7 +80,7 @@ func TestChatReactThere_ItsLimits(t *testing.T) {
 	}
 	limited(try(h.agent, map[string]any{"post": "1", "emoji": "👀"}), "invalid_arg")
 
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	for i := range db.ChatReactionPeopleMax {
 		_, err := db.SetChatReaction(first.ID, db.ChatElsewhere{Machine: machine, Agent: fmt.Sprintf("agt_n%02d", i)}.String(), "n", "👀", true)
 		require.NoError(t, err)
@@ -102,7 +103,7 @@ func TestChatReactThere_ItsLimits(t *testing.T) {
 	_, err = db.SetChatReaction(busy.ID, db.ChatOperator, db.ChatOperator, "👀", true)
 	assert.NoError(t, err)
 
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	t.Cleanup(agentd.HoldPerMinuteForTest())
 	var rec *httptest.ResponseRecorder
 	for range 21 {
@@ -112,8 +113,8 @@ func TestChatReactThere_ItsLimits(t *testing.T) {
 	limited(rec, "machine_limited")
 	assert.Equal(t, http.StatusTooManyRequests, h.send(h.agent, map[string]any{"channel": "plans", "body": "x"}).Code, "posts and reactions count together")
 
-	agentd.ResetChatPeerLimitsForTest()
-	agentd.SpendChatPeerReactionsForTest(machine, 1000)
+	chat.ResetChatPeerLimitsForTest()
+	chat.SpendChatPeerReactionsForTest(machine, 1000)
 	rec = try(among, map[string]any{"post": first.ID, "emoji": "✅"})
 	assert.Equal(t, http.StatusTooManyRequests, rec.Code)
 	assert.Equal(t, http.StatusOK, try(among, map[string]any{"post": first.ID, "emoji": "✅", "remove": true}).Code, "what is there they can take back")

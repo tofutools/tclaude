@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Getting a finished capture out of the daemon, for sharing:
@@ -194,7 +195,7 @@ func handleProfileShare(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		_ = os.RemoveAll(destDir)
 		if full, ok := agentMessageQueueFull(err); ok {
-			writeQueueFull(w, target.ConvID, full)
+			core.WriteQueueFull(w, target.ConvID, full)
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
@@ -211,7 +212,7 @@ func handleProfileShare(w http.ResponseWriter, r *http.Request) {
 // storage. Files over the per-attachment cap (in practice only a long
 // execution trace) are left out and reported, not failed on.
 func copyProfileAttachments(dir string) ([]db.AgentMessageAttachment, []string, string, error) {
-	destDir := filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID())
+	destDir := filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID())
 	if err := os.MkdirAll(destDir, 0o700); err != nil {
 		return nil, nil, "", fmt.Errorf("create attachment directory: %w", err)
 	}
@@ -221,12 +222,12 @@ func copyProfileAttachments(dir string) ([]db.AgentMessageAttachment, []string, 
 		total   int64
 	)
 	for _, f := range profileShareFiles(dir) {
-		if f.Bytes > spawnAttachmentMaxFileBytes || total+f.Bytes > spawnAttachmentMaxTotalBytes {
+		if f.Bytes > core.SpawnAttachmentMaxFileBytes || total+f.Bytes > core.SpawnAttachmentMaxTotalBytes {
 			skipped = append(skipped, f.Name)
 			continue
 		}
 		dst := filepath.Join(destDir, f.Name)
-		if err := copyOperatorAttachment(filepath.Join(dir, f.Name), dst); err != nil {
+		if err := core.CopyOperatorAttachment(filepath.Join(dir, f.Name), dst); err != nil {
 			_ = os.RemoveAll(destDir)
 			return nil, nil, "", err
 		}
@@ -235,7 +236,7 @@ func copyProfileAttachments(dir string) ([]db.AgentMessageAttachment, []string, 
 			_ = os.RemoveAll(destDir)
 			return nil, nil, "", fmt.Errorf("stat attachment: %w", err)
 		}
-		shareStoredFile(dst, fi.Size())
+		core.ShareStoredFile(dst, fi.Size())
 		total += fi.Size()
 		ct := mime.TypeByExtension(filepath.Ext(f.Name))
 		if ct == "" {

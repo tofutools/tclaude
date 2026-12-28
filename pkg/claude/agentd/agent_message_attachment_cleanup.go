@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const (
@@ -20,8 +21,8 @@ const (
 func startAgentMessageAttachmentCleanup(stop <-chan struct{}) {
 	migrateLegacyMessageAttachments()
 	reconcileAgentMessageAttachments()
-	tidyChatFilesThere()
-	tidyChatFilesOnTheWay()
+	theChat.Upkeep.TidyFiles()
+	core.TidyChatFilesOnTheWay()
 	go func() {
 		ticker := time.NewTicker(agentMessageAttachmentCleanupInterval)
 		defer ticker.Stop()
@@ -29,8 +30,8 @@ func startAgentMessageAttachmentCleanup(stop <-chan struct{}) {
 			select {
 			case <-ticker.C:
 				reconcileAgentMessageAttachments()
-				tidyChatFilesThere()
-				tidyChatFilesOnTheWay()
+				theChat.Upkeep.TidyFiles()
+				core.TidyChatFilesOnTheWay()
 			case <-stop:
 				return
 			}
@@ -68,7 +69,7 @@ func reconcileAgentMessageAttachments() {
 		}
 		referenced[clean] = true
 	}
-	_ = filepath.WalkDir(operatorMessageAttachmentsBase, func(path string, entry os.DirEntry, walkErr error) error {
+	_ = filepath.WalkDir(core.OperatorMessageAttachmentsBase, func(path string, entry os.DirEntry, walkErr error) error {
 		if walkErr != nil || entry.IsDir() {
 			return nil
 		}

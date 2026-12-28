@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // prreviews.go adds the review/approval status behind every PR badge: the
@@ -61,48 +62,12 @@ func authoredOpenPRReviewsDue(now time.Time) bool {
 	return last == 0 || now.Sub(time.Unix(0, last)) >= authoredOpenPRReviewInterval
 }
 
-// prReviewer is one reviewer's latest opinionated review.
-type prReviewer struct {
-	Login       string `json:"login"`
-	State       string `json:"state"` // approved|changes_requested|dismissed
-	Bot         bool   `json:"bot,omitempty"`
-	URL         string `json:"url,omitempty"`
-	SubmittedAt string `json:"submitted_at,omitempty"`
-}
-
-// prReviewSummary is both the cached blob and the snapshot shape. The
-// reviewer list is small and bounded, so unlike CI checks it rides the
-// snapshot directly and the hover panel needs no endpoint or GitHub call.
-type prReviewSummary struct {
-	// Decision is GitHub's reviewDecision: approved|changes_requested|
-	// review_required, or "" when the repository requires no reviews.
-	Decision string `json:"decision,omitempty"`
-	// Approved and ChangesRequested count human reviewers only. Bots are
-	// listed in Reviewers but never make a PR look approved.
-	Approved         int `json:"approved"`
-	ChangesRequested int `json:"changes_requested"`
-	// ReviewersKnown distinguishes "no reviews yet" from "reviewer list not
-	// fetched yet", which render differently.
-	ReviewersKnown     bool         `json:"reviewers_known,omitempty"`
-	Reviewers          []prReviewer `json:"reviewers,omitempty"`
-	ReviewersFetchedAt string       `json:"reviewers_fetched_at,omitempty"`
-	FetchedAt          string       `json:"fetched_at,omitempty"`
-}
-
-// counts is the summary without who reviewed it. nil stays nil.
-func (s *prReviewSummary) counts() *prReviewSummary {
-	if s == nil {
-		return nil
-	}
-	return &prReviewSummary{Decision: s.Decision, Approved: s.Approved, ChangesRequested: s.ChangesRequested, FetchedAt: s.FetchedAt}
-}
-
 // prReviewObservation is what one GitHub read learned about a PR's reviews.
 // Reviewers is meaningful only when ReviewersFetched is set; a decision-only
 // observation keeps the previously cached list.
 type prReviewObservation struct {
 	Decision         string
-	Reviewers        []prReviewer
+	Reviewers        []core.PrReviewer
 	ReviewersFetched bool
 }
 
@@ -128,7 +93,7 @@ func normalizePRReviewDecision(raw string) string {
 // false for a review that carries no opinion (COMMENTED, PENDING) or no
 // usable author. Login and URL end up as text and an href in the dashboard,
 // so both are constrained here rather than trusted.
-func normalizePRReviewer(login, state, url, submittedAt string, bot bool) (prReviewer, bool) {
+func normalizePRReviewer(login, state, url, submittedAt string, bot bool) (core.PrReviewer, bool) {
 	var normalized string
 	switch strings.ToUpper(strings.TrimSpace(state)) {
 	case "APPROVED":
@@ -138,14 +103,14 @@ func normalizePRReviewer(login, state, url, submittedAt string, bot bool) (prRev
 	case "DISMISSED":
 		normalized = "dismissed"
 	default:
-		return prReviewer{}, false
+		return core.PrReviewer{}, false
 	}
 	login = strings.TrimSpace(login)
 	if strings.HasSuffix(login, "[bot]") {
 		bot = true
 	}
 	if !validPRReviewerLogin(login) {
-		return prReviewer{}, false
+		return core.PrReviewer{}, false
 	}
 	url = strings.TrimSpace(url)
 	if !strings.HasPrefix(url, "https://github.com/") || strings.ContainsAny(url, " \t\r\n\"'<>") {
@@ -154,7 +119,7 @@ func normalizePRReviewer(login, state, url, submittedAt string, bot bool) (prRev
 	if _, err := time.Parse(time.RFC3339, submittedAt); err != nil {
 		submittedAt = ""
 	}
-	return prReviewer{Login: login, State: normalized, Bot: bot, URL: url, SubmittedAt: submittedAt}, true
+	return core.PrReviewer{Login: login, State: normalized, Bot: bot, URL: url, SubmittedAt: submittedAt}, true
 }
 
 func validPRReviewerLogin(login string) bool {
@@ -173,15 +138,15 @@ func validPRReviewerLogin(login string) bool {
 }
 
 // mergePRReviewObservation folds a fresh observation into the cached summary.
-func mergePRReviewObservation(prev *prReviewSummary, obs prReviewObservation, now time.Time) prReviewSummary {
-	out := prReviewSummary{Decision: obs.Decision, FetchedAt: now.Format(time.RFC3339)}
+func mergePRReviewObservation(prev *core.PrReviewSummary, obs prReviewObservation, now time.Time) core.PrReviewSummary {
+	out := core.PrReviewSummary{Decision: obs.Decision, FetchedAt: now.Format(time.RFC3339)}
 	if prev != nil {
 		out.ReviewersKnown = prev.ReviewersKnown
 		out.Reviewers = prev.Reviewers
 		out.ReviewersFetchedAt = prev.ReviewersFetchedAt
 	}
 	if obs.ReviewersFetched {
-		reviewers := append([]prReviewer(nil), obs.Reviewers...)
+		reviewers := append([]core.PrReviewer(nil), obs.Reviewers...)
 		sort.SliceStable(reviewers, func(i, j int) bool {
 			return reviewerRank(reviewers[i]) < reviewerRank(reviewers[j])
 		})
@@ -208,7 +173,7 @@ func mergePRReviewObservation(prev *prReviewSummary, obs prReviewObservation, no
 
 // reviewerRank keeps the rows that block or unblock a merge on top: changes
 // requested, approvals, then dismissed reviews; bots after humans.
-func reviewerRank(r prReviewer) int {
+func reviewerRank(r core.PrReviewer) int {
 	rank := 2
 	switch r.State {
 	case "changes_requested":
@@ -222,14 +187,14 @@ func reviewerRank(r prReviewer) int {
 	return rank
 }
 
-func loadPRReviews(rawURL string) (prReviewSummary, bool) {
+func loadPRReviews(rawURL string) (core.PrReviewSummary, bool) {
 	row, err := db.LoadGitCache(prReviewsCacheKey(rawURL))
 	if err != nil || row == nil {
-		return prReviewSummary{}, false
+		return core.PrReviewSummary{}, false
 	}
-	var s prReviewSummary
+	var s core.PrReviewSummary
 	if json.Unmarshal(row.Data, &s) != nil {
-		return prReviewSummary{}, false
+		return core.PrReviewSummary{}, false
 	}
 	return s, true
 }
@@ -247,7 +212,7 @@ func savePRReviewObservation(rawURL string, obs prReviewObservation, now time.Ti
 	// just replaced.
 	prReviewsSaveMu.Lock()
 	defer prReviewsSaveMu.Unlock()
-	var prev *prReviewSummary
+	var prev *core.PrReviewSummary
 	if cached, ok := loadPRReviews(rawURL); ok {
 		prev = &cached
 	}
@@ -271,7 +236,7 @@ func prReviewDecisionFromGH(decision string) *prReviewObservation {
 // prReviewsIndexFor batch-loads the review summaries for every PR URL the
 // snapshot renders, keyed by prStateKey. One LoadGitCacheBatch per snapshot,
 // mirroring prChecksIndexFor.
-func prReviewsIndexFor(rawURLs []string) map[string]*prReviewSummary {
+func prReviewsIndexFor(rawURLs []string) map[string]*core.PrReviewSummary {
 	stateKeyByCacheKey := make(map[string]string, len(rawURLs))
 	keys := make([]string, 0, len(rawURLs))
 	for _, rawURL := range rawURLs {
@@ -286,7 +251,7 @@ func prReviewsIndexFor(rawURLs []string) map[string]*prReviewSummary {
 		stateKeyByCacheKey[cacheKey] = stateKey
 		keys = append(keys, cacheKey)
 	}
-	out := map[string]*prReviewSummary{}
+	out := map[string]*core.PrReviewSummary{}
 	if len(keys) == 0 {
 		return out
 	}
@@ -298,7 +263,7 @@ func prReviewsIndexFor(rawURLs []string) map[string]*prReviewSummary {
 		if row == nil {
 			continue
 		}
-		var s prReviewSummary
+		var s core.PrReviewSummary
 		if json.Unmarshal(row.Data, &s) != nil {
 			continue
 		}
@@ -308,7 +273,7 @@ func prReviewsIndexFor(rawURLs []string) map[string]*prReviewSummary {
 }
 
 // withPRReviews stamps the cached review summaries onto every badge in a row.
-func (v repoLinksView) withPRReviews(idx map[string]*prReviewSummary) repoLinksView {
+func (v repoLinksView) withPRReviews(idx map[string]*core.PrReviewSummary) repoLinksView {
 	if len(idx) == 0 {
 		return v
 	}
@@ -323,7 +288,7 @@ func (v repoLinksView) withPRReviews(idx map[string]*prReviewSummary) repoLinksV
 // withAuthoredPRReviews stamps review summaries onto the footer's open list.
 // Closed and merged PRs carry none: whether something already landed was
 // approved is not a question the footer answers.
-func withAuthoredPRReviews(view dashboardAuthoredOpenPRs, idx map[string]*prReviewSummary) dashboardAuthoredOpenPRs {
+func withAuthoredPRReviews(view dashboardAuthoredOpenPRs, idx map[string]*core.PrReviewSummary) dashboardAuthoredOpenPRs {
 	if len(idx) == 0 {
 		return view
 	}

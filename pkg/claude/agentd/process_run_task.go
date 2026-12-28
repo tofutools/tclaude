@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -285,21 +286,13 @@ func (c *taskCaptureWriter) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// taskProcessStart is how a taskboard change started a task's process: the
-// run, or why none started.
-type taskProcessStart struct {
-	Process string `json:"process"`
-	Run     string `json:"run,omitempty"`
-	Error   string `json:"error,omitempty"`
-}
-
 // startTaskProcess starts template for task, scoped to the task's group.
 // With asCaller the caller's own process.runs.start gate applies and the run
 // is theirs; without, it is the board's way of working that starts it, set
 // by whoever could (the board's options, or a choice made under
 // process.runs.start), and the operator owns the run.
-func startTaskProcess(r *http.Request, g *db.AgentGroup, task *db.GroupTask, template string, asCaller bool) taskProcessStart {
-	out := taskProcessStart{Process: template}
+func startTaskProcess(r *http.Request, g *db.AgentGroup, task *db.GroupTask, template string, asCaller bool) core.TaskProcessStart {
+	out := core.TaskProcessStart{Process: template}
 	request := processRunCreateRequest{TemplateID: template, Task: task.ID, Group: g.Name}
 	defer lockProcessRunTask(task.ID)()
 	cw := &taskCaptureWriter{}
@@ -377,7 +370,7 @@ func taskProcessChoice(task *db.GroupTask) string {
 // nil when nothing was to start. asCaller makes the run the caller's (an
 // edit that picks the process starts it as its editor); else it is the
 // board's way of working, the operator's.
-func startTaskProcessOnStart(r *http.Request, g *db.AgentGroup, task *db.GroupTask, asCaller ...bool) *taskProcessStart {
+func startTaskProcessOnStart(r *http.Request, g *db.AgentGroup, task *db.GroupTask, asCaller ...bool) *core.TaskProcessStart {
 	if task == nil || !task.Started() || task.IsEpic() ||
 		task.Status == db.GroupTaskDone || task.Status == db.GroupTaskDropped {
 		return nil

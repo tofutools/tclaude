@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const reviewedPRURL = "https://github.com/acme/app/pull/12"
@@ -98,7 +99,7 @@ func TestGHDecisionKeepsTheSearchReviewerList(t *testing.T) {
 	now := time.Now()
 	search := mergePRReviewObservation(nil, prReviewObservation{
 		ReviewersFetched: true,
-		Reviewers:        []prReviewer{{Login: "alice", State: "approved"}},
+		Reviewers:        []core.PrReviewer{{Login: "alice", State: "approved"}},
 	}, now)
 	require.Equal(t, 1, search.Approved)
 

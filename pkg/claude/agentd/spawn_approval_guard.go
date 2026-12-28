@@ -78,7 +78,7 @@ func spawnApprovalLineageFailure(parentConvID, childHarness, childPolicy string,
 	if db.IsExternalStewardConv(parentConvID) {
 		// No launch to bound the child by, so it gets the least any posture gives.
 		if !harness.ApprovalIsBaseline(childHarness, childPolicy, childAutoReview) {
-			return &spawnFailure{http.StatusForbidden, "approval_restricted", fmt.Sprintf(
+			return &spawnFailure{Status: http.StatusForbidden, Kind: "approval_restricted", Msg: fmt.Sprintf(
 				"an external steward's worker needs an approval mode where a human answers every action, and %s approval %q isn't one; the operator sets it on the spawn profile",
 				harnessOrDefault(childHarness), strings.TrimSpace(childPolicy))}
 		}
@@ -86,11 +86,11 @@ func spawnApprovalLineageFailure(parentConvID, childHarness, childPolicy string,
 	}
 	parent, err := db.FindSessionByConvID(parentConvID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "spawn approval guard: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "spawn approval guard: " + err.Error()}
 	}
 	if parent == nil {
-		return &spawnFailure{http.StatusForbidden, "approval_restricted",
-			fmt.Sprintf("agent %s has no recorded launch approval posture; relaunch it before spawning children", short8(parentConvID))}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "approval_restricted",
+			Msg: fmt.Sprintf("agent %s has no recorded launch approval posture; relaunch it before spawning children", short8(parentConvID))}
 	}
 	parentHarness := harnessOrDefault(parent.Harness)
 	parentPolicy := strings.TrimSpace(parent.ApprovalPolicy)
@@ -98,7 +98,7 @@ func spawnApprovalLineageFailure(parentConvID, childHarness, childPolicy string,
 	if parentHarness == harness.CodexName && parentPolicy == "" {
 		legacyPolicy, proven, inferErr := db.LegacyCodexApprovalForConv(parentConvID)
 		if inferErr != nil {
-			return &spawnFailure{http.StatusInternalServerError, "io", "spawn approval guard: " + inferErr.Error()}
+			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "spawn approval guard: " + inferErr.Error()}
 		}
 		if proven {
 			parentPolicy = legacyPolicy
@@ -112,8 +112,8 @@ func spawnApprovalLineageFailure(parentConvID, childHarness, childPolicy string,
 	// Shell has no approval policy: an empty value is its recorded, known
 	// posture. Other harnesses use empty for an unreconstructable legacy row.
 	if parentPolicy == "" && parentHarness != harness.ShellName {
-		return &spawnFailure{http.StatusForbidden, "approval_restricted",
-			fmt.Sprintf("agent %s has a legacy %s launch whose approval posture cannot be reconstructed; relaunch it with current tclaude to record its approval posture before spawning a matching child",
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "approval_restricted",
+			Msg: fmt.Sprintf("agent %s has a legacy %s launch whose approval posture cannot be reconstructed; relaunch it with current tclaude to record its approval posture before spawning a matching child",
 				short8(parentConvID), parentHarness)}
 	}
 	if !harness.ApprovalLineageAllowed(parentHarness, parentPolicy, parentAutoReview,
@@ -131,7 +131,7 @@ func spawnApprovalLineageFailure(parentConvID, childHarness, childPolicy string,
 			childHarness, childPolicy); hint != "" {
 			msg += ": " + hint
 		}
-		return &spawnFailure{http.StatusForbidden, "approval_restricted", msg}
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "approval_restricted", Msg: msg}
 	}
 	return nil
 }

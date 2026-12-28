@@ -69,6 +69,11 @@ test('a channel reads by day, with following posts joined and notices folded', (
   assert.deepEqual(timeline([post(3)], { now, since: post(1).created_at }).map((i) => i.kind), ['post'], 'the day of the first post is said already');
 });
 
+test('a post with replies has its name line, also after one of the same author', () => {
+  const joined = (state) => timeline([post(1), post(2, { state })]).at(-1).follows;
+  assert.deepEqual([undefined, { replies: 0, tasks: [{ id: 'tk_00000001' }] }, { replies: 1 }, { replies: 0, waits_for: { id: 'operator' } }].map(joined), [true, true, false, false]);
+});
+
 test('a post with a thread under it is not joined with the next', () => {
   const items = timeline([post(1, { state: { replies: 2, version: 3 } }), post(2)]);
   assert.equal(items.at(-1).follows, false);

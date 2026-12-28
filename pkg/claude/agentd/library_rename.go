@@ -159,7 +159,7 @@ func renameBlocked(req libraryRenameReq) *spawnFailure {
 		if conflict, err := profileHandleConflict(renamed, prof.ID); err != nil {
 			return renameIO(err)
 		} else if conflict != "" {
-			return &spawnFailure{http.StatusConflict, "exists", conflict}
+			return &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: conflict}
 		}
 	}
 	return nil
@@ -206,15 +206,15 @@ func libraryRenamer(kind string) (func(from, to string) *spawnFailure, string) {
 }
 
 func renameIO(err error) *spawnFailure {
-	return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+	return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 }
 
 func renameMissing(what string) *spawnFailure {
-	return &spawnFailure{http.StatusNotFound, "not_found", "no such " + what}
+	return &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: "no such " + what}
 }
 
 func renameTaken(err error) *spawnFailure {
-	return &spawnFailure{http.StatusConflict, "exists", err.Error()}
+	return &spawnFailure{Status: http.StatusConflict, Kind: "exists", Msg: err.Error()}
 }
 
 func renameSpawnProfile(from, to string) *spawnFailure {
@@ -303,7 +303,7 @@ func renameSavedPrompt(from, to string) *spawnFailure {
 	p := *existing
 	p.Name = to
 	if p, err = normalizeSavedPrompt(p); err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_arg", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_arg", Msg: err.Error()}
 	}
 	if err := db.SaveSavedPrompt(from, p); errors.Is(err, db.ErrPromptNameTaken) {
 		return renameTaken(err)
@@ -325,7 +325,7 @@ func renameSandboxProfile(from, to string) *spawnFailure {
 	body.Name = to
 	p, _, err := buildSandboxProfile(body)
 	if err != nil {
-		return &spawnFailure{http.StatusBadRequest, "invalid_sandbox_profile", err.Error()}
+		return &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_profile", Msg: err.Error()}
 	}
 	p.ID = existing.ID
 	switch err := db.UpdateSandboxProfile(p); {

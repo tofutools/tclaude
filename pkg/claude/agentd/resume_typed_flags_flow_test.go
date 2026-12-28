@@ -18,7 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // ackLaunchGate plays the pane shell of a direct launch, which the simulated
@@ -46,7 +46,9 @@ func ackLaunchGate(t *testing.T) func() {
 					continue
 				}
 				if state, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(state)) == "go" {
-					_ = os.Rename(path, path+".ack")
+					// Beside it, not by moving it: this may still be the
+					// launcher's temporary file on its way to the gate.
+					_ = os.WriteFile(path+".ack", nil, 0o600)
 				}
 			}
 		}

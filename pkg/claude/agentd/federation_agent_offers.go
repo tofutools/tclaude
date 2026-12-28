@@ -307,7 +307,7 @@ func handleFederationShareAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "spool", err.Error())
 		return
 	}
-	row, err := queueFederatedEnvelope(fedOutgoing{envelopeID: d.ID, fromConv: fromConv, peer: peer, kind: proto.KindBundleOffer, toLabel: in.Group + "@" + peerDisplay(peer), subject: "agent offer " + d.ID, preview: summary, ttl: time.Until(d.ExpiresAt), payload: d})
+	row, err := queueFederatedEnvelope(fedOutgoing{EnvelopeID: d.ID, FromConv: fromConv, Peer: peer, Kind: proto.KindBundleOffer, ToLabel: in.Group + "@" + peerDisplay(peer), Subject: "agent offer " + d.ID, Preview: summary, Ttl: time.Until(d.ExpiresAt), Payload: d})
 	if err != nil {
 		cleanup()
 		writeFedErr(w, err)

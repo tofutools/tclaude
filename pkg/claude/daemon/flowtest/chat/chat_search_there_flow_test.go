@@ -12,8 +12,9 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 type chatFoundThere struct {
@@ -197,7 +198,7 @@ func TestChatSearchThere_ItsLimits(t *testing.T) {
 	base := "/v1/groups/" + h.id + "/chat/"
 	paths := []string{base + "search?channel=plans&q=plan", base + "history?channel=plans&q=plan"}
 	machine := h.fh.Peer.Id.ID()
-	one, two := agentd.HoldChatPeerSearchForTest(machine), agentd.HoldChatPeerSearchForTest(machine)
+	one, two := chat.HoldChatPeerSearchForTest(machine), chat.HoldChatPeerSearchForTest(machine)
 	for _, path := range paths {
 		rec := h.get(h.agent, path)
 		assert.Equal(t, http.StatusTooManyRequests, rec.Code, rec.Body.String())
@@ -211,7 +212,7 @@ func TestChatSearchThere_ItsLimits(t *testing.T) {
 			assert.Equal(t, http.StatusOK, h.get(h.agent, path).Code, "each gives its place back")
 		}
 	}
-	t.Cleanup(agentd.SetChatPeerSearchTimeForTest(time.Nanosecond))
+	t.Cleanup(chat.SetChatPeerSearchTimeForTest(time.Nanosecond))
 	for _, path := range paths {
 		rec := h.get(h.agent, path)
 		assert.Equal(t, http.StatusServiceUnavailable, rec.Code, rec.Body.String())
@@ -245,7 +246,7 @@ func TestChatSearchThere_AFailedStart(t *testing.T) {
 // What the laptop says when it stops a search reaches who searched here.
 func TestChatSearchThere_StoppedIsSaid(t *testing.T) {
 	h := newChatTwoMachines(t)
-	t.Cleanup(agentd.SetChatPeerSearchTimeForTest(time.Nanosecond))
+	t.Cleanup(chat.SetChatPeerSearchTimeForTest(time.Nanosecond))
 	for _, path := range []string{"/v1/chat/search?q=blue&in=ch:web/plans@laptop", "/v1/chat/history?q=blue&channel=ch:web/plans@laptop"} {
 		rec := h.Call(flowtest.ChatAnn, http.MethodGet, path, nil)
 		assert.Equal(t, http.StatusFailedDependency, rec.Code, rec.Body.String())

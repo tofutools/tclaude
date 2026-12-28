@@ -34,8 +34,10 @@ func TestLoadCodexThreads_NoBusyUnderConcurrentWrites(t *testing.T) {
 	var wg sync.WaitGroup
 	stop := make(chan struct{})
 
-	// Writer: hammer setCodexTitle (the production write path) with realistic
-	// spacing — single-statement UPDATEs, not a pathological tight loop.
+	// Writer: hammer setCodexTitle (the production write path), and leave the
+	// file free for as long as each write held it. With a fixed pause, writes
+	// that a busy disk makes slow would hold the lock nearly all the time, and
+	// the reader could wait out its whole busy_timeout without meeting a gap.
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -45,6 +47,7 @@ func TestLoadCodexThreads_NoBusyUnderConcurrentWrites(t *testing.T) {
 				return
 			default:
 			}
+			began := time.Now()
 			if err := setCodexTitle(home, convID, fmt.Sprintf("title-%d", i)); err != nil {
 				// The writer has its own busy_timeout(5000) and contends only
 				// with read-only readers (which take a brief SHARED lock), so
@@ -54,7 +57,7 @@ func TestLoadCodexThreads_NoBusyUnderConcurrentWrites(t *testing.T) {
 				t.Errorf("setCodexTitle: %v", err)
 				return
 			}
-			time.Sleep(time.Millisecond)
+			time.Sleep(max(time.Millisecond, time.Since(began)))
 		}
 	}()
 

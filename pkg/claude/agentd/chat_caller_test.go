@@ -15,29 +15,25 @@ import (
 
 func daemonSources(t *testing.T) map[string]string {
 	t.Helper()
-	files, err := filepath.Glob("*.go")
-	require.NoError(t, err)
 	out := map[string]string{}
-	for _, f := range files {
-		if strings.HasSuffix(f, "_test.go") || strings.HasPrefix(f, "testonly_") {
+	for _, f := range daemonSourceFiles(t) {
+		if strings.HasPrefix(filepath.Base(f), "testonly_") {
 			continue
 		}
 		raw, err := os.ReadFile(f)
 		require.NoError(t, err)
 		out[f] = string(raw)
 	}
-	require.Contains(t, out, "chat_caller.go")
+	require.Contains(t, out, "../daemon/chat/chat_access.go")
 	return out
 }
 
-// Whose a request is gets decided in chat_caller.go. Whoever fills in a caller elsewhere can
-// leave out what kind it is, or say the wrong one.
+// Whose a request is gets decided by the functions of chatseam, and no other package can say what
+// kind a caller is. One that is filled in elsewhere would be nobody with an id.
 func TestChatCaller_IsMadeInOnePlace(t *testing.T) {
-	literal := regexp.MustCompile(`chatCaller\{[^}]`)
+	literal := regexp.MustCompile(`\b(chatCaller|chatseam\.Caller)\{[^}]`)
 	for f, src := range daemonSources(t) {
-		if f != "chat_caller.go" {
-			assert.Empty(t, literal.FindAllString(src, -1), "%s makes a chatCaller: use theOperator, agentHere, agentHereByConv, agentHereByID or chatCallerOf", f)
-		}
+		assert.Empty(t, literal.FindAllString(src, -1), "%s makes a chatCaller: use theOperator, agentHere, agentHereByConv, agentHereByID or chatCallerOf", f)
 	}
 }
 
@@ -65,18 +61,18 @@ func TestChatCaller_TheAbsenceOfAnAgentIsNotTheOperator(t *testing.T) {
 	for name, c := range map[string]chatCaller{
 		"zero": {}, "no conversation": agentHere("", "agt_a"), "no id": agentHere("conv", ""), "neither": agentHere("", ""),
 	} {
-		assert.False(t, c.operator(), name)
-		assert.False(t, c.agent(), name)
-		assert.False(t, c.here(), name)
+		assert.False(t, c.Operator(), name)
+		assert.False(t, c.Agent(), name)
+		assert.False(t, c.Here(), name)
 	}
-	assert.True(t, theOperator().operator())
-	assert.False(t, theOperator().agent())
-	assert.True(t, agentHere("conv", "agt_a").agent())
-	assert.False(t, agentHere("conv", "agt_a").operator())
+	assert.True(t, theOperator().Operator())
+	assert.False(t, theOperator().Agent())
+	assert.True(t, agentHere("conv", "agt_a").Agent())
+	assert.False(t, agentHere("conv", "agt_a").Operator())
 
 	for _, participant := range []string{"", db.ChatOperator, "peer:machine", "peer:machine/agent:agt_a"} {
 		c, err := agentHereByID(participant)
 		require.NoError(t, err)
-		assert.Equal(t, chatNobody, c.kind, participant)
+		assert.True(t, c.Nobody(), participant)
 	}
 }

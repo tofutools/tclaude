@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 // TestMain governs the whole test binary, the inner tests of package agentd included.

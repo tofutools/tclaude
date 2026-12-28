@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Write down what tclaude shows the outside: one sorted list per kind, without
+"""COMPILES: this builds the test programs of pkg/claude and agentd and runs one
+test of each, so run it where you may compile; --code-only compiles nothing.
+
+Write down what tclaude shows the outside: one sorted list per kind, without
 the names of the code's files or packages. Run it before and after a change that
 only moves code; the same lists mean that nothing got lost and nothing came along.
 
@@ -8,8 +11,8 @@ only moves code; the same lists mean that nothing got lost and nothing came alon
     scripts/surface.py /tmp/after
     diff -r /tmp/before /tmp/after
 
-Routes and commands come from the program itself, which compiles two test
-binaries; --code-only leaves them out and takes a second.
+Routes and commands come from the program itself, which is what compiles;
+--code-only leaves them out and takes a second.
 
 It says nothing about what a function does: that stays with the tests.
 """

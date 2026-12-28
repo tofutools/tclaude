@@ -14,7 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 func fedNodeProfile(t *testing.T, fh *fedHarness, name string, spec db.FederationNodeProfileSpec) *db.FederationNodeProfile {

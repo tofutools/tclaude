@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // peerReads coalesces the dashboard's peer polls (tcl-qamqg7). Fused Groups
@@ -63,10 +64,10 @@ type peerReadEntry struct {
 	rt       *fedRuntime
 	peer     *db.FederationPeer
 	uri      string
-	reply    fedPeerViewReply // last reply; its ETag makes the next read conditional
-	err      error            // last failure, served until a read succeeds
-	at       time.Time        // when the outcome was last confirmed
-	gen      uint64           // bumped by invalidate: a read begun earlier lands expired
+	reply    core.FedPeerViewReply // last reply; its ETag makes the next read conditional
+	err      error                 // last failure, served until a read succeeds
+	at       time.Time             // when the outcome was last confirmed
+	gen      uint64                // bumped by invalidate: a read begun earlier lands expired
 	lastRead time.Time
 	inflight chan struct{} // closed when the current read completes
 }
@@ -75,7 +76,7 @@ type peerReadCache struct {
 	mu       sync.Mutex
 	entries  map[peerReadKey]*peerReadEntry
 	now      func() time.Time
-	exchange func(context.Context, *fedRuntime, *db.FederationPeer, fedPeerViewRequest) (fedPeerViewReply, error)
+	exchange func(context.Context, *fedRuntime, *db.FederationPeer, fedPeerViewRequest) (core.FedPeerViewReply, error)
 }
 
 var peerReads = &peerReadCache{entries: map[peerReadKey]*peerReadEntry{}, now: time.Now, exchange: exchangePeerView}
@@ -95,7 +96,7 @@ func (c *peerReadCache) invalidate(peer string) {
 
 // read serves req, reading the peer first unless a read completed within
 // peerReadFresh.
-func (c *peerReadCache) read(ctx context.Context, rt *fedRuntime, peer *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
+func (c *peerReadCache) read(ctx context.Context, rt *fedRuntime, peer *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
 	key := peerReadKey{peer.InstanceID, req.URI}
 	c.mu.Lock()
 	now := c.now()
@@ -116,7 +117,7 @@ func (c *peerReadCache) read(ctx context.Context, rt *fedRuntime, peer *db.Feder
 		select {
 		case <-wait:
 		case <-ctx.Done():
-			return fedPeerViewReply{}, ctx.Err()
+			return core.FedPeerViewReply{}, ctx.Err()
 		}
 		c.mu.Lock()
 		now = c.now()
@@ -124,7 +125,7 @@ func (c *peerReadCache) read(ctx context.Context, rt *fedRuntime, peer *db.Feder
 	reply, err, at := e.reply, e.err, e.at
 	c.mu.Unlock()
 	if err != nil {
-		return fedPeerViewReply{}, err
+		return core.FedPeerViewReply{}, err
 	}
 	reply.Header = reply.Header.Clone()
 	if reply.Header == nil {
@@ -132,7 +133,7 @@ func (c *peerReadCache) read(ctx context.Context, rt *fedRuntime, peer *db.Feder
 	}
 	// A browser holding the current version gets a bodyless 304 from here.
 	if tag := reply.Header.Get("ETag"); tag != "" && reply.Status == http.StatusOK && etagMatches(req.Header.Get("If-None-Match"), tag) {
-		reply = fedPeerViewReply{Status: http.StatusNotModified, Header: http.Header{"Etag": {tag}}}
+		reply = core.FedPeerViewReply{Status: http.StatusNotModified, Header: http.Header{"Etag": {tag}}}
 	}
 	age := time.Duration(0)
 	if !at.IsZero() {

@@ -16,8 +16,9 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // refusedAsCaller says whether an answer refuses the caller, and not what it asked for.
@@ -68,7 +69,7 @@ func TestChatCaller_EveryRoute(t *testing.T) {
 	}
 	before, err := db.ChatVersions()
 	require.NoError(t, err)
-	routes := agentd.ChatRoutePatterns()
+	routes := chat.ChatRoutePatterns()
 	require.Greater(t, len(routes), 30)
 	for name, c := range callers {
 		if c.may {

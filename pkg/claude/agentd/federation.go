@@ -45,6 +45,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -52,22 +53,14 @@ import (
 )
 
 const (
-	// fedMailTTL is how long an outbound mail keeps retrying.
-	fedMailTTL = 7 * 24 * time.Hour
 	// fedControlTTL bounds catalogs, catalog requests, and acks. Generous
 	// so modest clock skew between instances cannot silently drop acks.
 	fedControlTTL = time.Hour
-	// fedMaxInboundTTL rejects mail whose expiry lies further out than any
-	// honest sender sets: the replay guard is kept until expiry, so an
-	// unbounded expiry would mean an unbounded guard.
-	fedMaxInboundTTL = fedMailTTL + 24*time.Hour
 	// fedAckWait is how long a routed mail waits for an ack before it is
 	// resent (receivers dedupe by envelope id).
 	fedAckWait = 2 * time.Minute
 	// fedCatalogRefresh re-sends catalogs so roster/presence stay fresh.
 	fedCatalogRefresh = 2 * time.Minute
-	// fedInboundMailPerMinute bounds mail accepted from one peer.
-	fedInboundMailPerMinute = 30
 )
 
 // Polling cadence is independent of expiry, lease and acknowledgement windows.
@@ -79,19 +72,15 @@ var (
 
 // Ack refusal codes. Retryable codes leave the sender's outbox row queued.
 const (
-	fedCodeNotExported  = "not_exported"
 	fedCodeUnknownAgent = "unknown_agent"
 	fedCodeTooLarge     = "too_large"
-	fedCodeRateLimited  = "rate_limited"
 	fedCodeQueueFull    = "queue_full"
-	fedCodeMalformed    = "malformed"
-	fedCodeInternal     = "internal"
 	// fedCodeNoRecipients: a group mail matched no current member.
 	fedCodeNoRecipients = "no_recipients"
 )
 
 func fedRetryableCode(code string) bool {
-	return code == "agent_moving" || code == fedCodeRateLimited || code == fedCodeQueueFull || code == fedCodeInternal
+	return code == "agent_moving" || code == core.FedCodeRateLimited || code == fedCodeQueueFull || code == core.FedCodeInternal
 }
 
 // FederationKeyPath is where this instance's signing key lives.
@@ -811,7 +800,7 @@ func (rt *fedRuntime) handleInbound(from string, sealed *proto.Sealed) {
 	case proto.KindGroupMail:
 		rt.acceptGroupMail(peer, env)
 	case proto.KindChatNotice:
-		rt.acceptChatNotice(peer, env)
+		theChat.Upkeep.AcceptNotice(peer, env, rt.allowInbound, func(p proto.AckPayload) { rt.sendControl(env.From.Instance, proto.KindAck, env.ID, p) })
 	case proto.KindAck:
 		rt.handleAck(env)
 	case proto.KindJobFollow, proto.KindJobOutput:
@@ -871,54 +860,20 @@ func (rt *fedRuntime) handleInbound(from string, sealed *proto.Sealed) {
 func (rt *fedRuntime) allowInbound(peer string) bool {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	return allowPerMinute(rt.inLimiter, peer, fedInboundMailPerMinute)
+	return core.AllowPerMinute(rt.inLimiter, peer, core.FedInboundMailPerMinute)
 }
 
 // allowInboundN takes n tokens from peer's mail budget, all or none.
 func (rt *fedRuntime) allowInboundN(peer string, n int) bool {
 	rt.mu.Lock()
 	defer rt.mu.Unlock()
-	if !allowPerMinute(rt.inLimiter, peer, fedInboundMailPerMinute-n+1) {
+	if !core.AllowPerMinute(rt.inLimiter, peer, core.FedInboundMailPerMinute-n+1) {
 		return false
 	}
 	for i := 1; i < n; i++ {
 		rt.inLimiter[peer] = append(rt.inLimiter[peer], time.Now())
 	}
 	return true
-}
-
-// perMinuteNow is the clock of allowPerMinute, which tests hold still.
-var perMinuteNow = time.Now
-
-// allowPerMinute is a sliding one-minute window over m[peer]; the caller
-// holds rt.mu.
-func allowPerMinute(m map[string][]time.Time, peer string, limit int) bool {
-	now := perMinuteNow()
-	cut := now.Add(-time.Minute)
-	kept := m[peer][:0]
-	for _, t := range m[peer] {
-		if t.After(cut) {
-			kept = append(kept, t)
-		}
-	}
-	if len(kept) >= limit {
-		m[peer] = kept
-		return false
-	}
-	m[peer] = append(kept, now)
-	return true
-}
-
-// peerDisplay is how a peer is named locally: the operator's label, else
-// the hub-reported name, else the id.
-func peerDisplay(p *db.FederationPeer) string {
-	switch {
-	case p.Label != "":
-		return p.Label
-	case p.Name != "":
-		return p.Name
-	}
-	return p.InstanceID
 }
 
 // fedRemoteBanner prefixes every inbound remote body so neither the
@@ -963,7 +918,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 	}
 	var mp proto.MailPayload
 	if err := env.DecodePayload(&mp); err != nil {
-		refuse(fedCodeMalformed, "bad mail payload")
+		refuse(core.FedCodeMalformed, "bad mail payload")
 		return
 	}
 	mp.Subject, mp.Body = proto.StripControls(mp.Subject), proto.StripControls(mp.Body)
@@ -973,7 +928,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 	}
 	if len(mp.Attachments) > 0 {
 		if env.Kind == proto.KindOperatorMail {
-			refuse(fedCodeMalformed, "operator mail does not carry attachments")
+			refuse(core.FedCodeMalformed, "operator mail does not carry attachments")
 			return
 		}
 		if err := validateFedAttachments(mp.Attachments); err != nil {
@@ -981,8 +936,8 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 			return
 		}
 	}
-	if env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(fedMaxInboundTTL)) {
-		refuse(fedCodeMalformed, "missing or too distant expiry")
+	if env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(core.FedMaxInboundTTL)) {
+		refuse(core.FedCodeMalformed, "missing or too distant expiry")
 		return
 	}
 	if seen, _ := db.FederationEnvelopeSeen(senderInstance, senderEnvelope); seen {
@@ -992,7 +947,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
-		refuse(fedCodeRateLimited, "peer exceeded inbound mail rate")
+		refuse(core.FedCodeRateLimited, "peer exceeded inbound mail rate")
 		return
 	}
 	if env.Kind == proto.KindOperatorMail {
@@ -1026,14 +981,14 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 		ok, undo = taskboardAnswerMailAuthorized(peer.InstanceID, env, mp)
 	}
 	if !ok {
-		refuse(fedCodeNotExported, "recipient is not in a group exported to this instance with mail")
+		refuse(core.FedCodeNotExported, "recipient is not in a group exported to this instance with mail")
 		return
 	}
 	var attachments []db.AgentMessageAttachment
 	attachDir := ""
 	if len(mp.Attachments) > 0 {
 		if !fedAttachmentsAllowed(peer.InstanceID, conv) {
-			refuse(fedCodeNotExported, "recipient does not accept attachments from this instance")
+			refuse(core.FedCodeNotExported, "recipient does not accept attachments from this instance")
 			return
 		}
 		if fedAttachmentUsage(peer.InstanceID)+int64(mp.AttachmentBytes()) > fedAttachmentPeerQuota {
@@ -1043,7 +998,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 		attachments, attachDir, err = storeFedAttachments(peer.InstanceID, mp.Attachments)
 		if err != nil {
 			slog.Error("federation: storing attachments failed", "error", err)
-			refuse(fedCodeInternal, "could not store attachments")
+			refuse(core.FedCodeInternal, "could not store attachments")
 			return
 		}
 	}
@@ -1056,7 +1011,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 	}
 	id, err := db.InsertFederationInboundMessage(m, db.FederationInbound{
 		EnvelopeID: senderEnvelope, FromInstance: senderInstance, FromAgent: senderAgent, FromName: senderName,
-	}, env.ExpiresAt, regularAgentMessageQueueLimit, attachments)
+	}, env.ExpiresAt, core.RegularAgentMessageQueueLimit, attachments)
 	if err != nil && attachDir != "" {
 		_ = os.RemoveAll(attachDir)
 	}
@@ -1073,7 +1028,7 @@ func (rt *fedRuntime) acceptMailWithOrigin(peer *db.FederationPeer, env *proto.E
 			return
 		}
 		slog.Error("federation: inbound insert failed", "error", err)
-		refuse(fedCodeInternal, "could not store message")
+		refuse(core.FedCodeInternal, "could not store message")
 		return
 	}
 	enqueueDeliveryForConv(conv)
@@ -1091,7 +1046,7 @@ const fedOperatorUnreadLimit = 100
 // or answer a local permission prompt; it is a plain inbox row.
 func (rt *fedRuntime) acceptOperatorMail(peer *db.FederationPeer, env *proto.Envelope, senderName string, mp proto.MailPayload, refuse func(code, reason string)) {
 	if env.To.Agent != "" {
-		refuse(fedCodeMalformed, "operator mail must not name an agent")
+		refuse(core.FedCodeMalformed, "operator mail must not name an agent")
 		return
 	}
 	title := senderName + "@" + proto.SafeName(peerDisplay(peer), true) + " (remote)"
@@ -1109,7 +1064,7 @@ func (rt *fedRuntime) acceptOperatorMail(peer *db.FederationPeer, env *proto.Env
 			return
 		}
 		slog.Error("federation: inbound operator mail insert failed", "error", err)
-		refuse(fedCodeInternal, "could not store message")
+		refuse(core.FedCodeInternal, "could not store message")
 		return
 	}
 	dispatchHumanMessageNotification("", title, group, mp.Subject, body)
@@ -1192,7 +1147,7 @@ func (rt *fedRuntime) handleAck(env *proto.Envelope) {
 		_ = db.UpdateFederationOutbox(row.EnvelopeID, db.FedOutboxQueued, time.Now().Add(fedBackoff(row.Attempts)), ack.Code+": "+ack.Reason, 0)
 	default:
 		won, _ := db.SettleFederationOutbox(row.EnvelopeID, db.FedOutboxRefused, ack.Code+": "+ack.Reason)
-		if won && row.Kind == proto.KindSpawnReq && (ack.Code == fedCodeInternal || ack.Code == "node_busy" || ack.Code == "spawn_failed") {
+		if won && row.Kind == proto.KindSpawnReq && (ack.Code == core.FedCodeInternal || ack.Code == "node_busy" || ack.Code == "spawn_failed") {
 			rt.observeFleetFailure(row.ToInstance, "spawn/"+row.EnvelopeID, time.Now())
 		}
 	}
@@ -1231,14 +1186,14 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 	if err := db.ExpireFederationProposals(now); err != nil {
 		slog.Warn("federation: proposal expiry failed", "error", err)
 	}
-	settleChatUntold(now)
-	passChatProposals(now)
+	theChat.Upkeep.SettleUntold(now)
+	theChat.Upkeep.PassProposals(now)
 	if rt.cl.Status().State != client.StateConnected {
 		return
 	}
 	rt.flushProposalEvents(now)
 	rt.flushHomeMail(now)
-	rt.flushChatNotices(now)
+	theChat.Upkeep.SendNotices(now)
 	rows, err := db.DueFederationOutbox(now, 50)
 	if err != nil {
 		slog.Warn("federation: outbox read failed", "error", err)
@@ -1257,7 +1212,7 @@ func (rt *fedRuntime) flushOutbox(ctx context.Context) {
 			continue
 		}
 		if row.Kind == proto.KindChatNotice {
-			if current, err := chatNoticeRowCurrent(row); err != nil {
+			if current, err := theChat.Upkeep.NoticeCurrent(row); err != nil {
 				slog.Warn("chat: a notice waits, as it could not be read whom it is for", "error", err)
 				continue
 			} else if !current {
@@ -1341,17 +1296,4 @@ func recordFederationAudit(verb, actorLabel, targetConv, groupName, detail strin
 	if err != nil {
 		slog.Debug("federation: audit write failed", "error", err)
 	}
-}
-
-// fedCatalogFor returns the cached catalog a peer last sent.
-func fedCatalogFor(peer string) (*proto.CatalogPayload, time.Time, error) {
-	raw, at, err := db.GetFederationCatalog(peer)
-	if err != nil || raw == "" {
-		return nil, at, err
-	}
-	var cat proto.CatalogPayload
-	if err := json.Unmarshal([]byte(raw), &cat); err != nil {
-		return nil, at, err
-	}
-	return &cat, at, nil
 }

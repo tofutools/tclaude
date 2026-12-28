@@ -476,7 +476,7 @@ func openCodeMoveOutConfirmation(h *harness.Harness, agentID, convID, cwd string
 		return nil
 	}
 	refuse := func(err error) *spawnFailure {
-		return &spawnFailure{http.StatusInternalServerError, "opencode_state_read", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "opencode_state_read", Msg: err.Error()}
 	}
 	_, private, err := openCodeStateToMoveOut(h, agentID, convID, cwd)
 	if err != nil {
@@ -489,7 +489,7 @@ func openCodeMoveOutConfirmation(h *harness.Harness, agentID, convID, cwd string
 	if err != nil {
 		return refuse(err)
 	}
-	return &spawnFailure{http.StatusConflict, openCodeMoveOutConfirmKind, openCodeMoveOutFacts(len(conversations))}
+	return &spawnFailure{Status: http.StatusConflict, Kind: openCodeMoveOutConfirmKind, Msg: openCodeMoveOutFacts(len(conversations))}
 }
 
 // sandboxMoveOutApprovalFacts is what an agent's --ask-human popup says when
@@ -582,7 +582,7 @@ func openCodePrivateStateRefusal(h *harness.Harness, agentID, convID, cwd, imple
 	}
 	allocation, err := db.GetOpenCodeAgentStateAllocation(agentID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if allocation == nil || allocation.Mode != db.OpenCodeStatePrivate {
 		return nil
@@ -595,10 +595,10 @@ func openCodePrivateStateRefusal(h *harness.Harness, agentID, convID, cwd, imple
 		}
 	}
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "opencode_state_read", err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "opencode_state_read", Msg: err.Error()}
 	}
-	return &spawnFailure{http.StatusConflict, "opencode_state_private",
-		"this OpenCode agent's conversation is in private state, which " + implementation +
+	return &spawnFailure{Status: http.StatusConflict, Kind: "opencode_state_private",
+		Msg: "this OpenCode agent's conversation is in private state, which " + implementation +
 			" cannot read, so the agent could not resume under it; keep tclaude-layer, " +
 			"or assign the implementation you want, which moves the conversation to the shared store"}
 }
@@ -623,12 +623,12 @@ func moveOpenCodeStateForAssignment(
 		return moveOpenCodeStateOut(h, agentID, convID, cwd)
 	}
 	refuse := func(err error) (func(), func(), string, *spawnFailure) {
-		return func() {}, func() {}, "", &spawnFailure{http.StatusInternalServerError, "opencode_state_move",
-			"move the conversation into private state: " + err.Error()}
+		return func() {}, func() {}, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "opencode_state_move",
+			Msg: "move the conversation into private state: " + err.Error()}
 	}
 	existing, err := db.GetOpenCodeAgentStateAllocation(agentID)
 	if err != nil {
-		return commit, undo, "", &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+		return commit, undo, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
 	if existing != nil {
 		private, err := openCodeHistoryForAgent(h, agentID)
@@ -712,8 +712,8 @@ func moveOpenCodeStateOut(
 ) (commit, undo func(), note string, fail *spawnFailure) {
 	commit, undo = func() {}, func() {}
 	refuse := func(err error) (func(), func(), string, *spawnFailure) {
-		return func() {}, func() {}, "", &spawnFailure{http.StatusInternalServerError, "opencode_state_move",
-			"move the conversation out of private state: " + err.Error()}
+		return func() {}, func() {}, "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "opencode_state_move",
+			Msg: "move the conversation out of private state: " + err.Error()}
 	}
 	allocation, private, err := openCodeStateToMoveOut(h, agentID, convID, cwd)
 	if err != nil {
@@ -791,8 +791,8 @@ func assignedHarnessBuiltinMode(
 		if err != nil || sandboxImplementationForcesLaunchMode(replaced) {
 			defaulted, defaultErr := harness.ResolveHarnessBuiltinMode(h, "")
 			if defaultErr != nil {
-				return "", &spawnFailure{http.StatusUnprocessableEntity,
-					"invalid_sandbox", defaultErr.Error()}
+				return "", &spawnFailure{Status: http.StatusUnprocessableEntity,
+					Kind: "invalid_sandbox", Msg: defaultErr.Error()}
 			}
 			requestedMode = defaulted
 		}
@@ -1010,11 +1010,11 @@ func explicitProfileRefForAssignment(name string) (sandboxpolicy.ExplicitProfile
 	}
 	profile, err := db.GetSandboxProfile(name)
 	if err != nil {
-		return sandboxpolicy.ExplicitProfileRef{}, &spawnFailure{http.StatusInternalServerError, "db", err.Error()}
+		return sandboxpolicy.ExplicitProfileRef{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "db", Msg: err.Error()}
 	}
 	if profile == nil {
-		return sandboxpolicy.ExplicitProfileRef{}, &spawnFailure{http.StatusBadRequest, "invalid_sandbox_profile",
-			fmt.Sprintf("sandbox profile %q does not exist", name)}
+		return sandboxpolicy.ExplicitProfileRef{}, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_sandbox_profile",
+			Msg: fmt.Sprintf("sandbox profile %q does not exist", name)}
 	}
 	return sandboxpolicy.ExplicitProfileRef{ID: profile.ID, Name: profile.Name}, nil
 }
@@ -1050,7 +1050,7 @@ func planExplicitProfileAssignment(
 	harnessName, mode, implementation string,
 ) (*explicitProfileWrite, *sandboxpolicy.Snapshot, *spawnFailure) {
 	conflict := func(err error) *spawnFailure {
-		return &spawnFailure{http.StatusConflict, "sandbox_profile_changed", err.Error()}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "sandbox_profile_changed", Msg: err.Error()}
 	}
 	stored, raw, err := db.AgentEffectiveSandboxConfigRaw(agentID)
 	if err != nil {
@@ -1061,8 +1061,8 @@ func planExplicitProfileAssignment(
 	}
 	wasOmitted := stored.ProfilesOmitted
 	if wasOmitted && sandboxProfilesDisabled(harnessName, mode, implementation) {
-		return nil, nil, &spawnFailure{http.StatusConflict, "sandbox_profiles_disabled",
-			fmt.Sprintf("the %s sandbox implementation cannot carry sandbox profiles; "+
+		return nil, nil, &spawnFailure{Status: http.StatusConflict, Kind: "sandbox_profiles_disabled",
+			Msg: fmt.Sprintf("the %s sandbox implementation cannot carry sandbox profiles; "+
 				"assign an implementation that can together with the profile", implementation)}
 	}
 	base := *stored
@@ -1134,11 +1134,11 @@ func (p *explicitProfileWrite) apply() *spawnFailure {
 	case err == nil:
 		return nil
 	case errors.Is(err, db.ErrAgentLaunchRecordChanged):
-		return &spawnFailure{http.StatusConflict, "changed",
-			"the agent's sandbox snapshot changed meanwhile; try again"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "changed",
+			Msg: "the agent's sandbox snapshot changed meanwhile; try again"}
 	default:
-		return &spawnFailure{http.StatusInternalServerError, "io",
-			"persist sandbox profile: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io",
+			Msg: "persist sandbox profile: " + err.Error()}
 	}
 }
 

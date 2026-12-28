@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/testhome"
 )
 
@@ -62,8 +63,8 @@ func storeQueuedSpawnAttachments(id int64, draft string) (string, func(), error)
 			return "", nil, fmt.Errorf("draft.attachments: %w", err)
 		}
 	}
-	if len(entries) > maxSpawnAttachments {
-		return "", nil, fmt.Errorf("too many attachments: %d (max %d)", len(entries), maxSpawnAttachments)
+	if len(entries) > core.MaxSpawnAttachments {
+		return "", nil, fmt.Errorf("too many attachments: %d (max %d)", len(entries), core.MaxSpawnAttachments)
 	}
 	if len(entries) == 0 {
 		prune := func() { _ = os.RemoveAll(dir) }
@@ -96,7 +97,7 @@ func storeQueuedSpawnAttachments(id int64, draft string) (string, func(), error)
 			continue
 		}
 		info, err := os.Lstat(filepath.Join(dir, entry.Name))
-		if entry.Name == "" || sanitizeAttachmentFilename(entry.Name) != entry.Name || err != nil || !info.Mode().IsRegular() {
+		if entry.Name == "" || core.SanitizeAttachmentFilename(entry.Name) != entry.Name || err != nil || !info.Mode().IsRegular() {
 			return "", nil, fmt.Errorf("attachment %d: %q is not stored with this queued spawn", i, entry.Name)
 		}
 		entries[i].Size = info.Size()
@@ -131,9 +132,9 @@ func storeQueuedSpawnAttachments(id int64, draft string) (string, func(), error)
 		if name == "" {
 			name = filepath.Base(entry.Staged)
 		}
-		name = uniqueAttachmentName(sanitizeAttachmentFilename(name), used)
+		name = core.UniqueAttachmentName(core.SanitizeAttachmentFilename(name), used)
 		dest := filepath.Join(dir, name)
-		size, werr := writeSpawnAttachmentPart(dest, source, spawnAttachmentMaxFileBytes, spawnAttachmentMaxFileBytes)
+		size, werr := writeSpawnAttachmentPart(dest, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxFileBytes)
 		_ = source.Close()
 		if werr != nil {
 			rollback()
@@ -215,8 +216,8 @@ func handleQueuedSpawnStageAttachments(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	if len(req.Names) == 0 || len(req.Names) > maxSpawnAttachments {
-		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("names must list 1 to %d attachments", maxSpawnAttachments))
+	if len(req.Names) == 0 || len(req.Names) > core.MaxSpawnAttachments {
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("names must list 1 to %d attachments", core.MaxSpawnAttachments))
 		return
 	}
 
@@ -243,9 +244,9 @@ func handleQueuedSpawnStageAttachments(w http.ResponseWriter, r *http.Request) {
 			writeError(w, status, "attachment", msg)
 			return
 		}
-		staged := uniqueAttachmentName(name, used)
+		staged := core.UniqueAttachmentName(name, used)
 		dest := filepath.Join(batch, staged)
-		size, werr := writeSpawnAttachmentPart(dest, source, spawnAttachmentMaxFileBytes, spawnAttachmentMaxFileBytes)
+		size, werr := writeSpawnAttachmentPart(dest, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxFileBytes)
 		_ = source.Close()
 		if werr != nil {
 			_ = os.RemoveAll(batch)
@@ -264,7 +265,7 @@ func handleQueuedSpawnStageAttachments(w http.ResponseWriter, r *http.Request) {
 // openQueuedSpawnAttachment opens one stored file, refusing anything but a
 // plain, non-symlinked regular file directly in the queued spawn's dir.
 func openQueuedSpawnAttachment(dir, name string) (*os.File, int, string) {
-	if name == "" || sanitizeAttachmentFilename(name) != name {
+	if name == "" || core.SanitizeAttachmentFilename(name) != name {
 		return nil, http.StatusBadRequest, fmt.Sprintf("invalid attachment name %q", name)
 	}
 	path := filepath.Join(dir, name)

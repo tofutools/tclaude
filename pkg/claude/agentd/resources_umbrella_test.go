@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The umbrellas are privileged: no structural source confers them, they take
@@ -22,7 +23,7 @@ func TestResourceUmbrellasAreExplicitOnly(t *testing.T) {
 	assert.Empty(t, permissionUmbrellaFor(PermResourcesWrite))
 	kindWrite := permSources{resolvable: true, override: map[string]overridePermSource{PermDrawingBoardsWrite: {Effect: "grant"}},
 		group: map[string][]string{}, sudo: map[string][]sudoPermSource{}}
-	assert.Equal(t, permUndecided, resolveEffectivePermissionVerdictFrom(kindWrite, PermDrawingBoardsRead, false, false).Resolution,
+	assert.Equal(t, core.PermUndecided, resolveEffectivePermissionVerdictFrom(kindWrite, PermDrawingBoardsRead, false, false).Resolution,
 		"the per-kind write slugs do not imply their read slugs")
 }
 
@@ -51,7 +52,7 @@ func TestResourceUmbrellaImplications(t *testing.T) {
 		sudo:       map[string][]sudoPermSource{},
 	}
 	for _, slug := range []string{PermProcessRunsManage, PermProcessRunsStart, PermGroupsResourcesLock} {
-		assert.Equal(t, permUndecided, resolveEffectivePermissionVerdictFrom(src, slug, false, false).Resolution, slug)
+		assert.Equal(t, core.PermUndecided, resolveEffectivePermissionVerdictFrom(src, slug, false, false).Resolution, slug)
 	}
 	assert.Equal(t, permAllow, resolveEffectivePermissionVerdictFrom(src, PermDrawingBoardsWrite, false, false).Resolution)
 

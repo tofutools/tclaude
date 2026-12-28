@@ -10,8 +10,8 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
 // newMuteFlow is a chat with Bob as an agent that cannot run tclaude. got is what was pasted

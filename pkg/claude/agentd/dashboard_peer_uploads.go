@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // File uploads to a peer from this node's dashboard (a spawn's attachments on
@@ -67,10 +68,6 @@ func peerUploadPath(p string) bool {
 }
 
 const (
-	// peerUploadChunk is the most one chunk carries. Only the chunk route's
-	// request may be this large (peerViewBodyLimit); every other peer view
-	// request but a drawing board export keeps fedPeerViewBodyLimit.
-	peerUploadChunk       = 512 << 10
 	peerUploadKeep        = 10 * time.Minute
 	peerUploadsKept       = 8
 	peerUploadPrefix      = "pul_"
@@ -84,11 +81,11 @@ const (
 func peerViewBodyLimit(path string) int {
 	switch {
 	case path == peerUploadChunkPath:
-		return peerUploadChunk
-	case peerChatPiecePath(path):
-		return chatTakenPiece
-	case peerChatPostPath(path), path == peerHumanChatAnswerPath:
-		return chatPeerPostBodyLimit
+		return core.PeerUploadChunk
+	case core.PeerChatPiecePath(path):
+		return core.ChatTakenPiece
+	case core.PeerChatPostPath(path), path == core.PeerHumanChatAnswerPath:
+		return core.ChatPeerPostBodyLimit
 	case peerDrawingBoardExportPath(path):
 		// An export names its elements: a big pick is more ids than
 		// fedPeerViewBodyLimit holds, and the route takes as many as the
@@ -203,8 +200,8 @@ func appendPeerUpload(w http.ResponseWriter, r *http.Request, owner string) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "offset is required")
 		return
 	}
-	data, err := io.ReadAll(io.LimitReader(r.Body, peerUploadChunk+1))
-	if err != nil || len(data) > peerUploadChunk {
+	data, err := io.ReadAll(io.LimitReader(r.Body, core.PeerUploadChunk+1))
+	if err != nil || len(data) > core.PeerUploadChunk {
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "a chunk is at most 512 KiB")
 		return
 	}
@@ -312,14 +309,14 @@ func finishPeerUpload(w http.ResponseWriter, r *http.Request, owner string, serv
 var peerUploadExchange = func(ctx context.Context, peer *db.FederationPeer, req fedPeerViewRequest, out any) (int, error) {
 	rt := currentFederation()
 	if rt == nil {
-		return http.StatusBadGateway, errPeerViewOffline
+		return http.StatusBadGateway, core.ErrPeerViewOffline
 	}
 	reply, err := exchangePeerView(ctx, rt, peer, req)
 	if err == nil && req.URI == peerUploadFinishPath {
 		reply, _, err = awaitPeerViewJob(ctx, rt, peer, peerUploadFinishPath, reply)
 	}
 	if err != nil {
-		if errors.Is(err, errPeerViewBusy) {
+		if errors.Is(err, core.ErrPeerViewBusy) {
 			return http.StatusServiceUnavailable, err
 		}
 		if errors.Is(err, errPeerViewTimeout) {
@@ -327,7 +324,7 @@ var peerUploadExchange = func(ctx context.Context, peer *db.FederationPeer, req 
 		}
 		return http.StatusBadGateway, err
 	}
-	if !validPeerViewReply(reply) {
+	if !core.ValidPeerViewReply(reply) {
 		return http.StatusBadGateway, errors.New("peer returned an invalid response")
 	}
 	// A route may answer 201 (a task created with its files): any 2xx is
@@ -399,7 +396,7 @@ func sendPeerUpload(w http.ResponseWriter, r *http.Request, peer *db.FederationP
 		writeError(w, status, "peer_upload", err.Error())
 	}
 	exchange := func(req fedPeerViewRequest, out any) (int, error) {
-		ctx, cancel := context.WithTimeout(r.Context(), fedPeerViewTimeout)
+		ctx, cancel := context.WithTimeout(r.Context(), core.FedPeerViewTimeout)
 		defer cancel()
 		if req.URI == peerUploadFinishPath {
 			// The route's own work runs as a job, which outlasts one exchange.
@@ -425,7 +422,7 @@ func sendPeerUpload(w http.ResponseWriter, r *http.Request, peer *db.FederationP
 		_, _ = exchange(fedPeerViewRequest{Method: http.MethodPost, URI: peerUploadFinishPath, Header: http.Header{"Content-Type": {"application/json"}}, Body: raw}, nil)
 	}
 	body := http.MaxBytesReader(w, r.Body, agentTransferLimit())
-	buf := make([]byte, peerUploadChunk)
+	buf := make([]byte, core.PeerUploadChunk)
 	var offset int64
 	for {
 		n, readErr := io.ReadFull(body, buf)

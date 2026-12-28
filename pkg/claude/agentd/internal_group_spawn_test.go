@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestNewInternalSpawnRequestCarriesPathActorAndReservation(t *testing.T) {
@@ -37,7 +38,7 @@ func TestNewInternalSpawnRequestCarriesPathActorAndReservation(t *testing.T) {
 func TestInternalSpawnResultDecodesTheHandlersShapes(t *testing.T) {
 	rec := httptest.NewRecorder()
 	writeJSON(rec, http.StatusOK, map[string]any{"agent_id": "agt_1", "conv_id": "c1"})
-	ok := recordedSpawnResult(rec)
+	ok := core.RecordedSpawnResult(rec)
 	assert.True(t, ok.OK())
 	resp, err := ok.Response()
 	require.NoError(t, err)
@@ -45,14 +46,14 @@ func TestInternalSpawnResultDecodesTheHandlersShapes(t *testing.T) {
 	assert.Equal(t, "c1", resp.ConvID)
 
 	rec = httptest.NewRecorder()
-	writeError(rec, http.StatusConflict, fedCodeNodeBusy, "node capacity reached")
-	refused := recordedSpawnResult(rec)
+	writeError(rec, http.StatusConflict, core.FedCodeNodeBusy, "node capacity reached")
+	refused := core.RecordedSpawnResult(rec)
 	assert.False(t, refused.OK())
 	code, msg := refused.Refusal()
-	assert.Equal(t, fedCodeNodeBusy, code, "a spawnFailure Kind travels as writeError's code")
+	assert.Equal(t, core.FedCodeNodeBusy, code, "a spawnFailure Kind travels as writeError's code")
 	assert.Equal(t, "node capacity reached", msg)
 
-	plain := internalSpawnResult{Status: http.StatusBadGateway, Body: []byte("upstream exploded")}
+	plain := core.InternalSpawnResult{Status: http.StatusBadGateway, Body: []byte("upstream exploded")}
 	code, msg = plain.Refusal()
 	assert.Empty(t, code)
 	assert.Empty(t, msg)

@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -83,8 +83,8 @@ func messageOperatorAt(id int64) string {
 	if err != nil || p == nil {
 		return ""
 	}
-	at := chatOperatorAt(p)
-	if at != "" && (!pasteSafeLine(at) || strings.ContainsAny(at, "];")) {
+	at := core.ChatOperatorAt(p)
+	if at != "" && (!core.PasteSafeLine(at) || strings.ContainsAny(at, "];")) {
 		return ", from another machine"
 	}
 	return at
@@ -96,14 +96,14 @@ func messageOperatorAt(id int64) string {
 // changes while tmux is settling.
 func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 	if m.Body == "" {
-		if wake, err := chatWakeOf(m); err == nil && wake != nil {
-			return wake.nudge(m.ID)
+		if wake, err := theChat.Notices.Of(m); err == nil && wake != nil {
+			return wake.Nudge(m.ID)
 		}
-		if there := chatThereNoticeOf(m); there != nil {
-			return there.nudge(m.ID)
+		if there := theChat.Notices.OfThere(m); there != nil {
+			return there.Nudge(m.ID)
 		}
 	}
-	if older, ok := directAfterUnread(m); ok && recipientReadsInbox(m) {
+	if older, ok := core.DirectAfterUnread(m); ok && recipientReadsInbox(m) {
 		return older, false
 	}
 	if inline, ok := messageInlineText(m); ok {
@@ -113,17 +113,17 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 		slog.Warn("a message cannot be pasted whole, and its recipient cannot read its inbox", "msg_id", m.ID, "conv", m.ToConv)
 	}
 	if db.IsOperatorAgentMessage(m.ID) {
-		if chatAnswerable(m.ID) {
+		if core.ChatAnswerable(m.ID) {
 			return fmt.Sprintf("[system: new agent message #%d from the human operator%s. Read it with: tclaude agent inbox read %d. Answer with: tclaude agent reply %d]", m.ID, messageOperatorAt(m.ID), m.ID, m.ID), false
 		}
 		return fmt.Sprintf("[system: new agent message #%d from the human operator. Read it with: tclaude agent inbox read %d.]", m.ID, m.ID), false
 	}
 	// The pointer is pasted too, so it names the sender only when the label
 	// is paste-safe.
-	if remote, _ := remoteSenderLabel(m.ID); remote != "" && pasteSafeLine(remote) {
+	if remote, _ := remoteSenderLabel(m.ID); remote != "" && core.PasteSafeLine(remote) {
 		return fmt.Sprintf("[system: new agent message #%d from %s for you. fetch with: tclaude agent inbox read %d]", m.ID, remote, m.ID), false
 	}
-	if sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && pasteSafeLine(sender) {
+	if sender := agentwire.MessageSenderLabel(m.FromConv, m.FromAgent); sender != "" && core.PasteSafeLine(sender) {
 		return fmt.Sprintf("[system: new agent message #%d from %s for you. fetch with: tclaude agent inbox read %d]", m.ID, sender, m.ID), false
 	}
 	if m.Subject == "Morph handoff requested" {
@@ -132,54 +132,13 @@ func messageNudgeTextFor(m *db.AgentMessage) (text string, consumed bool) {
 	return fmt.Sprintf("[system: new agent message #%d for you. fetch with: tclaude agent inbox read %d]", m.ID, m.ID), false
 }
 
-func messageInlineMaxChars() int {
-	cfg, err := config.Load()
-	if err != nil || cfg == nil || cfg.Agent == nil || cfg.Agent.MessageInlineMaxChars == nil {
-		return config.DefaultMessageInlineMaxChars
-	}
-	return *cfg.Agent.MessageInlineMaxChars
-}
-
-// pasteSafe reports whether s may be pasted into an agent's pane as is. The
-// inline nudge carries text another agent or a peer wrote into the
-// recipient's harness through tmux bracketed paste, so it must hold nothing a
-// terminal or that harness could interpret rather than show, and nothing that
-// reads differently from what it is: invalid UTF-8 (a raw 0x9b byte is an
-// 8-bit CSI), any control character except newline and tab (C0, DEL, C1), and
-// any format character (Unicode Cf: the bidi embedding, override, isolate and
-// mark controls, zero-width characters, the BOM). This is a strict superset of
-// termtext's terminal rule. Text that fails is not altered; the recipient gets
-// the inbox pointer and reads the message unchanged (awb tcl-dih161).
-func pasteSafe(s string) bool {
-	if !utf8.ValidString(s) {
-		return false
-	}
-	for _, r := range s {
-		if r == '\n' || r == '\t' {
-			continue
-		}
-		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) {
-			return false
-		}
-	}
-	return true
-}
-
-// pasteSafeLine is pasteSafe for a one-line field of the nudge header (the
-// subject, the sender, an attachment name), which may not break the line:
-// no newline or tab, and no Unicode line or paragraph separator, which some
-// renderers also break on.
-func pasteSafeLine(s string) bool {
-	return !strings.ContainsAny(s, "\n\t\u2028\u2029") && pasteSafe(s)
-}
-
 // messageInlineText returns a complete server-authored nudge only for bounded,
 // pasteSafe content. Newlines and tabs are safe in the body because
 // injectTextAndSubmit uses tmux bracketed paste for either one; everything
 // else pasteSafe rejects stays out of the pane injection path, and the
 // recipient gets the inbox pointer instead.
 func messageInlineText(m *db.AgentMessage) (string, bool) {
-	limit := messageInlineMaxChars()
+	limit := core.MessageInlineMaxChars()
 	// Startup briefing delivery is owned by the launch seed/welcome path. Its
 	// archival row may briefly be undelivered while the new pane comes online;
 	// treating it as ordinary mail here would race the welcome and duplicate
@@ -187,11 +146,11 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	if m.Subject == db.StartupContextSubject || strings.TrimSpace(m.Body) == "" {
 		return "", false
 	}
-	body := m.Body + mailOptionLines(m)
+	body := m.Body + core.MailOptionLines(m)
 	if strings.Contains(body, "\r\n") && !recipientReadsInbox(m) {
 		body = strings.ReplaceAll(body, "\r\n", "\n")
 	}
-	if !pasteSafeLine(m.Subject) || !pasteSafe(body) {
+	if !core.PasteSafeLine(m.Subject) || !core.PasteSafe(body) {
 		return "", false
 	}
 	attachments, err := db.ListAgentMessageAttachments(m.ID)
@@ -199,7 +158,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 		return "", false
 	}
 	for _, a := range attachments {
-		if !pasteSafeLine(a.Filename) {
+		if !core.PasteSafeLine(a.Filename) {
 			return "", false
 		}
 	}
@@ -209,7 +168,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	if remote, _ := remoteSenderLabel(m.ID); remote != "" {
 		sender = remote
 	}
-	if !pasteSafeLine(sender) {
+	if !core.PasteSafeLine(sender) {
 		return "", false
 	}
 	fmt.Fprintf(&b, "[system: new agent message #%d", m.ID)
@@ -220,7 +179,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 		fmt.Fprintf(&b, " from %s", sender)
 	}
 	b.WriteString("; delivery: inline")
-	if operatorAuthored && chatAnswerable(m.ID) {
+	if operatorAuthored && core.ChatAnswerable(m.ID) {
 		fmt.Fprintf(&b, "; answer with: tclaude agent reply %d", m.ID)
 	}
 	if m.ParentID > 0 {
@@ -239,7 +198,7 @@ func messageInlineText(m *db.AgentMessage) (string, bool) {
 	text := b.String()
 	if size := utf8.RuneCountInString(text); limit <= 0 || size > limit {
 		// An agent that cannot read its inbox gets all of it, whatever the setting.
-		if size > wholeMailMaxChars || recipientReadsInbox(m) {
+		if size > core.WholeMailMaxChars || recipientReadsInbox(m) {
 			return "", false
 		}
 	}
@@ -364,7 +323,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	if !ok {
 		return
 	}
-	defer files.finish()
+	defer files.Finish()
 	if strings.TrimSpace(body.Body) == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "body is empty")
 		return
@@ -373,16 +332,16 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	files.payload = body.Attachments
+	files.SetInline(body.Attachments)
 	if db.ImportedSender(orig.FromConv) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf(
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
-	if answerChatThere(w, r, myID, orig, body.Body, body.Later, files) {
+	if theChat.Posts.AnswerThere(w, r, myID, orig, body.Body, body.Later, files) {
 		return
 	}
-	if wake, err := chatWakeOf(orig); (orig.FromConv == "" || err == nil && wake != nil) && answerChatMessage(w, r, myID, orig.ID, chatPostBody{Body: body.Body, title: strings.TrimSpace(body.Subject)}, files) {
+	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Files: files}) {
 		return
 	}
 	subject := body.Subject
@@ -395,7 +354,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	} else if in != nil {
-		if files.any() {
+		if files.Any() {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "attachments are not supported on a reply to a remote message; send it with `tclaude agent message` instead")
 			return
 		}
@@ -479,7 +438,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	}, files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
-			writeQueueFull(w, replyTarget, full)
+			core.WriteQueueFull(w, replyTarget, full)
 			return
 		}
 		writeMailError(w, err)
@@ -491,7 +450,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Pending:        pending,
 		ViaGroup:       replyViaName,
 		RedirectedFrom: replyOriginalTo,
-		FileLinks:      offerChatFileLinks(myID, inChat.TakePosted()),
+		FileLinks:      theChat.Posts.OfferLinks(myID, inChat.TakePosted()),
 	})
 }
 
@@ -531,11 +490,11 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "auth", "message is not addressed to you")
 		return
 	}
-	var textThere *chatThereText
+	var textThere *core.ChatThereText
 	waits := false
 	if !isOperator {
 		var gone bool
-		if textThere, gone, waits = readChatThereFor(m); gone {
+		if textThere, gone, waits = theChat.Notices.ReadThere(m); gone {
 			writeError(w, http.StatusNotFound, "not_found", fmt.Sprintf("no message #%d", id))
 			return
 		}
@@ -552,10 +511,10 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	m.Body += mailOptionLines(m)
-	there := fillChatThere(m, textThere)
-	forgetChatThereText(m.ID)
-	fillChatWake(m)
+	m.Body += core.MailOptionLines(m)
+	there := theChat.Notices.FillThere(m, textThere)
+	core.ForgetChatThereText(m.ID)
+	theChat.Notices.Fill(m)
 	groupName := ""
 	if g, _ := groupByID(m.GroupID); g != nil {
 		groupName = g.Name
@@ -587,10 +546,10 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	}
 	if there != nil {
 		replyable = true
-		resp["remote"], resp["reply_to"] = true, there.thread()
+		resp["remote"], resp["reply_to"] = true, there.ThreadThere()
 		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 	}
-	if operatorAuthored && chatAnswerable(m.ID) {
+	if operatorAuthored && core.ChatAnswerable(m.ID) {
 		replyable = true
 		resp["reply_to"] = "dm:" + db.ChatOperator
 		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
@@ -602,7 +561,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
 		}
 	}
-	if !chatAnswerOpen(m, there) {
+	if !theChat.Notices.CanAnswer(m, there) {
 		replyable = false
 		delete(resp, "reply_to")
 		delete(resp, "reply_cmd")
@@ -611,7 +570,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 	if operatorAuthored {
 		resp["from_title"] = "human operator" + messageOperatorAt(m.ID)
 	} else if there != nil {
-		resp["from_title"] = there.from()
+		resp["from_title"] = there.FromName()
 	} else if m.FromConv == "" && remoteLabel == "" {
 		// Senderless mail the operator did not write is tclaude's own (a
 		// startup context, a task board notice). Without a title the CLI
@@ -743,8 +702,8 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]inboxItem, 0, len(msgs))
 	for _, m := range msgs {
-		there := fillChatThere(m, nil)
-		fillChatWake(m)
+		there := theChat.Notices.FillThere(m, nil)
+		theChat.Notices.Fill(m)
 		if unreadOnly && !m.ReadAt.IsZero() {
 			continue
 		}
@@ -771,7 +730,7 @@ func handleInbox(w http.ResponseWriter, r *http.Request) {
 			if db.IsOperatorAgentMessage(m.ID) {
 				item.FromShort = "human"
 			} else if there != nil {
-				item.FromShort = there.from()
+				item.FromShort = there.FromName()
 			} else if m.FromConv == "" {
 				if label, _ := remoteSenderLabel(m.ID); label == "" {
 					item.FromShort = "tclaude" // tclaude's own mail

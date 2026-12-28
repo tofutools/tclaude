@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -169,7 +170,7 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 	}
 	var sp proto.SpawnRequestPayload
 	if err := env.DecodePayload(&sp); err != nil {
-		refuse(fedCodeMalformed, "bad spawn request payload")
+		refuse(core.FedCodeMalformed, "bad spawn request payload")
 		return
 	}
 	sp.Brief = strings.TrimSpace(proto.StripControls(sp.Brief))
@@ -177,19 +178,19 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 		refuse(fedCodeTooLarge, "brief empty or too large")
 		return
 	}
-	if env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(fedMaxInboundTTL)) {
-		refuse(fedCodeMalformed, "missing or too distant expiry")
+	if env.ExpiresAt.IsZero() || env.ExpiresAt.After(time.Now().Add(core.FedMaxInboundTTL)) {
+		refuse(core.FedCodeMalformed, "missing or too distant expiry")
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
-		refuse(fedCodeRateLimited, "peer exceeded inbound rate")
+		refuse(core.FedCodeRateLimited, "peer exceeded inbound rate")
 		return
 	}
 	// One answer for "no such group" and "not exported with spawn", so a
 	// peer cannot probe for local group names.
 	g, _ := db.GetAgentGroupByName(sp.Group)
 	if g == nil || g.IsArchived() || !fedPeerGroupVisible(peer.InstanceID, g.ID) {
-		refuse(fedCodeNotExported, "no group by that name accepts spawn requests from this instance")
+		refuse(core.FedCodeNotExported, "no group by that name accepts spawn requests from this instance")
 		return
 	}
 	if err := checkSelectableProfile(peer.InstanceID, g.ID, sp.Profile); err != nil {
@@ -198,7 +199,7 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 	}
 	if sp.PlacementVersion != 0 || sp.Require != "" {
 		if sp.PlacementVersion != fedPlacementVersion {
-			refuse(fedCodeMalformed, "unsupported placement version")
+			refuse(core.FedCodeMalformed, "unsupported placement version")
 			return
 		}
 		if err := validateLocalPlacementRequirements(sp.Require, ""); err != nil {
@@ -224,13 +225,13 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 		return
 	}
 	if sp.ModelLease != "" && !proto.ValidStreamID(sp.ModelLease) {
-		refuse(fedCodeMalformed, "invalid requester lease")
+		refuse(core.FedCodeMalformed, "invalid requester lease")
 		return
 	}
 	place, err := fedSpawnChatPlaceIn(sp.Chat)
 	if err != nil || place != nil && (len(place.Groups) == 0 || env.From.Agent != "" && agentElsewhere(peer.InstanceID, senderAgent, senderName).ID == "") {
 		// Without the groups it could be any, and without its id an agent would pass for its operator.
-		refuse(fedCodeMalformed, "bad place in the chat")
+		refuse(core.FedCodeMalformed, "bad place in the chat")
 		return
 	}
 	req := &db.FederationSpawnRequest{Chat: place, Profile: sp.Profile, Credentials: sp.Credentials, ModelLease: sp.ModelLease,
@@ -252,7 +253,7 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 		rt.sendControl(env.From.Instance, proto.KindAck, env.ID, fedSpawnAckFor(peer.InstanceID, env.ID))
 		return
 	case errors.Is(err, errNodeBusy):
-		refuse(fedCodeNodeBusy, err.Error())
+		refuse(core.FedCodeNodeBusy, err.Error())
 		return
 	case err != nil:
 		if _, full := agentMessageQueueFull(err); full {
@@ -260,7 +261,7 @@ func (rt *fedRuntime) acceptSpawnRequest(peer *db.FederationPeer, env *proto.Env
 			return
 		}
 		slog.Error("federation: storing spawn request failed", "error", err)
-		refuse(fedCodeInternal, "could not store request")
+		refuse(core.FedCodeInternal, "could not store request")
 		return
 	}
 	req.ID = id
@@ -345,21 +346,21 @@ func (rt *fedRuntime) handleSpawnResult(peer *db.FederationPeer, env *proto.Enve
 	}
 	var res proto.SpawnResultPayload
 	if err := env.DecodePayload(&res); err != nil {
-		rt.refuseInbound(peer, env, "federation.spawn.result", "operator", fedCodeMalformed, "bad spawn result payload")
+		rt.refuseInbound(peer, env, "federation.spawn.result", "operator", core.FedCodeMalformed, "bad spawn result payload")
 		return
 	}
 	row, _ := db.GetFederationOutbox(env.InReplyTo)
 	if row == nil || row.Kind != proto.KindSpawnReq || row.ToInstance != peer.InstanceID {
-		rt.refuseInbound(peer, env, "federation.spawn.result", "operator", fedCodeMalformed, "no such spawn request")
+		rt.refuseInbound(peer, env, "federation.spawn.result", "operator", core.FedCodeMalformed, "no such spawn request")
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
-		rt.refuseInbound(peer, env, "federation.spawn.result", "operator", fedCodeRateLimited, "peer exceeded inbound rate")
+		rt.refuseInbound(peer, env, "federation.spawn.result", "operator", core.FedCodeRateLimited, "peer exceeded inbound rate")
 		return
 	}
 	// One result per request, whatever envelope ids the peer uses: a resend
 	// (or a second, contradicting answer) is acknowledged and dropped.
-	if fresh, err := db.MarkFederationEnvelopeSeen(peer.InstanceID, "spawnres:"+row.EnvelopeID, row.ExpiresAt.Add(fedMailTTL)); err != nil || !fresh {
+	if fresh, err := db.MarkFederationEnvelopeSeen(peer.InstanceID, "spawnres:"+row.EnvelopeID, row.ExpiresAt.Add(core.FedMailTTL)); err != nil || !fresh {
 		ack()
 		return
 	}
@@ -535,8 +536,8 @@ func fedSpawnRequestFromPathIn(w http.ResponseWriter, r *http.Request, queued bo
 // outbox (it is acknowledged like mail, so it survives disconnects).
 func queueSpawnResult(req *db.FederationSpawnRequest, peer *db.FederationPeer, res proto.SpawnResultPayload) error {
 	if _, err := queueFederatedEnvelope(fedOutgoing{
-		peer: peer, kind: proto.KindSpawnRes, toAgent: req.FromAgent, toLabel: req.FromName + "@" + peerDisplay(peer),
-		subject: "spawn request " + res.Status, preview: res.Reason, inReplyTo: req.EnvelopeID, ttl: fedMailTTL, payload: res,
+		Peer: peer, Kind: proto.KindSpawnRes, ToAgent: req.FromAgent, ToLabel: req.FromName + "@" + peerDisplay(peer),
+		Subject: "spawn request " + res.Status, Preview: res.Reason, InReplyTo: req.EnvelopeID, Ttl: core.FedMailTTL, Payload: res,
 	}); err != nil {
 		slog.Warn("federation: queueing spawn result failed", "request", req.ID, "error", err)
 		return err
@@ -597,7 +598,7 @@ func executeFederationSpawn(w http.ResponseWriter, r *http.Request, req *db.Fede
 	var dropped []string
 	// emit relays a recorded error response, adding the requested settings
 	// an approval dropped so the operator learns them on failure too.
-	emit := func(res internalSpawnResult) {
+	emit := func(res core.InternalSpawnResult) {
 		for k, v := range res.Header {
 			w.Header()[k] = v
 		}
@@ -616,12 +617,12 @@ func executeFederationSpawn(w http.ResponseWriter, r *http.Request, req *db.Fede
 	fail := func(status int, code, msg string) {
 		rec := httptest.NewRecorder()
 		writeError(rec, status, code, msg)
-		emit(recordedSpawnResult(rec))
+		emit(core.RecordedSpawnResult(rec))
 	}
 	failErr := func(err error) {
 		rec := httptest.NewRecorder()
 		writeFedErr(rec, err)
-		emit(recordedSpawnResult(rec))
+		emit(core.RecordedSpawnResult(rec))
 	}
 	if automatic {
 		if err := checkFedSpawnOverrides(peer.InstanceID, g.ID, req.Overrides); err != nil {

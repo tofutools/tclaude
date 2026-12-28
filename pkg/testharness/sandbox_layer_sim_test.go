@@ -1,12 +1,14 @@
-package testharness
+package testharness_test
 
 import (
 	"errors"
 	"testing"
+
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 func TestSandboxLayerSimDefaultsAvailableAndRecordsBoundaries(t *testing.T) {
-	sim := &SandboxLayerSim{}
+	sim := &testharness.SandboxLayerSim{}
 
 	if err := sim.InteractiveAvailability(); err != nil {
 		t.Fatalf("default interactive availability: %v", err)
@@ -14,14 +16,14 @@ func TestSandboxLayerSimDefaultsAvailableAndRecordsBoundaries(t *testing.T) {
 	if err := sim.ServerAvailability(); err != nil {
 		t.Fatalf("default server availability: %v", err)
 	}
-	want := []SandboxLayerBoundary{SandboxLayerInteractive, SandboxLayerServer}
+	want := []testharness.SandboxLayerBoundary{testharness.SandboxLayerInteractive, testharness.SandboxLayerServer}
 	assertSandboxLayerCalls(t, sim.Calls(), want)
 }
 
 func TestSandboxLayerSimKeepsBoundaryResultsIndependent(t *testing.T) {
-	sim := &SandboxLayerSim{}
+	sim := &testharness.SandboxLayerSim{}
 	interactiveErr := errors.New("interactive relay unavailable")
-	sim.SetAvailability(SandboxLayerInteractive, interactiveErr)
+	sim.SetAvailability(testharness.SandboxLayerInteractive, interactiveErr)
 
 	if err := sim.InteractiveAvailability(); !errors.Is(err, interactiveErr) {
 		t.Fatalf("interactive availability error = %v, want %v", err, interactiveErr)
@@ -31,8 +33,8 @@ func TestSandboxLayerSimKeepsBoundaryResultsIndependent(t *testing.T) {
 	}
 
 	serverErr := errors.New("server namespace unavailable")
-	sim.SetAvailability(SandboxLayerServer, serverErr)
-	sim.SetAvailability(SandboxLayerInteractive, nil)
+	sim.SetAvailability(testharness.SandboxLayerServer, serverErr)
+	sim.SetAvailability(testharness.SandboxLayerInteractive, nil)
 	if err := sim.InteractiveAvailability(); err != nil {
 		t.Fatalf("cleared interactive availability: %v", err)
 	}
@@ -42,17 +44,17 @@ func TestSandboxLayerSimKeepsBoundaryResultsIndependent(t *testing.T) {
 }
 
 func TestSandboxLayerSimCallsReturnsSnapshot(t *testing.T) {
-	sim := &SandboxLayerSim{}
+	sim := &testharness.SandboxLayerSim{}
 	_ = sim.InteractiveAvailability()
 
 	calls := sim.Calls()
-	calls[0] = SandboxLayerServer
-	assertSandboxLayerCalls(t, sim.Calls(), []SandboxLayerBoundary{SandboxLayerInteractive})
+	calls[0] = testharness.SandboxLayerServer
+	assertSandboxLayerCalls(t, sim.Calls(), []testharness.SandboxLayerBoundary{testharness.SandboxLayerInteractive})
 }
 
 func assertSandboxLayerCalls(
 	t *testing.T,
-	got, want []SandboxLayerBoundary,
+	got, want []testharness.SandboxLayerBoundary,
 ) {
 	t.Helper()
 	if len(got) != len(want) {

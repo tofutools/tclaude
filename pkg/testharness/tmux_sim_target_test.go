@@ -1,4 +1,4 @@
-package testharness
+package testharness_test
 
 import (
 	"strings"
@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // The sim models tmux's real target-session resolution (cmd-find): a bare
@@ -18,7 +19,7 @@ import (
 // and injected keystrokes — so it must be modelled here for a dropped '='
 // to fail tests instead of misrouting in production.
 func TestTmuxSim_TargetResolution_ModelsPrefixFallback(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("myrepo-2")
 
 	// Bare dead name prefix-matches the live namesake — like real tmux.
@@ -45,7 +46,7 @@ func TestTmuxSim_TargetResolution_ModelsPrefixFallback(t *testing.T) {
 // live namesake — the wrong-session kill the production '=' targets
 // prevent.
 func TestTmuxSim_KillSession_TargetResolution(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("myrepo-2")
 	sim.MarkAlive("myrepo-3")
 
@@ -64,7 +65,7 @@ func TestTmuxSim_KillSession_TargetResolution(t *testing.T) {
 // written against raw "name:0.0" targets keep matching, and delivery
 // resolves exact-only when pinned.
 func TestTmuxSim_SendKeys_NormalizedLogAndExactRouting(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("myrepo-2")
 
 	sim.Command("send-keys", "-t", "=myrepo-2:0.0", "hello")
@@ -75,7 +76,7 @@ func TestTmuxSim_SendKeys_NormalizedLogAndExactRouting(t *testing.T) {
 }
 
 func TestTmuxSim_SendKeysLiteralMode(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("myrepo-2")
 
 	sim.Command("send-keys", "-l", "-t", "=myrepo-2:0.0", "Enter")
@@ -86,7 +87,7 @@ func TestTmuxSim_SendKeysLiteralMode(t *testing.T) {
 }
 
 func TestTmuxSim_SendKeysRejectsSessionExactMarkerOnPaneID(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("worker")
 	sim.SetPaneIdentityForTest("worker", "%77", 4242)
 
@@ -104,7 +105,7 @@ func TestTmuxSim_SendKeysRejectsSessionExactMarkerOnPaneID(t *testing.T) {
 // (or acting on the wrong pane) in the field. Session-typed verbs parse
 // the same colon-less form as an exact session name.
 func TestTmuxSim_PaneTypedTargets_RejectColonLessExactPin(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("myrepo-2")
 
 	// display-message is pane-typed: colon-less '=' never resolves; the
@@ -143,7 +144,7 @@ func TestTmuxSim_PaneTypedTargets_RejectColonLessExactPin(t *testing.T) {
 // pins the clcommon.ExactTarget usage end-to-end through the session
 // package — dropping the '=' from IsTmuxSessionAlive fails this test.
 func TestSession_LivenessProbe_IsExact(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("myrepo-2")
 	sim.MarkAlive("myrepo-3")
 	prev := clcommon.Default
@@ -166,7 +167,7 @@ func TestSession_LivenessProbe_IsExact(t *testing.T) {
 // code never touched could pass because SOME other dead target had
 // received the text.
 func TestTmuxSim_WaitForSendKeys_UnresolvedTargetsDoNotCrossMatch(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("live")
 	sim.Command("send-keys", "-t", "gone-a:0.0", "/exit")
 
@@ -186,7 +187,7 @@ func TestTmuxSim_WaitForSendKeys_UnresolvedTargetsDoNotCrossMatch(t *testing.T) 
 // pane IDs (TCL-589) would pass flow tests on those paths. Verified
 // against real tmux 3.7b.
 func TestTmuxSim_ExactPinnedPaneTargetsFailBeyondSendKeys(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 	sim.MarkAlive("par")
 	sim.SetPaneIdentityForTest("par", "%88", 4242)
 
@@ -216,7 +217,7 @@ func TestTmuxSim_ExactPinnedPaneTargetsFailBeyondSendKeys(t *testing.T) {
 // exactly there: a launch that picks its name by asking "is an agent alive?"
 // gets back a name new-session then rejects with "duplicate session".
 func TestTmuxSim_NewSessionRefusesANameItStillLists(t *testing.T) {
-	sim := newTmuxSim()
+	sim := testharness.NewTmuxSim()
 
 	if err := sim.Command("new-session", "-d", "-s", "fresh", "-c", "/tmp").Run(); err != nil {
 		t.Fatalf("a free name must be accepted: %v", err)

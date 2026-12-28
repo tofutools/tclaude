@@ -10,12 +10,13 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 type fakePeerReads struct {
 	mu    sync.Mutex
 	reqs  []fedPeerViewRequest
-	reply func(n int, req fedPeerViewRequest) (fedPeerViewReply, error)
+	reply func(n int, req fedPeerViewRequest) (core.FedPeerViewReply, error)
 	clock time.Time
 }
 
@@ -23,7 +24,7 @@ func (f *fakePeerReads) cache() *peerReadCache {
 	return &peerReadCache{
 		entries: map[peerReadKey]*peerReadEntry{},
 		now:     func() time.Time { f.mu.Lock(); defer f.mu.Unlock(); return f.clock },
-		exchange: func(_ context.Context, _ *fedRuntime, _ *db.FederationPeer, req fedPeerViewRequest) (fedPeerViewReply, error) {
+		exchange: func(_ context.Context, _ *fedRuntime, _ *db.FederationPeer, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
 			f.mu.Lock()
 			f.reqs = append(f.reqs, req)
 			n := len(f.reqs)
@@ -51,15 +52,15 @@ func testRuntime(t *testing.T) *fedRuntime {
 	return &fedRuntime{ctx: ctx, cancel: cancel}
 }
 
-func snapshotReply(body string) fedPeerViewReply {
-	return fedPeerViewReply{Status: 200, Header: http.Header{"Etag": {`"v1"`}, "Content-Type": {"application/json"}}, Body: []byte(body)}
+func snapshotReply(body string) core.FedPeerViewReply {
+	return core.FedPeerViewReply{Status: 200, Header: http.Header{"Etag": {`"v1"`}, "Content-Type": {"application/json"}}, Body: []byte(body)}
 }
 
 func TestPeerReadsServeEveryReaderFromOneConditionalRead(t *testing.T) {
 	f := &fakePeerReads{clock: time.Unix(1000, 0)}
-	f.reply = func(n int, req fedPeerViewRequest) (fedPeerViewReply, error) {
+	f.reply = func(n int, req fedPeerViewRequest) (core.FedPeerViewReply, error) {
 		if req.Header.Get("If-None-Match") == `"v1"` {
-			return fedPeerViewReply{Status: http.StatusNotModified, Header: http.Header{"Etag": {`"v1"`}}}, nil
+			return core.FedPeerViewReply{Status: http.StatusNotModified, Header: http.Header{"Etag": {`"v1"`}}}, nil
 		}
 		return snapshotReply(`{"groups":[]}`), nil
 	}
@@ -95,9 +96,9 @@ func TestPeerReadsServeEveryReaderFromOneConditionalRead(t *testing.T) {
 func TestPeerReadsServeFailuresAndExpireOnFederationChanges(t *testing.T) {
 	f := &fakePeerReads{clock: time.Unix(1000, 0)}
 	offline := errors.New("peer is offline")
-	f.reply = func(n int, _ fedPeerViewRequest) (fedPeerViewReply, error) {
+	f.reply = func(n int, _ fedPeerViewRequest) (core.FedPeerViewReply, error) {
 		if n == 2 {
-			return fedPeerViewReply{}, offline
+			return core.FedPeerViewReply{}, offline
 		}
 		return snapshotReply(`{}`), nil
 	}
@@ -134,7 +135,7 @@ func TestPeerReadsServeFailuresAndExpireOnFederationChanges(t *testing.T) {
 
 func TestPeerReadsRunNothingBetweenPollsAndDropIdleEntries(t *testing.T) {
 	f := &fakePeerReads{clock: time.Unix(1000, 0)}
-	f.reply = func(int, fedPeerViewRequest) (fedPeerViewReply, error) { return snapshotReply(`{}`), nil }
+	f.reply = func(int, fedPeerViewRequest) (core.FedPeerViewReply, error) { return snapshotReply(`{}`), nil }
 	c := f.cache()
 	rt := testRuntime(t)
 	peer := &db.FederationPeer{InstanceID: "inst_b"}
@@ -204,7 +205,7 @@ func TestPeerReadsInvalidationDuringAReadIsNotLost(t *testing.T) {
 	release := make(chan struct{})
 	var once sync.Once
 	var c *peerReadCache
-	f.reply = func(n int, _ fedPeerViewRequest) (fedPeerViewReply, error) {
+	f.reply = func(n int, _ fedPeerViewRequest) (core.FedPeerViewReply, error) {
 		if n == 2 {
 			once.Do(func() { c.invalidate("inst_b") })
 			<-release

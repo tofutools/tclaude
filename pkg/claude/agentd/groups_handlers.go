@@ -14,7 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
-	"github.com/tofutools/tclaude/pkg/claude/session"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func groupByID(id int64) (*db.AgentGroup, error) {
@@ -88,57 +88,6 @@ type groupSummary struct {
 	// narrowing, and an absent field reads as the historical unrestricted
 	// bypass exactly as an older daemon's response did.
 	OwnerScopes map[string]PermissionScope `json:"owner_scopes,omitempty"`
-}
-
-// isConvOnline reports whether any tmux session registered for this conv-id
-// is currently alive. Same alive-check the queue delivery path uses.
-//
-// Single-target callers (delivery, lifecycle, reaper) use this — one
-// conv at a time, one `tmux has-session` subprocess at most. For
-// snapshot-shaped callers iterating many convs, use isConvOnlineIn
-// with a pre-fetched alive set: O(N) subprocesses collapses to one.
-func isConvOnline(convID string) bool {
-	candidates, err := db.FindSessionsByConvID(convID)
-	if err != nil {
-		return false
-	}
-	for _, c := range candidates {
-		if c.TmuxSession != "" && session.IsTmuxSessionAlive(c.TmuxSession) {
-			return true
-		}
-	}
-	return false
-}
-
-// isConvOnlineIn is the snapshot-shaped variant of isConvOnline. It
-// takes a pre-fetched alive set (e.g. from clcommon.Default.ListSessions
-// at the top of an HTTP handler) and does the per-row check via map
-// lookup instead of per-row subprocess. Callers MUST fetch the set
-// once per request and pass the SAME map to every call — passing nil
-// (or fetching afresh per call) defeats the purpose and is the worst
-// of both worlds.
-func isConvOnlineIn(convID string, alive map[string]struct{}) bool {
-	candidates, err := db.FindSessionsByConvID(convID)
-	if err != nil {
-		return false
-	}
-	return isConvOnlineInSessions(candidates, alive)
-}
-
-// isConvOnlineInSessions is isConvOnlineIn over an already-fetched session
-// slice (current launch first, as FindSessionsByConvID returns). The dashboard
-// snapshot's per-request batch loader (TCL-368) resolves liveness through it so
-// a conv's rows are read once for the whole poll instead of per surface.
-func isConvOnlineInSessions(candidates []*db.SessionRow, alive map[string]struct{}) bool {
-	for _, c := range candidates {
-		if c.TmuxSession == "" {
-			continue
-		}
-		if _, ok := alive[c.TmuxSession]; ok {
-			return true
-		}
-	}
-	return false
 }
 
 func handleGroups(w http.ResponseWriter, r *http.Request) {
@@ -483,7 +432,7 @@ func registerV1GroupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/groups/{name}/clone", v1GroupRoute(handleGroupClone))
 	mux.HandleFunc("GET /v1/groups/{name}/export", v1GroupRoute(handleGroupExport))
 
-	mux.HandleFunc("GET /v1/groups/{name}/chat", v1GroupRoute(handleGroupChatCounts))
+	mux.HandleFunc("GET /v1/groups/{name}/chat", v1GroupRoute(theChat.Routes.GroupCounts))
 	mux.HandleFunc("GET /v1/groups/{name}/owners", v1GroupRoute(handleGroupOwnersList))
 	mux.HandleFunc("POST /v1/groups/{name}/owners", v1GroupRoute(handleGroupOwnersAdd))
 	mux.HandleFunc("DELETE /v1/groups/{name}/owners/{conv}", v1GroupRoute(func(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
@@ -578,7 +527,7 @@ func handleGroupDelete(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 		writeError(w, http.StatusBadRequest, "invalid_arg", "chat must be delete, or not given")
 		return
 	}
-	if chat != "" && !requireChatDelete(w, r) {
+	if chat != "" && !theChat.Groups.RequireDelete(w, r) {
 		return
 	}
 	if _, ok := requirePermission(w, r, PermGroupsDelete); !ok {
@@ -597,7 +546,7 @@ func handleGroupDelete(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 		writeError(w, http.StatusConflict, "constraint", err.Error())
 		return
 	}
-	removeChatFiles(files)
+	core.RemoveChatFiles(files)
 	closeGroupPages(g.ID)
 	if warning := reconcileStandingOrderHookHarnesses(hookHarnesses); warning != "" {
 		w.Header().Set("X-Tclaude-Hook-Warning", warning)
@@ -976,7 +925,7 @@ func (u *groupUpdate) normalize(w http.ResponseWriter) bool {
 	}
 	if u.body.ChatStartChannel != nil {
 		var ok bool
-		if u.chatStart, ok = groupChatStartChannel(w, u.r, u.g, *u.body.ChatStartChannel); !ok {
+		if u.chatStart, ok = theChat.Groups.StartChannel(w, u.r, u.g, *u.body.ChatStartChannel); !ok {
 			return false
 		}
 	}

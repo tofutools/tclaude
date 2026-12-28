@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 type dashboardGitRepo struct {
@@ -364,22 +365,15 @@ func dashboardGitDefault(ctx context.Context, path, remote string) (string, erro
 // Preview inspection is strictly local. Cached remote HEAD is only a hint;
 // execution resolves the live default before switching branches.
 func inspectDashboardGit(ctx context.Context, repo dashboardGitRepo) dashboardGitRepo {
-	status, err := dashboardGit(ctx, repo.Path, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal")
+	changed, err := repogit.HasChanges(ctx, repo.Path)
 	if err != nil {
-		repo.Error = err.Error()
+		repo.Error = "can't tell whether there are uncommitted changes: " + err.Error()
 		return repo
 	}
-	for _, record := range strings.Split(status, "\x00") {
-		if strings.HasPrefix(record, "# branch.head ") {
-			repo.Branch = strings.TrimPrefix(record, "# branch.head ")
-			if repo.Branch == "(detached)" {
-				repo.Branch = ""
-			}
-		} else if record != "" && !strings.HasPrefix(record, "# ") {
-			repo.Dirty = true
-			break
-		}
-	}
+	repo.Dirty = changed
+	// No branch: HEAD is detached.
+	branch, _ := dashboardGit(ctx, repo.Path, "symbolic-ref", "--quiet", "HEAD")
+	repo.Branch = strings.TrimPrefix(branch, "refs/heads/")
 	repo.Remote, err = dashboardGitRemote(ctx, repo.Path, repo.Branch)
 	if err != nil {
 		repo.Error = err.Error()

@@ -535,3 +535,9 @@ func TestConfigLockWaitIsOffOnlyForRetryLadderCalls(t *testing.T) {
 	})
 	assert.Contains(t, commandWith(argvs, "--set-upstream-to"), off)
 }
+
+func TestIsDirtyIn_whenItCannotTell(t *testing.T) {
+	dir := t.TempDir()
+	assert.True(t, IsDirtyIn(dir), "no repository: left to the human")
+	assert.False(t, IsDirtyIn(filepath.Join(dir, "gone")), "nothing there to lose")
+}

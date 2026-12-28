@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -98,21 +99,21 @@ func authorizeFederatedTargets(w http.ResponseWriter, r *http.Request, fromConv 
 // for every target, before anything is written.
 func validateFederatedCopies(targets []*fedTarget, subject, body string, atts []proto.AttachmentPayload) error {
 	if strings.TrimSpace(body) == "" {
-		return newFedErr(http.StatusBadRequest, "invalid_arg", "body is empty")
+		return core.NewFedErr(http.StatusBadRequest, "invalid_arg", "body is empty")
 	}
 	if len(body) > proto.MaxMailBody {
-		return newFedErr(http.StatusRequestEntityTooLarge, "too_large", "remote messages are limited to %d bytes", proto.MaxMailBody)
+		return core.NewFedErr(http.StatusRequestEntityTooLarge, "too_large", "remote messages are limited to %d bytes", proto.MaxMailBody)
 	}
 	if len(subject) > fedMaxSubject {
-		return newFedErr(http.StatusBadRequest, "invalid_arg", "remote message subjects are limited to %d bytes", fedMaxSubject)
+		return core.NewFedErr(http.StatusBadRequest, "invalid_arg", "remote message subjects are limited to %d bytes", fedMaxSubject)
 	}
 	if len(atts) > 0 {
 		if err := validateFedAttachments(atts); err != nil {
-			return newFedErr(http.StatusBadRequest, "invalid_arg", "%v", err)
+			return core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%v", err)
 		}
 		for _, t := range targets {
 			if !t.attachments {
-				return newFedErr(http.StatusForbidden, "not_exported", "%s does not accept attachments from this instance", t.label())
+				return core.NewFedErr(http.StatusForbidden, "not_exported", "%s does not accept attachments from this instance", t.label())
 			}
 		}
 	}

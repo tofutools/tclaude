@@ -1,13 +1,12 @@
 package agentd
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -43,11 +42,6 @@ type agentLocationPayload struct {
 	Hops  int    `json:"hops"`
 }
 
-func homeMailID(parts ...string) string {
-	raw, _ := json.Marshal(parts)
-	h := sha256.Sum256(raw)
-	return hex.EncodeToString(h[:16])
-}
 func sendConfirmedAgentLocation(m db.FederationAgentMove) error {
 	p, e := db.GetAgentFederationPresence(m.TargetAgent)
 	if e != nil || p == nil || p.State != "here" || p.ArrivalOffer != m.ID || !p.Transfer.Mail {
@@ -65,18 +59,18 @@ func sendConfirmedAgentLocation(m db.FederationAgentMove) error {
 	if home == nil || !peerSupportsHomeMail(home.InstanceID) {
 		return nil
 	}
-	id := homeMailID("location", m.TargetAgent, m.Peer, m.ID)
+	id := core.HomeMailID("location", m.TargetAgent, m.Peer, m.ID)
 	if row, e := db.GetFederationOutbox(id); e != nil {
 		return e
 	} else if row != nil {
 		return nil
 	}
-	_, e = queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: home, kind: proto.KindAgentLocation, toLabel: peerDisplay(home), subject: "agent location", preview: m.TargetAgent, ttl: fedMailTTL, payload: agentLocationPayload{Agent: m.TargetAgent, Home: p.HomeInstance, Host: arrivalNode(), Nonce: p.Transfer.Proofs[p.HomeInstance], Offer: m.ID, Hops: p.HopCount}})
+	_, e = queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: home, Kind: proto.KindAgentLocation, ToLabel: peerDisplay(home), Subject: "agent location", Preview: m.TargetAgent, Ttl: core.FedMailTTL, Payload: agentLocationPayload{Agent: m.TargetAgent, Home: p.HomeInstance, Host: arrivalNode(), Nonce: p.Transfer.Proofs[p.HomeInstance], Offer: m.ID, Hops: p.HopCount}})
 	return e
 }
 func (rt *fedRuntime) acceptAgentLocation(peer *db.FederationPeer, env *proto.Envelope) {
 	var in agentLocationPayload
-	ack := proto.AckPayload{Status: proto.AckRefused, Code: fedCodeMalformed, Reason: "invalid confirmed agent location"}
+	ack := proto.AckPayload{Status: proto.AckRefused, Code: core.FedCodeMalformed, Reason: "invalid confirmed agent location"}
 	if env.From.Agent != "" || env.To.Agent != "" || env.DecodePayload(&in) != nil || in.Home != rt.id.ID() || in.Host != peer.InstanceID || !proto.ValidAgentRef(in.Agent) || len(in.Nonce) > 128 || in.Hops < 1 {
 		return
 	}
@@ -123,11 +117,11 @@ func (rt *fedRuntime) queueAwayMail(peer *db.FederationPeer, env *proto.Envelope
 		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: code, Reason: reason})
 	}
 	if !stableMailIngressAuthorized(peer.InstanceID, env, p.AgentID) {
-		refuse(fedCodeNotExported, "away recipient is not shared with this sender")
+		refuse(core.FedCodeNotExported, "away recipient is not shared with this sender")
 		return true
 	}
 	if len(mp.Attachments) > 0 && !stableMailAttachmentsAllowed(peer.InstanceID, p.AgentID) {
-		refuse(fedCodeNotExported, "away recipient does not accept attachments from this sender")
+		refuse(core.FedCodeNotExported, "away recipient does not accept attachments from this sender")
 		return true
 	}
 	if !peerSupportsHomeMail(peer.InstanceID) {
@@ -145,14 +139,14 @@ func (rt *fedRuntime) queueAwayMail(peer *db.FederationPeer, env *proto.Envelope
 		}
 	}
 	raw, _ := json.Marshal(payload)
-	_, e = db.QueueFederationMailCustody(db.FederationMailCustody{SenderInstance: env.From.Instance, EnvelopeID: env.ID, AgentID: p.AgentID, IngressInstance: peer.InstanceID, IngressEnvelope: env.ID, Payload: string(raw), State: state, ExpiresAt: env.ExpiresAt}, regularAgentMessageQueueLimit)
+	_, e = db.QueueFederationMailCustody(db.FederationMailCustody{SenderInstance: env.From.Instance, EnvelopeID: env.ID, AgentID: p.AgentID, IngressInstance: peer.InstanceID, IngressEnvelope: env.ID, Payload: string(raw), State: state, ExpiresAt: env.ExpiresAt}, core.RegularAgentMessageQueueLimit)
 	if e != nil {
 		refuse(fedCodeQueueFull, e.Error())
 		return true
 	}
 	row, e := db.GetFederationMailCustody(env.From.Instance, env.ID, p.AgentID)
 	if e != nil || row == nil {
-		refuse(fedCodeInternal, "could not read mail custody")
+		refuse(core.FedCodeInternal, "could not read mail custody")
 		return true
 	}
 	if row.State == "accepted" || row.State == "refused" {
@@ -161,18 +155,18 @@ func (rt *fedRuntime) queueAwayMail(peer *db.FederationPeer, env *proto.Envelope
 	}
 	if state == "handoff" {
 		home, _ := db.GetFederationPeer(p.HomeInstance)
-		id := homeMailID("handoff", payload.Sender.Instance, payload.Envelope, payload.Agent)
+		id := core.HomeMailID("handoff", payload.Sender.Instance, payload.Envelope, payload.Agent)
 		row.AttemptID, row.Destination = id, p.HomeInstance
 		if e := db.UpdateFederationMailCustody(*row); e != nil {
-			refuse(fedCodeInternal, e.Error())
+			refuse(core.FedCodeInternal, e.Error())
 			return true
 		}
 		if old, e := db.GetFederationOutbox(id); e != nil {
-			refuse(fedCodeInternal, e.Error())
+			refuse(core.FedCodeInternal, e.Error())
 			return true
 		} else if old == nil {
-			if _, e = queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: home, kind: proto.KindHomeMail, subject: "agent mail handoff", preview: p.AgentID, ttl: time.Until(env.ExpiresAt), payload: payload}); e != nil {
-				refuse(fedCodeInternal, e.Error())
+			if _, e = queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: home, Kind: proto.KindHomeMail, Subject: "agent mail handoff", Preview: p.AgentID, Ttl: time.Until(env.ExpiresAt), Payload: payload}); e != nil {
+				refuse(core.FedCodeInternal, e.Error())
 				return true
 			}
 		}
@@ -230,7 +224,7 @@ func stableMailAttachmentsAllowed(peer, agent string) bool {
 	return false
 }
 func validHomeMail(in homeMailPayload) bool {
-	return proto.ValidAgentRef(in.Agent) && in.Home != "" && in.Sender.Instance != "" && in.Envelope != "" && len(in.Envelope) <= 128 && len(in.Nonce) <= 128 && in.ExpiresAt.After(time.Now()) && in.ExpiresAt.Before(time.Now().Add(fedMaxInboundTTL)) && (len(in.Mail.Body) > 0 || len(in.Mail.Attachments) > 0) && (!in.Operator || in.Sender.Instance == in.Home) && len(in.Mail.Body) <= proto.MaxMailBody && len(in.Mail.Subject) <= 512 && validateFedAttachments(in.Mail.Attachments) == nil
+	return proto.ValidAgentRef(in.Agent) && in.Home != "" && in.Sender.Instance != "" && in.Envelope != "" && len(in.Envelope) <= 128 && len(in.Nonce) <= 128 && in.ExpiresAt.After(time.Now()) && in.ExpiresAt.Before(time.Now().Add(core.FedMaxInboundTTL)) && (len(in.Mail.Body) > 0 || len(in.Mail.Attachments) > 0) && (!in.Operator || in.Sender.Instance == in.Home) && len(in.Mail.Body) <= proto.MaxMailBody && len(in.Mail.Subject) <= 512 && validateFedAttachments(in.Mail.Attachments) == nil
 }
 func (rt *fedRuntime) acceptHomeMail(peer *db.FederationPeer, env *proto.Envelope) {
 	var in homeMailPayload
@@ -238,7 +232,7 @@ func (rt *fedRuntime) acceptHomeMail(peer *db.FederationPeer, env *proto.Envelop
 		rt.sendControl(peer.InstanceID, proto.KindAck, env.ID, proto.AckPayload{Status: proto.AckRefused, Code: code, Reason: reason})
 	}
 	if env.From.Agent != "" || env.To.Agent != "" || env.DecodePayload(&in) != nil || !validHomeMail(in) {
-		refuse(fedCodeMalformed, "invalid stable mail wrapper")
+		refuse(core.FedCodeMalformed, "invalid stable mail wrapper")
 		return
 	}
 	p, e := db.GetAgentFederationPresence(in.Agent)
@@ -247,7 +241,7 @@ func (rt *fedRuntime) acceptHomeMail(peer *db.FederationPeer, env *proto.Envelop
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
-		refuse(fedCodeRateLimited, "stable mail rate limit")
+		refuse(core.FedCodeRateLimited, "stable mail rate limit")
 		return
 	}
 	if in.Op == "handoff" && in.Home == rt.id.ID() {
@@ -258,11 +252,11 @@ func (rt *fedRuntime) acceptHomeMail(peer *db.FederationPeer, env *proto.Envelop
 		origin, _ := db.GetFederationPeer(in.Sender.Instance)
 		original := &proto.Envelope{ID: in.Envelope, From: in.Sender, To: proto.Endpoint{Instance: in.Home, Agent: in.Agent}, InReplyTo: in.InReplyTo}
 		if origin == nil || !stableMailIngressAuthorized(origin.InstanceID, original, in.Agent) || len(in.Mail.Attachments) > 0 && !stableMailAttachmentsAllowed(origin.InstanceID, in.Agent) {
-			refuse(fedCodeNotExported, "original sender is no longer shared with the home recipient")
+			refuse(core.FedCodeNotExported, "original sender is no longer shared with the home recipient")
 			return
 		}
 		raw, _ := json.Marshal(in)
-		_, e = db.QueueFederationMailCustody(db.FederationMailCustody{SenderInstance: in.Sender.Instance, EnvelopeID: in.Envelope, AgentID: in.Agent, IngressInstance: peer.InstanceID, IngressEnvelope: env.ID, Payload: string(raw), ExpiresAt: in.ExpiresAt}, regularAgentMessageQueueLimit)
+		_, e = db.QueueFederationMailCustody(db.FederationMailCustody{SenderInstance: in.Sender.Instance, EnvelopeID: in.Envelope, AgentID: in.Agent, IngressInstance: peer.InstanceID, IngressEnvelope: env.ID, Payload: string(raw), ExpiresAt: in.ExpiresAt}, core.RegularAgentMessageQueueLimit)
 		if e != nil {
 			refuse(fedCodeQueueFull, e.Error())
 			return
@@ -359,7 +353,7 @@ func (rt *fedRuntime) flushHomeMail(now time.Time) {
 		}
 		in.Op = "deliver"
 		in.Nonce = p.Transfer.Proofs[p.HomeInstance]
-		attempt := homeMailID("delivery", m.SenderInstance, m.EnvelopeID, m.AgentID, destination, p.ContinuationNonceHash)
+		attempt := core.HomeMailID("delivery", m.SenderInstance, m.EnvelopeID, m.AgentID, destination, p.ContinuationNonceHash)
 		if old, e := db.GetFederationOutbox(attempt); e != nil {
 			continue
 		} else if old != nil && old.State == db.FedOutboxRefused {
@@ -369,7 +363,7 @@ func (rt *fedRuntime) flushHomeMail(now time.Time) {
 			rt.sendCustodyReceipt(m)
 			continue
 		} else if old == nil {
-			if _, e = queueFederatedEnvelope(fedOutgoing{envelopeID: attempt, peer: host, kind: proto.KindHomeMail, subject: "home-routed agent mail", preview: m.AgentID, ttl: time.Until(in.ExpiresAt), payload: in}); e != nil {
+			if _, e = queueFederatedEnvelope(fedOutgoing{EnvelopeID: attempt, Peer: host, Kind: proto.KindHomeMail, Subject: "home-routed agent mail", Preview: m.AgentID, Ttl: time.Until(in.ExpiresAt), Payload: in}); e != nil {
 				continue
 			}
 		}
@@ -409,11 +403,11 @@ func (rt *fedRuntime) sendCustodyReceipt(m db.FederationMailCustody) {
 	if peer == nil {
 		return
 	}
-	id := homeMailID("receipt", m.SenderInstance, m.EnvelopeID, m.AgentID, m.State)
+	id := core.HomeMailID("receipt", m.SenderInstance, m.EnvelopeID, m.AgentID, m.State)
 	if old, _ := db.GetFederationOutbox(id); old != nil {
 		return
 	}
-	_, _ = queueFederatedEnvelope(fedOutgoing{envelopeID: id, peer: peer, kind: proto.KindHomeMailReceipt, subject: "home mail result", preview: m.AgentID, ttl: fedMailTTL, payload: homeMailReceipt{Sender: m.SenderInstance, Envelope: m.EnvelopeID, Agent: m.AgentID, Status: status, Reason: m.State}})
+	_, _ = queueFederatedEnvelope(fedOutgoing{EnvelopeID: id, Peer: peer, Kind: proto.KindHomeMailReceipt, Subject: "home mail result", Preview: m.AgentID, Ttl: core.FedMailTTL, Payload: homeMailReceipt{Sender: m.SenderInstance, Envelope: m.EnvelopeID, Agent: m.AgentID, Status: status, Reason: m.State}})
 }
 func (rt *fedRuntime) acceptHomeMailReceipt(peer *db.FederationPeer, env *proto.Envelope) {
 	var r homeMailReceipt

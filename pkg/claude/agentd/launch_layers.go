@@ -42,10 +42,10 @@ import (
 func applySpawnCopy(agentID string, spawnCopy db.AgentSpawnCopy) *spawnFailure {
 	a, err := db.GetAgent(agentID)
 	if err != nil || a == nil || a.CurrentConvID == "" {
-		return &spawnFailure{http.StatusNotFound, "not_found", "unknown agent " + agentID}
+		return &spawnFailure{Status: http.StatusNotFound, Kind: "not_found", Msg: "unknown agent " + agentID}
 	}
 	if !a.Active() {
-		return &spawnFailure{http.StatusConflict, "agent_retired", "agent " + agentID + " is retired"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "agent_retired", Msg: "agent " + agentID + " is retired"}
 	}
 	convID := a.CurrentConvID
 	lock := resumeLaunchLock(convID)
@@ -68,59 +68,59 @@ func applySpawnCopyLocked(agentID, convID string, spawnCopy db.AgentSpawnCopy, r
 	// A reincarnation or morph may have moved the agent to a new
 	// conversation while this waited for the lock; that one is not locked.
 	if err := requireCurrentAgentGeneration(agentID, convID); err != nil {
-		return &spawnFailure{http.StatusConflict, "stale_generation", err.Error() + "; apply it again"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "stale_generation", Msg: err.Error() + "; apply it again"}
 	}
 	alive, err := pickAliveSessionStrict(convID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "check whether the agent is running: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "check whether the agent is running: " + err.Error()}
 	}
 	if alive != nil {
-		return &spawnFailure{http.StatusConflict, "agent_live",
-			"the agent is running; stop it before applying a spawn copy (or stop, apply and resume it as one step)"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "agent_live",
+			Msg: "the agent is running; stop it before applying a spawn copy (or stop, apply and resume it as one step)"}
 	}
 	layers, err := db.AgentLaunchLayersFor(agentID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "load launch layers: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load launch layers: " + err.Error()}
 	}
 	if layers == nil {
-		return &spawnFailure{http.StatusConflict, "no_launch_layers",
-			"this agent was spawned before launch layers were recorded, so its explicit values are not known; respawn it to use a new spawn profile"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "no_launch_layers",
+			Msg: "this agent was spawned before launch layers were recorded, so its explicit values are not known; respawn it to use a new spawn profile"}
 	}
 	conversation, err := db.ConversationResumeProfileForConv(convID)
 	if err != nil || conversation == nil {
-		return &spawnFailure{http.StatusConflict, "no_resume_profile", "the agent's conversation has no resume record"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "no_resume_profile", Msg: "the agent's conversation has no resume record"}
 	}
 	stored, storedRaw, err := db.AgentRelaunchProfileRaw(agentID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "load relaunch profile: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load relaunch profile: " + err.Error()}
 	}
 	if stored == nil {
-		return &spawnFailure{http.StatusConflict, "no_relaunch_profile", "the agent has no stored launch settings to apply a copy to"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "no_relaunch_profile", Msg: "the agent has no stored launch settings to apply a copy to"}
 	}
 	// The spawner bounds what the copy may give the agent, and the spawn
 	// group supplies the group settings the resolver reads. Neither may be
 	// guessed: a missing record is refused, not treated as a human spawn.
 	snapshot, err := db.GetAgentStartupSnapshot(agentID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "load the agent's startup record: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load the agent's startup record: " + err.Error()}
 	}
 	if snapshot == nil {
-		return &spawnFailure{http.StatusConflict, "no_startup_record",
-			"the agent has no startup record, so who spawned it and into which group cannot be checked"}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "no_startup_record",
+			Msg: "the agent has no startup record, so who spawned it and into which group cannot be checked"}
 	}
 	var group *db.AgentGroup
 	if snapshot.SpawnGroupID != 0 {
 		if group, err = db.GetAgentGroupByID(snapshot.SpawnGroupID); err != nil || group == nil {
-			return &spawnFailure{http.StatusConflict, "spawn_group_gone",
-				fmt.Sprintf("the group this agent was spawned into (id %d) no longer exists, so its group settings cannot be resolved", snapshot.SpawnGroupID)}
+			return &spawnFailure{Status: http.StatusConflict, Kind: "spawn_group_gone",
+				Msg: fmt.Sprintf("the group this agent was spawned into (id %d) no longer exists, so its group settings cannot be resolved", snapshot.SpawnGroupID)}
 		}
 	}
 	spawnerConv := ""
 	if snapshot.SpawnedByAgent != "" {
 		spawner, err := db.GetAgent(snapshot.SpawnedByAgent)
 		if err != nil || spawner == nil || spawner.CurrentConvID == "" {
-			return &spawnFailure{http.StatusConflict, "spawner_gone",
-				fmt.Sprintf("the agent that spawned this one (%s) no longer exists, so what it may grant cannot be checked", snapshot.SpawnedByAgent)}
+			return &spawnFailure{Status: http.StatusConflict, Kind: "spawner_gone",
+				Msg: fmt.Sprintf("the agent that spawned this one (%s) no longer exists, so what it may grant cannot be checked", snapshot.SpawnedByAgent)}
 		}
 		spawnerConv = spawner.CurrentConvID
 	}
@@ -135,7 +135,7 @@ func applySpawnCopyLocked(agentID, convID string, spawnCopy db.AgentSpawnCopy, r
 	// reject is refused here, so a resume still always works.
 	cfg, err := durableRelaunchConfigForConvWith(convID, func(p *db.AgentRelaunchProfile) { *p = *next })
 	if err != nil {
-		return &spawnFailure{http.StatusConflict, "relaunch_profile", "the agent could not be launched with this copy: " + err.Error()}
+		return &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile", Msg: "the agent could not be launched with this copy: " + err.Error()}
 	}
 	if fail := spawnCopyPostureFailure(spawnerConv, harnessName, convID, stored, next, cfg); fail != nil {
 		return fail
@@ -171,9 +171,9 @@ func applySpawnCopyLocked(agentID, convID string, spawnCopy db.AgentSpawnCopy, r
 	outside.BirthPermissions = grants
 	if err := db.ApplyAgentSpawnCopy(agentID, convID, storedRaw, *next, spawnCopy, outside); err != nil {
 		if errors.Is(err, db.ErrRelaunchProfileChanged) || errors.Is(err, db.ErrAgentLaunchRecordChanged) {
-			return &spawnFailure{http.StatusConflict, "changed", err.Error()}
+			return &spawnFailure{Status: http.StatusConflict, Kind: "changed", Msg: err.Error()}
 		}
-		return &spawnFailure{http.StatusInternalServerError, "io", "apply spawn copy: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "apply spawn copy: " + err.Error()}
 	}
 	return nil
 }
@@ -202,7 +202,7 @@ func spawnCopyPostureFailure(spawnerConv, harnessName, convID string, stored, ne
 	}
 	h, err := harness.ResolveSpawnable(harnessName)
 	if err != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "invalid_harness", err.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "invalid_harness", Msg: err.Error()}
 	}
 	// Judge the posture the next resume will launch with: the validated
 	// config's normal mode and implementation, which can differ from the raw
@@ -217,7 +217,7 @@ func spawnCopyPostureFailure(spawnerConv, harnessName, convID string, stored, ne
 	}
 	snapshot, err := db.AgentEffectiveSandboxConfigForConv(convID)
 	if err != nil {
-		return &spawnFailure{http.StatusInternalServerError, "io", "load the agent's sandbox policy: " + err.Error()}
+		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "load the agent's sandbox policy: " + err.Error()}
 	}
 	// The gates a resume runs, so a posture the agent's sandbox profile cannot
 	// carry is refused now, with the reason, rather than at its next wake.

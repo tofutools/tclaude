@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Custom stage columns (tcl-plby5h, docs/taskboard.md): a group may name up
@@ -42,13 +43,6 @@ var taskboardReservedColumnSlugs = map[string]bool{
 	"waiting": true, "held": true, "closed": true, "history": true, "all": true,
 }
 
-type taskboardColumnView struct {
-	Slug  string `json:"slug"`
-	Label string `json:"label"`
-	// State is hidden or cordoned; absent for shown (tk_bf5d2b02).
-	State string `json:"state,omitempty"`
-}
-
 func registerTaskboardColumnRoutes(mux *http.ServeMux) {
 	for _, route := range taskboardColumnRoutes {
 		mux.HandleFunc(route.pattern, route.handler)
@@ -64,22 +58,6 @@ var taskboardColumnRoutes = []struct {
 	{"PATCH /v1/groups/{name}/taskboard/columns/{slug}", v1GroupRoute(handleTaskboardColumnChange)},
 	{"DELETE /v1/groups/{name}/taskboard/columns/{slug}", v1GroupRoute(handleTaskboardColumnRemove)},
 	{"POST /v1/groups/{name}/taskboard/columns/{slug}/state", v1GroupRoute(handleTaskboardColumnState)},
-}
-
-func taskboardColumnViews(g *db.AgentGroup) ([]taskboardColumnView, error) {
-	cols, err := db.ListGroupTaskColumns(g.ID)
-	if err != nil {
-		return nil, err
-	}
-	states, err := db.ListGroupTaskColumnStates(g.ID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]taskboardColumnView, 0, len(cols))
-	for _, c := range cols {
-		out = append(out, taskboardColumnView{Slug: c.Slug, Label: c.Label, State: states[c.Slug]})
-	}
-	return out, nil
 }
 
 // taskboardBuiltinColumnStates is the state of g's built-in columns that are
@@ -198,7 +176,7 @@ func validateTaskColumnSlug(s string) error {
 }
 
 func writeTaskboardColumns(w http.ResponseWriter, status int, g *db.AgentGroup) {
-	cols, err := taskboardColumnViews(g)
+	cols, err := core.TaskboardColumnViews(g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -375,7 +353,7 @@ func handleTaskboardColumnRemove(w http.ResponseWriter, r *http.Request, g *db.A
 	}
 	pruneTaskboardOptionsColumn(g, taskboardActor(r))
 	setAuditDetail(r, fmt.Sprintf("removed column %s (%d tasks back to next)", slug, len(moved)))
-	cols, err := taskboardColumnViews(g)
+	cols, err := core.TaskboardColumnViews(g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return

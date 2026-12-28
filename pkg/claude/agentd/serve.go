@@ -735,8 +735,8 @@ func runServe(p *serveParams) error {
 	// the hold (restore_hold.go).
 	startWork := func() error {
 		// Before the first link is up, so that nothing is asked of this machine meanwhile.
-		tellOfLinkChannelsNow()
-		go runLinkChannelsNotice(cronStop)
+		theChat.Upkeep.TellOfLinks()
+		go theChat.Upkeep.RunLinksNotice(cronStop)
 		startFederation()
 		startBoardUpdateChecker(cronStop)
 		startResilienceScheduler(cronStop)
@@ -1564,7 +1564,7 @@ func newV1Mux() *http.ServeMux {
 	mux.HandleFunc("GET /v1/groups/transfers", handleGroupTransfers)
 	registerV1GroupRoutes(mux)
 	registerTaskboardRoutes(mux)
-	registerChatRoutes(mux)
+	theChat.Routes.Register(mux)
 	registerAboutRoutes(mux)
 	registerManagedInstructionRoutes(mux)
 	// Per-agent export (JOH-265). The agent half: `tclaude agent export

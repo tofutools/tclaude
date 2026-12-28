@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // "Ask an agent" (tcl-kp5ngc, docs/taskboard.md): the dashboard's "+ New task"
@@ -173,7 +174,7 @@ func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files
 	if m.OperatorAuthored {
 		by = theOperator()
 	}
-	rows, dir, err := storeMessageAttachments(filepath.Join(operatorMessageAttachmentsBase, convops.GenerateUUID()), taskAttachmentPayloads(files))
+	rows, dir, err := storeMessageAttachments(filepath.Join(core.OperatorMessageAttachmentsBase, convops.GenerateUUID()), taskAttachmentPayloads(files))
 	if err != nil {
 		return 0, err
 	}
@@ -181,18 +182,18 @@ func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files
 	for _, row := range rows {
 		paths = append(paths, row.StoragePath)
 	}
-	chatFilesMu.Lock()
-	defer chatFilesMu.Unlock()
-	if err := checkMessageFileQuota(by, paths, 0, len(paths)); err != nil {
+	core.ChatFilesMu.Lock()
+	defer core.ChatFilesMu.Unlock()
+	if err := theChat.Posts.CheckRoom(by, paths, 0, len(paths)); err != nil {
 		_ = os.RemoveAll(dir)
-		writeHumanMessageAttachmentQuotaError(w, err)
+		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return 0, nil
 	}
 	id, _, err := queueRegularAgentMessageWithAttachments(m, rows)
 	if err != nil {
 		_ = os.RemoveAll(dir)
 		if full, ok := agentMessageQueueFull(err); ok {
-			writeQueueFull(w, m.ToConv, full)
+			core.WriteQueueFull(w, m.ToConv, full)
 			return 0, nil
 		}
 		return 0, err

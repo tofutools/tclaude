@@ -155,7 +155,7 @@ More: [Search](chat-reference.md#search), [the filter](chat-dashboard.md#filteri
 
 | Key | What it does |
 |---|---|
-| **Enter**, **Shift+Enter** | Sends; begins a new line |
+| **Enter**, **Shift+Enter** | Sends; begins a new line. In a block of code too |
 | **↑** in the empty field | Changes your last post there |
 | **Esc** | Closes the thread, or leaves an edit, and puts the cursor back in the field |
 | **@**, **#** | Offers the agents; the channels |

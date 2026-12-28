@@ -16,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -261,11 +262,11 @@ func (rt *fedRuntime) serveResilienceRecall(peer *db.FederationPeer, env *proto.
 	}
 	var req proto.ResilienceRecallPayload
 	if env.DecodePayload(&req) != nil || env.From.Agent != "" || !proto.ValidStreamID(req.Recall) || !proto.ValidAgentRef(req.SourceAgent) || (req.Offer != "" && !proto.ValidStreamID(req.Offer)) {
-		refuse(fedCodeMalformed, "a recall comes from the remote operator and names a source agent")
+		refuse(core.FedCodeMalformed, "a recall comes from the remote operator and names a source agent")
 		return
 	}
 	if !rt.allowInbound(peer.InstanceID) {
-		refuse(fedCodeRateLimited, "recall rate exceeded")
+		refuse(core.FedCodeRateLimited, "recall rate exceeded")
 		return
 	}
 	now := time.Now()
@@ -291,7 +292,7 @@ func (rt *fedRuntime) serveResilienceRecall(peer *db.FederationPeer, env *proto.
 	d := bundletransfer.New(bundletransfer.SnapshotReturn, raw, "Returned resilience snapshot of "+h.SourceAgent, now.Add(resilienceOfferTTL))
 	d.Return = &bundletransfer.ReturnIntent{Recall: req.Recall, SourceAgent: h.SourceAgent, Offer: h.Offer, TakenAt: h.TakenAt}
 	if err := offerResilienceSnapshot(peer, d, raw); err != nil {
-		refuse(fedCodeInternal, "could not return the snapshot")
+		refuse(core.FedCodeInternal, "could not return the snapshot")
 		return
 	}
 	recordFederationAudit("resilience.recall.served", peerDisplay(peer), "", "", "agent="+h.SourceAgent+" held="+h.Offer+" offer="+d.ID, 200)
@@ -358,7 +359,7 @@ func handleResilienceRecallCreate(w http.ResponseWriter, r *http.Request) {
 	resilienceRecallMu.Unlock()
 	if err == nil {
 		payload := proto.ResilienceRecallPayload{Recall: rec.ID, SourceAgent: rec.SourceAgent, Offer: rec.Offer}
-		_, err = queueFederatedEnvelope(fedOutgoing{envelopeID: rec.ID, peer: peer, kind: proto.KindResilienceRecall, toLabel: peerDisplay(peer), subject: "resilience recall " + rec.SourceAgent, preview: rec.ID, ttl: resilienceRecallTTL, payload: payload})
+		_, err = queueFederatedEnvelope(fedOutgoing{EnvelopeID: rec.ID, Peer: peer, Kind: proto.KindResilienceRecall, ToLabel: peerDisplay(peer), Subject: "resilience recall " + rec.SourceAgent, Preview: rec.ID, Ttl: resilienceRecallTTL, Payload: payload})
 	}
 	if err != nil {
 		var be *boardHTTPError

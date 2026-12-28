@@ -17,10 +17,6 @@ import (
 // database would reject, with a useful typed error instead of a SQLite error.
 const permissionScopeMaxJSONBytes = 262144
 
-// ScopeDim is one typed action attribute a permission grant may constrain.
-// Registry entries advertise these string values over /v1/permissions/slugs.
-type ScopeDim string
-
 const (
 	ScopeDimHTTPProxy       ScopeDim = "http_proxy"
 	ScopeDimGroup           ScopeDim = "group"
@@ -34,23 +30,13 @@ const (
 	// ScopeDimResource names specific resources as kind:id (drawing_board:plan,
 	// process_template:release), for the resources.read/write umbrellas.
 	ScopeDimResource ScopeDim = "resource"
-	// ScopeDimChannel names chat channels by id (ch_…), which a rename keeps.
-	ScopeDimChannel ScopeDim = "channel"
 	// ScopeDimPeer identifies a trusted federation peer, optionally followed by /group.
 	ScopeDimPeer ScopeDim = "peer"
-	// ScopeDimMax is a number and names nothing: how many of what the slug makes one
-	// agent may have (chat.channels.create: active channels that it made).
-	ScopeDimMax ScopeDim = "max"
 	// legacyScopeDimAWBProject is accepted only while parsing persisted grants
 	// written before AWB renamed projects to workspaces. Canonical output always
 	// uses ScopeDimAWBWorkspace, so any subsequent write upgrades the row.
 	legacyScopeDimAWBProject = "awb_project"
 )
-
-// PermissionScope is the persisted scope shape: dimensions AND together;
-// matchers within one dimension OR together. Phase 1 validates and renders
-// this value but deliberately does not evaluate it at authorization gates.
-type PermissionScope map[ScopeDim][]string
 
 type permissionScopeMatcherKind uint8
 

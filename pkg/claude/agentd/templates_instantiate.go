@@ -176,11 +176,11 @@ func resolveTemplateAgentRoles(a db.GroupTemplateAgent) ([]*db.Role, *spawnFailu
 			profile, err = db.ResolveSpawnProfile(a.SpawnProfile)
 		}
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if profile == nil {
-			return nil, &spawnFailure{http.StatusBadRequest, "invalid_profile",
-				fmt.Sprintf("references spawn profile %q which no longer exists", a.SpawnProfile)}
+			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_profile",
+				Msg: fmt.Sprintf("references spawn profile %q which no longer exists", a.SpawnProfile)}
 		}
 		refs = append([]string{}, profile.RoleRefs...)
 		if len(refs) == 0 && strings.TrimSpace(profile.RoleRef) != "" {
@@ -195,7 +195,7 @@ func resolveTemplateAgentRoles(a db.GroupTemplateAgent) ([]*db.Role, *spawnFailu
 	for _, ref := range refs {
 		role, err := db.GetRole(ref)
 		if err != nil {
-			return nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if role != nil {
 			roles = append(roles, role)
@@ -219,11 +219,11 @@ func resolveTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role) (bool
 			prof, err = db.ResolveSpawnProfile(ref)
 		}
 		if err != nil {
-			return false, nil, &spawnFailure{http.StatusInternalServerError, "io", err.Error()}
+			return false, nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}
 		if prof == nil {
-			return false, nil, &spawnFailure{http.StatusBadRequest, "invalid_profile",
-				fmt.Sprintf("references spawn profile %q which no longer exists", ref)}
+			return false, nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_profile",
+				Msg: fmt.Sprintf("references spawn profile %q which no longer exists", ref)}
 		}
 		if fail := disabledProfileFailure(prof); fail != nil {
 			return false, nil, fail
@@ -253,8 +253,8 @@ func composeTemplateAgentAccess(a db.GroupTemplateAgent, roles []*db.Role, prof 
 			candidate := s.Override()
 			if existing, ok := eff[s.Slug]; ok {
 				if candidate, ok = db.MergeSameGrant(existing, candidate); !ok {
-					return false, nil, &spawnFailure{http.StatusBadRequest, "role_scope_conflict",
-						fmt.Sprintf("roles grant %s with incompatible scopes", s.Slug)}
+					return false, nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "role_scope_conflict",
+						Msg: fmt.Sprintf("roles grant %s with incompatible scopes", s.Slug)}
 				}
 			}
 			set(s.Slug, candidate)
@@ -840,11 +840,11 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 	access, refused, err := deployAccess(roster, spec.caller)
 	if err != nil {
 		cleanupDirWriteProofMarkers(spec.proofToken, spec.proofDirs)
-		writeSpawnFailure(w, &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()})
+		writeSpawnFailure(w, &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()})
 		return
 	}
 	if err := checkTemplateDeployAttenuation(roster, access, spec.caller, spec.request, spec.groupName, tmpl.OwnerScopesJSON, reinforce); err != nil {
-		refusal := &spawnFailure{http.StatusForbidden, "scope_not_attenuated", err.Error()}
+		refusal := &spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: err.Error()}
 		approved := false
 		if spec.request == nil {
 			writeSpawnFailure(w, refusal)

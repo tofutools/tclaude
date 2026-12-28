@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -343,7 +344,7 @@ func TestFlush_RechecksSelectedPaneStatusAfterClaimGate(t *testing.T) {
 	gateCalls := 0
 	canDeliver := func() bool {
 		gateCalls++
-		allowed := deliverablePane("me")
+		allowed := core.DeliverablePane("me")
 		if gateCalls == 2 {
 			// Model the pane entering a permission dialog immediately after the
 			// final pre-claim gate approved it. sendNudgeBracket must observe

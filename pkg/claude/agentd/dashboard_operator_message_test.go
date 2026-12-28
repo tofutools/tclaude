@@ -13,18 +13,19 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 func TestConsumeOperatorAttachmentBatchCopiesOnlyDaemonStaging(t *testing.T) {
 	staging := t.TempDir()
 	durable := t.TempDir()
-	previousStaging := spawnAttachmentsBase
-	previousDurable := operatorMessageAttachmentsBase
-	spawnAttachmentsBase = staging
-	operatorMessageAttachmentsBase = durable
+	previousStaging := core.SpawnAttachmentsBase
+	previousDurable := core.OperatorMessageAttachmentsBase
+	core.SpawnAttachmentsBase = staging
+	core.OperatorMessageAttachmentsBase = durable
 	t.Cleanup(func() {
-		spawnAttachmentsBase = previousStaging
-		operatorMessageAttachmentsBase = previousDurable
+		core.SpawnAttachmentsBase = previousStaging
+		core.OperatorMessageAttachmentsBase = previousDurable
 	})
 
 	batch := filepath.Join(staging, "batch-1")
@@ -43,9 +44,9 @@ func TestConsumeOperatorAttachmentBatchCopiesOnlyDaemonStaging(t *testing.T) {
 
 // An upload's files keep the order in which they were attached.
 func TestConsumeOperatorAttachmentBatchKeepsTheOrder(t *testing.T) {
-	staging, durable := spawnAttachmentsBase, operatorMessageAttachmentsBase
-	spawnAttachmentsBase, operatorMessageAttachmentsBase = t.TempDir(), t.TempDir()
-	t.Cleanup(func() { spawnAttachmentsBase, operatorMessageAttachmentsBase = staging, durable })
+	staging, durable := core.SpawnAttachmentsBase, core.OperatorMessageAttachmentsBase
+	core.SpawnAttachmentsBase, core.OperatorMessageAttachmentsBase = t.TempDir(), t.TempDir()
+	t.Cleanup(func() { core.SpawnAttachmentsBase, core.OperatorMessageAttachmentsBase = staging, durable })
 
 	want := []string{"second.txt", "a.txt", "z.txt", "b.txt"}
 	var form bytes.Buffer
@@ -97,9 +98,9 @@ func TestRemoveDaemonStagedAttachmentBatchForgetsIssuedPaths(t *testing.T) {
 func TestAttachmentReconcilePreservesFreshUnreferencedCopy(t *testing.T) {
 	setupTestDB(t)
 	durable := t.TempDir()
-	previousDurable := operatorMessageAttachmentsBase
-	operatorMessageAttachmentsBase = durable
-	t.Cleanup(func() { operatorMessageAttachmentsBase = previousDurable })
+	previousDurable := core.OperatorMessageAttachmentsBase
+	core.OperatorMessageAttachmentsBase = durable
+	t.Cleanup(func() { core.OperatorMessageAttachmentsBase = previousDurable })
 
 	fresh := filepath.Join(durable, "fresh")
 	stale := filepath.Join(durable, "stale")

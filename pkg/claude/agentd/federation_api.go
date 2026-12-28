@@ -4,7 +4,6 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"sort"
 	"strconv"
@@ -14,67 +13,16 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
-// fedErr is a client-facing error with an HTTP status and code.
-type fedErr struct {
-	status int
-	code   string
-	msg    string
-}
-
-func (e *fedErr) Error() string { return e.msg }
-
-func newFedErr(status int, code, format string, a ...any) *fedErr {
-	return &fedErr{status: status, code: code, msg: fmt.Sprintf(format, a...)}
-}
-
-func writeFedErr(w http.ResponseWriter, err error) {
-	var fe *fedErr
-	if errors.As(err, &fe) {
-		writeError(w, fe.status, fe.code, fe.msg)
-		return
-	}
-	writeError(w, http.StatusInternalServerError, "io", err.Error())
-}
-
 // resolveFederationPeer resolves a peer reference: label, hub-reported
 // name, full instance id, or an instance-id prefix of 8+ characters.
 func resolveFederationPeer(ref string) (*db.FederationPeer, error) {
 	return resolveFederationPeerOpt(ref, true)
-}
-
-// resolveFederationPeerOpt is resolveFederationPeer with the hub-reported
-// name optionally excluded. Message addressing excludes it: that name is
-// chosen by the peer (or the hub), so it must not be able to capture an
-// address meant for a local agent.
-func resolveFederationPeerOpt(ref string, allowName bool) (*db.FederationPeer, error) {
-	ref = strings.TrimSpace(ref)
-	peers, err := db.ListFederationPeers()
-	if err != nil {
-		return nil, err
-	}
-	var hits []db.FederationPeer
-	for _, p := range peers {
-		switch {
-		case p.InstanceID == ref, p.Label != "" && p.Label == ref:
-			return &p, nil
-		case allowName && p.Name != "" && strings.EqualFold(p.Name, ref),
-			len(ref) >= 8 && strings.HasPrefix(p.InstanceID, ref),
-			len(ref) >= 8 && strings.HasPrefix(p.InstanceID, proto.InstanceIDPrefix+ref):
-			hits = append(hits, p)
-		}
-	}
-	switch len(hits) {
-	case 0:
-		return nil, newFedErr(http.StatusNotFound, "not_found", "no trusted peer matches %q", ref)
-	case 1:
-		return &hits[0], nil
-	}
-	return nil, newFedErr(http.StatusConflict, "ambiguous", "%q matches %d trusted peers; use the label or instance id", ref, len(hits))
 }
 
 // splitFederatedAddress splits "member@peer" at the LAST '@'.
@@ -129,7 +77,7 @@ func (t *fedTarget) label() string { return t.name + "@" + peerDisplay(t.peer) }
 func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 	member, peerRef, ok := splitFederatedAddress(addr)
 	if !ok {
-		return nil, newFedErr(http.StatusBadRequest, "invalid_arg", "remote address must be member@peer")
+		return nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "remote address must be member@peer")
 	}
 	peer, err := resolveFederationPeerOpt(peerRef, false)
 	if err != nil {
@@ -140,7 +88,7 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 		return nil, err
 	}
 	if cat == nil {
-		return nil, newFedErr(http.StatusNotFound, "no_catalog", "no catalog received from %s yet; is it online and does it export anything to you?", peerDisplay(peer))
+		return nil, core.NewFedErr(http.StatusNotFound, "no_catalog", "no catalog received from %s yet; is it online and does it export anything to you?", peerDisplay(peer))
 	}
 	// Prefer candidates covered by standing grants before resolving ambiguous
 	// names. When none is covered, retain catalog resolution for ask-human.
@@ -155,7 +103,7 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 			if !allowed {
 				continue
 			}
-			for _, m := range fedAddressableMembers(g) {
+			for _, m := range core.FedAddressableMembers(g) {
 				if fedMemberMatches(m, member) {
 					grantedGroups[g.Name] = true
 				}
@@ -168,10 +116,10 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 		if !g.HasCap(proto.CapMail) && link == nil || (len(grantedGroups) != 0 && !grantedGroups[g.Name]) {
 			continue
 		}
-		for _, m := range fedAddressableMembers(g) {
+		for _, m := range core.FedAddressableMembers(g) {
 			if fedMemberMatches(m, member) {
 				if t.agentID != "" && t.agentID != m.Agent {
-					return nil, newFedErr(http.StatusConflict, "ambiguous", "%q matches several members of %s; use the agent id", member, peerDisplay(peer))
+					return nil, core.NewFedErr(http.StatusConflict, "ambiguous", "%q matches several members of %s; use the agent id", member, peerDisplay(peer))
 				}
 				t.agentID, t.name = m.Agent, m.Name
 				t.remoteGroup = append(t.remoteGroup, g.Name)
@@ -180,24 +128,9 @@ func resolveFederatedTarget(fromConv, addr string) (*fedTarget, error) {
 		}
 	}
 	if t.agentID == "" {
-		return nil, newFedErr(http.StatusNotFound, "not_found", "%s exports no mail-capable member matching %q", peerDisplay(peer), member)
+		return nil, core.NewFedErr(http.StatusNotFound, "not_found", "%s exports no mail-capable member matching %q", peerDisplay(peer), member)
 	}
 	return t, nil
-}
-
-// fedAddressableMembers is who in a catalog group mail can name: its roster,
-// or, where the peer shares member status but not the roster (as a link
-// does), the status rows `agent ls --remote` lists as reachable. Delivery is
-// still decided by the receiving node.
-func fedAddressableMembers(g proto.CatalogGroup) []proto.CatalogMember {
-	if len(g.Members) != 0 {
-		return g.Members
-	}
-	out := make([]proto.CatalogMember, 0, len(g.AgentStatuses))
-	for _, st := range g.AgentStatuses {
-		out = append(out, proto.CatalogMember{Agent: st.Agent, Name: st.Name, Role: st.Role, Harness: st.Harness})
-	}
-	return out
 }
 
 func fedMemberMatches(m proto.CatalogMember, member string) bool {
@@ -208,23 +141,23 @@ func fedMemberMatches(m proto.CatalogMember, member string) bool {
 // target and writes the durable outbox row.
 func queueFederatedMail(fromConv string, t *fedTarget, subject, body, inReplyTo string, atts []proto.AttachmentPayload) (*db.FederationOutboxRow, error) {
 	if strings.TrimSpace(body) == "" {
-		return nil, newFedErr(http.StatusBadRequest, "invalid_arg", "body is empty")
+		return nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "body is empty")
 	}
 	if len(body) > proto.MaxMailBody {
-		return nil, newFedErr(http.StatusRequestEntityTooLarge, "too_large", "remote messages are limited to %d bytes", proto.MaxMailBody)
+		return nil, core.NewFedErr(http.StatusRequestEntityTooLarge, "too_large", "remote messages are limited to %d bytes", proto.MaxMailBody)
 	}
 	if len(subject) > fedMaxSubject {
-		return nil, newFedErr(http.StatusBadRequest, "invalid_arg", "remote message subjects are limited to %d bytes", fedMaxSubject)
+		return nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "remote message subjects are limited to %d bytes", fedMaxSubject)
 	}
 	if len(atts) > 0 {
 		if t.operator {
-			return nil, newFedErr(http.StatusBadRequest, "invalid_arg", "operator mail does not carry attachments")
+			return nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "operator mail does not carry attachments")
 		}
 		if err := validateFedAttachments(atts); err != nil {
-			return nil, newFedErr(http.StatusBadRequest, "invalid_arg", "%v", err)
+			return nil, core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%v", err)
 		}
 		if !t.attachments {
-			return nil, newFedErr(http.StatusForbidden, "not_exported", "%s does not accept attachments from this instance", t.label())
+			return nil, core.NewFedErr(http.StatusForbidden, "not_exported", "%s does not accept attachments from this instance", t.label())
 		}
 	}
 	kind := proto.KindMail
@@ -242,31 +175,15 @@ func queueFederatedMail(fromConv string, t *fedTarget, subject, body, inReplyTo 
 		linkID = t.link.ID
 	}
 	return queueFederatedEnvelope(fedOutgoing{
-		linkID:   linkID,
-		fromConv: fromConv, peer: t.peer, kind: kind, toAgent: t.agentID, toLabel: t.label(),
-		subject: subject, preview: body, inReplyTo: inReplyTo, ttl: fedMailTTL,
-		payload: proto.MailPayload{Link: authority, Subject: subject, Body: body, Attachments: atts},
+		LinkID:   linkID,
+		FromConv: fromConv, Peer: t.peer, Kind: kind, ToAgent: t.agentID, ToLabel: t.label(),
+		Subject: subject, Preview: body, InReplyTo: inReplyTo, Ttl: core.FedMailTTL,
+		Payload: proto.MailPayload{Link: authority, Subject: subject, Body: body, Attachments: atts},
 	})
 }
 
 // fedMaxSubject matches what receivers accept.
 const fedMaxSubject = 512
-
-// fedOutgoing describes one envelope for the outbox.
-type fedOutgoing struct {
-	linkID     string
-	envelopeID string
-	fromConv   string // "" = the human operator
-	peer       *db.FederationPeer
-	kind       string
-	toAgent    string
-	toLabel    string
-	subject    string
-	preview    string
-	inReplyTo  string
-	ttl        time.Duration
-	payload    any
-}
 
 // queueFederatedEnvelope seals o for its peer and writes the durable outbox
 // row; the outbox loop sends and retries it until acknowledged.
@@ -279,31 +196,31 @@ func queueFederatedEnvelope(o fedOutgoing) (*db.FederationOutboxRow, error) {
 	}
 	from := proto.Endpoint{Name: "human operator"}
 	fromAgent := ""
-	if o.fromConv != "" {
-		fromAgent, _ = db.AgentIDForConv(o.fromConv)
-		from = proto.Endpoint{Agent: fromAgent, Name: agentwire.TitleFor(o.fromConv)}
+	if o.FromConv != "" {
+		fromAgent, _ = db.AgentIDForConv(o.FromConv)
+		from = proto.Endpoint{Agent: fromAgent, Name: agentwire.TitleFor(o.FromConv)}
 	}
-	env, err := proto.NewEnvelope(id, o.kind, from, proto.Endpoint{Instance: o.peer.InstanceID, Agent: o.toAgent}, o.ttl, o.payload)
+	env, err := proto.NewEnvelope(id, o.Kind, from, proto.Endpoint{Instance: o.Peer.InstanceID, Agent: o.ToAgent}, o.Ttl, o.Payload)
 	if err != nil {
 		return nil, err
 	}
-	if o.envelopeID != "" {
-		env.ID = o.envelopeID
+	if o.EnvelopeID != "" {
+		env.ID = o.EnvelopeID
 	}
-	env.InReplyTo = o.inReplyTo
-	sealed, err := proto.Seal(id, env, ed25519.PublicKey(o.peer.PubKey))
+	env.InReplyTo = o.InReplyTo
+	sealed, err := proto.Seal(id, env, ed25519.PublicKey(o.Peer.PubKey))
 	if errors.Is(err, proto.ErrTooLarge) {
-		return nil, newFedErr(http.StatusRequestEntityTooLarge, "too_large", "message and attachments are too large once encoded; send fewer or smaller files")
+		return nil, core.NewFedErr(http.StatusRequestEntityTooLarge, "too_large", "message and attachments are too large once encoded; send fewer or smaller files")
 	}
 	if err != nil {
 		return nil, err
 	}
 	row := db.FederationOutboxRow{
-		EnvelopeID: env.ID, Kind: o.kind, ToInstance: o.peer.InstanceID, ToAgent: o.toAgent, ToLabel: o.toLabel,
-		FromConv: o.fromConv, FromAgent: fromAgent, InReplyTo: o.inReplyTo, Subject: o.subject, BodyPreview: preview(o.preview),
+		EnvelopeID: env.ID, Kind: o.Kind, ToInstance: o.Peer.InstanceID, ToAgent: o.ToAgent, ToLabel: o.ToLabel,
+		FromConv: o.FromConv, FromAgent: fromAgent, InReplyTo: o.InReplyTo, Subject: o.Subject, BodyPreview: preview(o.Preview),
 		Sealed: packSealed(sealed), ExpiresAt: env.ExpiresAt,
 	}
-	if err := db.InsertFederationOutbox(row, o.linkID); err != nil {
+	if err := db.InsertFederationOutbox(row, o.LinkID); err != nil {
 		return nil, err
 	}
 	if rt := currentFederation(); rt != nil {
@@ -397,7 +314,7 @@ func authorizeFederatedTarget(w http.ResponseWriter, r *http.Request, fromConv s
 			break
 		}
 		if note := linkMessagingOffNote(fromConv, t.peer, group); note != "" {
-			writeFedErr(w, newFedErr(http.StatusForbidden, "link_messaging_off", "%s is not reachable%s", group, note))
+			writeFedErr(w, core.NewFedErr(http.StatusForbidden, "link_messaging_off", "%s is not reachable%s", group, note))
 			return "", false
 		}
 	}
@@ -685,14 +602,14 @@ func handleFederationConfig(w http.ResponseWriter, r *http.Request) {
 // config route and joining with a join code share it.
 func applyFederationConfig(req fedConfigReq) error {
 	if req.AgentTransferMaxBytes != nil && (*req.AgentTransferMaxBytes < 0 || *req.AgentTransferMaxBytes > 1<<62-1) {
-		return newFedErr(400, "invalid_arg", "agent_transfer_max_bytes must be zero (default) or a positive byte limit below 2^62")
+		return core.NewFedErr(400, "invalid_arg", "agent_transfer_max_bytes must be zero (default) or a positive byte limit below 2^62")
 	}
 	if req.AgentHistoryRecordMaxBytes != nil && *req.AgentHistoryRecordMaxBytes < 0 {
-		return newFedErr(400, "invalid_arg", "agent_history_record_max_bytes must be zero (default) or a positive byte limit")
+		return core.NewFedErr(400, "invalid_arg", "agent_history_record_max_bytes must be zero (default) or a positive byte limit")
 	}
 	if req.HubURL != nil && *req.HubURL != "" {
 		if _, err := client.ValidateURL(*req.HubURL); err != nil {
-			return newFedErr(http.StatusBadRequest, "invalid_arg", "%s", err.Error())
+			return core.NewFedErr(http.StatusBadRequest, "invalid_arg", "%s", err.Error())
 		}
 	}
 	_, err := config.Update(func(cfg *config.Config, loadErr error) error {
@@ -725,7 +642,7 @@ func applyFederationConfig(req fedConfigReq) error {
 			f.HubCAFile = strings.TrimSpace(*req.HubCAFile)
 		}
 		if f.Enabled && f.HubURL == "" {
-			return newFedErr(http.StatusBadRequest, "invalid_arg", "set hub_url before enabling federation")
+			return core.NewFedErr(http.StatusBadRequest, "invalid_arg", "set hub_url before enabling federation")
 		}
 		return nil
 	})
@@ -733,7 +650,7 @@ func applyFederationConfig(req fedConfigReq) error {
 		return err
 	}
 	if err := reloadFederation(); err != nil {
-		return newFedErr(http.StatusBadRequest, "federation", "%s", err.Error())
+		return core.NewFedErr(http.StatusBadRequest, "federation", "%s", err.Error())
 	}
 	return nil
 }
@@ -1326,7 +1243,7 @@ func remoteSenderLabel(messageID int64) (label, addr string) {
 	if in == nil {
 		if p, err := db.ChatPostOfMessage(messageID); err == nil && p != nil {
 			if _, ok := db.ParseChatElsewhere(p.Author); ok {
-				return chatShownAuthor(p), ""
+				return core.ChatShownAuthor(p), ""
 			}
 		}
 		return "", ""
@@ -1433,8 +1350,8 @@ func registerFederationRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("/v1/federation/peers/untrust", handleFederationUntrust)
 	mux.HandleFunc("GET /v1/federation/peers/agent-views", handleFederationPeerAgentViews)
 	mux.HandleFunc("POST /v1/federation/peers/agent-views", handleFederationPeerAgentViews)
-	mux.HandleFunc("GET /v1/federation/peers/human-chat", handleFederationPeerHumanChat)
-	mux.HandleFunc("POST /v1/federation/peers/human-chat", handleFederationPeerHumanChat)
+	mux.HandleFunc("GET /v1/federation/peers/human-chat", theChat.Routes.PeerHumanSwitch)
+	mux.HandleFunc("POST /v1/federation/peers/human-chat", theChat.Routes.PeerHumanSwitch)
 	mux.HandleFunc("POST /v1/federation/peers/trust-request", handleFederationTrustRequest)
 	mux.HandleFunc("POST /v1/federation/peers/trust-request/dismiss", handleFederationTrustRequest)
 	mux.HandleFunc("/v1/federation/identity/rotate", handleFederationIdentityRotate)

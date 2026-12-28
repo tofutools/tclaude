@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/renametitle"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // --- /v1/info ---
@@ -503,12 +504,6 @@ func validFollowUp(s string, limit int) bool {
 // JS mirror is pinned to the same fixture (agentd/jstest/spawn-name-fixture.json).
 func isValidSpawnName(name string) bool { return agentwire.IsValidSpawnName(name) }
 
-// maxSpawnAttachments caps how many attachment paths a single spawn may carry.
-// The dashboard upload endpoint enforces its own per-batch caps; this is the
-// daemon-side backstop on the spawn request itself so a hand-rolled caller
-// can't balloon the briefing.
-const maxSpawnAttachments = 50
-
 // sanitizeSpawnAttachments cleans the spawn request's attachment paths for the
 // startup briefing: trims each, drops blanks, and rejects any path containing a
 // control character (newline included — each path is a single briefing line) or
@@ -521,8 +516,8 @@ const maxSpawnAttachments = 50
 // staging paths and securely copies them into its private namespace-visible
 // root; harness-builtin spawns retain the historical path-only behavior.
 func sanitizeSpawnAttachments(paths []string) ([]string, string) {
-	if len(paths) > maxSpawnAttachments {
-		return nil, fmt.Sprintf("too many attachments: %d (max %d)", len(paths), maxSpawnAttachments)
+	if len(paths) > core.MaxSpawnAttachments {
+		return nil, fmt.Sprintf("too many attachments: %d (max %d)", len(paths), core.MaxSpawnAttachments)
 	}
 	out := make([]string, 0, len(paths))
 	for _, p := range paths {

@@ -24,7 +24,7 @@ Installing the pair keeps them from drifting apart across rebuilds.
 ```bash
 go build ./...
 go test ./...
-golangci-lint run ./...
+golangci-lint run ./... ./pkg/testdata/*/
 ```
 
 Platform sandbox assumptions are separate hardware-backed hard gates; the
@@ -876,15 +876,25 @@ tests in the outer package (`package chat_test`), and one of them has
 away from the real `HOME` and tmux server. Run them with
 `scripts/test.sh ./pkg/claude/daemon/flowtest/chat -run '^TestChat_…'`.
 
-What several groups of flow tests need is in `flowtest` itself. A test-only
+What several groups of flow tests need is in the package `flowtest`
+(`pkg/testdata/flowtest`). A test-only
 name of `agentd` that they need goes into a `testonly_*.go` file there, and
 first see whether the test can go the public way instead. Every function in
 those files begins with `onlyInTests()`. What gets around a check belongs in
 `testonly_checks.go`, what moves a limit in `testonly_limits.go`. No other code may use these names or import `flowtest`;
 `TestTestOnlyNames` guards that.
 
+Helpers that tests of several packages share are ordinary Go files, not
+`_test.go`, and GitHub's code scan would take their made-up requests for real
+ones. So they are in `pkg/testdata/`: Go, and the scan with it, leaves out
+folders called `testdata`, unless something imports them. Only tests may;
+`pkg/treeguards` and `TestTestOnlyNames` guard that. `./...` leaves the helpers
+out too, so what is to read them names them: CI's lint, the macOS vet, and the
+selection of tests (`scripts/ci/affected`). Tests of a helper are outside, as
+those in `pkg/testharness`, so that `go test ./...` runs them.
+
 Flow tests use the
-[`pkg/testharness`](pkg/testharness) DSL. A scenario reads as
+[`pkg/testdata/testharness`](pkg/testdata/testharness) DSL. A scenario reads as
 Given / When / Then:
 
 ```go
@@ -916,7 +926,7 @@ When adding a new scenario:
 
 1. Pick a verb on `Flow` that captures the action — `Spawn`,
    `Resume`, `Reincarnate`, `Clone`, `Delete` are there. New verbs
-   go in `pkg/testharness/flow.go`.
+   go in `pkg/testdata/testharness/flow.go`.
 2. Pin the bug class in the test name + a comment paragraph at the
    top — what coordination this guards, what the regression would
    look like.
@@ -975,7 +985,7 @@ missing order is the bug.
   test/lint suite locally — push early and let CI run:
   ```bash
   go test ./...
-  golangci-lint run ./...
+  golangci-lint run ./... ./pkg/testdata/*/
   ```
 - Don't add comments that restate what the code does. Add WHY
   comments only when the reason is non-obvious (a hidden
@@ -992,11 +1002,19 @@ High-level:
 - `pkg/claude/` — main packages (session, conv, agent, agentd, etc.).
 - `pkg/claude/common/` — shared utilities (config, db, tmux,
   notify, etc.).
-- `pkg/testharness/` — flow-test DSL (CCSim + TmuxSim + Given/When/Then).
+- `pkg/testdata/testharness/` — flow-test DSL (CCSim + TmuxSim + Given/When/Then);
+  its own tests are in `pkg/testharness/`.
+- `pkg/testdata/flowtest/` — what the daemon's flow tests share.
 - `pkg/common/` — generic utilities (dirs, locking, size parsing).
 - `pkg/claude/daemon/` — the thin top of the daemon. It hands `agentd` the page,
   the docs and the chat's skill, so that an edit of them doesn't compile `agentd`
   again.
+- `pkg/claude/daemon/core/` — what `agentd` and the chat both use. It decides
+  nothing about rights.
+- `pkg/claude/daemon/chat/` — the chat in the daemon. It stands beside `agentd`:
+  neither imports the other. What each has from the other is in the two lists of
+  `pkg/claude/daemon/chatseam/`, and `pkg/claude/daemon` hands them in. A right is
+  checked by `agentd`'s functions, which the chat calls as `need.Rights.…`.
 - `pkg/claude/agentwire/` — what the CLI (`agent`) and the daemon (`agentd`) share:
   the requests and answers, the client, and how names and ids are found and shown.
   Neither of the two imports the other.

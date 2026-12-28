@@ -14,7 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/pwf"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 const pwfChildSource = "apiVersion: tclaude.dev/v1alpha1\nkind: ProcessTemplate\nid: pwf-review\nname: Review\nstart: s\n" +
@@ -49,13 +49,13 @@ func pwfRaw(t *testing.T, f *testharness.Flow, method, path string, body []byte)
 }
 
 type pwfImportResponse struct {
-	Title     string
-	Author    string
-	Licence   string
-	Root      string
-	Roles     []pwf.Use
-	Programs  []pwf.Program
-	Updates   int
+	Title        string
+	Author       string
+	Licence      string
+	Root         string
+	Roles        []pwf.Use
+	Programs     []pwf.Program
+	Updates      int
 	Applied      bool
 	ReviewDigest string
 	Templates    []struct {

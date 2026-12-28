@@ -14,6 +14,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/aboutpic"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // What agents and the operator say of themselves (docs/about.md, db/about.go): served to
@@ -63,8 +64,8 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
 		}
-		if !by.here() {
-			refuseChatCaller(w, r, by, PermSelfAbout)
+		if !by.Here() {
+			theChat.Reads.Refuse(w, r, by, PermSelfAbout)
 			return
 		}
 		of := aboutOf{by: by}
@@ -77,7 +78,7 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 		default:
 			found, matches, err := agentwire.ResolveSelectorCached(who)
 			if err != nil {
-				if len(matches) > 0 && of.by.operator() {
+				if len(matches) > 0 && of.by.Operator() {
 					writeError(w, http.StatusConflict, "ambiguous", err.Error())
 					return
 				}
@@ -89,9 +90,9 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 				writeError(w, http.StatusInternalServerError, "io", err.Error())
 				return
 			}
-			shown := of.participant != "" && (of.by.operator() || of.participant == of.by.ID)
+			shown := of.participant != "" && (of.by.Operator() || of.participant == of.by.ID)
 			if of.participant != "" && !shown {
-				shows, err := peersShownTo(r, of.by)
+				shows, err := theChat.Reads.ShownTo(r, of.by)
 				if err != nil {
 					writeError(w, http.StatusInternalServerError, "io", err.Error())
 					return
@@ -113,14 +114,14 @@ func aboutRoute(fn func(http.ResponseWriter, *http.Request, aboutOf)) http.Handl
 }
 
 func writeAboutNotFound(w http.ResponseWriter, who string) {
-	writeError(w, http.StatusNotFound, "not_found", "no one agent that you see is called "+noticeField(who, 60)+"; an agent's id works too")
+	writeError(w, http.StatusNotFound, "not_found", "no one agent that you see is called "+core.NoticeField(who, 60)+"; an agent's id works too")
 }
 
 // mayChange gates a change, or answers with a refusal.
 func (of aboutOf) mayChange(w http.ResponseWriter, r *http.Request) bool {
 	ok := true
 	switch {
-	case of.by.operator():
+	case of.by.Operator():
 	case of.participant == db.ChatOperator:
 		// No permission reaches this, so that none has to be named here.
 		writeError(w, http.StatusForbidden, "operator_only", "only the operator changes what is said of the operator")
@@ -146,13 +147,6 @@ type aboutJSON struct {
 	UpdatedAt string                 `json:"updated_at,omitempty"`
 }
 
-func aboutStatusOf(a *db.About) *agentwire.AboutStatus {
-	if !a.HasStatus(time.Now()) {
-		return nil
-	}
-	return &agentwire.AboutStatus{Emoji: a.StatusEmoji, Text: a.StatusText, Until: rfc3339(a.StatusUntil)}
-}
-
 // dashboardAbout is one entry of the snapshot. Name is only the operator's: an agent's title
 // stands in the snapshot already.
 type dashboardAbout struct {
@@ -172,7 +166,7 @@ func collectAboutSnapshot() map[string]dashboardAbout {
 	}
 	out := make(map[string]dashboardAbout, len(all))
 	for _, a := range all {
-		one := dashboardAbout{Name: a.Name, About: a.Text, Emoji: a.Emoji, Color: a.Color, Picture: a.Picture, Status: aboutStatusOf(a)}
+		one := dashboardAbout{Name: a.Name, About: a.Text, Emoji: a.Emoji, Color: a.Color, Picture: a.Picture, Status: core.AboutStatusOf(a)}
 		if one != (dashboardAbout{}) {
 			out[a.Participant] = one
 		}
@@ -182,7 +176,7 @@ func collectAboutSnapshot() map[string]dashboardAbout {
 
 func aboutView(a *db.About) aboutJSON {
 	out := aboutJSON{ID: a.Participant, Name: a.Name, About: a.Text, Emoji: a.Emoji, Color: a.Color, Picture: a.Picture,
-		Status: aboutStatusOf(a), UpdatedAt: rfc3339(a.UpdatedAt)}
+		Status: core.AboutStatusOf(a), UpdatedAt: rfc3339(a.UpdatedAt)}
 	if out.Name == "" {
 		out.Name = chatParticipantName(a.Participant)
 	}
@@ -267,7 +261,7 @@ func handleAboutPictureChange(w http.ResponseWriter, r *http.Request, of aboutOf
 		return
 	}
 	body := http.MaxBytesReader(w, r.Body, aboutpic.MaxBytes)
-	stop, timedOut := limitUploadTime(w, body)
+	stop, timedOut := core.LimitUploadTime(w, body)
 	data, err := io.ReadAll(body)
 	stop()
 	var large *http.MaxBytesError
@@ -327,26 +321,8 @@ func handleAboutPicture(w http.ResponseWriter, r *http.Request, of aboutOf) {
 	_, _ = w.Write(png)
 }
 
-// operatorCalled is the operator for the eye of an agent: "Kari (operator)", or "operator"
-// while they have not said a name.
-func operatorCalled() string {
-	if name := db.OperatorName(); name != "" {
-		return name + " (" + db.ChatOperator + ")"
-	}
-	return db.ChatOperator
-}
-
 // isOperatorsName: the word means the operator, by the name that they gave themselves too,
 // or as they are shown.
 func isOperatorsName(word string) bool {
-	return slices.Contains(chatOperatorNames(), chatFold(strings.TrimSpace(word)))
-}
-
-// operatorStatus is the operator's status for an agent that asks them something, nil for none.
-func operatorStatus() *agentwire.AboutStatus {
-	a, err := db.GetAbout(db.ChatOperator)
-	if err != nil {
-		return nil
-	}
-	return aboutStatusOf(a)
+	return slices.Contains(theChat.Reads.Operators(), agentwire.ChatFold(strings.TrimSpace(word)))
 }

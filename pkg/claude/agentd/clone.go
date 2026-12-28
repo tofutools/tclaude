@@ -2139,7 +2139,7 @@ func (co *cloneOrchestration) checkRights(w http.ResponseWriter) bool {
 	}
 	refusal := rights.check(caller)
 	return refusal == nil || askToHandOut(w, co.r, caller, PermPermissionsGrant,
-		&spawnFailure{http.StatusForbidden, "scope_not_attenuated", refusal.Error()}, rights.String())
+		&spawnFailure{Status: http.StatusForbidden, Kind: "scope_not_attenuated", Msg: refusal.Error()}, rights.String())
 }
 
 // checkPolicy builds the destination policy groups, refuses an authorization

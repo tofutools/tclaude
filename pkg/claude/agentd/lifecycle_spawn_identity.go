@@ -28,9 +28,9 @@ func reserveSpawnLabel(p *spawnParams, layeredLaunch bool, attachmentCleanup fun
 			reserveUniqueSpawnPrivateAttachmentRootWith(nextLabel)
 		if reserveErr != nil {
 			return label, privateAttachmentCleanup, &spawnFailure{
-				http.StatusInternalServerError,
-				"spawn",
-				"could not reserve private attachment root: " + reserveErr.Error(),
+				Status: http.StatusInternalServerError,
+				Kind:   "spawn",
+				Msg:    "could not reserve private attachment root: " + reserveErr.Error(),
 			}
 		}
 	} else if label == "" {
@@ -40,16 +40,16 @@ func reserveSpawnLabel(p *spawnParams, layeredLaunch bool, attachmentCleanup fun
 			tclcommon.PrepareSpawnAttachmentsPrivateDir(label)
 		if prepareErr != nil {
 			return label, privateAttachmentCleanup, &spawnFailure{
-				http.StatusInternalServerError,
-				"spawn",
-				"could not prepare private attachment root: " + prepareErr.Error(),
+				Status: http.StatusInternalServerError,
+				Kind:   "spawn",
+				Msg:    "could not prepare private attachment root: " + prepareErr.Error(),
 			}
 		}
 		if !privateRootCreated && !p.privateAttachmentRootReserved {
 			return label, privateAttachmentCleanup, &spawnFailure{
-				http.StatusConflict,
-				"spawn_label_collision",
-				"private attachment root is already owned by another spawn generation",
+				Status: http.StatusConflict,
+				Kind:   "spawn_label_collision",
+				Msg:    "private attachment root is already owned by another spawn generation",
 			}
 		}
 		privateAttachmentCleanup = func() {
@@ -62,9 +62,9 @@ func reserveSpawnLabel(p *spawnParams, layeredLaunch bool, attachmentCleanup fun
 				promoteSpawnAttachments(label, p.Attachments)
 			if promoteErr != nil {
 				return label, privateAttachmentCleanup, &spawnFailure{
-					http.StatusBadRequest,
-					"invalid_attachments",
-					"could not promote daemon-staged attachments: " + promoteErr.Error(),
+					Status: http.StatusBadRequest,
+					Kind:   "invalid_attachments",
+					Msg:    "could not promote daemon-staged attachments: " + promoteErr.Error(),
 				}
 			}
 			rootCleanup := privateAttachmentCleanup
@@ -88,7 +88,7 @@ func prepareSpawnStateRoot(p *spawnParams) *spawnFailure {
 	}
 	stateRoot, stateRootSource, stateRootErr := codexStateRootForLaunch(p.Harness, p.EffectiveSandbox)
 	if stateRootErr != nil {
-		return &spawnFailure{http.StatusUnprocessableEntity, "codex_state_root", stateRootErr.Error()}
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "codex_state_root", Msg: stateRootErr.Error()}
 	}
 	p.CodexStateRoot, p.CodexStateRootSource = stateRoot, stateRootSource
 	if harnessOrDefault(p.Harness) == harness.CodexName {

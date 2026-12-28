@@ -68,7 +68,7 @@ func trustDirFailure(spawnerConvID, cwd string) *spawnFailure {
 	if callerOwnedDirTrust(spawnerConvID, cwd) {
 		msg = "trust_dir for " + cwd + " needs the proof that the calling agent can write there itself, and the request has none"
 	}
-	return &spawnFailure{http.StatusForbidden, trustDirRestrictedKind, msg}
+	return &spawnFailure{Status: http.StatusForbidden, Kind: trustDirRestrictedKind, Msg: msg}
 }
 
 // callerOwnedDirTrust reports whether cwd is the launch directory of the

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A peer view request is one exchange of at most fedPeerViewTimeout, and its
@@ -41,7 +42,7 @@ const (
 	peerViewJobTrustCheck = 5 * time.Second
 	// peerViewJobResultLimit keeps a result within one poll reply, which
 	// carries it base64-encoded under fedPeerViewResponseBodyLimit.
-	peerViewJobResultLimit = fedPeerViewResponseBodyLimit / 2
+	peerViewJobResultLimit = core.FedPeerViewResponseBodyLimit / 2
 )
 
 type peerViewJob struct {
@@ -178,7 +179,7 @@ func servePeerViewJob(w http.ResponseWriter, r *http.Request, v *peerView, _ pee
 // done. Any other reply is returned unchanged (ok false), so no other route's
 // reply skips the proxy's checks. A poll that fails is retried until the
 // job's deadline: the work goes on at the peer meanwhile.
-func awaitPeerViewJob(ctx context.Context, rt *fedRuntime, peer *db.FederationPeer, path string, reply fedPeerViewReply) (fedPeerViewReply, bool, error) {
+func awaitPeerViewJob(ctx context.Context, rt *fedRuntime, peer *db.FederationPeer, path string, reply core.FedPeerViewReply) (core.FedPeerViewReply, bool, error) {
 	if reply.Status != http.StatusAccepted || !peerViewJobRoutes[path] {
 		return reply, false, nil
 	}
@@ -212,14 +213,14 @@ func awaitPeerViewJob(ctx context.Context, rt *fedRuntime, peer *db.FederationPe
 		}
 		var state peerViewJobState
 		if answer.Status != http.StatusOK || json.Unmarshal(answer.Body, &state) != nil {
-			return fedPeerViewReply{Status: answer.Status, Header: answer.Header, Body: answer.Body}, true, nil
+			return core.FedPeerViewReply{Status: answer.Status, Header: answer.Header, Body: answer.Body}, true, nil
 		}
 		if state.Status == "done" && state.Result != nil {
 			header := http.Header{}
 			if state.Result.ContentType != "" {
 				header.Set("Content-Type", state.Result.ContentType)
 			}
-			return fedPeerViewReply{Status: state.Result.Status, Header: header, Body: state.Result.Body}, true, nil
+			return core.FedPeerViewReply{Status: state.Result.Status, Header: header, Body: state.Result.Body}, true, nil
 		}
 	}
 }

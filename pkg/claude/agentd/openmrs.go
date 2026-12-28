@@ -46,6 +46,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 const (
@@ -1290,7 +1291,7 @@ func stampOpenMRReviews(view *dashboardAuthoredOpenMRs, agents []dashboardAgent)
 	}
 	idx := prReviewsIndexFor(urls)
 	for _, agent := range agents {
-		add := func(url string, reviews *prReviewSummary) {
+		add := func(url string, reviews *core.PrReviewSummary) {
 			if key := prStateKey(url); reviews != nil && key != "" && idx[key] == nil {
 				idx[key] = reviews
 			}

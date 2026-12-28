@@ -16,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/federation/stream"
@@ -131,7 +132,7 @@ func (rt *fedRuntime) addTerminal(peer string, p proto.SessionOpenPayload, incom
 	if len(st.views) >= 32 || count >= 8 {
 		return nil, errors.New("remote viewer limit reached")
 	}
-	if !allowPerMinute(st.opens, peer, 30) {
+	if !core.AllowPerMinute(st.opens, peer, 30) {
 		return nil, errors.New("remote attach rate limited")
 	}
 	ctx, cancel := context.WithCancel(rt.ctx)

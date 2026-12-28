@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/launcher"
@@ -27,7 +28,7 @@ func linkIntoGroupLetsThrough(l *db.FederationGroupLink) (mail, channels bool, e
 	if !chatMachinesOn() {
 		return mail, false, nil
 	}
-	open, err := chatLinkIntoGroup(db.ChatElsewhere{Machine: l.Peer}, l.LocalGroupID)
+	open, err := theChat.Routes.PeerGroup(operatorElsewhere(l.Peer), target)
 	return mail, open != nil, err
 }
 
@@ -338,9 +339,9 @@ func SetOpenTerminalForTest(fn func(string) error) func() {
 // timeout and callback and returns the callback used to stop the timer.
 func SetHumanMessageAttachmentUploadTimerForTest(start func(time.Duration, func()) func()) func() {
 	onlyInTests()
-	old := humanMessageAttachmentStartUploadTimer
-	humanMessageAttachmentStartUploadTimer = start
-	return func() { humanMessageAttachmentStartUploadTimer = old }
+	old := core.HumanMessageAttachmentStartUploadTimer
+	core.HumanMessageAttachmentStartUploadTimer = start
+	return func() { core.HumanMessageAttachmentStartUploadTimer = old }
 }
 
 // SetTileConfigForFocusForTest swaps the post-focus tiling config gate so
@@ -402,8 +403,8 @@ func SetPresentedPRInfoWithChecksResolverForTest(fn func(rawURL string) (number 
 func HoldPresentedPRForTest(t *testing.T, url string) {
 	onlyInTests()
 	key := presentedPRCacheKey(url)
-	presentedPRInflight.Store(key, struct{}{})
-	t.Cleanup(func() { presentedPRInflight.Delete(key) })
+	core.PresentedPRInflight.Store(key, struct{}{})
+	t.Cleanup(func() { core.PresentedPRInflight.Delete(key) })
 }
 
 // SavePresentedPRTitleForTest stores what was read of an open PR a moment ago.
@@ -457,13 +458,13 @@ func RunPendingSpawnSweepForTest() {
 // and durable agent-message files for flow tests.
 func SetOperatorMessageAttachmentBasesForTest(staging, durable string) func() {
 	onlyInTests()
-	previousStaging := spawnAttachmentsBase
-	previousDurable := operatorMessageAttachmentsBase
-	spawnAttachmentsBase = staging
-	operatorMessageAttachmentsBase = durable
+	previousStaging := core.SpawnAttachmentsBase
+	previousDurable := core.OperatorMessageAttachmentsBase
+	core.SpawnAttachmentsBase = staging
+	core.OperatorMessageAttachmentsBase = durable
 	return func() {
-		spawnAttachmentsBase = previousStaging
-		operatorMessageAttachmentsBase = previousDurable
+		core.SpawnAttachmentsBase = previousStaging
+		core.OperatorMessageAttachmentsBase = previousDurable
 	}
 }
 
@@ -539,9 +540,9 @@ func ProbeShellTimesInlineForTest() {
 // SetPushClockForTest replaces the push sender's clock.
 func SetPushClockForTest(now func() time.Time) func() {
 	onlyInTests()
-	prev := pushClock
-	pushClock = now
-	return func() { pushClock = prev }
+	prev := core.PushClock
+	core.PushClock = now
+	return func() { core.PushClock = prev }
 }
 
 // DrainPushForTest runs one pass of the push sender and returns how many
@@ -557,9 +558,9 @@ var defaultMessageAttachmentsBase string
 // files of messages under dir, for the whole test binary.
 func IsolateFileFoldersForTest(dir string) {
 	onlyInTests()
-	defaultMessageAttachmentsBase = operatorMessageAttachmentsBase
-	spawnAttachmentsBase = filepath.Join(dir, "uploads")
-	operatorMessageAttachmentsBase = filepath.Join(dir, "message-files")
+	defaultMessageAttachmentsBase = core.OperatorMessageAttachmentsBase
+	core.SpawnAttachmentsBase = filepath.Join(dir, "uploads")
+	core.OperatorMessageAttachmentsBase = filepath.Join(dir, "message-files")
 	legacyMessageAttachmentsBase = filepath.Join(dir, "legacy-message-files")
 	queuedSpawnAttachmentsBase = filepath.Join(dir, "queued-uploads")
 }
@@ -574,28 +575,28 @@ func MessageNudgeTextForTest(id int64) string {
 // SetNoticeClockForTest the clock that it goes by. after gets what is to run later.
 func SetNoticeGapForTest(d time.Duration) func() {
 	onlyInTests()
-	prev := noticeGap
-	noticeGap = func() time.Duration { return d }
-	return func() { noticeGap = prev }
+	prev := core.NoticeGap
+	core.NoticeGap = func() time.Duration { return d }
+	return func() { core.NoticeGap = prev }
 }
 
 // SetNoticeStartMaxForTest sets how long mail waits for a harness that was just started.
 func SetNoticeStartMaxForTest(d time.Duration) func() {
 	onlyInTests()
-	prev := noticeStartMax
-	noticeStartMax = d
-	return func() { noticeStartMax = prev }
+	prev := core.NoticeStartMax
+	core.NoticeStartMax = d
+	return func() { core.NoticeStartMax = prev }
 }
 
 func SetNoticeClockForTest(now func() time.Time, after func(time.Duration, func())) func() {
 	onlyInTests()
-	prevNow, prevAfter := noticeNow, noticeAfter
-	noticeNow, noticeAfter = now, after
-	return func() { noticeNow, noticeAfter = prevNow, prevAfter }
+	prevNow, prevAfter := core.NoticeNow, core.NoticeAfter
+	core.NoticeNow, core.NoticeAfter = now, after
+	return func() { core.NoticeNow, core.NoticeAfter = prevNow, prevAfter }
 }
 
 // NoticeNameForTest is a name as a notice has it.
 func NoticeNameForTest(name string, most int) string {
 	onlyInTests()
-	return noticeName(name, most)
+	return core.NoticeName(name, most)
 }

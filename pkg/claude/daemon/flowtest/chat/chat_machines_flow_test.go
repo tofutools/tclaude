@@ -11,9 +11,10 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/daemon/flowtest"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
-	"github.com/tofutools/tclaude/pkg/testharness"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
 // What a link between machines gives in the chat, on the machine that has the channel and on the
@@ -54,7 +55,7 @@ func TestChatMachines_WhatALinkGives(t *testing.T) {
 	// from is what somebody of the other machine may do here.
 	from := func(who, channel string) bool {
 		t.Helper()
-		read, post := agentd.ChatRightsOfElsewhereForTest(t, who, channel)
+		read, post := chat.ChatRightsOfElsewhereForTest(t, who, channel)
 		require.Equal(t, read, post, "a link gives both")
 		return read
 	}

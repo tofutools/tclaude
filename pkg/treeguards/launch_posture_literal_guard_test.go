@@ -92,6 +92,9 @@ func TestEveryLaunchPostureLiteralNamesEveryField(t *testing.T) {
 			return err
 		}
 		if entry.IsDir() {
+			if path == filepath.Join(root, testHelpers) {
+				return nil
+			}
 			switch entry.Name() {
 			case ".git", "node_modules", "testdata", "vendor":
 				return fs.SkipDir
