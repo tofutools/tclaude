@@ -145,6 +145,39 @@ test('a hook that fails is told, and the worktree is there', async ({ page }) =>
   await shot(page, 'notice');
 });
 
+test('a clone and a deployment tell it too', async ({ page }) => {
+  await open(page, '/groups/members');
+  const box = page.locator('#groups-list .group-box[data-group-key="webshop"]');
+  const toggle = box.locator(':scope > .group-summary > .group-toggle');
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+  await box.locator('tbody tr', { hasText: 'fails-one' }).first().locator('.cog-glyph').first().click();
+  await page.locator('[data-act="send-elsewhere"][data-mode="clone"]').locator('visible=true').click();
+  await page.getByRole('radio', { name: /this node/ }).click();
+  await page.locator('#lt-ok').click(); // Clone here…
+  const clone = page.locator('#clone-agent-modal');
+  await clone.locator('#clone-agent-worktree').click();
+  await page.getByRole('option', { name: /create new worktree/ }).click();
+  await clone.locator('#clone-agent-wt-branch').fill('cloned');
+  await clone.locator('#clone-agent-submit').click();
+  await expect(page.getByText(/^cloned fails-one.*failed with exit code 3.*no room left/)).toBeVisible({ timeout: 15_000 });
+  expect(existsSync(`${repos}/fails-one-cloned/words.txt`)).toBe(true);
+
+  await page.locator('[data-dock-act="manage-all"][data-dock-kind="templates"]').click();
+  await page.locator('[data-tact="deploy"][data-template="feature-squad"]').click();
+  await page.locator('#template-deploy-group').fill('squad');
+  await page.locator('#template-deploy-mission').fill('Try the hooks');
+  await page.locator('#template-deploy-cwd').fill(`${repos}/fails`);
+  await page.locator('#template-deploy-wt-repo').fill(`${repos}/fails`);
+  await page.locator('#template-deploy-wt-per-agent').check();
+  const deployed = page.waitForResponse((r) => r.request().method() === 'POST' && /\/(deploy|instantiate)$/.test(r.url()));
+  await page.locator('#template-deploy-submit').click();
+  const { agents: members } = await (await deployed).json();
+  expect(members.filter((one) => one.git_failed?.[0]?.output.includes('no room left')).length).toBe(members.length);
+  const notice = page.getByText(/^squad: .*failed with exit code 3/);
+  await expect(notice).toBeVisible();
+  expect((await notice.textContent()).match(/exit code 3/g).length).toBe(1); // once, not for each
+});
+
 test('what cannot be shown cannot be allowed', async ({ page }) => {
   for (const repo of ['toolong', 'binary']) {
     const { dialog, line } = await form(page, repo, 'one');
