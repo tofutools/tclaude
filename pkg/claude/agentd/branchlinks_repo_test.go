@@ -419,17 +419,24 @@ echo '[{"number":3,"url":"u3","state":"OPEN","isCrossRepository":true,"headRepos
 	for name, c := range map[string]struct {
 		remotes  map[string]string
 		resolved [2]string // remote, value
+		config   []string  // key, value, ...
 		repo     string
 		number   int
 	}{
-		"upstream":        {remotes: map[string]string{"upstream": "tofutools/tclaude"}, repo: "tofutools/tclaude", number: 1},
-		"github":          {remotes: map[string]string{"github": "tofutools/tclaude", "a": "x/y"}, repo: "tofutools/tclaude", number: 1},
-		"another one":     {remotes: map[string]string{"a": "x/y"}, repo: "me/tclaude", number: 2},
-		"not on GitHub":   {remotes: map[string]string{"upstream": ""}, repo: "me/tclaude", number: 2},
-		"set to origin":   {remotes: map[string]string{"upstream": "tofutools/tclaude"}, resolved: [2]string{"origin", "base"}, repo: "me/tclaude", number: 2},
-		"set by its name": {resolved: [2]string{"origin", "tofutools/tclaude"}, repo: "tofutools/tclaude", number: 1},
-		"set to a host":   {resolved: [2]string{"origin", "example.com/a/b"}},
-		"a remote is set": {remotes: map[string]string{"upstream": "x/y", "a": "tofutools/tclaude"}, resolved: [2]string{"a", "base"}, repo: "tofutools/tclaude", number: 1},
+		"upstream":                  {remotes: map[string]string{"upstream": "tofutools/tclaude"}, repo: "tofutools/tclaude", number: 1},
+		"github":                    {remotes: map[string]string{"github": "tofutools/tclaude", "a": "x/y"}, repo: "tofutools/tclaude", number: 1},
+		"another one":               {remotes: map[string]string{"a": "x/y"}, repo: "me/tclaude", number: 2},
+		"not on GitHub":             {remotes: map[string]string{"upstream": ""}, repo: "me/tclaude", number: 2},
+		"set to origin":             {remotes: map[string]string{"upstream": "tofutools/tclaude"}, resolved: [2]string{"origin", "base"}, repo: "me/tclaude", number: 2},
+		"set by its name":           {resolved: [2]string{"origin", "tofutools/tclaude"}, repo: "tofutools/tclaude", number: 1},
+		"pushed to upstream":        {remotes: map[string]string{"upstream": "tofutools/tclaude"}, config: []string{"branch.feat.pushRemote", "upstream"}, repo: "tofutools/tclaude", number: 2},
+		"all pushed to upstream":    {remotes: map[string]string{"upstream": "tofutools/tclaude"}, config: []string{"remote.pushDefault", "upstream"}, repo: "tofutools/tclaude", number: 2},
+		"follows its namesake":      {remotes: map[string]string{"upstream": "tofutools/tclaude"}, config: []string{"branch.feat.remote", "upstream", "branch.feat.merge", "refs/heads/feat"}, repo: "tofutools/tclaude", number: 2},
+		"started from upstream":     {remotes: map[string]string{"upstream": "tofutools/tclaude"}, config: []string{"branch.feat.remote", "upstream", "branch.feat.merge", "refs/heads/main"}, repo: "tofutools/tclaude", number: 1},
+		"its own remote goes first": {remotes: map[string]string{"upstream": "tofutools/tclaude"}, config: []string{"branch.feat.pushRemote", "origin", "remote.pushDefault", "upstream"}, repo: "tofutools/tclaude", number: 1},
+		"pushed to a fork":          {remotes: map[string]string{"a": "somebody/tclaude"}, config: []string{"branch.feat.pushRemote", "a"}, repo: "me/tclaude", number: 3},
+		"set to a host":             {resolved: [2]string{"origin", "example.com/a/b"}},
+		"a remote is set":           {remotes: map[string]string{"upstream": "x/y", "a": "tofutools/tclaude"}, resolved: [2]string{"a", "base"}, repo: "tofutools/tclaude", number: 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			require.NoError(t, os.WriteFile(log, nil, 0o644))
@@ -446,6 +453,9 @@ echo '[{"number":3,"url":"u3","state":"OPEN","isCrossRepository":true,"headRepos
 					address = "https://example.com/a/b.git"
 				}
 				run("remote", "add", remote, address)
+			}
+			for i := 0; i < len(c.config); i += 2 {
+				run("config", c.config[i], c.config[i+1])
 			}
 			if c.resolved[0] != "" {
 				run("config", "remote."+c.resolved[0]+".gh-resolved", c.resolved[1])

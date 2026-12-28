@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
@@ -38,7 +39,8 @@ func gitRevParseDir(cwd, field string) (string, error) {
 		// A folder that is gone or can't be entered is in no repository either.
 		var exit *exec.ExitError
 		var folder *fs.PathError
-		if errors.As(err, &exit) || errors.As(err, &folder) {
+		full := errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.ENOMEM)
+		if errors.As(err, &exit) || errors.As(err, &folder) && !full {
 			return "", nil
 		}
 		return "", fmt.Errorf("resolve git metadata dir for %q: %w", cwd, err)

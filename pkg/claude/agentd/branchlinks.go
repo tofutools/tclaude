@@ -678,7 +678,7 @@ func legacyGitInfo(repoDir, branch string) (repoBranchInfo, bool) {
 	// skips the slowest call (`gh` hits the network) for the common
 	// case of an agent sitting on main.
 	if info.DefaultBranch == "" || branch != info.DefaultBranch {
-		ownerRepo, headOwner := pullRequestRepo(repoDir, ownerRepoOf(repoURL))
+		ownerRepo, headOwner := pullRequestRepo(repoDir, ownerRepoOf(repoURL), branch)
 		info.PRNumber, info.PRURL, info.PRState, info.PRTitle, info.Checks, info.Reviews = ghPRForBranch(ownerRepo, headOwner, branch)
 	}
 	return info, true
@@ -697,11 +697,10 @@ func ownerRepoOf(repoURL string) string {
 
 // pullRequestRepo is where the pull requests of a work tree are, chosen as gh
 // itself does (BaseRepo in its context/context.go): what gh repo set-default
-// noted, else the first remote on GitHub in gh's order. When that isn't origin,
-// origin is a fork and headOwner the owner that a pull request must come from.
-func pullRequestRepo(repoDir, origin string) (ownerRepo, headOwner string) {
-	owner, _, _ := strings.Cut(origin, "/")
-	if owner == "" {
+// noted, else the first remote on GitHub in gh's order. When the branch is pushed
+// elsewhere, to a fork, headOwner is the owner that a pull request must come from.
+func pullRequestRepo(repoDir, origin, branch string) (ownerRepo, headOwner string) {
+	if origin == "" {
 		return "", ""
 	}
 	type remote struct{ name, repo string }
@@ -732,10 +731,25 @@ func pullRequestRepo(repoDir, origin string) (ownerRepo, headOwner string) {
 		}
 		break
 	}
-	if strings.EqualFold(chosen, origin) {
-		return origin, ""
+	setting := func(key string) string { return gitInDir(repoDir, "config", "--get", key) }
+	pushed := []string{setting("branch." + branch + ".pushRemote"), setting("remote.pushDefault")}
+	// A branch started from another one follows that one, and says nothing of
+	// where it is pushed itself.
+	if setting("branch."+branch+".merge") == "refs/heads/"+branch {
+		pushed = append(pushed, setting("branch."+branch+".remote"))
 	}
-	return chosen, owner
+	head := origin
+	for _, name := range pushed {
+		if i := slices.IndexFunc(remotes, func(r remote) bool { return r.name == name }); i >= 0 {
+			head = remotes[i].repo
+			break
+		}
+	}
+	if strings.EqualFold(chosen, head) {
+		return chosen, ""
+	}
+	headOwner, _, _ = strings.Cut(head, "/")
+	return chosen, headOwner
 }
 
 // runGH runs gh under a timeout and returns trimmed stdout, or "" on any
