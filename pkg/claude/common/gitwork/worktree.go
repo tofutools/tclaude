@@ -19,7 +19,7 @@ import (
 
 // Worktree is one to be made.
 type Worktree struct {
-	Root   string // the repository's work tree
+	Root   string // the repository's work tree, a path without links
 	Path   string // absolute, and nothing is there yet
 	Branch string
 	New    bool   // the branch is made, from Base; without one it has no commit
@@ -59,7 +59,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	ctx, cancel := context.WithTimeout(ctx, worktreeTime)
 	defer cancel()
 	own, repository, err := repogit.OwnFor(ctx, w.Root, repogit.Options{
-		Links: []string{"git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true})
+		Links: []string{"git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true, At: true})
 	if err != nil {
 		return Added{}, err
 	}

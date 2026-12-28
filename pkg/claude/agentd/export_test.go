@@ -207,3 +207,10 @@ func MachineLinksNoticeForTest() (subject, body string, err error) {
 func FedPeerAllowsForTest(peer string, group int64, slug string) bool {
 	return fedPeerAllows(peer, group, slug)
 }
+
+// SetWorktreePrepareStepsForTest runs a function after the caller has proved the
+// repository, and one after the worktree is made.
+func SetWorktreePrepareStepsForTest(t *testing.T, proved, added func()) {
+	afterRepoProof, afterWorktreeAdded = proved, added
+	t.Cleanup(func() { afterRepoProof, afterWorktreeAdded = nil, nil })
+}

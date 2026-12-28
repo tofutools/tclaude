@@ -100,6 +100,9 @@ type Options struct {
 	// Head: git shall see what the repository's own work tree has checked out,
 	// also in the middle of a rebase or a bisect.
 	Head bool
+	// At, for OwnFor: its dir is a path without links, and has to be so still when
+	// the repository is open.
+	At bool
 }
 
 // Own makes the git directory dir, whose parent is there and ours; what was at
@@ -247,6 +250,11 @@ func OwnFor(ctx context.Context, dir string, o Options) (*Own, Repository, error
 	if o.Belongs == nil {
 		// Once more, about the folder that is open then.
 		o.Belongs = func(common string) bool {
+			if o.At {
+				if real, err := filepath.EvalSymlinks(dir); err != nil || real != filepath.Clean(dir) {
+					return false
+				}
+			}
 			found, err := Find(ctx, dir)
 			return err == nil && sameFolder(found, common)
 		}
@@ -550,7 +558,17 @@ var ErrNoBranch = errors.New("the branch isn't there")
 // DeleteBranch deletes a branch, merged or not, unless a work tree has it
 // checked out. With a tip it does so only while the branch points there.
 func DeleteBranch(ctx context.Context, dir, branch, tip string) error {
-	own, repository, err := OwnFor(ctx, dir, Options{Links: []string{"objects", "worktrees"}, Head: true})
+	return deleteBranch(ctx, dir, branch, tip, false)
+}
+
+// DeleteBranchAt is DeleteBranch for a dir that has to be where it was; see
+// Options.At.
+func DeleteBranchAt(ctx context.Context, dir, branch string) error {
+	return deleteBranch(ctx, dir, branch, "", true)
+}
+
+func deleteBranch(ctx context.Context, dir, branch, tip string, at bool) error {
+	own, repository, err := OwnFor(ctx, dir, Options{Links: []string{"objects", "worktrees"}, Head: true, At: at})
 	if err != nil {
 		return err
 	}
