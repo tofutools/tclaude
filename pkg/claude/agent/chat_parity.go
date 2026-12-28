@@ -78,6 +78,10 @@ func chatDryRun(p *messageParams, payload map[string]any, stdout, stderr io.Writ
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return chatFail(stderr, err), true
 	}
+	if out.Refused != "" {
+		fmt.Fprintf(stderr, "Error: %s\n", agentwire.ChatLine(out.Refused))
+		return rcInvalidArg, true
+	}
 	where := out.where()
 	if p.Target != "" {
 		where = agentwire.ChatLine(p.Target)

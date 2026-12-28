@@ -523,6 +523,12 @@ export function nameQuery(text, caret) {
 }
 
 const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the channel' };
+// Words at the very start of a post that choose whom it wakes (agentwire/chat_waking.go).
+const SILENT = { id: 'silent', name: 'silent', hint: 'wakes nobody; they read it later' };
+const ONLY = { id: 'only', name: 'only', hint: 'wakes only those you name after it' };
+const WORDS = new Set([EVERYBODY, SILENT, ONLY]);
+// wakingWord is how long the word is that the text begins with, up to its end, 0 for none.
+export const wakingWord = (text) => /^\s*@(?:silent|only)(?![\p{L}\p{N}_]|[-./@][\p{L}\p{N}_])/iu.exec(text)?.[0].length || 0;
 // So many are in the list; it scrolls.
 const NAME_ROWS = 50;
 // So many of those who are not in the channel, before anything is typed.
@@ -531,7 +537,7 @@ const AWAY_ROWS = 3;
 // with a name of the operator would be theirs (chatNames.find in daemon/chat/chat_mentions.go).
 const beginsWith = (names) => new RegExp(`^(?:${names})(?![\\p{L}\\p{N}_]|[-./@][\\p{L}\\p{N}_])`, 'iu');
 const notWritten = (name, operator) => /^channel$/i.test(name) || !/^\p{L}/u.test(name)
-  || beginsWith(`operator${operator && `|${escaped(operator)}`}`).test(name);
+  || beginsWith(`operator|silent|only${operator && `|${escaped(operator)}`}`).test(name);
 
 // nameFit is how well a name fits what was typed: 0 it is it, 1 it begins with it, 2 a
 // later word of it does, 3 it is in it, -1 not at all.
@@ -565,10 +571,11 @@ const writtenThere = ({ id, name }) => !id.includes('@') || (name.endsWith(id.sl
 // lately are who wrote here or was named, and group is that of the channel. steady keeps
 // an open list as it is (useSteady). operator is the operator's name for themselves.
 // An agent goes by its id when another one has its name too, or the name cannot be used
-// (writtenThere). everybody offers @channel.
+// (writtenThere). everybody offers @channel, starts the words that a post can begin with, and
+// direct leaves out @only.
 // Those who are not in the channel (away) come after all others, and few until one types.
 // The Steward goes by its short name, and is found by its whole one too (full).
-export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true } = {}) {
+export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true, starts = false, direct = false } = {}) {
   const typed = query.toLowerCase();
   all = all.map((person) => (person.id && person.id === theSteward()?.id && !person.whole ? { ...person, name: theSteward().name, full: person.name, steward: true } : person));
   const people = all.filter(({ away }) => !away);
@@ -581,11 +588,13 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   const rank = (those, part) => steady(fitting(those, typed, order), part);
   // Everybody comes after all that fit as well, also after those who were read later: Enter takes the first.
   const here = rank(people, 'here');
-  const fit = everybody ? personFit(EVERYBODY, typed) : -1;
-  if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, EVERYBODY);
+  for (const word of [everybody && EVERYBODY, starts && SILENT, starts && !direct && ONLY].filter(Boolean)) {
+    const fit = personFit(word, typed);
+    if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, word);
+  }
   return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
-      const shared = person !== EVERYBODY && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || !writtenThere(person) || notWritten(person.name, operator));
+      const shared = !WORDS.has(person) && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || !writtenThere(person) || notWritten(person.name, operator));
       return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
 }

@@ -132,6 +132,8 @@ type sendResp struct {
 	// Pending is the recipient's unprocessed regular-message backlog at send
 	// time, including this row. It is informational, never a failure signal.
 	Pending int `json:"pending,omitempty"`
+	// Waking is "silent" when the message begins with that word and wakes nobody.
+	Waking string `json:"waking,omitempty"`
 	// Delivered/Held are retained for response back-compat but are no longer
 	// set on the async send path (delivery + the JOH-308 human-input hold are
 	// decided later by the worker, not at send time). They stay populated
@@ -434,6 +436,10 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	// the same to_recipients / cc_recipients audience. CCs that resolve
 	// ambiguously / not at all / aren't reachable surface as a 4xx so
 	// the sender can fix the typo before any rows are written.
+	inChat := req.inChat(fromID)
+	if !requireNotOnly(w, inChat, req.Body) {
+		return
+	}
 	if len(req.Cc) > 0 {
 		handleMultiRecipient(w, r, fromID, finalConv, originalTo, groupID, viaName, req)
 		return
@@ -442,8 +448,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
 		return
 	}
-	inChat := req.inChat(fromID)
-	id, pending, err := queueAgentMail(&db.AgentMessage{
+	msg := &db.AgentMessage{
 		GroupID:        groupID,
 		FromConv:       fromID,
 		ToConv:         finalConv,
@@ -456,7 +461,8 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		ToRecipients: []string{finalConv},
 		Chat:         inChat,
 		PinGen:       pinGen,
-	}, req.files)
+	}
+	id, pending, err := queueAgentMail(msg, req.files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			core.WriteQueueFull(w, finalConv, full)
@@ -468,6 +474,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	// Async delivery (JOH-310): queueAgentMessage handed the recipient to the
 	// per-agent worker; the sender never blocks on the tmux nudge.
 	writeJSON(w, http.StatusOK, sendResp{
+		Waking:         wakingOf(msg),
 		ID:             id,
 		Queued:         true,
 		Pending:        pending,
@@ -587,7 +594,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 	// Insert + nudge primary first so the response order matches the
 	// "To:, CC: ..." header order in inbox read.
 	primaryTitle := agentwire.TitleFor(primaryConv)
-	primaryID, primaryPending, err := queueAgentMail(&db.AgentMessage{
+	primary := &db.AgentMessage{
 		GroupID:        primaryGroupID,
 		FromConv:       fromID,
 		ToConv:         primaryConv,
@@ -597,7 +604,9 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		ToRecipients:   toRecipients,
 		Chat:           inChat,
 		CcRecipients:   ccRecipients,
-	}, req.files)
+	}
+	primaryID, primaryPending, err := queueAgentMail(primary, req.files)
+	out.Waking = wakingOf(primary)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			out.Recipients = append(out.Recipients, recipient{

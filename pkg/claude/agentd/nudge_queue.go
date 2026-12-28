@@ -1,10 +1,15 @@
 package agentd
 
 import (
+	"log/slog"
+	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -89,6 +94,89 @@ func queueCronAgentMessage(m *db.AgentMessage, cronJobID int64) (int64, error) {
 	return id, nil
 }
 
+// withoutWaking keeps a silent message out of the queue of notices.
+func withoutWaking(m *db.AgentMessage) {
+	if m.Chat == nil {
+		return
+	}
+	silent := m.Chat.Silent
+	if !m.Chat.InChat {
+		silent = mailWaking(m.Chat, m.Body) == agentwire.ChatSilent
+	}
+	if silent {
+		m.NudgeCancelledAt, m.NudgeCancelReason = time.Now(), db.NudgeCancelReasonSilent
+	}
+}
+
+// mailWaking is the word that a message begins with to choose whom it wakes. It has a meaning
+// only for one that is a direct message in the chat.
+func mailWaking(inChat *db.AgentMessageChat, body string) string {
+	if inChat == nil {
+		return ""
+	}
+	word, _ := agentwire.ChatWaking(body)
+	return word
+}
+
+// wakingOf is "silent" for a message that was stored so. One to an agent that is away on another
+// machine is not.
+func wakingOf(m *db.AgentMessage) string {
+	if m.NudgeCancelReason == db.NudgeCancelReasonSilent {
+		return agentwire.ChatSilent
+	}
+	return ""
+}
+
+// requireNotOnly refuses a message with @only: whom it wakes is said already.
+func requireNotOnly(w http.ResponseWriter, inChat *db.AgentMessageChat, body string) bool {
+	if mailWaking(inChat, body) != agentwire.ChatOnly {
+		return true
+	}
+	writeError(w, http.StatusBadRequest, "invalid_arg", "@only has no meaning in a message, which goes to those it is written to. @silent sends it without waking them")
+	return false
+}
+
+// silentMailMax is how many silent messages one notice names.
+const silentMailMax = 5
+
+// withSilentMail adds to a notice what was sent to the agent without waking it. told says that
+// the notice went out: none is named again, and none is reminded of.
+func withSilentMail(convID, notice string) (text string, told func()) {
+	msgs, err := db.ListSilentMail(convID, peerAgentID(convID))
+	if err != nil {
+		slog.Warn("flush: silent mail could not be read", "error", err, "conv", convID)
+	}
+	msgs = slices.DeleteFunc(msgs, core.ChatIsOffFor)
+	if len(msgs) == 0 {
+		return notice, func() {}
+	}
+	msgs = msgs[:min(len(msgs), silentMailMax)]
+	lines := []string{notice}
+	if convReadsInbox(convID) {
+		items, err := waitingItems(msgs)
+		if err != nil {
+			slog.Warn("flush: silent mail has no list", "error", err, "conv", convID)
+			return notice, func() {}
+		}
+		lines = append(lines, "[system: also sent to you, without waking you:]")
+		for _, item := range items {
+			lines = append(lines, item.line(core.NoticeNow()))
+		}
+	} else {
+		for _, m := range msgs {
+			one, _ := messageNudgeTextFor(m)
+			lines = append(lines, one)
+		}
+	}
+	return strings.Join(lines, "\n"), func() {
+		for _, m := range msgs {
+			if err := db.ToldOfSilentMail(m.ID); err != nil {
+				slog.Warn("flush: silent mail could not be marked", "error", err, "msg_id", m.ID)
+			}
+		}
+	}
+}
+
 // queueRegularAgentMessage is the bounded entry point for human/agent
 // one-shot sends. Internal lifecycle, process, and coordination traffic keeps
 // using queueAgentMessage so queue pressure cannot break correctness. Cron has
@@ -97,6 +185,7 @@ func queueRegularAgentMessage(m *db.AgentMessage) (id int64, pending int, err er
 	if id, pending, handled, err := queueLocalHomeMail(m, nil); handled || err != nil {
 		return id, pending, err
 	}
+	withoutWaking(m)
 	id, pending, err = db.InsertAgentMessageBounded(m, core.RegularAgentMessageQueueLimit)
 	if err == nil {
 		enqueueDeliveryForConv(m.ToConv)
@@ -108,6 +197,7 @@ func queueRegularAgentMessageWithAttachments(m *db.AgentMessage, attachments []d
 	if id, pending, handled, err := queueLocalHomeMail(m, attachments); handled || err != nil {
 		return id, pending, err
 	}
+	withoutWaking(m)
 	id, pending, err = db.InsertAgentMessageWithAttachmentsBounded(m, attachments, core.RegularAgentMessageQueueLimit)
 	if err == nil {
 		enqueueDeliveryForConv(m.ToConv)

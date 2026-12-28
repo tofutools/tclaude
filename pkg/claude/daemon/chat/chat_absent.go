@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
@@ -185,8 +186,12 @@ func chatNameIn(postID, id string) error {
 	if err != nil || conv == "" {
 		return err
 	}
-	added, err := db.NameInChatPost(p.ID, who.Name, db.ChatWake{AgentID: id, Conv: conv, Why: db.ChatWakeNamed})
-	if err == nil && added {
+	why := db.ChatWakeNamed
+	if waking, _ := agentwire.ChatWaking(p.Body); waking == agentwire.ChatSilent {
+		why = ""
+	}
+	added, err := db.NameInChatPost(p.ID, who.Name, db.ChatWake{AgentID: id, Conv: conv, Why: why})
+	if err == nil && added && why != "" {
 		need.Mail.Deliver(conv)
 	}
 	return err

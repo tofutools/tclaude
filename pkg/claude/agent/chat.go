@@ -323,6 +323,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if p.Absent != "" {
 		post.tellAbsent(p.Absent, body, stdout, stderr)
 	}
+	post.printWaking(stdout)
 	post.printOffline(stdout)
 	post.printMute(stdout)
 	post.printToldThere(stdout)

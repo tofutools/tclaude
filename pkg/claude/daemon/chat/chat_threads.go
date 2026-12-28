@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -125,6 +126,7 @@ func chatMentions(r *http.Request, by chatseam.Caller, body string, files bool, 
 	for _, name := range out.unresolved {
 		names = append(names, strings.TrimPrefix(name, "@"))
 	}
+	_, body = agentwire.ChatWaking(body)
 	return out, checkChatSays(body, names...)
 }
 
@@ -230,6 +232,8 @@ type chatSent struct {
 	toOperator bool
 	// done: it marked its thread done.
 	done bool
+	// waking is the word that it begins with to choose whom it wakes.
+	waking string
 	// crossed is what the sender had not read.
 	crossed *chatCrossedJSON
 }
@@ -257,6 +261,9 @@ func (s chatSent) answer(by chatseam.Caller) map[string]any {
 		return map[string]any{"created": s.created, "told": told}
 	}
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
+	if s.waking != "" {
+		out["waking"] = s.waking
+	}
 	if s.crossed != nil {
 		out["crossed"] = s.crossed
 	}
@@ -436,11 +443,17 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		names[confirmer.ID] = confirmer.Name
 	}
 	if !retry && body.start == nil {
-		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID)); err != nil {
+		waking, _ := agentwire.ChatWaking(body.Body)
+		if err := checkChatWaking(waking, c, named, len(sent.unresolved)+len(sent.absent) > 0, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
-		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID); err != nil {
+		sent.waking = waking
+		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID), waking); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID, waking); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -475,7 +488,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		Files: files.stored, HasFiles: files.any(), Crossed: crossed}
 	sent.channel, sent.done = c, body.Done
 	if mail != nil {
-		sent.post, sent.created, err = mail.send(by, in)
+		sent.post, sent.created, err = mail.send(by, in, sent.waking == agentwire.ChatSilent)
 	} else {
 		// A direct message to an agent is the message that wakes it.
 		in.Wakes, in.Notices = sent.wakes, sent.notices
@@ -579,13 +592,13 @@ func chatPostToAnswer(r *http.Request, by chatseam.Caller, id string) (*db.ChatP
 }
 
 // send puts the post in the agent's mailbox and in the chat, or in neither.
-func (m *chatMail) send(by chatseam.Caller, in db.NewChatPost) (*db.ChatPost, bool, error) {
+func (m *chatMail) send(by chatseam.Caller, in db.NewChatPost, silent bool) (*db.ChatPost, bool, error) {
 	var files []db.AgentMessageAttachment
 	for _, f := range in.Files {
 		files = append(files, db.AgentMessageAttachment{Filename: f.Filename, ContentType: f.ContentType, SizeBytes: f.SizeBytes, StoragePath: f.StoragePath})
 	}
 	msg := &db.AgentMessage{GroupID: m.groupID, FromConv: by.Conv, ToConv: m.conv, Subject: in.Title, Body: in.Body, ParentID: m.parentID,
-		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true}}
+		ToRecipients: []string{m.conv}, OperatorAuthored: by.Operator(), Chat: &db.AgentMessageChat{Post: in, InChat: true, Silent: silent}}
 	_, _, err := need.Mail.QueueFiles(msg, files)
 	if errors.Is(err, db.ErrChatPostExists) {
 		// The same request twice at once: this one only gets the post.

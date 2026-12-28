@@ -41,6 +41,8 @@ type AgentMessageChat struct {
 	// InChat: it was written in the chat, and Post is complete but for its
 	// channel and author.
 	InChat bool
+	// Silent: with InChat, it is to wake nobody.
+	Silent bool
 	// Posted is the post once it is stored.
 	Posted *ChatPost
 }

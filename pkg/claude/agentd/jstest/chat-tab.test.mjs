@@ -639,6 +639,10 @@ test('an agent is offered once in a channel, until it was online', async (t) => 
   assert.equal(offlineText([], false), '');
   assert.match(offlineText([], true), /Nobody is notified/);
   assert.equal(offlineText([], true, [{ name: 'gus' }]), 'gus is not in this channel and is not told.');
+  const awake = ['ann', 'bob'].map((name) => ({ name, online: true }));
+  assert.match(offlineText([], true, [], 'silent'), /^Wakes nobody/);
+  assert.equal(offlineText(awake, true, [], 'only'), 'Wakes only ann and bob.');
+  assert.equal(offlineText([], true, [], 'only', '@only names nobody'), '@only names nobody.');
 });
 
 test('how much waits for an agent is beside it, and in full with a click', async (t) => {
