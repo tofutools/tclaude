@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -1617,6 +1618,11 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 			if _, hasPassword := u.User.Password(); hasPassword {
 				return remoteRef{}, errors.New("refusing a remote URL with an embedded password")
 			}
+		}
+		// Once more on what the %-escapes stand for: a line break in the path or
+		// the user name would begin a line of its own where they are passed on.
+		if strings.ContainsFunc(u.User.Username()+u.Path, func(r rune) bool { return r == ' ' || unicode.IsControl(r) }) {
+			return remoteRef{}, errors.New("refusing a remote URL containing whitespace or control characters")
 		}
 		if port := u.Port(); port != "" &&
 			(admitPort == nil || !admitPort(strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), port)) {

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
@@ -50,7 +51,9 @@ func SetGitProxyLFSForTest(pointers func(ctx context.Context, dir, commit, remot
 	prevPointers, prevElsewhere, prevServer := newLFSPointers, lfsElsewhere, lfsHTTPClient.Transport
 	newLFSPointers, lfsHTTPClient.Transport = pointers, server
 	lfsElsewhere = func(context.Context, string, string) (bool, error) { return elsewhere, nil }
-	return func() { newLFSPointers, lfsElsewhere, lfsHTTPClient.Transport = prevPointers, prevElsewhere, prevServer }
+	return func() {
+		newLFSPointers, lfsElsewhere, lfsHTTPClient.Transport = prevPointers, prevElsewhere, prevServer
+	}
 }
 
 // lfsFilesBeforePush refuses a push whose LFS files the server says it lacks.
@@ -89,9 +92,11 @@ func (s *gitProxySession) lfsFilesBeforePush(ctx context.Context, remote resolve
 		}
 		return "", faultf(http.StatusConflict, "lfs_files_missing",
 			"the server lacks Git LFS files of this branch, and the proxy doesn't upload them: %s. "+
-				"Pushed without them, the branch can't be checked out. Ask the operator to run "+
-				"`git lfs push --all %s %s` in this repository, then push again.",
-			strings.Join(names, ", "), remote.Name, branch)
+				"Pushed without them, the branch can't be checked out. If this repository hasn't fetched from %s yet, "+
+				"fetch first: files of commits that are there already aren't asked for. Otherwise the operator can upload them with "+
+				"`git lfs push --all %s %s` in this repository. That runs with the repository's own git configuration, "+
+				"which can name programs, so they should look at it first.",
+			strings.Join(names, ", "), remote.Name, remote.Name, shellSingleQuote(branch))
 	}
 	if err != nil {
 		slog.Info("git proxy: asking for LFS files failed", "remote", remote.PushRef.Key(), "error", err, "module", "agentd")
@@ -151,13 +156,14 @@ func (s *gitProxySession) lfsServer(ctx context.Context, remote resolvedRemote, 
 	}
 	user := u.User.Username()
 	u.User, u.RawQuery, u.Fragment = nil, "", ""
+	credentialPath := strings.TrimPrefix(u.Path, "/")
 	repository := strings.TrimRight(u.Path, "/")
 	if !strings.HasSuffix(repository, ".git") {
 		repository += ".git"
 	}
 	u.Path, u.RawPath = repository+"/info/lfs", ""
 	server := &lfsServer{url: u.String(), header: http.Header{}}
-	if name, password, ok := s.gitCredential(ctx, u.Host, strings.Trim(repository, "/"), user); ok {
+	if name, password, ok := s.gitCredential(ctx, u.Host, credentialPath, user); ok {
 		r := http.Request{Header: server.header}
 		r.SetBasicAuth(name, password)
 	}
@@ -173,6 +179,10 @@ func (s *gitProxySession) gitCredential(ctx context.Context, host, path, user st
 		return "", "", false
 	}
 	defer xfer.cleanup()
+	// One line each: git takes the last host that it reads.
+	if strings.ContainsFunc(host+path+user, unicode.IsControl) {
+		return "", "", false
+	}
 	ask := "protocol=https\nhost=" + host + "\npath=" + path + "\n"
 	if user != "" {
 		ask += "username=" + user + "\n"
@@ -184,6 +194,10 @@ func (s *gitProxySession) gitCredential(ctx context.Context, host, path, user st
 	for line := range strings.Lines(res.Stdout) {
 		key, value, _ := strings.Cut(strings.TrimRight(line, "\r\n"), "=")
 		switch key {
+		case "protocol", "host":
+			if want := map[string]string{"protocol": "https", "host": host}[key]; value != want {
+				return "", "", false
+			}
 		case "username":
 			name = value
 		case "password":

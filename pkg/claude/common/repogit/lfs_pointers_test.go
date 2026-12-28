@@ -99,7 +99,7 @@ func TestLFSElsewhere(t *testing.T) {
 	git(t, dir, "config", "remote.origin.pushurl", "https://git.example/a/b.git")
 	git(t, dir, "config", "lfs.repositoryformatversion", "0")
 	is(false, "the remote's own addresses are none for LFS")
-	for _, key := range []string{"lfs.url", "lfs.pushurl", "remote.origin.lfsurl", "remote.origin.lfspushurl"} {
+	for _, key := range []string{"lfs.url", "lfs.pushurl", "remote.origin.lfsurl", "remote.origin.lfspushurl", "lfs.standalonetransferagent", "lfs.https://git.example/.standalonetransferagent"} {
 		git(t, dir, "config", key, "https://files.example/x")
 		is(true, key)
 		git(t, dir, "config", "--unset", key)

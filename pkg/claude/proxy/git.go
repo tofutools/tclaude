@@ -30,10 +30,11 @@ import (
 // `pull` is the one verb that is split across the boundary. See runGitPull.
 
 // gitProxyTimeout is the client-side timeout for a proxied network operation.
-// It must exceed the daemon's own gitProxyNetworkTimeout (120s) so a slow push
+// It must exceed the daemon's own gitProxyNetworkTimeout (120s) and the 30s that
+// it asks for LFS files before a push (gitProxyLFSTimeout), so a slow push
 // surfaces the daemon's timed_out answer rather than a client-side hang-up
 // that leaves the agent unsure whether the push landed.
-const gitProxyTimeout = 150 * time.Second
+const gitProxyTimeout = 190 * time.Second
 
 func gitCmd() *cobra.Command {
 	return boa.CmdT[struct{}]{

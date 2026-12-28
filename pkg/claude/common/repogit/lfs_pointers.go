@@ -103,11 +103,12 @@ func NewLFSPointers(ctx context.Context, dir, commit, remote string) (list []LFS
 	return list, complete, nil
 }
 
-// LFSElsewhere is whether the repository names an address of its own for its
-// LFS files, in its configuration or in commit's .lfsconfig. Then the remote's
-// server needn't have them. The address itself isn't given out.
+// LFSElsewhere is whether the repository keeps its LFS files in a place of its
+// own, an address or a transfer program, by its configuration or commit's
+// .lfsconfig. Then the remote's server needn't have them. Which place isn't
+// given out.
 func LFSElsewhere(ctx context.Context, dir, commit string) (bool, error) {
-	const names = `^(lfs|remote\..*)\.(lfs)?(push)?url$`
+	const names = `^(lfs|remote\..*)\.(lfs)?(push)?url$|^lfs\.(.*\.)?standalonetransferagent$`
 	found := func(args ...string) (bool, error) {
 		out, err := local(ctx, dir, append([]string{"config"}, args...)...)
 		if exit := (*exec.ExitError)(nil); errors.As(err, &exit) && exit.ExitCode() == 1 {

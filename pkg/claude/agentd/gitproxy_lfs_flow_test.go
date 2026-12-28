@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -33,6 +34,8 @@ type lfsPushWorld struct {
 	login     string // git-lfs-authenticate's answer
 	asked     []*http.Request
 	ssh       [][]string
+	// answersFor is the host that the credential is for, when not the one asked for.
+	answersFor string
 }
 
 func (l *lfsPushWorld) push(t *testing.T, remote string) (code int, body string, pushed bool) {
@@ -46,9 +49,9 @@ func (l *lfsPushWorld) push(t *testing.T, remote string) (code int, body string,
 			return agentd.ProxyResult{Stdout: l.login}, nil
 		}
 		if slices.Contains(cmd.Args, "credential") {
-			assert.Contains(t, cmd.Stdin, "host=github.com\n")
+			assert.Equal(t, "protocol=https\nhost=github.com\npath="+strings.TrimPrefix(remote, "https://github.com/")+"\n\n", cmd.Stdin)
 			assert.NotEqual(t, rec.repoRoot, cmd.Dir)
-			return agentd.ProxyResult{Stdout: "username=u\npassword=p\n"}, nil
+			return agentd.ProxyResult{Stdout: "protocol=https\nhost=" + cmp.Or(l.answersFor, "github.com") + "\nusername=u\npassword=p\n"}, nil
 		}
 		return rec.exec(ctx, cmd)
 	}))
@@ -108,7 +111,7 @@ func TestGitProxyPush_AsksForLFSFiles(t *testing.T) {
 		assert.Contains(t, body, "lfs_files_missing")
 		assert.Contains(t, body, "b.bin")
 		assert.NotContains(t, body, "a.bin")
-		assert.Contains(t, body, "git lfs push --all origin feat/thing")
+		assert.Contains(t, body, "git lfs push --all origin 'feat/thing'")
 	})
 	for name, l := range map[string]*lfsPushWorld{
 		"nobody answers":       {complete: true},
@@ -161,4 +164,12 @@ func TestGitProxyPush_AsksForLFSFilesOverSSH(t *testing.T) {
 	_, body, _ = l.push(t, "git@github.com:tofutools/$(id).git")
 	assert.Contains(t, body, `"note":"Not checked`)
 	assert.Empty(t, l.ssh, "a path that a shell would read otherwise isn't sent")
+}
+
+func TestGitProxyPush_CredentialOnlyForTheHostItGoesTo(t *testing.T) {
+	l := &lfsPushWorld{status: 200, has: []string{"aa", "bb"}, complete: true, answersFor: "elsewhere.invalid"}
+	code, body, _ := l.push(t, lfsHTTPS)
+	assert.Equal(t, 200, code, body)
+	require.Len(t, l.asked, 1)
+	assert.Empty(t, l.asked[0].Header.Get("Authorization"))
 }
