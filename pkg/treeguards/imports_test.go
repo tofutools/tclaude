@@ -1,4 +1,5 @@
 //ci:whole-tree
+//ci:reads none
 //
 // This guard reads the imports of the whole module, so PR CI's package selection
 // cannot tell whether a change reached it. The marker runs it on every change.
