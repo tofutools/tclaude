@@ -1642,7 +1642,7 @@ test('the limit on making channels is a number in the permissions, and is there 
   await page.goto('/chat');
   await channel(page, 'releases').click();
   const editor = page.locator('#perm-edit-modal');
-  const row = editor.locator('.perm-row[data-slug="chat.channels.create"]');
+  const row = editor.locator('.perm-may-row[data-slug="chat.channels.create"]');
   const open = async () => {
     await page.locator('.chat-channel-pane .chat-members-button').click();
     const member = page.locator('.chat-member').filter({ hasText: 'lead' });
@@ -1652,8 +1652,10 @@ test('the limit on making channels is a number in the permissions, and is there 
   };
   const limit = editor.getByLabel(/^At most/);
   await open();
-  await row.getByRole('button', { name: 'Grant', exact: true }).click();
-  await row.locator('button.perm-scope-twisty').click();
+  // It has the right as the owner of webshop: a limit needs a grant of its own.
+  await editor.getByRole('button', { name: 'Add a permission' }).click();
+  await editor.getByRole('combobox', { name: 'Permission to add' }).fill('chat.channels.create');
+  await editor.locator('[role="option"][data-key="chat.channels.create"]').click();
   await limit.fill('two');
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor).toContainText('must be a whole number from 1');
@@ -1665,7 +1667,7 @@ test('the limit on making channels is a number in the permissions, and is there 
   await page.reload();
   await open();
   await expect(row).toContainText('at most 2');
-  await row.getByRole('button', { name: 'Default', exact: true }).click();
+  await row.getByRole('button', { name: 'Remove chat.channels.create', exact: true }).click();
   await editor.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(editor).toHaveCount(0);
   await page.locator('.chat-members .chat-close').click();
