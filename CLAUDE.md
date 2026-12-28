@@ -54,7 +54,7 @@ features around native Windows behavior unless the operator explicitly asks.
 
 - Entry points: `main.go` (the `tclaude` CLI, via `pkg/claude.Cmd()`) and
   `cmd/tclaude-agentd/main.go` (the standalone daemon, via
-  `agentd.RootCmd()`). Both go through `pkg/claude/cli`, which owns the
+  `daemon.RootCmd()`). Both go through `pkg/claude/cli`, which owns the
   process-level entry sequence and the shared root-command wiring — put
   anything both binaries need there rather than duplicating it.
 - Root command wiring: `pkg/claude/claude.go`.
@@ -111,7 +111,8 @@ clock). Widening a margin is not a flake fix. See "Deterministic timing in
 tests" in `CONTRIBUTING.md`.
 
 Unit tests live next to the code they cover. Flow tests live under
-`pkg/claude/agentd/*_flow_test.go` and run under plain `go test ./...`.
+`pkg/claude/agentd/*_flow_test.go`, chat's under
+`pkg/claude/daemon/flowtest/chat/`, and run under plain `go test ./...`.
 
 Flow tests exercise production paths through the daemon HTTP mux. Only the
 external subprocess boundaries are swapped:
