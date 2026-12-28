@@ -65,8 +65,18 @@ func MaterializeVibeStatusPlugin() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("vibe status plugin: %w", err)
 	}
-	dir, err := materializeHashedFiles(root, vibePluginFiles())
+	files := vibePluginFiles()
+	dir, err := materializeHashedFiles(root, files)
 	if err != nil {
+		return "", fmt.Errorf("vibe status plugin: %w", err)
+	}
+	// Vibe loads everything under the added directory, so a launch that
+	// cannot remove a planted file must not start.
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	if err := pruneHashedDir(dir, names); err != nil {
 		return "", fmt.Errorf("vibe status plugin: %w", err)
 	}
 	return filepath.Join(dir, ".vibe"), nil

@@ -16,10 +16,10 @@ import (
 // relative to the directory, read-only under root in a directory named by
 // their content hash, and returns that directory. Every call checks each file
 // against its embedded bytes and replaces one that differs (tampered with, or
-// truncated by a crash) rather than leaving it to be loaded, and removes
-// anything else in the directory: a harness that loads a whole directory
-// (Vibe's --add-dir) would load a planted file too. The hash covers every
-// name and content, so a new version gets a directory of its own.
+// truncated by a crash) rather than leaving it to be loaded. The hash covers
+// every name and content, so a new version gets a directory of its own. A
+// harness that loads the whole directory rather than named files (Vibe's
+// --add-dir) also prunes it (pruneHashedDir).
 func materializeHashedFiles(root string, files map[string][]byte) (string, error) {
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -41,14 +41,12 @@ func materializeHashedFiles(root string, files map[string][]byte) (string, error
 			return "", err
 		}
 	}
-	if err := pruneHashedDir(dir, names); err != nil {
-		return "", err
-	}
 	return dir, nil
 }
 
 // pruneHashedDir removes every entry under dir that is neither one of names
-// nor a directory holding one. A regular file named like an in-flight write
+// nor a directory holding one: a harness that loads a whole directory would
+// load a planted file too. A regular file named like an in-flight write
 // (materializeHashedFile's temp file) is left for its writer, which renames
 // or removes it; no harness loads a stray file by that name.
 func pruneHashedDir(dir string, names []string) error {
@@ -90,11 +88,7 @@ func pruneHashedDir(dir string, names []string) error {
 	return nil
 }
 
-// hashedTempFileRe matches an in-flight write that another launch is still
-// to rename into place: this writer's, and the `.tclaude-pi-<n>.ts` of the
-// pi writer before it, which may still run beside this one during an
-// upgrade and shares the pi cache directory.
-var hashedTempFileRe = regexp.MustCompile(`^\.tclaude-(?:[0-9]+\.tmp|pi-[0-9]+\.ts)$`)
+var hashedTempFileRe = regexp.MustCompile(`^\.tclaude-[0-9]+\.tmp$`)
 
 func materializeHashedFile(dir, name string, source []byte) error {
 	// The hash directory and every directory below it must be real

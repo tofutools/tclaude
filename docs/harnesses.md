@@ -1114,8 +1114,11 @@ in a tmux pane. Support started at the minimum bar from
   failed turn settles idle, and an interrupted turn keeps its last status
   until the next prompt. Vibe sends approval and question notices in the
   background, so in rare cases one lands after a quickly answered dialog has
-  closed; the agent then shows as waiting, and tclaude holds messages to it,
-  until Vibe's next hook. Exit is still detected by the reaper's tmux/PID
+  closed. The agent then shows as waiting, and tclaude holds messages to it,
+  until a main-session hook that ends a wait (`post_tool`, `post_llm` or
+  `post_agent`); a turn still running produces one, but if the late notice
+  lands after the turn ended, type into the pane to start the next turn.
+  Exit is still detected by the reaper's tmux/PID
   liveness, since a killed Vibe reports no session end.
 - **Process name.** `vibe` is a launcher that execs a bundled native
   `vibe-rs`; tclaude recognises both as the harness process. Each launch sets

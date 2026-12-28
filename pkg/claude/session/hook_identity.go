@@ -4,12 +4,19 @@ import (
 	"log/slog"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // advanceHookConv updates the session's ConvID from hook input (tracks conversation changes). A
 // /clear rotates the conv-id; needsIdentityMigration / migrateClearedIdentity
 // handle moving the agent's identity across that rotation.
 func advanceHookConv(state *SessionState, input HookCallbackInput, envSessionID string, amb HookAmbient) {
+	previous := state.ConvID
+	defer func() {
+		if previous != "" && state.ConvID != previous {
+			resetHookTelemetryForNewConv(state)
+		}
+	}()
 	if input.ConvID != "" && state.ConvID != input.ConvID {
 		switch {
 		case envSessionID == "" || state.ConvID == "" || amb.InTaskRunnerHook():
@@ -166,5 +173,21 @@ func refreshHookIdentity(state *SessionState, input HookCallbackInput, envSessio
 	// harness, so FindClaudePID can correct wrapper-shaped rows.
 	if newPID := amb.HarnessPID(); newPID > 0 && state.PID != newPID {
 		state.PID = newPID
+	}
+}
+
+// resetHookTelemetryForNewConv zeroes the context meter and nudge ladder when
+// a pi or Vibe pane moves to another conversation (/clear, /new, a resume
+// switch). Their hooks are the meter's only writer and the row outlives the
+// conversation, so the old figures would otherwise carry over until the new
+// conversation's first model response. It runs only once the row has moved,
+// so a deferred identity migration resets nothing early.
+func resetHookTelemetryForNewConv(state *SessionState) {
+	if state.Harness != harness.PiName && state.Harness != harness.VibeName {
+		return
+	}
+	if err := db.ResetCompact(state.ID); err != nil {
+		slog.Warn("hook telemetry: failed to reset context for the new conversation",
+			"session_id", state.ID, "conv_id", state.ConvID, "error", err, "module", "hooks")
 	}
 }
