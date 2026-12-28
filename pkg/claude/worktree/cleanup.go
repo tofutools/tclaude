@@ -246,7 +246,7 @@ func removeLinkedWorktreeAt(mainPath, root, branch, expectTip string, force bool
 	// so the branch is no longer checked out and `git branch -D` works
 	// from the main anchor.
 	branch = strings.TrimSpace(branch)
-	if branch == "" || branch == "HEAD" || isProtectedBranch(branch) {
+	if branch == "" || branch == "HEAD" || IsProtectedBranch(branch) {
 		return removed, false, nil
 	}
 	if expectTip = strings.TrimSpace(expectTip); expectTip != "" {
@@ -309,11 +309,11 @@ func isHexOID(s string) bool {
 	return true
 }
 
-// isProtectedBranch reports whether branch is the repo trunk that
+// IsProtectedBranch reports whether branch is the repo trunk that
 // cleanup must never delete. Compared case-insensitively so a stray
 // "Main"/"MASTER" is caught too — erring toward keeping a branch is
 // always the safe direction here.
-func isProtectedBranch(branch string) bool {
+func IsProtectedBranch(branch string) bool {
 	switch strings.ToLower(strings.TrimSpace(branch)) {
 	case "main", "master":
 		return true

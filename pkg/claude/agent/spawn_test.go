@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 func TestRunSpawn_AskHumanDoesNotClaimPendingPopupBeforeLineageDenial(t *testing.T) {
@@ -258,14 +259,14 @@ func TestValidateSpawnSandboxImplementation_RejectsOpenCodeBuiltinOnlyWhenSet(t 
 	opencode, ok := harness.Get(harness.OpenCodeName)
 	require.True(t, ok)
 
-	_, err := validateSpawnSandboxImplementation(
+	_, err := session.ValidateSandboxImplementation(
 		opencode, string(sandboxpolicy.ImplementationHarnessBuiltin))
 	require.EqualError(t, err,
 		`sandbox implementation "harness-builtin" is invalid for OpenCode: `+
 			`OpenCode has no built-in OS sandbox; its access-control mode is a command filter, `+
 			`not confinement; use tclaude’s sandbox or spawn with the sandbox off`)
 
-	got, err := validateSpawnSandboxImplementation(opencode, "")
+	got, err := session.ValidateSandboxImplementation(opencode, "")
 	require.NoError(t, err)
 	assert.Empty(t, got, "unset must remain unset for daemon-side tier resolution")
 }

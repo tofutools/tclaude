@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/wsl"
 	"github.com/tofutools/tclaude/pkg/common"
 )
@@ -104,7 +105,7 @@ func runDashboard(p *dashboardParams, stdout, stderr io.Writer) int {
 //
 // cmd.Stderr stays nil (/dev/null) so cmd.Wait() tracks the LAUNCHER and
 // not the browser it forked — see openBrowser in agentd/popup.go for the
-// full reasoning; launcherExitHint supplies the diagnostic instead.
+// full reasoning; clcommon.LauncherExitHint supplies the diagnostic instead.
 func openBrowserURL(url string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -138,7 +139,7 @@ func openBrowserURL(url string) error {
 		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			if hint := launcherExitHint(name, exit.ExitCode()); hint != "" {
+			if hint := clcommon.LauncherExitHint(name, exit.ExitCode()); hint != "" {
 				return fmt.Errorf("%s: %w: %s", name, err, hint)
 			}
 		}
@@ -153,27 +154,6 @@ func openBrowserURL(url string) error {
 // (bad URL, no handler, no display); anything still alive this long has
 // handed off or is fronting the browser itself.
 const browserLaunchProbe = 2 * time.Second
-
-// launcherExitHint turns a launcher's exit status into the human-readable
-// cause the CLI prints after "Failed to open browser: ". Only xdg-open
-// documents a status table — open(1) and cmd.exe's `start` do not, so they
-// get "" and the bare status. Duplicated from agentd/popup.go.
-func launcherExitHint(name string, code int) string {
-	if name != "xdg-open" {
-		return ""
-	}
-	switch code {
-	case 1:
-		return "error in command line syntax"
-	case 2:
-		return "the file or URL does not exist"
-	case 3:
-		return "no method available for opening it (no browser or desktop opener found)"
-	case 4:
-		return "the opening action failed"
-	}
-	return ""
-}
 
 // escapeForCmdExe escapes cmd.exe metacharacters (`^&<>|`) by prefixing
 // each with `^`. Without this `cmd /c start "" URL` splits the command

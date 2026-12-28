@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -13,15 +12,6 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/common"
 )
-
-func writeJSONIndentAlias(w io.Writer, v any) int {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return rcIOFailure
-	}
-	return rcOK
-}
 
 // aliasCmd is `tclaude agent alias …` — global head-alias layer.
 // Stable handles that resolve to the live head of a conv-succession
@@ -171,7 +161,7 @@ func runAliasLs(p *aliasLsParams, stdout, stderr io.Writer) int {
 		return rcOK
 	}
 	if p.JSON {
-		return writeJSONIndentAlias(stdout, rows)
+		return writeJSONTo(stdout, rows)
 	}
 	for _, h := range rows {
 		title := h.HeadTitle
@@ -217,7 +207,7 @@ func runAliasGet(p *aliasGetParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeJSONIndentAlias(stdout, resp)
+		return writeJSONTo(stdout, resp)
 	}
 	title := resp.HeadTitle
 	if title == "" {

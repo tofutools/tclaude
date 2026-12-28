@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -444,7 +445,7 @@ func dashboardAgentDependents(w http.ResponseWriter, r *http.Request, convSelect
 	convID := convSelector
 	if res, _, err := agent.ResolveSelector(convSelector); err == nil {
 		convID = res.ConvID
-	} else if !looksLikeConvID(convSelector) {
+	} else if !clcommon.IsValidUUID(convSelector) {
 		http.Error(w, "resolve agent: "+err.Error(), http.StatusNotFound)
 		return
 	}

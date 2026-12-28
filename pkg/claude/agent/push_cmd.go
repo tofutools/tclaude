@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -134,22 +133,13 @@ func runPushStatus(asJSON, devicesOnly bool, stdout, stderr io.Writer) int {
 		if devicesOnly {
 			v = st.Devices
 		}
-		return writePushJSON(stdout, v)
+		return writeJSONTo(stdout, v)
 	}
 	if !devicesOnly {
 		printPushSettings(stdout, st)
 		fmt.Fprintln(stdout)
 	}
 	printPushDevices(stdout, st.Devices)
-	return rcOK
-}
-
-func writePushJSON(stdout io.Writer, v any) int {
-	enc := json.NewEncoder(stdout)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return rcIOFailure
-	}
 	return rcOK
 }
 
@@ -202,7 +192,7 @@ func runPushRm(p *pushRmParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	if p.JSON {
-		return writePushJSON(stdout, st.Devices)
+		return writeJSONTo(stdout, st.Devices)
 	}
 	fmt.Fprintf(stdout, "Removed device %d.\n", id)
 	return rcOK
@@ -249,7 +239,7 @@ func runPushSet(p *pushSetParams, stdout, stderr io.Writer) int {
 		return rc
 	}
 	if p.JSON {
-		return writePushJSON(stdout, st)
+		return writeJSONTo(stdout, st)
 	}
 	printPushSettings(stdout, st)
 	return rcOK

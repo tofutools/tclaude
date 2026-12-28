@@ -87,7 +87,7 @@ func TerminalEnv(ctx context.Context, goos, username string, environ, dump []str
 // environ's PATH directories appended to the login shell's.
 func MergeTerminalEnv(seed, login, environ []string) []string {
 	env := MergeLoginEnv(seed, login)
-	path := mergePATH(envValue(env, "PATH"), envValue(environ, "PATH"))
+	path := mergePATH(EnvValue(env, "PATH"), EnvValue(environ, "PATH"))
 	out := env[:0]
 	for _, kv := range env {
 		if !strings.HasPrefix(kv, "PATH=") {

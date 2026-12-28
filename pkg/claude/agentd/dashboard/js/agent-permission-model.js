@@ -102,8 +102,6 @@ export function permissionSummary(answer) {
   return { may, parts: COUNTED.filter((kind) => by.get(kind).length).map((kind) => [by.get(kind).length, says[kind]]) };
 }
 
-export const AGENT_PERMISSION_VIEWS = Object.freeze(['may', 'own', 'denied', 'all']);
-
 // inPermissionView is whether a row belongs under a tab. "What it may do" keeps
 // what the draft changed and what is held back in sight too, but counts neither.
 export function inPermissionView(view, { effect, changed, sources }) {

@@ -46,7 +46,7 @@ func resolveSandboxImplementationLaunchField(
 	value, source, note, fail = resolveStringLaunchField(
 		sandboxImplementationField, explicitValue, h.Name, tiers,
 		func(p *db.SpawnProfile) string { return p.SandboxImplementation },
-		func(raw string) (string, error) { return validateSandboxImplementationForHarness(h, raw) })
+		func(raw string) (string, error) { return session.ValidateSandboxImplementation(h, raw) })
 	if fail != nil || source != agent.ProvHarnessDefault {
 		return value, source, note, fail
 	}

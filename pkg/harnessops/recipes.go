@@ -50,7 +50,6 @@ func recipe(name string) (Recipe, error) {
 	return Recipe{}, fmt.Errorf("unsupported harness")
 }
 func UserPrefix(home string) string    { return harnesspath.UserPrefix(home) }
-func BinaryDir(home string) string     { return harnesspath.BinaryDir(home) }
 func EnableUserPath(home string) error { return harnesspath.Enable(home) }
 
 type Command struct {

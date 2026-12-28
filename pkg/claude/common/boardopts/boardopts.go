@@ -199,9 +199,6 @@ var eventInfo = map[string]struct {
 	EventLimitReached: {"A task meets a full lane: queued, refused or let in over the limit", []string{RecipientAssignee, RecipientAssigner}},
 }
 
-// EventLabel describes an event.
-func EventLabel(name string) string { return eventInfo[name].label }
-
 // idleTellRecipients are the recipients a stall may be told to, in the
 // order they are listed.
 var idleTellRecipients = []string{RecipientAssigner, RecipientOwners, RecipientOperator}

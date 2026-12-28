@@ -325,22 +325,6 @@ func DuePushJobs(now time.Time, limit int) ([]PushJob, error) {
 	return out, rows.Err()
 }
 
-// NextPushDue is when the earliest queued push is due, if any.
-func NextPushDue() (time.Time, bool, error) {
-	d, err := Open()
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	var next sql.NullInt64
-	if err := d.QueryRow(`SELECT MIN(next_at) FROM push_outbox`).Scan(&next); err != nil {
-		return time.Time{}, false, err
-	}
-	if !next.Valid {
-		return time.Time{}, false, nil
-	}
-	return pushFromMS(next.Int64), true, nil
-}
-
 // PushDelivered removes a sent push and marks its device as reachable.
 func PushDelivered(job PushJob, now time.Time) error {
 	d, err := Open()

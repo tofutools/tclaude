@@ -33,9 +33,6 @@ export const BUNDLE_SECTIONS = Object.freeze({
   processes: 'process-templates',
 });
 
-// Kinds the daemon renames by name; processes rename by template id here.
-export const RENAME_KINDS = Object.freeze(['profiles', 'templates', 'roles', 'saved_prompts', 'sandbox_profiles']);
-
 export function searchTerms(query) {
   return String(query || '').toLowerCase().split(/\s+/).filter(Boolean);
 }

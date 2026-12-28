@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -517,7 +518,7 @@ func dashboardEnrollmentVerb(w http.ResponseWriter, r *http.Request, selector, v
 		// the missing conv but drops the leftover enrollment/group/perm
 		// rows). promote/reinstate intentionally stay a 404 — there is
 		// nothing to promote when the conversation is gone.
-		if verb == "retire" && looksLikeConvID(selector) && isDanglingAgentEntry(selector) {
+		if verb == "retire" && clcommon.IsValidUUID(selector) && isDanglingAgentEntry(selector) {
 			writeDanglingAgentResponse(w, selector)
 			return
 		}

@@ -29,7 +29,7 @@ func TestReplaceAccessDegradationNoticesPreservesResourceOverride(t *testing.T) 
 	got := replaceAccessDegradationNotices(
 		[]sandboxpolicy.AccessNotice{resourceOverride, staleNetwork}, currentNetwork)
 	assert.Equal(t, []sandboxpolicy.AccessNotice{currentNetwork, resourceOverride}, got)
-	assert.True(t, resourceLimitsAlreadyOverridden(got))
+	assert.True(t, ResourceLimitsAlreadyOverridden(got))
 }
 
 func TestResourceCgroupFailureActionKeepsFreshLaunchesLoud(t *testing.T) {

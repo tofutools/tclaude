@@ -13,7 +13,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"strings"
 	"sync"
 	"time"
 
@@ -390,15 +389,4 @@ func (c *Client) LookupKey(instanceID string) ([]byte, bool) {
 		}
 	}
 	return nil, false
-}
-
-// IsLoopbackURL reports whether raw targets a loopback host.
-func IsLoopbackURL(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return false
-	}
-	h := u.Hostname()
-	ip := net.ParseIP(h)
-	return strings.EqualFold(h, "localhost") || (ip != nil && ip.IsLoopback())
 }

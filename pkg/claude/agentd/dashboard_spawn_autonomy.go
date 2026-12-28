@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // spawnEffectiveSandboxJSON is the answer to "if I spawned with these settings
@@ -76,7 +77,7 @@ func handleDashboardSpawnEffectiveSandbox(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid_sandbox", err.Error())
 		return
 	}
-	sandboxImplementation, err := validateSandboxImplementationForHarness(
+	sandboxImplementation, err := session.ValidateSandboxImplementation(
 		h, query.Get(sandboxImplementationField))
 	if err != nil {
 		writeError(w, sandboxImplementationValidationStatus(err),

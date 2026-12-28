@@ -232,17 +232,6 @@ func RevalidateCodexHomeSplitPolicyCapability(want CodexSplitPolicyCapability) e
 	return nil
 }
 
-// CodexHomeRuntimeReadPaths returns the exact executable leaf only when the
-// isolated behavioral probe demonstrated that a sandboxed command cannot run
-// without it but succeeds with that single reopen.
-func CodexHomeRuntimeReadPaths() ([]string, error) {
-	capability, err := verifiedCodexSplitPolicyCapability()
-	if err != nil || !capability.RequiresExecutableReopen {
-		return nil, err
-	}
-	return []string{capability.ExecutablePath}, nil
-}
-
 func probeCodexSplitPolicy(sourceBinary string) (codexSplitPolicyCapability, error) {
 	root, err := os.MkdirTemp("", "tclaude-codex-split-probe-")
 	if err != nil {

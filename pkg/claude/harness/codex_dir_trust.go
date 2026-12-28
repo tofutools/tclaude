@@ -98,7 +98,7 @@ func planCodexDirTrust(data []byte, projectDir string) (bool, []byte, error) {
 	header := "[" + wantTable + "]"
 	const trustLine = `trust_level = "trusted"`
 
-	lines, sep := splitConfigLines(data)
+	lines, sep := SplitConfigLines(data)
 
 	hdrIdx := -1
 	for i, raw := range lines {
@@ -135,7 +135,7 @@ func planCodexDirTrust(data []byte, projectDir string) (bool, []byte, error) {
 			out = append(out, "") // blank separator before our block
 		}
 		out = append(out, header, trustLine)
-		return true, joinConfigLines(out, sep), nil
+		return true, JoinConfigLines(out, sep), nil
 	}
 
 	// The table exists. Find its body (up to the next table header) and look
@@ -160,14 +160,14 @@ func planCodexDirTrust(data []byte, projectDir string) (bool, []byte, error) {
 		out := append([]string{}, lines[:j]...)
 		out = append(out, indent+trustLine)
 		out = append(out, lines[j+1:]...)
-		return true, joinConfigLines(out, sep), nil
+		return true, JoinConfigLines(out, sep), nil
 	}
 
 	// Table present but no trust_level key — insert one right after the header.
 	out := append([]string{}, lines[:hdrIdx+1]...)
 	out = append(out, trustLine)
 	out = append(out, lines[hdrIdx+1:]...)
-	return true, joinConfigLines(out, sep), nil
+	return true, JoinConfigLines(out, sep), nil
 }
 
 // conflictsWithProjectsTable reports whether `projects` is used in a form
@@ -264,14 +264,12 @@ func dirKeyedUnderProjectsNonHeader(lines []string, projectDir string) bool {
 	return false
 }
 
-// --- small TOML line helpers (local to keep the harness package free of a
-// UI-package import; mirror statusbar/codex_install.go's toLines/fromLines/
-// tomlTableName) ---
+// --- small TOML line helpers; statusbar/codex_install.go uses the two for lines ---
 
-// splitConfigLines splits config bytes into lines (\r stripped), returning
+// SplitConfigLines splits config bytes into lines (\r stripped), returning
 // the dominant separator so it round-trips. A single trailing newline is
-// dropped and re-added by joinConfigLines, normalising to exactly one.
-func splitConfigLines(data []byte) (lines []string, sep string) {
+// dropped and re-added by JoinConfigLines, normalising to exactly one.
+func SplitConfigLines(data []byte) (lines []string, sep string) {
 	sep = "\n"
 	s := string(data)
 	if strings.Contains(s, "\r\n") {
@@ -285,7 +283,8 @@ func splitConfigLines(data []byte) (lines []string, sep string) {
 	return strings.Split(s, "\n"), sep
 }
 
-func joinConfigLines(lines []string, sep string) []byte {
+// JoinConfigLines is SplitConfigLines back, ending in one line separator.
+func JoinConfigLines(lines []string, sep string) []byte {
 	return []byte(strings.Join(lines, sep) + sep)
 }
 

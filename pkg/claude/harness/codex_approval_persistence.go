@@ -415,7 +415,7 @@ func planCodexNoticePreferences(data []byte, notices []CodexNoticePreference, re
 	}
 	sort.Slice(toAdd, func(i, j int) bool { return toAdd[i].Key < toAdd[j].Key })
 
-	lines, sep := splitConfigLines(data)
+	lines, sep := SplitConfigLines(data)
 	headerIdx := -1
 	for i, line := range lines {
 		if name, ok := tomlTableHeader(line); ok && name == "notice" {
@@ -444,7 +444,7 @@ func planCodexNoticePreferences(data []byte, notices []CodexNoticePreference, re
 		outLines = append(outLines, "[notice]")
 		outLines = append(outLines, preferenceLines...)
 	}
-	out := joinConfigLines(outLines, sep)
+	out := JoinConfigLines(outLines, sep)
 	var check map[string]any
 	if err := toml.Unmarshal(out, &check); err != nil {
 		return false, nil, fmt.Errorf("notice preference would conflict with existing Codex config shape: %w", err)

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -345,7 +346,7 @@ func announceTaskboardLimit(r *http.Request, g *db.AgentGroup, t *db.GroupTask, 
 	case taskboardLimitWarned:
 		what = "let in over the limit: " + full
 	default:
-		what = fmt.Sprintf("queued for %s, %s in line: %s", note.Label, ordinal(note.Position), full)
+		what = fmt.Sprintf("queued for %s, %s in line: %s", note.Label, clcommon.Ordinal(note.Position), full)
 	}
 	taskboardLimitReached(r, g, t, what, told)
 }
@@ -431,7 +432,7 @@ func taskboardQueuePositions(groupID int64, queue []*db.GroupTask) map[string]in
 // taskboardQueuedNote is the mail an agent gets for a task assigned to it
 // that waits in line for a full lane.
 func taskboardQueuedNote(g *db.AgentGroup, t *db.GroupTask, by string, note *taskboardLimitNote) (subject, text string) {
-	line := fmt.Sprintf("%s in line for %s", ordinal(note.Position), note.Label)
+	line := fmt.Sprintf("%s in line for %s", clcommon.Ordinal(note.Position), note.Label)
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s put task %s %q in %s in your lane. %s is full (%d of %d), so it waits, %s.\n",
 		by, t.ID, t.Title, g.Name, note.Label, note.Count, note.Max, line)
@@ -439,20 +440,6 @@ func taskboardQueuedNote(g *db.AgentGroup, t *db.GroupTask, by string, note *tas
 	fmt.Fprintf(&b, "\nShow it:     tclaude agent taskboard show %s\n", t.ID)
 	fmt.Fprintf(&b, "Give back:   tclaude agent taskboard release %s\n", t.ID)
 	return taskboardSubject(g, t, "queued for you, "+line+", from "+by), taskboardLinked(g, t, b.String())
-}
-
-func ordinal(n int) string {
-	suffix := "th"
-	switch {
-	case n%100 >= 11 && n%100 <= 13:
-	case n%10 == 1:
-		suffix = "st"
-	case n%10 == 2:
-		suffix = "nd"
-	case n%10 == 3:
-		suffix = "rd"
-	}
-	return fmt.Sprintf("%d%s", n, suffix)
 }
 
 // taskboardFillLanes lets the first in line into each lane with room, in

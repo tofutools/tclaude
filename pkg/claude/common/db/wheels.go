@@ -424,19 +424,6 @@ func ListWheels(f WheelFilter) ([]Wheel, error) {
 	return out, nil
 }
 
-// WheelIDsOwnedBy lists the wheels an agent owns.
-func WheelIDsOwnedBy(agentID string) ([]string, error) {
-	ws, err := ListWheels(WheelFilter{OwnerAgent: agentID})
-	if err != nil || agentID == "" {
-		return nil, err
-	}
-	ids := make([]string, len(ws))
-	for i, w := range ws {
-		ids[i] = w.ID
-	}
-	return ids, nil
-}
-
 // wheelWriteMu serializes wheel writes and draws, so a draw's
 // read-decide-write of a cursor sees one consistent wheel.
 var wheelWriteMu sync.Mutex

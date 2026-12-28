@@ -444,8 +444,8 @@ func computeConfigChange(current *config.Config, body configChangeBody, patch bo
 		denied = append(denied, configGitRemoteRefusals(curTree, submitted)...)
 	}
 	for _, leaf := range configLeafPaths() {
-		before, hadBefore := treeLookup(curTree, leaf)
-		after, hasAfter := treeLookup(submitted, leaf)
+		before, hadBefore := config.TreeLookup(curTree, leaf)
+		after, hasAfter := config.TreeLookup(submitted, leaf)
 		if !touched[leaf] && hadBefore == hasAfter && configValueEqual(before, after) {
 			continue
 		}
@@ -550,20 +550,6 @@ func decodeConfigValue(raw json.RawMessage) (any, error) {
 	return v, err
 }
 
-func treeLookup(tree map[string]any, path string) (any, bool) {
-	var cur any = tree
-	for _, seg := range strings.Split(path, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return nil, false
-		}
-		if cur, ok = m[seg]; !ok {
-			return nil, false
-		}
-	}
-	return cur, true
-}
-
 func treeSet(tree map[string]any, path string, v any) {
 	segs := strings.Split(path, ".")
 	cur := tree
@@ -609,8 +595,8 @@ func configCredentialRefusals(curTree, submitted map[string]any, kept map[string
 		parent, star := strings.CutSuffix(b.object, ".*")
 		objects := map[string][2]map[string]any{}
 		if star {
-			cur, _ := treeLookup(curTree, parent)
-			sub, _ := treeLookup(submitted, parent)
+			cur, _ := config.TreeLookup(curTree, parent)
+			sub, _ := config.TreeLookup(submitted, parent)
 			curMap, _ := cur.(map[string]any)
 			subMap, _ := sub.(map[string]any)
 			for k, v := range subMap {
@@ -619,8 +605,8 @@ func configCredentialRefusals(curTree, submitted map[string]any, kept map[string
 				objects[parent+"."+k] = [2]map[string]any{c, o}
 			}
 		} else {
-			cur, _ := treeLookup(curTree, b.object)
-			sub, _ := treeLookup(submitted, b.object)
+			cur, _ := config.TreeLookup(curTree, b.object)
+			sub, _ := config.TreeLookup(submitted, b.object)
 			c, _ := cur.(map[string]any)
 			o, _ := sub.(map[string]any)
 			objects[b.object] = [2]map[string]any{c, o}
@@ -660,7 +646,7 @@ func configCredentialRefusals(curTree, submitted map[string]any, kept map[string
 	}
 	for leaf, field := range configCredentialFileLists {
 		known := map[string]bool{}
-		cur, _ := treeLookup(curTree, leaf)
+		cur, _ := config.TreeLookup(curTree, leaf)
 		curList, _ := cur.([]any)
 		for _, el := range curList {
 			if m, ok := el.(map[string]any); ok {
@@ -669,7 +655,7 @@ func configCredentialRefusals(curTree, submitted map[string]any, kept map[string
 				}
 			}
 		}
-		sub, _ := treeLookup(submitted, leaf)
+		sub, _ := config.TreeLookup(submitted, leaf)
 		subList, _ := sub.([]any)
 		for i, el := range subList {
 			if m, ok := el.(map[string]any); ok {
@@ -696,8 +682,8 @@ var configPermissionLeaves = []string{"agent.default_permissions", "steward.defa
 func configDefaultPermissionRefusals(curTree, submitted map[string]any) []configDenied {
 	var denied []configDenied
 	for _, leaf := range configPermissionLeaves {
-		cur, _ := treeLookup(curTree, leaf)
-		sub, _ := treeLookup(submitted, leaf)
+		cur, _ := config.TreeLookup(curTree, leaf)
+		sub, _ := config.TreeLookup(submitted, leaf)
 		had := map[string]bool{}
 		curList, _ := cur.([]any)
 		for _, v := range curList {
@@ -746,7 +732,7 @@ func configGitRemoteRefusals(curTree, submitted map[string]any) []configDenied {
 	}
 	known := map[string]bool{"github.com": true, "gitlab.com": true}
 	had := map[string]bool{}
-	cur, _ := treeLookup(curTree, leaf)
+	cur, _ := config.TreeLookup(curTree, leaf)
 	curList, _ := cur.([]any)
 	for _, v := range curList {
 		if p, ok := v.(string); ok {
@@ -754,13 +740,13 @@ func configGitRemoteRefusals(curTree, submitted map[string]any) []configDenied {
 			known[host(p)] = true
 		}
 	}
-	hosts, _ := treeLookup(curTree, "agent.git_proxy.gitlab_hosts")
+	hosts, _ := config.TreeLookup(curTree, "agent.git_proxy.gitlab_hosts")
 	hostMap, _ := hosts.(map[string]any)
 	for h := range hostMap {
 		known[strings.ToLower(h)] = true
 	}
 	var denied []configDenied
-	sub, _ := treeLookup(submitted, leaf)
+	sub, _ := config.TreeLookup(submitted, leaf)
 	subList, _ := sub.([]any)
 	for _, v := range subList {
 		p, _ := v.(string)

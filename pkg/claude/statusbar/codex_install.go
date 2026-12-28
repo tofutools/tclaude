@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -179,7 +180,7 @@ type codexScan struct {
 }
 
 func scanCodexConfigData(data []byte) codexScan {
-	lines, _ := toLines(data)
+	lines, _ := harness.SplitConfigLines(data)
 	return scanCodexConfig(lines)
 }
 
@@ -251,7 +252,7 @@ func scanCodexConfig(lines []string) codexScan {
 					sc.keyEnd = endIdx
 					sc.arrayTerminated = ok
 					if sc.managed && ok {
-						sc.current = equalStrings(items, codexStatusLineItems)
+						sc.current = slices.Equal(items, codexStatusLineItems)
 					}
 				}
 			}
@@ -283,7 +284,7 @@ func classifyCodex(sc codexScan) CodexConfigState {
 // original bytes when the outcome is a no-op). Pure: no filesystem access, so
 // it's exhaustively unit-testable.
 func planCodexStatusLine(data []byte) (CodexInstallOutcome, []byte) {
-	lines, sep := toLines(data)
+	lines, sep := harness.SplitConfigLines(data)
 	sc := scanCodexConfig(lines)
 
 	switch {
@@ -311,7 +312,7 @@ func planCodexStatusLine(data []byte) (CodexInstallOutcome, []byte) {
 		out := append([]string{}, lines[:sc.keyStart]...)
 		out = append(out, strings.TrimRight(lhs, " \t")+" = "+formatStatusLineArray(codexStatusLineItems))
 		out = append(out, lines[sc.keyEnd+1:]...)
-		return CodexRepaired, fromLines(out, sep)
+		return CodexRepaired, harness.JoinConfigLines(out, sep)
 	}
 
 	// Install (no status_line present). Pick an insertion form that is always
@@ -323,7 +324,7 @@ func planCodexStatusLine(data []byte) (CodexInstallOutcome, []byte) {
 		out := append([]string{}, lines[:sc.tuiHeader+1]...)
 		out = append(out, codexManagedMarker, keyLine)
 		out = append(out, lines[sc.tuiHeader+1:]...)
-		return CodexInstalled, fromLines(out, sep)
+		return CodexInstalled, harness.JoinConfigLines(out, sep)
 
 	case sc.tuiNamespaced:
 		// tui is already a table (via dotted keys or [tui.sub] subtables) but
@@ -337,7 +338,7 @@ func planCodexStatusLine(data []byte) (CodexInstallOutcome, []byte) {
 		out := append([]string{}, lines[:insertAt]...)
 		out = append(out, codexManagedMarker, keyLine)
 		out = append(out, lines[insertAt:]...)
-		return CodexInstalled, fromLines(out, sep)
+		return CodexInstalled, harness.JoinConfigLines(out, sep)
 
 	default:
 		// No `tui` usage anywhere: a fresh [tui] block at EOF is clean and
@@ -348,7 +349,7 @@ func planCodexStatusLine(data []byte) (CodexInstallOutcome, []byte) {
 			out = append(out, "") // blank separator before our block
 		}
 		out = append(out, "[tui]", codexManagedMarker, keyLine)
-		return CodexInstalled, fromLines(out, sep)
+		return CodexInstalled, harness.JoinConfigLines(out, sep)
 	}
 }
 
@@ -366,28 +367,6 @@ func formatStatusLineArray(items []string) string {
 // written inside a [tui] table). Used by tests and the table-insert path.
 func formatCodexStatusLine(items []string) string {
 	return "status_line = " + formatStatusLineArray(items)
-}
-
-// toLines splits config bytes into lines (\r stripped), returning the dominant
-// line separator so it round-trips. A single trailing newline is dropped here
-// and re-added by fromLines, normalising the file to end in exactly one
-// newline. Empty input yields no lines.
-func toLines(data []byte) (lines []string, sep string) {
-	sep = "\n"
-	s := string(data)
-	if strings.Contains(s, "\r\n") {
-		sep = "\r\n"
-	}
-	s = strings.ReplaceAll(s, "\r\n", "\n")
-	s = strings.TrimSuffix(s, "\n")
-	if s == "" {
-		return nil, sep
-	}
-	return strings.Split(s, "\n"), sep
-}
-
-func fromLines(lines []string, sep string) []byte {
-	return []byte(strings.Join(lines, sep) + sep)
 }
 
 // tomlTableName extracts the table name from a header line, e.g. "[tui]" →
@@ -478,16 +457,4 @@ func scanStatusLineArray(lines []string, startIdx int, rhs string) (endIdx int, 
 		}
 	}
 	return startIdx, items, false
-}
-
-func equalStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }

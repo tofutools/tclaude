@@ -7,7 +7,7 @@
 
 import { computed, signal } from '@preact/signals';
 import {
-  PAGE_WINDOW_KIND, findLivePage, isPageId, livePagesOf, pageLabel, pagePaneKey, pagePaneSeed, pageSender, pageShowEvents, pageWindowId,
+  PAGE_WINDOW_KIND, isPageId, livePagesOf, pageLabel, pagePaneKey, pagePaneSeed, pageSender, pageShowEvents, pageWindowId,
 } from './page-pane-model.js';
 import { closeOverlayTab, labelOverlayWindow, openOverlayWindow, overlayTabs } from './overlay-instances.js';
 import { openTerminalPane } from './terminals-tab.js';
@@ -221,6 +221,3 @@ export function revealPage(id, label) {
   }
   void openPagePane(id, label);
 }
-
-// pageInSnapshot reads a page from a snapshot signal.
-export const pageInSnapshot = (snapshot, id) => findLivePage(snapshot?.value, id);

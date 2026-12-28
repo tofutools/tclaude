@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -44,7 +45,7 @@ func handleAgentByConv(w http.ResponseWriter, r *http.Request) {
 	var convID string
 	if err == nil {
 		convID = res.ConvID
-	} else if verb == "delete" && looksLikeConvID(selector) {
+	} else if verb == "delete" && clcommon.IsValidUUID(selector) {
 		// Orphan-delete fallback: when conv_index is gone but
 		// referencing rows (sessions, group_members, …) still exist,
 		// the resolver legitimately can't find the conv. Accept the
@@ -53,7 +54,7 @@ func handleAgentByConv(w http.ResponseWriter, r *http.Request) {
 		// input — defence-in-depth on top of the dispatcher's
 		// permission gating downstream.
 		convID = selector
-	} else if verb == "retire" && looksLikeConvID(selector) && isDanglingAgentEntry(selector) {
+	} else if verb == "retire" && clcommon.IsValidUUID(selector) && isDanglingAgentEntry(selector) {
 		// Dangling agent entry: an enrollment whose conversation data
 		// is gone, so retire can't resolve a conversation to demote.
 		// Signal the caller (the CLI prints guidance toward `agent

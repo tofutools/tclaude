@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -79,20 +81,11 @@ func pwfLocalNameOK(name string) bool {
 // digestKey is the options' canonical form for the reviewDigest.
 func (o pwfImportOptions) digestKey() string {
 	var b strings.Builder
-	for _, from := range sortedKeysOf(o.RoleMap) {
+	for _, from := range slices.Sorted(maps.Keys(o.RoleMap)) {
 		fmt.Fprintf(&b, "map %q=%q\n", from, o.RoleMap[from])
 	}
 	fmt.Fprintf(&b, "rename %t\ngroup %q\nworkflow %q\n", o.Rename, o.Group, o.Workflow)
 	return b.String()
-}
-
-func sortedKeysOf[V any](m map[string]V) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	return keys
 }
 
 // pwfRoleMapping is one role name the workflow uses and what its steps use

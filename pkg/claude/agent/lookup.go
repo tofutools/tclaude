@@ -18,7 +18,6 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
-	"github.com/tofutools/tclaude/pkg/claude/common/convindex"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/table"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
@@ -459,7 +458,7 @@ func CurrentConvID() (string, error) {
 // for identity, group rosters and reincarnate/clone name prefixes. For
 // the "[title]: prompt" rendering that conversation-listing surfaces
 // show (`conv ls`, the dashboard's plain-conversation list), use
-// FreshConvTitle instead.
+// convindex.FormatConvTitle instead.
 func DisplayTitle(r *db.ConvIndexRow) string {
 	return db.AgentDisplayTitle(r, "")
 }
@@ -599,20 +598,6 @@ func displayTitleFromParts(row *db.ConvIndexRow, pendingName string) string {
 	return db.AgentDisplayTitle(row, pendingName)
 }
 
-// CachedCreated returns convID's conversation creation timestamp
-// (RFC3339 — the first .jsonl event's time) from the conv_index cache,
-// or "" when unknown. Creation time is immutable once recorded, so the
-// cache is authoritative; use this on the dashboard hot path where a
-// per-row .jsonl rescan would be pure waste (the fsnotify monitor keeps
-// conv_index fresh). It is FreshCreated's cache-only twin, mirroring
-// CachedTitle vs FreshTitle.
-func CachedCreated(convID string) string {
-	if row, _ := db.GetConvIndex(convID); row != nil {
-		return row.Created
-	}
-	return ""
-}
-
 // FreshCreated returns convID's conversation creation timestamp
 // (RFC3339), refreshing the conv_index row from the underlying .jsonl
 // first (FreshConvRowResolved) so a freshly-spawned, not-yet-indexed
@@ -652,29 +637,6 @@ func pendingName(convID string) string {
 		return ""
 	}
 	return a.PendingName
-}
-
-// FreshConvTitle resolves convID to the canonical "[title]: prompt"
-// display string — the exact rendering `conv ls` / `conv ls -w` show,
-// via the single source of truth convindex.FormatConvTitle —
-// refreshing the conv_index row from the .jsonl first (like FreshTitle).
-//
-// Use this for *plain conversations* (non-agents): the web dashboard's
-// promotion list renders through it so a plain conv's title matches the
-// CLI instead of leaking a raw, uncleaned first prompt (issue #91).
-// FreshTitle (the bare agent name) stays in use for agents — identity,
-// group rosters, reincarnate/clone name prefixes.
-//
-// UnknownTitle is returned only when the conv can't be resolved at all
-// (no conv_index row, no .jsonl). A resolved conv with no title
-// material yields FormatConvTitle's canonical empty string verbatim —
-// exactly what `conv ls` would print — so the two surfaces stay in
-// lockstep; the dashboard's own "(untitled)" fallback covers the blank.
-func FreshConvTitle(convID string) string {
-	if row := FreshConvRowResolved(convID); row != nil {
-		return convindex.FormatConvTitle(row.CustomTitle, row.Summary, row.FirstPrompt)
-	}
-	return UnknownTitle
 }
 
 // FreshBranch resolves convID to the git branch the agent is working

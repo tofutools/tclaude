@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"os"
 	"regexp"
@@ -586,7 +587,7 @@ func pwfImportPreview(ctx context.Context, fs *store.FS, a *pwf.Archive, fileDig
 	for _, name := range local {
 		known[name] = true
 	}
-	for _, name := range sortedKeysOf(uses) {
+	for _, name := range slices.Sorted(maps.Keys(uses)) {
 		target, mapped := opts.RoleMap[name]
 		if !mapped {
 			target = name

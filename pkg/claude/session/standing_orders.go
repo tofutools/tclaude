@@ -697,17 +697,17 @@ func standingOrderEvent(input HookCallbackInput, envSessionID, trigger string) (
 	for _, g := range groups {
 		ev.Memberships = append(ev.Memberships, standingorders.Membership{
 			GroupID: g.ID,
-			Role:    roleInGroup(g.ID, convID),
+			Role:    RoleInGroup(g.ID, convID),
 		})
 	}
 	return ev, true
 }
 
-// roleInGroup resolves the role a conversation holds in a group, against the
+// RoleInGroup resolves the role a conversation holds in a group, against the
 // LIVE roster rather than anything stored on the order. A role change must
 // take effect without rewriting every order that filters on it — the same
 // property cron's TargetRole has.
-func roleInGroup(groupID int64, convID string) string {
+func RoleInGroup(groupID int64, convID string) string {
 	members, err := db.ListAgentGroupMembers(groupID)
 	if err != nil {
 		return ""

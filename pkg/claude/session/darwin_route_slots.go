@@ -107,18 +107,6 @@ func (r *DarwinRouteSlotReservation) Slots() []int {
 	return append([]int(nil), r.slots...)
 }
 
-func sameDarwinRouteSlots(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
 func (r *DarwinRouteSlotReservation) Release() error {
 	if r == nil {
 		return nil

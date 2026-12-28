@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -521,7 +522,7 @@ func TestBuildSpawnWelcome_IncludesIdentityFields(t *testing.T) {
 // TestBuildSpawnWelcome_SingleLineNoControlChars guards the
 // invariant that the welcome can be safely passed through tmux
 // send-keys. Newlines / tabs would each become a submit and split
-// the prompt into multiple turns — same gate isValidFollowUp
+// the prompt into multiple turns — same gate paneinput.ValidFollowUp
 // enforces for cross-agent slash follow-ups. (The startup briefing
 // itself rides in via the inbox, not the welcome, so it is free to
 // be multi-line — but the welcome that announces it is not.)
@@ -549,7 +550,7 @@ func TestBuildSpawnWelcome_SingleLineNoControlChars(t *testing.T) {
 			c.spawnedBy,
 		)
 		assert.False(t, strings.ContainsAny(got, "\n\t\r"), "welcome must be a single line, got %q", got)
-		assert.True(t, isValidFollowUp(got), "welcome should pass isValidFollowUp; got %q", got)
+		assert.True(t, paneinput.ValidFollowUp(got), "welcome should pass paneinput.ValidFollowUp; got %q", got)
 	}
 }
 

@@ -166,20 +166,8 @@ func tuiResumeSummary(msg tuiResumedMsg) string {
 		}
 		out += "."
 	}
-	if warnings := tuiTrimmedLines(msg.res.Warnings); len(warnings) > 0 {
+	if warnings := trimmedNonEmpty(msg.res.Warnings); len(warnings) > 0 {
 		out += " Note: " + strings.Join(warnings, "; ") + "."
-	}
-	return out
-}
-
-// tuiTrimmedLines drops the blank entries from a wire string list and trims
-// the rest, so a stray empty warning cannot render as an empty clause.
-func tuiTrimmedLines(in []string) []string {
-	var out []string
-	for _, s := range in {
-		if s = strings.TrimSpace(s); s != "" {
-			out = append(out, s)
-		}
 	}
 	return out
 }

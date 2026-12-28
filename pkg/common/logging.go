@@ -1,9 +1,6 @@
 package common
 
 import (
-	"bytes"
-	"context"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -33,23 +30,6 @@ func SetupLogging(level slog.Level) {
 		return
 	}
 	slog.SetDefault(slog.New(slog.NewJSONHandler(rw, &slog.HandlerOptions{Level: level})))
-}
-
-// SetupLoggingWithStderr configures slog to write to both
-// ~/.tclaude/output.log and stderr. The file gets JSON lines (see
-// SetupLogging — machine-parseable for the Logs tab); stderr keeps the
-// human-readable text format, since a person is reading the terminal.
-// Stderr output uses \r\n line endings for compatibility with raw
-// terminal mode.
-func SetupLoggingWithStderr(level slog.Level) {
-	stderrHandler := slog.NewTextHandler(crlfWriter{w: os.Stderr}, &slog.HandlerOptions{Level: level})
-	rw := fileWriter()
-	if rw == nil {
-		slog.SetDefault(slog.New(stderrHandler))
-		return
-	}
-	fileHandler := slog.NewJSONHandler(rw, &slog.HandlerOptions{Level: level})
-	slog.SetDefault(slog.New(multiHandler{handlers: []slog.Handler{fileHandler, stderrHandler}}))
 }
 
 // activeLogRotator is the one RotatingWriter behind tclaude's log file —
@@ -124,58 +104,6 @@ func relocateLegacyOutputLog(newPath string) {
 		return
 	}
 	_ = os.Rename(oldPath, newPath)
-}
-
-// multiHandler fans out log records to multiple handlers.
-type multiHandler struct {
-	handlers []slog.Handler
-}
-
-func (m multiHandler) Enabled(ctx context.Context, level slog.Level) bool {
-	for _, h := range m.handlers {
-		if h.Enabled(ctx, level) {
-			return true
-		}
-	}
-	return false
-}
-
-func (m multiHandler) Handle(ctx context.Context, r slog.Record) error {
-	for _, h := range m.handlers {
-		if h.Enabled(ctx, r.Level) {
-			if err := h.Handle(ctx, r); err != nil {
-				return err
-			}
-		}
-	}
-	return nil
-}
-
-func (m multiHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	handlers := make([]slog.Handler, len(m.handlers))
-	for i, h := range m.handlers {
-		handlers[i] = h.WithAttrs(attrs)
-	}
-	return multiHandler{handlers: handlers}
-}
-
-func (m multiHandler) WithGroup(name string) slog.Handler {
-	handlers := make([]slog.Handler, len(m.handlers))
-	for i, h := range m.handlers {
-		handlers[i] = h.WithGroup(name)
-	}
-	return multiHandler{handlers: handlers}
-}
-
-// crlfWriter wraps a writer and replaces \n with \r\n for raw terminal compatibility.
-type crlfWriter struct {
-	w io.Writer
-}
-
-func (c crlfWriter) Write(p []byte) (int, error) {
-	replaced := bytes.ReplaceAll(p, []byte("\n"), []byte("\r\n"))
-	_, err := c.w.Write(replaced)
-	return len(p), err
 }
 
 // ParseLogLevel parses a string log level into a slog.Level.

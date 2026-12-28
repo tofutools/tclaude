@@ -125,10 +125,10 @@ func TestLoginShellEnvRunsTheProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := envValue(env, "FROM_PROFILE"); v != "yes" {
+	if v := EnvValue(env, "FROM_PROFILE"); v != "yes" {
 		t.Errorf("FROM_PROFILE=%q in %q", v, env)
 	}
-	if v := envValue(env, "PATH"); !strings.HasPrefix(v, "/opt/from-profile:") {
+	if v := EnvValue(env, "PATH"); !strings.HasPrefix(v, "/opt/from-profile:") {
 		t.Errorf("PATH=%q", v)
 	}
 

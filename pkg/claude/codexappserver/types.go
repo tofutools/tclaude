@@ -31,15 +31,6 @@ const (
 	MethodRequestUserInput    = "item/tool/requestUserInput"
 )
 
-// StableMethods returns the capability surface validated against Codex 0.147.0.
-func StableMethods() []string {
-	return []string{
-		MethodThreadLoadedList, MethodThreadRead, MethodThreadFork, MethodThreadNameSet,
-		MethodThreadCompactStart, MethodTurnStart, MethodTurnSteer,
-		MethodTurnInterrupt, MethodAccountRateLimitsRead,
-	}
-}
-
 type ClientInfo struct {
 	Name    string  `json:"name"`
 	Title   *string `json:"title,omitempty"`

@@ -135,14 +135,6 @@ export function menuItemHaystack(item) {
     .filter(Boolean).join(' ');
 }
 
-// menuItemMatches takes an ALREADY normalised query (trimmed + lowercased) so a
-// filter pass over 25 items normalises once rather than per item.
-export function menuItemMatches(item, query) {
-  if (!query) return true;
-  return scoreCommand(query, menuItemLabel(item).toLowerCase(),
-    menuItemHaystack(item).toLowerCase()) > 0;
-}
-
 // Return a coarse priority rather than the palette's full score. Cog menus
 // retain their authored order among equally direct matches, while still making
 // an action whose NAME answers the query easier to reach than an action found

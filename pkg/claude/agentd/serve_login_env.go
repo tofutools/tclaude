@@ -54,8 +54,8 @@ type loginEnvDeps struct {
 // (its PATH is kept after the shell's, as a fallback). Exec keeps the PID,
 // so launchd still tracks the process. Any failure starts agentd as before.
 func adoptLaunchdLoginEnv(d loginEnvDeps) {
-	if d.GOOS != "darwin" || envLookup(d.Environ, "XPC_SERVICE_NAME") != launcher.LaunchdLabel ||
-		envLookup(d.Environ, loginEnvAppliedVar) != "" {
+	if d.GOOS != "darwin" || launcher.EnvValue(d.Environ, "XPC_SERVICE_NAME") != launcher.LaunchdLabel ||
+		launcher.EnvValue(d.Environ, loginEnvAppliedVar) != "" {
 		return
 	}
 	login, err := d.LoginEnv(d.Environ)
@@ -167,15 +167,6 @@ func productionLoginEnvDeps() loginEnvDeps {
 		Exe:    filepath.Clean(exe),
 		Args:   os.Args,
 	}
-}
-
-func envLookup(environ []string, key string) string {
-	for i := len(environ) - 1; i >= 0; i-- {
-		if k, v, ok := strings.Cut(environ[i], "="); ok && k == key {
-			return v
-		}
-	}
-	return ""
 }
 
 // selfUpdateToolEnv is the environment a new terminal would have, for the

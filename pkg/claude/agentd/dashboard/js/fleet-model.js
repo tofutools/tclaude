@@ -39,10 +39,6 @@ export const STATUS_POLL_MS = 30000;
 export const MAX_BACKOFF_MS = 60000;
 export const JITTER = 0.2;
 
-// MAX_CHIPS caps the peer chips in the tab bar so the row never pushes the tab
-// strip; the rest collapse into a "+N" chip that opens the map.
-export const MAX_CHIPS = 5;
-
 function hash(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -307,13 +303,6 @@ export function fmtAge(ms) {
   if (m < 60) return `${m} min`;
   const h = Math.round(m / 60);
   return h < 48 ? `${h} h` : `${Math.round(h / 24)} d`;
-}
-
-// visibleChips splits the peers into the ones shown as chips and the overflow
-// count, keeping the chip row within its fixed budget.
-export function visibleChips(peers, max = MAX_CHIPS) {
-  const list = Array.isArray(peers) ? peers : [];
-  return { shown: list.slice(0, max), overflow: Math.max(0, list.length - max) };
 }
 
 // remoteNodeID is the peer this page shows as its per-node view (?node=, set

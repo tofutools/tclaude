@@ -40,7 +40,6 @@ for (const part of MARKS.split(' ')) {
 
 let enabled = false;
 export function setTerminalImages(on) { enabled = !!on; }
-export function terminalImagesEnabled() { return enabled; }
 
 // createGraphicsFilter returns feed(bytes): the bytes without kitty graphics
 // sequences, which go to onCommand(keys, payload) instead. A sequence may be

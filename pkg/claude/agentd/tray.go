@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -288,7 +289,7 @@ func runTrayBlocking(cfg trayConfig, onQuit func()) error {
 						// sub-cadence so the relative "Xs ago" labels keep ticking
 						// instead of freezing at whatever they read when the set
 						// last changed.
-						if !sliceEq(ids, lastIDs) || (len(ids) > 0 && tickN%agentRefreshEvery == 0) {
+						if !slices.Equal(ids, lastIDs) || (len(ids) > 0 && tickN%agentRefreshEvery == 0) {
 							refreshApprovalsSubmenu(mApprovalsHeader, approvalSlots, summary)
 							lastIDs = ids
 						}
@@ -493,18 +494,6 @@ func pendingIDs(summary []pendingApprovalSummary) []string {
 		out[i] = r.ID
 	}
 	return out
-}
-
-func sliceEq(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // pickTrayMode resolves the daemon's current state into a trayMode +

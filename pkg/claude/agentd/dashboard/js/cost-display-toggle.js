@@ -40,7 +40,6 @@ const GROUP_COST_HIDDEN_KEY = 'tclaude.dash.agentCost.hidden';
 const groupCosts = costToggle(GROUP_COST_HIDDEN_KEY, 'agent-cost-hidden');
 const terminalCosts = costToggle('tclaude.dash.terminalCost.hidden', 'terminal-cost-hidden', GROUP_COST_HIDDEN_KEY);
 
-export const agentCostsHidden = groupCosts.hidden;
 export const subscribeAgentCosts = groupCosts.subscribe;
 export function toggleAgentCosts() {
   groupCosts.toggle();

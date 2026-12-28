@@ -57,13 +57,13 @@ func TestTerminalEnvAsksAFreshShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v := envValue(env, "FROM_PROFILE"); v != "yes" {
+	if v := EnvValue(env, "FROM_PROFILE"); v != "yes" {
 		t.Errorf("FROM_PROFILE=%q in %q", v, env)
 	}
-	if v := envValue(env, "GOROOT"); v != "" {
+	if v := EnvValue(env, "GOROOT"); v != "" {
 		t.Errorf("stale GOROOT=%q reached the fresh environment", v)
 	}
-	if v := envValue(env, "PATH"); !strings.HasSuffix(v, ":/stale/go/bin") {
+	if v := EnvValue(env, "PATH"); !strings.HasSuffix(v, ":/stale/go/bin") {
 		t.Errorf("PATH=%q: agentd's PATH should only be a trailing fallback", v)
 	}
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/jobrepo"
@@ -1368,7 +1369,7 @@ func receiverSandboxProfile(p spawnProfileJSON, h *harness.Harness, group, profi
 		harness.ValidateHarnessBuiltinOSSandbox(h) != nil {
 		recordedImplementation = ""
 	}
-	implementation, err := validateSandboxImplementationForHarness(h, recordedImplementation)
+	implementation, err := session.ValidateSandboxImplementation(h, recordedImplementation)
 	if err != nil {
 		return p
 	}

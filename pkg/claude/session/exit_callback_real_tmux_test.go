@@ -253,7 +253,7 @@ func TestRealTmuxPaneDiedEmitsAndPreservesTruthfulBootstrapEvidence(t *testing.T
 			paneRaw, err := tmux.Command("display-message", "-p", "-t", target, "#{pane_id}").Output()
 			require.NoError(t, err)
 			paneID := strings.TrimSpace(string(paneRaw))
-			require.True(t, validCallbackPaneID(paneID))
+			require.True(t, db.ValidPaneID(paneID))
 			const emittedOption = "@tcl573_test_pane_died_emitted"
 			emittedToken := fmt.Sprintf("event-%d", i+1)
 			hook := "set-option -p -t " + paneID + " " + emittedOption + " " + emittedToken
@@ -319,7 +319,7 @@ func TestRealTmuxAuthenticatedPaneDiedCallbackRecordsExactlyOnce(t *testing.T) {
 	paneRaw, err := tmux.Command("display-message", "-p", "-t", target, "#{pane_id}").Output()
 	require.NoError(t, err)
 	paneID := strings.TrimSpace(string(paneRaw))
-	require.True(t, validCallbackPaneID(paneID))
+	require.True(t, db.ValidPaneID(paneID))
 	hash := sha256.Sum256([]byte(token))
 	require.NoError(t, db.SetSessionExitLaunchBinding(
 		sessionID, generation, hex.EncodeToString(hash[:]), paneID))

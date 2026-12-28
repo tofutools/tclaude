@@ -15,6 +15,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // Spawn profiles — named, reusable bundles of the spawn-agent dialog
@@ -218,7 +219,7 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 	// pinning tclaude-layer is authoring intent, and pinning it before bwrap is
 	// installed is legitimate; the launch boundary refuses loudly if the host
 	// still cannot run it. Blank stays blank so it falls through at spawn.
-	sandboxImplementation, err := validateSandboxImplementationForHarness(h, body.SandboxImplementation)
+	sandboxImplementation, err := session.ValidateSandboxImplementation(h, body.SandboxImplementation)
 	if err != nil {
 		return nil, &spawnFailure{
 			sandboxImplementationValidationStatus(err),

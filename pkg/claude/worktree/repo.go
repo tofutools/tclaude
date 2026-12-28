@@ -143,30 +143,6 @@ func parseWorktreePorcelain(output string) []WorktreeInfo {
 	return worktrees
 }
 
-// MainRepoForPath returns the absolute path of the MAIN worktree of the
-// repo containing dir — the primary checkout, not the linked worktree
-// dir happens to be. Resolved from `git --git-common-dir` (the shared
-// .git all worktrees point at): its parent is the main worktree. Used to
-// anchor a post-removal `git worktree prune` at a checkout that survives
-// the sweep. Returns "" on any git failure (best-effort tidy-up).
-func MainRepoForPath(dir string) string {
-	out, err := gitIn(dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
-	if err != nil {
-		return ""
-	}
-	common := strings.TrimSpace(out)
-	if common == "" {
-		return ""
-	}
-	// common is "<main>/.git" for a normal repo; its parent is the main
-	// worktree. A bare repo has no working tree — filepath.Dir is still a
-	// sane anchor for prune.
-	if strings.HasSuffix(common, string(filepath.Separator)+".git") || strings.HasSuffix(common, "/.git") {
-		return filepath.Dir(common)
-	}
-	return filepath.Dir(common)
-}
-
 // PrunableWorktree is one stale administrative entry reported by
 // `git worktree prune --dry-run --verbose`. AdminDir is Git's name below
 // .git/worktrees; Reason explains why Git considers it removable.
@@ -562,12 +538,12 @@ func BranchExistsIn(dir, branch string) bool {
 // silently reuse it instead of cutting a fresh one from the requested
 // base.
 //
-// The repo trunk is never deleted (isProtectedBranch), and an
+// The repo trunk is never deleted (IsProtectedBranch), and an
 // already-absent branch is a no-op rather than an error, so the rollback
 // is safe to call blind.
 func DeleteBranchIn(dir, branch string) (bool, error) {
 	branch = strings.TrimSpace(branch)
-	if branch == "" || branch == "HEAD" || isProtectedBranch(branch) {
+	if branch == "" || branch == "HEAD" || IsProtectedBranch(branch) {
 		return false, nil
 	}
 	if _, err := gitIn(dir, "branch", "-D", branch); err != nil {

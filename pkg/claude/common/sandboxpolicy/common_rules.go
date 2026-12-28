@@ -3,7 +3,6 @@ package sandboxpolicy
 import (
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 )
@@ -113,9 +112,4 @@ func CommonRuleCatalog(home, goos string) ([]CommonRule, error) {
 		sort.Strings(rules[i].Paths)
 	}
 	return rules, nil
-}
-
-// CurrentCommonRuleCatalog resolves the catalog for the running platform.
-func CurrentCommonRuleCatalog(home string) ([]CommonRule, error) {
-	return CommonRuleCatalog(home, runtime.GOOS)
 }

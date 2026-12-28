@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agent"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
@@ -1101,7 +1102,7 @@ func markCutPreview(preview string, truncated bool) string {
 // — including the browser the launcher forked and left running. Wait() would
 // then be waiting on the BROWSER, not the launcher, so an xdg-open that
 // exited 3 in a millisecond would still be indistinguishable from a healthy
-// launch and get swallowed by the probe. launcherExitHint recovers the
+// launch and get swallowed by the probe. clcommon.LauncherExitHint recovers the
 // diagnostic from the exit status instead, which needs no inherited fd.
 func openBrowser(url string) error {
 	var cmd *exec.Cmd
@@ -1136,7 +1137,7 @@ func openBrowser(url string) error {
 		}
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
-			if hint := launcherExitHint(name, exit.ExitCode()); hint != "" {
+			if hint := clcommon.LauncherExitHint(name, exit.ExitCode()); hint != "" {
 				return fmt.Errorf("%s: %w: %s", name, err, hint)
 			}
 		}
@@ -1151,28 +1152,6 @@ func openBrowser(url string) error {
 // (bad URL, no handler, no display); anything still alive this long has
 // handed off or is fronting the browser itself.
 const browserLaunchProbe = 2 * time.Second
-
-// launcherExitHint turns a launcher's exit status into the human-readable
-// cause, so the log line says why the launch failed without us having to
-// capture the child's stderr (see openBrowser for why we can't). Only
-// xdg-open documents a status table — open(1) and cmd.exe's `start` do not,
-// so they get "" and the bare status.
-func launcherExitHint(name string, code int) string {
-	if name != "xdg-open" {
-		return ""
-	}
-	switch code {
-	case 1:
-		return "error in command line syntax"
-	case 2:
-		return "the file or URL does not exist"
-	case 3:
-		return "no method available for opening it (no browser or desktop opener found)"
-	case 4:
-		return "the opening action failed"
-	}
-	return ""
-}
 
 // escapeForCmdExe escapes cmd.exe metacharacters (`^&<>|`) by prefixing
 // each with `^`. Without this `cmd /c start "" URL` splits the command

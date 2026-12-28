@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // templateAgentLaunch is the per-role launch profile of one template agent
@@ -303,7 +304,7 @@ func validateInlineProfileForHarness(agentName string, h *harness.Harness, p *db
 	if _, err := harness.ValidateHarnessBuiltinMode(h, p.Sandbox); err != nil {
 		return wrap(http.StatusBadRequest, "invalid_sandbox", err.Error())
 	}
-	if _, err := validateSandboxImplementationForHarness(h, p.SandboxImplementation); err != nil {
+	if _, err := session.ValidateSandboxImplementation(h, p.SandboxImplementation); err != nil {
 		return wrap(sandboxImplementationValidationStatus(err),
 			"invalid_"+sandboxImplementationField, err.Error())
 	}
@@ -919,7 +920,7 @@ func traceMemberLaunch(convID string) templateAgentLaunch {
 	// verbatim would stamp an explicit PIN into every from-group snapshot and
 	// quietly convert templates that previously fell through into templates that
 	// override their lower tiers.
-	if resolved, err := validateSandboxImplementationForHarness(h, prof.SandboxImplementation); err == nil &&
+	if resolved, err := session.ValidateSandboxImplementation(h, prof.SandboxImplementation); err == nil &&
 		resolved != string(sandboxpolicy.ImplementationHarnessBuiltin) {
 		out.SandboxImplementation = resolved
 	}

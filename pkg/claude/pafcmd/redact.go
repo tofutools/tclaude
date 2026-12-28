@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -68,7 +69,7 @@ func runRedact(stdout io.Writer, p *redactParams) error {
 	opts := privacy.RedactOptions{
 		MaskFlagged: p.MaskFlagged, StubToolResults: p.StubTools, KeepTurns: p.KeepTurns,
 		DropMedia: p.DropMedia, DropReasoning: p.DropReasoning, DropNative: p.DropNative,
-		PathsToPlaceholders: p.Paths, Native: decodeNative,
+		PathsToPlaceholders: p.Paths, Native: harness.DecodeNative,
 	}
 	if p.File == "" {
 		return errors.New("a file is required")

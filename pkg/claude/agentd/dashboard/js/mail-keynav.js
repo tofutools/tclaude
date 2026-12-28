@@ -21,14 +21,6 @@ import { visiblePageSize } from './list-viewport.js';
 
 const STEPS = { ArrowUp: -1, ArrowDown: 1 };
 
-// arrowStep reads a keydown as a one-row move, or 0 for anything else. Any
-// modifier disqualifies the key: those combinations belong to the browser and
-// the OS, and a pane with no equivalent of its own must not swallow them.
-export function arrowStep(event) {
-  if (!plainKey(event)) return 0;
-  return STEPS[event.key] || 0;
-}
-
 function plainKey(event) {
   return !!event && !event.isComposing && event.keyCode !== 229
     && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;

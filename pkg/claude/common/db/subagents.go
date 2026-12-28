@@ -83,14 +83,7 @@ func ParseSubagentSet(s string) SubagentSet {
 // apart from nothing at all only via subagent_count, and keeping the
 // column at its DEFAULT for the common no-subagents case avoids churn.
 func (set SubagentSet) Encode() string {
-	if len(set) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(set)
-	if err != nil {
-		return ""
-	}
-	return string(b)
+	return encodeSet(set)
 }
 
 // Sweep deletes entries not seen within SubagentTTL of now — the
@@ -228,20 +221,7 @@ func (set SubagentSet) Has(id string) bool {
 // id (a SubagentStop payload without agent_id) falls back to legacy
 // decrement semantics: drop the oldest entry, anon entries first.
 func (set SubagentSet) Remove(id string) {
-	if len(set) == 0 {
-		return
-	}
-	if id != "" {
-		delete(set, id)
-		return
-	}
-	if anon := set.oldest(true); anon != "" {
-		delete(set, anon)
-		return
-	}
-	if victim := set.oldest(false); victim != "" {
-		delete(set, victim)
-	}
+	removeFromSet(set, id, set.oldest)
 }
 
 // oldest returns the key with the earliest Seen — restricted to

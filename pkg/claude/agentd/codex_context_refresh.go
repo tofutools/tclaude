@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -113,18 +114,6 @@ func codexFastModeForSession(
 		return false, false
 	}
 	return snap.FastMode, true
-}
-
-func codexCostHistoriesEqual(a, b []harness.CodexTokenCostDailySnapshot) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 func codexContextRefreshResultFromCache(
@@ -645,7 +634,7 @@ func refreshCodexContextSnapshotOnReadBatched(
 		currentVirtualCost = snap.Cost.CostUSD
 	}
 	if snap.CostAuthoritative && (!persistedCostAuth || currentVirtualCost != persistedVirtualCost ||
-		!codexCostHistoriesEqual(snap.CostHistory, persistedCostHistory)) {
+		!slices.Equal(snap.CostHistory, persistedCostHistory)) {
 		daily := make([]db.VirtualCostDailySnapshot, 0, len(snap.CostHistory))
 		for _, item := range snap.CostHistory {
 			daily = append(daily, db.VirtualCostDailySnapshot{

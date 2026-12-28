@@ -2772,20 +2772,6 @@ func resumeHarnessBuiltinModeForImplementation(
 	return recordedMode, nil
 }
 
-// canonicalResumeWorkspace mirrors the spawn path's minimal-workspace grant.
-// Symlink-resolved so the emitted rule names the path the sandbox will see.
-func canonicalResumeWorkspace(cwd string) string {
-	cwd = strings.TrimSpace(cwd)
-	if cwd == "" || !filepath.IsAbs(cwd) {
-		return ""
-	}
-	resolved, err := filepath.EvalSymlinks(filepath.Clean(cwd))
-	if err != nil {
-		return ""
-	}
-	return filepath.Clean(resolved)
-}
-
 // resumeDenyCoversPath reports whether a STRICT ancestor of path is denied by
 // the launch grants. Mirrors session.sandboxDenyCoversPath, including its
 // symlink resolution: effective grants are fully canonical, so a resume cwd
@@ -3127,7 +3113,7 @@ func resumeGitWorktreeWriteDirs(cwd string, strictHome bool) ([]string, error) {
 	// Strict Home cannot inherit the main-worktree grant. Retain the active
 	// workspace plus exact Git common/admin descendants only.
 	var narrow []string
-	if workspace := canonicalResumeWorkspace(cwd); workspace != "" {
+	if workspace := session.CanonicalLaunchWorkspace(cwd); workspace != "" {
 		narrow = session.AppendUniqueDir(narrow, workspace)
 	}
 	commonDir = filepath.Clean(commonDir)

@@ -3,6 +3,7 @@ package pwf
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -160,7 +161,7 @@ func walkStrings(v any, field string, visit func(field, value string)) {
 			walkStrings(item, fmt.Sprintf("%s[%d]", field, i), visit)
 		}
 	case map[string]any:
-		for _, k := range sortedKeys(t) {
+		for _, k := range slices.Sorted(maps.Keys(t)) {
 			walkStrings(t[k], strings.TrimPrefix(field+"."+k, "."), visit)
 		}
 	}

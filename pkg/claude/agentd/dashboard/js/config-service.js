@@ -19,7 +19,6 @@ import { InstallPart, useFold } from './config-installation.js';
 
 const html = htm.bind(h);
 
-export const SERVICE_URL = '/api/node/service';
 // NODE_BASE is this node's API base. A peer's is /api/peer/<id>/node; the
 // service part reads <base>/service and its launch profile <base>/service/launch.
 export const NODE_BASE = '/api/node';

@@ -23,7 +23,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -290,7 +289,7 @@ func runRender(stdout io.Writer, p *renderParams) error {
 		}
 		out, finish = f, f.Close
 	}
-	opts := render.Options{Scope: p.Scope, Native: decodeNative}
+	opts := render.Options{Scope: p.Scope, Native: harness.DecodeNative}
 	if format == "html" {
 		err = render.HTML(out, o.Archive, o.Source, opts)
 	} else {
@@ -350,22 +349,6 @@ func summarize(o *legacy.Opened) render.Summary {
 
 func producer() paf.Producer {
 	return paf.Producer{Name: "tclaude", Version: buildversion.AppVersion()}
-}
-
-// decodeNative reads a native history through its harness's transcript
-// codec. The codec is plain Go; the harness need not be installed.
-func decodeNative(n paf.Native, r io.Reader) (*transcript.Transcript, error) {
-	if n.Harness == "" {
-		return nil, fmt.Errorf("native %s history names no harness", n.Format)
-	}
-	h, err := harness.Resolve(n.Harness)
-	if err != nil {
-		return nil, err
-	}
-	if h.Transcript == nil {
-		return nil, fmt.Errorf("tclaude cannot read %s native history", h.Name)
-	}
-	return h.Transcript.Decode(r, n.SourceConvID)
 }
 
 // termSafe keeps archive text from controlling the terminal: control

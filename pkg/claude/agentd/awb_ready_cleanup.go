@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
 // awb_ready_cleanup.go is the housekeeping half of AWB ready polling: what
@@ -211,7 +212,7 @@ func (w awbReadyWorker) branchMergedAt(ctx context.Context, branch string, pr aw
 		return "", "the branch no longer exists"
 	}
 	if pr.Merged && strings.EqualFold(pr.HeadRef, branch) &&
-		strings.EqualFold(pr.HeadOID, tip) && isProtectedBranchName(pr.BaseRef) {
+		strings.EqualFold(pr.HeadOID, tip) && worktree.IsProtectedBranch(pr.BaseRef) {
 		return tip, "the merged pull request merged this exact commit into " + pr.BaseRef
 	}
 	// The same check the closure itself was decided by, so the branch verdict is

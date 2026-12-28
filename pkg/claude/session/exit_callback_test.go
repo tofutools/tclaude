@@ -1085,7 +1085,7 @@ func TestExitLaunchGeneration_RNGDegradationStillResetsPredecessorAuthority(t *t
 	t.Cleanup(func() { exitRandomRead = previousRead })
 	generation := newExitLaunchGeneration("spwn-degraded", "tmux-degraded")
 	require.NotEqual(t, predecessor, generation)
-	require.True(t, validCallbackHex(generation, 32))
+	require.True(t, db.IsLowerHex(generation, 32))
 	require.NoError(t, SaveSessionStateForLaunch(&SessionState{
 		ID: "spwn-degraded", TmuxSession: "tmux-degraded", ConvID: "conv-degraded",
 		Status: StatusWorking, Created: time.Now(),

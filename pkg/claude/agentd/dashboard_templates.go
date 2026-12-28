@@ -32,33 +32,17 @@ import "net/http"
 // The literal `from-group` / `instantiate` / `deploy` segments are more
 // specific than the {name} wildcard, so the mux picks them unambiguously.
 func registerDashboardTemplateRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/api/templates", dashboardTemplatesRoute(handleTemplates))
-	mux.HandleFunc("POST /api/templates/from-group", dashboardTemplatesRoute(handleTemplateFromGroup))
-	mux.HandleFunc("POST /api/templates/import", dashboardTemplatesRoute(handleTemplateImport))
-	mux.HandleFunc("POST /api/templates/{name}/instantiate", dashboardTemplatesRoute(handleTemplateInstantiate))
-	mux.HandleFunc("POST /api/templates/{name}/deploy", dashboardTemplatesRoute(handleTemplateDeploy))
-	mux.HandleFunc("POST /api/templates/{name}/reinforce", dashboardTemplatesRoute(handleTemplateReinforce))
-	mux.HandleFunc("GET /api/templates/{name}/export", dashboardTemplatesRoute(handleTemplateExport))
-	mux.HandleFunc("/api/templates/{name}", dashboardTemplatesRoute(handleTemplateByName))
+	mux.HandleFunc("/api/templates", dashboardHumanRoute(handleTemplates))
+	mux.HandleFunc("POST /api/templates/from-group", dashboardHumanRoute(handleTemplateFromGroup))
+	mux.HandleFunc("POST /api/templates/import", dashboardHumanRoute(handleTemplateImport))
+	mux.HandleFunc("POST /api/templates/{name}/instantiate", dashboardHumanRoute(handleTemplateInstantiate))
+	mux.HandleFunc("POST /api/templates/{name}/deploy", dashboardHumanRoute(handleTemplateDeploy))
+	mux.HandleFunc("POST /api/templates/{name}/reinforce", dashboardHumanRoute(handleTemplateReinforce))
+	mux.HandleFunc("GET /api/templates/{name}/export", dashboardHumanRoute(handleTemplateExport))
+	mux.HandleFunc("/api/templates/{name}", dashboardHumanRoute(handleTemplateByName))
 	// Bundled starter task forces (JOH-246) — loopback twins of /v1/starters,
 	// so the dashboard's templates overlay can offer "install a starter" too.
-	mux.HandleFunc("GET /api/starters", dashboardTemplatesRoute(handleStarters))
-	mux.HandleFunc("GET /api/starters/{name}", dashboardTemplatesRoute(handleStarterByName))
-	mux.HandleFunc("POST /api/starters/{name}/install", dashboardTemplatesRoute(handleStarterInstall))
-}
-
-// dashboardTemplatesRoute adapts a shared /v1 template handler into a
-// cookie-authed /api handler: it runs the dashboard cookie/Origin auth,
-// then hands the handler a synthetic human peer so the inner
-// requirePermission treats the cookie-authed dashboard caller as the
-// human. The {name} path wildcard survives asDashboardHumanPeer (it
-// only swaps the request context), so the shared handler's
-// r.PathValue("name") still resolves.
-func dashboardTemplatesRoute(fn func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !checkDashboardAuth(w, r) {
-			return
-		}
-		fn(w, asDashboardHumanPeer(r))
-	}
+	mux.HandleFunc("GET /api/starters", dashboardHumanRoute(handleStarters))
+	mux.HandleFunc("GET /api/starters/{name}", dashboardHumanRoute(handleStarterByName))
+	mux.HandleFunc("POST /api/starters/{name}/install", dashboardHumanRoute(handleStarterInstall))
 }

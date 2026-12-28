@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
-	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -70,46 +69,7 @@ func sandboxImplementationUnavailable(msg string) *spawnFailure {
 var tclaudeLayerHostAvailability = session.TclaudeLayerHostAvailability
 var tclaudeLayerServerHostAvailability = session.TclaudeLayerServerHostAvailability
 
-// validateSandboxImplementationForHarness normalizes a sandbox-implementation
-// value and gates it on the harness through the capability path
-// (session.ValidateTclaudeLayerHarness), never a harness-name switch here.
-//
-// Blank in, blank out. "" must stay unset rather than normalizing to
-// harness-builtin: unset falls through to the next precedence tier, whereas an
-// explicit harness-builtin PINS the legacy implementation so a lower tier
-// cannot flip it. Collapsing the two would turn every profile that never
-// mentioned the field into one that pins it.
-//
-// Host availability is deliberately NOT checked here. This function runs at
-// profile-save time as well as at launch, and authoring a profile that pins
-// tclaude-layer before bwrap is installed is legitimate; the host gate belongs
-// on the launch.
-func validateSandboxImplementationForHarness(h *harness.Harness, raw string) (string, error) {
-	implementation, err := sandboxpolicy.NormalizeImplementation(raw)
-	if err != nil {
-		return "", err
-	}
-	// Only a SET harness-builtin value is a claim that the harness owns a real
-	// OS sandbox. Blank stays unset and continues through the profile tiers
-	// exactly as before; OpenCode then uses its command filter + warning.
-	if strings.TrimSpace(raw) != "" &&
-		implementation == sandboxpolicy.ImplementationHarnessBuiltin {
-		if err := harness.ValidateHarnessBuiltinOSSandbox(h); err != nil {
-			return "", err
-		}
-	}
-	if implementation.UsesTclaudeLayer() {
-		if err := session.ValidateTclaudeLayerHarness(h.Name); err != nil {
-			return "", err
-		}
-	}
-	if strings.TrimSpace(raw) == "" {
-		return "", nil
-	}
-	return string(implementation), nil
-}
-
-// validateAssignedSandboxImplementation is validateSandboxImplementationForHarness
+// validateAssignedSandboxImplementation is session.ValidateSandboxImplementation
 // for a REASSIGNMENT of an existing agent, and differs on exactly one point: it
 // does not treat harness-builtin as a claim that the harness owns a real OS
 // sandbox.
@@ -254,7 +214,7 @@ func sandboxImplementationPostureFailure(
 // carry.
 //
 // An unparsable value is NOT an outer layer. Every caller has already run the
-// value through validateSandboxImplementationForHarness and refused a bad one,
+// value through session.ValidateSandboxImplementation and refused a bad one,
 // so this arm is unreachable in practice — and if it ever became reachable,
 // reading garbage as "confined" would silence exactly the warnings that exist
 // for an unconfined launch.

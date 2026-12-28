@@ -150,7 +150,7 @@ func SetSessionExitLaunchGeneration(sessionID, generation string) error {
 	if err := validateExitIdentifier("session_id", sessionID, 128); err != nil {
 		return err
 	}
-	if !isLowerHex(generation, 32) {
+	if !IsLowerHex(generation, 32) {
 		return fmt.Errorf("invalid exit callback generation")
 	}
 	d, err := Open()
@@ -180,7 +180,7 @@ func SetSessionExitLaunchBinding(sessionID, generation, tokenHash, paneID string
 	if err := validateExitIdentifier("session_id", sessionID, 128); err != nil {
 		return err
 	}
-	if !isLowerHex(generation, 32) || !isLowerHex(tokenHash, 64) || !validPaneID(paneID) {
+	if !IsLowerHex(generation, 32) || !IsLowerHex(tokenHash, 64) || !ValidPaneID(paneID) {
 		return fmt.Errorf("invalid exit callback binding")
 	}
 	d, err := Open()
@@ -210,7 +210,7 @@ func ClearSessionExitLaunchBinding(sessionID, generation string) error {
 	if err := validateExitIdentifier("session_id", sessionID, 128); err != nil {
 		return err
 	}
-	if !isLowerHex(generation, 32) {
+	if !IsLowerHex(generation, 32) {
 		return fmt.Errorf("invalid exit callback generation")
 	}
 	d, err := Open()
@@ -886,7 +886,7 @@ func recentExitIntent(at dbTimestamp, now time.Time) bool {
 }
 
 func consumeExitCallback(tx *sql.Tx, sessionID string, m exitSessionMeta, auth ExitCallbackAuth) error {
-	if !isLowerHex(auth.Generation, 32) || !isLowerHex(auth.TokenHash, 64) || !validPaneID(auth.PaneID) {
+	if !IsLowerHex(auth.Generation, 32) || !IsLowerHex(auth.TokenHash, 64) || !ValidPaneID(auth.PaneID) {
 		return fmt.Errorf("%w: invalid proof", ErrExitCallbackRejected)
 	}
 	if m.CallbackUsedAt.valid || m.CallbackGeneration == "" || m.CallbackTokenHash == "" || m.CallbackPaneID == "" ||
@@ -923,7 +923,7 @@ func validateExitObservation(o *AgentExitObservation) error {
 			return err
 		}
 	}
-	if o.PaneID != "" && !validPaneID(o.PaneID) {
+	if o.PaneID != "" && !ValidPaneID(o.PaneID) {
 		return fmt.Errorf("invalid pane id")
 	}
 	if !validExitObserver(o.Observer) || !validExitCause(o.CauseKind) {
@@ -936,7 +936,7 @@ func validateExitObservation(o *AgentExitObservation) error {
 		o.LaunchPhase != AgentExitLaunchPhasePreHarness && o.LaunchPhase != AgentExitLaunchPhaseUnverified {
 		return fmt.Errorf("invalid launch phase")
 	}
-	if o.ExpectedGeneration != "" && !isLowerHex(o.ExpectedGeneration, 32) {
+	if o.ExpectedGeneration != "" && !IsLowerHex(o.ExpectedGeneration, 32) {
 		return fmt.Errorf("invalid expected launch generation")
 	}
 	if o.ExitCode != nil && (*o.ExitCode < 0 || *o.ExitCode > 255) {
@@ -1140,9 +1140,11 @@ func validObservedState(v string) bool {
 	}
 }
 func validEventID(v string) bool {
-	return strings.HasPrefix(v, "evt_") && len(v) == 28 && isLowerHex(strings.TrimPrefix(v, "evt_"), 24)
+	return strings.HasPrefix(v, "evt_") && len(v) == 28 && IsLowerHex(strings.TrimPrefix(v, "evt_"), 24)
 }
-func validPaneID(v string) bool {
+
+// ValidPaneID reports whether v is a tmux pane id: % and up to 11 digits.
+func ValidPaneID(v string) bool {
 	if len(v) < 2 || len(v) > 12 || v[0] != '%' {
 		return false
 	}
@@ -1172,7 +1174,9 @@ func asciiToken(v, extra string) bool {
 	}
 	return true
 }
-func isLowerHex(v string, n int) bool {
+
+// IsLowerHex reports whether v is exactly n lower-case hex digits.
+func IsLowerHex(v string, n int) bool {
 	if len(v) != n {
 		return false
 	}

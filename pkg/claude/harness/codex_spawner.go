@@ -375,13 +375,6 @@ func codexReasoningEffort(model, effort string) string {
 	return effort // low / medium / high / xhigh (and GPT-5.6 max) map 1:1
 }
 
-// CodexShellEnvironmentArgs pins per-launch gateway variables just as authored
-// shell environment values are pinned. These settings survive shell snapshots
-// and restrictive inheritance without widening any other environment policy.
-func CodexShellEnvironmentArgs(environment map[string]string) string {
-	return codexShellEnvironmentArgs(environment)
-}
-
 // CodexHTTPProxyEnvironmentMarker is a compile-time argument slot, replaced by
 // the launch gateway only at offsets recorded by the trusted command builder.
 const CodexHTTPProxyEnvironmentMarker = "__tclaude_http_proxy_codex_environment__"

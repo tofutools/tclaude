@@ -344,11 +344,6 @@ func DaemonDelete(path string, out any) error {
 	return daemonReq(http.MethodDelete, path, nil, out, DaemonOpts{})
 }
 
-// DaemonPatch performs a PATCH with a JSON body.
-func DaemonPatch(path string, in, out any) error {
-	return daemonReq(http.MethodPatch, path, in, out, DaemonOpts{})
-}
-
 // HumanTokenHeader / HumanTokenEnvVar mirror agentd's humanTokenHeader /
 // humanTokenEnvVar — the `agent` package cannot import `agentd` (import
 // cycle), so the strings are duplicated here. Keep them in sync.

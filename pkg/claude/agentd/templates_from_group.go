@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 // handleTemplateFromGroup snapshots a live group's structure into a
@@ -575,7 +576,7 @@ func dropLaunchFieldsForeignToHarness(out *db.SpawnProfile) *snapshotFieldDrop {
 		}
 	}
 	if out.SandboxImplementation != "" {
-		if _, err := validateSandboxImplementationForHarness(h, out.SandboxImplementation); err != nil {
+		if _, err := session.ValidateSandboxImplementation(h, out.SandboxImplementation); err != nil {
 			out.SandboxImplementation = ""
 			dropped = append(dropped, "sandbox_implementation")
 		}

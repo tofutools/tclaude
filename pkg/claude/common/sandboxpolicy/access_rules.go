@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1515,8 +1516,8 @@ func MergeAccessNotices(existing []AccessNotice, additions ...AccessNotice) []Ac
 				current.Reason == addition.Reason &&
 				current.Effect == addition.Effect &&
 				current.Detail == addition.Detail &&
-				slicesEqualInts(current.Entries, addition.Entries) &&
-				slicesEqualStrings(current.Tiers, addition.Tiers) {
+				slices.Equal(current.Entries, addition.Entries) &&
+				slices.Equal(current.Tiers, addition.Tiers) {
 				duplicate = true
 				break
 			}
@@ -1572,30 +1573,6 @@ func ReplaceAccessLaunchNotices(
 		return []AccessNotice{}
 	}
 	return out
-}
-
-func slicesEqualInts(a, b []int) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func slicesEqualStrings(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
 }
 
 // UnconfinedAccessRulesNotice reports the disclosure owed when an

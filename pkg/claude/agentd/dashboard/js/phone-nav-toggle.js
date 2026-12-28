@@ -18,9 +18,6 @@ import { dashPrefs } from './prefs.js';
 
 const html = htm.bind(h);
 
-// NAV_KINDS are the views with a toggle.
-export const NAV_KINDS = ['terminal', 'mail'];
-
 const prefKey = (kind) => `tclaude.dash.phone.nav.${kind}`;
 
 // shown holds each kind's choice, read from the prefs on first use.

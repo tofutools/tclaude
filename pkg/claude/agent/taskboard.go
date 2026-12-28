@@ -13,6 +13,7 @@ import (
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -214,26 +215,12 @@ func printTaskboardLimit(stdout io.Writer, t taskboardTask) {
 	full += ")"
 	switch l.Action {
 	case "queued":
-		fmt.Fprintf(stdout, "  queued: %s; %s in line, it goes in when a slot frees\n", full, taskboardOrdinal(l.Position))
+		fmt.Fprintf(stdout, "  queued: %s; %s in line, it goes in when a slot frees\n", full, clcommon.Ordinal(l.Position))
 	case "warned":
 		fmt.Fprintf(stdout, "  warning: %s; let in over the limit\n", full)
 	case "over":
 		fmt.Fprintf(stdout, "  over the limit: %s\n", full)
 	}
-}
-
-func taskboardOrdinal(n int) string {
-	suffix := "th"
-	switch {
-	case n%100 >= 11 && n%100 <= 13:
-	case n%10 == 1:
-		suffix = "st"
-	case n%10 == 2:
-		suffix = "nd"
-	case n%10 == 3:
-		suffix = "rd"
-	}
-	return fmt.Sprintf("%d%s", n, suffix)
 }
 
 // taskboardEpicProgress counts an epic's children; Total leaves the dropped

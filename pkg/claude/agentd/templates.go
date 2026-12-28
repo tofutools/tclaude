@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -344,17 +346,6 @@ func availableHint(kind string, names []string) string {
 	return fmt.Sprintf("known %s: %s", kind, strings.Join(names, ", "))
 }
 
-// sortedStringSet returns a set's keys in stable ascending order — used to list
-// the roster agent names a work_pattern step may route to.
-func sortedStringSet(set map[string]bool) []string {
-	out := make([]string, 0, len(set))
-	for k := range set {
-		out = append(out, k)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // buildTemplateFromJSON validates a wire-shape template and converts it
 // to a db.GroupTemplate. It returns a non-nil *spawnFailure (reused as
 // a generic "bad request" carrier) on the first validation problem so
@@ -522,7 +513,7 @@ func buildTemplateFromJSON(body templateJSON) (*db.GroupTemplate, *spawnFailure)
 	for i, e := range body.WorkPattern {
 		sendTo := strings.TrimSpace(e.SendTo)
 		if sendTo != "all" && !seenNames[sendTo] {
-			targets := append([]string{`"all"`}, sortedStringSet(seenNames)...)
+			targets := append([]string{`"all"`}, slices.Sorted(maps.Keys(seenNames))...)
 			return nil, &spawnFailure{http.StatusBadRequest, "invalid_arg",
 				fmt.Sprintf("work_pattern step #%d: send_to %q must be \"all\" (broadcast) or one of the "+
 					"roster agent names — valid targets: %s", i+1, sendTo, strings.Join(targets, ", "))}

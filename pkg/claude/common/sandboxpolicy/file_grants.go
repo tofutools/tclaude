@@ -58,17 +58,6 @@ func IsFileGrant(grant FilesystemGrant) bool {
 	return grant.Kind == GrantKindFile || IsFileGrantPath(grant.Path)
 }
 
-// HasFileGrant reports whether any rule in a set names a regular file, so a
-// capability gate can decide before a caller starts rendering.
-func HasFileGrant(grants []FilesystemGrant) bool {
-	for _, grant := range grants {
-		if IsFileGrant(grant) {
-			return true
-		}
-	}
-	return false
-}
-
 // FileGrantPaths returns the host paths of the rules that name a regular file,
 // in the order they appear. Disclosure surfaces use it to say WHICH rules a
 // launch could not enforce instead of only how many.

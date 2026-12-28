@@ -55,13 +55,6 @@ func UnarchiveGroupTask(id, actor string) (*GroupTask, error) {
 	})
 }
 
-// ArchiveDoneGroupTasks archives a group's done tasks not yet archived that
-// were closed before closedBefore (zero: all of them), and returns their
-// ids.
-func ArchiveDoneGroupTasks(groupID int64, closedBefore time.Time, actor string) ([]string, error) {
-	return ArchiveClosedGroupTasks(groupID, []string{GroupTaskDone}, closedBefore, actor)
-}
-
 // ArchiveClosedGroupTasks archives a group's closed tasks in the given
 // statuses (done, dropped or both) not yet archived that were closed before
 // closedBefore (zero: all of them), and returns their ids, oldest first.

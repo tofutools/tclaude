@@ -93,14 +93,7 @@ func ParseForkSet(s string) ForkSet {
 
 // Encode serialises the ledger; an empty one is "".
 func (set ForkSet) Encode() string {
-	if len(set) == 0 {
-		return ""
-	}
-	b, err := json.Marshal(set)
-	if err != nil {
-		return ""
-	}
-	return string(b)
+	return encodeSet(set)
 }
 
 // Note records an event from the fork: its status, and its name and pid when

@@ -60,11 +60,6 @@ export function openGroupCloneModal(groupName, placement = null, node = '') {
   return openUnifiedGroupCloneModal(groupName, placement, node);
 }
 
-export function groupDefaultContext(groupName) {
-  const group = (lastSnapshot?.groups || []).find((item) => item.name === groupName);
-  return group?.default_context || '';
-}
-
 // Static dashboard triggers are outside the island. Everything after the click
 // is rendered and handled by Preact.
 export function bindTemplatesUI() {
@@ -88,5 +83,3 @@ export function bindGroupImportModal() {
   document.querySelector('#snapshots-open')?.addEventListener('click', () => openSnapshots());
   bindPAFDrop({ open: openGroupImport, refuse: () => refuseInPeerView('Import') });
 }
-
-

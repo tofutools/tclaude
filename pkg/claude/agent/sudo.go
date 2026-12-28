@@ -1,7 +1,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -145,7 +144,7 @@ func runSudoRequest(p *sudoRequestParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeJSONIndentSudo(stdout, resp)
+		return writeJSONTo(stdout, resp)
 	}
 	if len(resp.Grants) == 0 {
 		fmt.Fprintln(stderr, "No grants landed.")
@@ -205,7 +204,7 @@ func runSudoLs(p *sudoLsParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	if p.JSON {
-		return writeJSONIndentSudo(stdout, rows)
+		return writeJSONTo(stdout, rows)
 	}
 	return renderSudoGrants(rows, stdout)
 }
@@ -348,13 +347,4 @@ func runSudoRevoke(p *sudoRevokeParams, stdin io.Reader, stdout, stderr io.Write
 		return rcOK
 	}
 	return rcInvalidArg
-}
-
-func writeJSONIndentSudo(w io.Writer, v any) int {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
-		return rcIOFailure
-	}
-	return rcOK
 }

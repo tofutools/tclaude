@@ -405,7 +405,7 @@ func planOneCodexHookTrust(data []byte, entry codexHookTrustEntry) (bool, []byte
 	if err != nil {
 		return false, nil, err
 	}
-	lines, sep := splitConfigLines(data)
+	lines, sep := SplitConfigLines(data)
 	structural := tomlStructuralLines(lines)
 	wantTable := "hooks.state." + tomlQuote(entry.Key)
 	header := "[" + wantTable + "]"
@@ -433,7 +433,7 @@ func planOneCodexHookTrust(data []byte, entry codexHookTrustEntry) (bool, []byte
 			out = append(out, "")
 		}
 		out = append(out, header, wantLine)
-		return true, joinConfigLines(out, sep), nil
+		return true, JoinConfigLines(out, sep), nil
 	}
 
 	bodyEnd := len(lines)
@@ -468,7 +468,7 @@ func planOneCodexHookTrust(data []byte, entry codexHookTrustEntry) (bool, []byte
 		out := append([]string{}, lines[:hdrIdx+1]...)
 		out = append(out, wantLine)
 		out = append(out, lines[hdrIdx+1:]...)
-		return true, joinConfigLines(out, sep), nil
+		return true, JoinConfigLines(out, sep), nil
 	}
 	if tomlStringValueIs(lines[hashIdx], entry.Hash) {
 		return false, data, nil
@@ -477,7 +477,7 @@ func planOneCodexHookTrust(data []byte, entry codexHookTrustEntry) (bool, []byte
 	out := append([]string{}, lines[:hashIdx]...)
 	out = append(out, indent+wantLine)
 	out = append(out, lines[hashIdx+1:]...)
-	return true, joinConfigLines(out, sep), nil
+	return true, JoinConfigLines(out, sep), nil
 }
 
 func parseCodexTOML(data []byte) (map[string]any, error) {
