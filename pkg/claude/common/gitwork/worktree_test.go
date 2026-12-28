@@ -536,3 +536,40 @@ func TestAddWorktree_settingsWrittenMeanwhile(t *testing.T) {
 	assert.NoDirExists(t, filepath.Join(added.Path, "b"))
 	w.clean(added.Path)
 }
+
+// The operator's switch leaves git as it is.
+func TestAddWorktree_withoutAsking(t *testing.T) {
+	w := newWorldWithDB(t)
+	seen := filepath.Join(w.repo, ".git", "seen")
+	w.write("repo/.gitattributes", "*.up filter=up\n", 0o644)
+	w.write("repo/z.up", "text\n", 0o644)
+	w.commit()
+	w.git("config", "filter.up.smudge", "tr a-z A-Z; echo '%f'")
+	hook := filepath.Join(w.repo, ".git", "hooks", "post-checkout")
+	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\necho \"$0\" > '"+seen+"'\n", 0o755)
+	t.Setenv("TCLAUDE_PRIVATE", "ours")
+
+	added := w.add("asks", "main")
+	assert.Len(t, added.LeftOut, 2)
+	require.NoError(t, db.SetGitProgramsWithoutAsking(true, time.Now()))
+	added = w.add("runs", "main")
+	assert.Empty(t, added.LeftOut)
+	assert.Empty(t, added.Failed)
+	assert.Equal(t, "TEXT\nz.up\n", w.read("runs/z.up"))
+	assert.Equal(t, hook+"\n", w.read("repo/.git/seen"), "from its own place")
+
+	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\necho \"private:$TCLAUDE_PRIVATE\"\nexit 4\n", 0o755)
+	added = w.add("fails", "main")
+	require.Len(t, added.Failed, 1)
+	assert.Equal(t, 4, added.Failed[0].ExitCode)
+	assert.Contains(t, added.Failed[0].Output, "private:\n")
+	w.git("config", "filter.up.smudge", "echo secret >&2; false")
+	w.git("config", "filter.up.required", "true")
+	_, err := AddWorktree(context.Background(), w.new("none", "main"))
+	require.ErrorContains(t, err, "fatal: ")
+	assert.NotContains(t, err.Error(), "echo secret\n")
+	assert.NoFileExists(t, filepath.Join(w.root, "none", ".git"))
+
+	require.NoError(t, db.SetGitProgramsWithoutAsking(false, time.Now()))
+	assert.Len(t, w.add("asks-again", "main").LeftOut, 2)
+}
