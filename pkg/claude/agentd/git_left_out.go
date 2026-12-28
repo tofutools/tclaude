@@ -18,7 +18,7 @@ func gitLeftOutFor(r *http.Request, notes []gitallow.Note) agentwire.GitLeftOut 
 		return agentwire.GitLeftOut{Count: len(notes)}
 	}
 	out := agentwire.GitLeftOut{Programs: notes}
-	if base := strings.TrimRight(need.Mail.DashboardURL(), "/"); base != "" {
+	if base := strings.TrimRight(popupBaseURL, "/"); base != "" {
 		out.AllowURL = base + "/config/git"
 	}
 	return out
