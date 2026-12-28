@@ -7,6 +7,12 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
+// SandboxProfilesDisabled reports launch modes whose explicit contract omits
+// every tclaude sandbox-profile tier. Codex danger-full-access uses the raw
+// --sandbox opt-out, which cannot be combined with the managed permission
+// profile that renders filesystem rules. An explicit implementation=off is a
+// harness-neutral opt-out and therefore omits every sandbox-profile tier,
+// including for OpenCode.
 func SandboxProfilesDisabled(
 	harnessName, harnessBuiltinMode string,
 	sandboxImplementation ...string,

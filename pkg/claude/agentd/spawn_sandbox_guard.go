@@ -594,15 +594,9 @@ func planSandboxProfileAccessForLaunch(
 	return append(notices, launchNotices...), nil
 }
 
-// sandboxProfilesDisabled reports launch modes whose explicit contract omits
-// every tclaude sandbox-profile tier. Codex danger-full-access uses the raw
-// --sandbox opt-out, which cannot be combined with the managed permission
-// profile that renders filesystem rules. An explicit implementation=off is a
-// harness-neutral opt-out and therefore omits every sandbox-profile tier,
-// including for OpenCode.
 // sandboxProfileTierInert reports whether a resolved sandbox profile will fail
 // to confine the launch — either because the mode omits the profile tiers
-// outright (sandboxProfilesDisabled) or because the implementation stands the
+// outright (core.SandboxProfilesDisabled) or because the implementation stands the
 // OS boundary down while still composing them.
 //
 // The distinction matters because sandboxProfilesDisabled answers a

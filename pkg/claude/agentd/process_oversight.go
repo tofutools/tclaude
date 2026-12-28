@@ -47,7 +47,7 @@ const processEscalationRole = "escalation"
 const processOversightActor = "tclaude:oversight"
 
 // processOverseer names a run's overseer. Ref is "agent:<id>" or
-// processOwnerOperator; Via says why it is the overseer: set (on the run),
+// core.ProcessOwnerOperator; Via says why it is the overseer: set (on the run),
 // lead (the group's lead) or starter (whoever started the run).
 type processOverseer struct {
 	Ref     string

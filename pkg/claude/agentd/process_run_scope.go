@@ -112,7 +112,7 @@ func authorizeProcessRunCreate(w http.ResponseWriter, r *http.Request, request p
 	}
 }
 
-// resolveProcessRunScopeGroup resolves a group name or id. resolveGroupToken
+// resolveProcessRunScopeGroup resolves a group name or id. core.ResolveGroupToken
 // reports an unknown group as an error, so a miss answers 404.
 func resolveProcessRunScopeGroup(w http.ResponseWriter, ref string) (*db.AgentGroup, bool) {
 	g, err := core.ResolveGroupToken(ref)
@@ -153,7 +153,7 @@ func processRunListFilter(w http.ResponseWriter, r *http.Request) (db.ProcessRun
 	var filter db.ProcessRunFilter
 	query := r.URL.Query()
 	if ref := strings.TrimSpace(query.Get("group")); ref != "" {
-		// A miss and a lookup failure both answer 404: resolveGroupToken
+		// A miss and a lookup failure both answer 404: core.ResolveGroupToken
 		// reports an unknown group as an error. A numeric id is taken as-is,
 		// so a deleted group's orphaned runs stay findable.
 		g, err := core.ResolveGroupToken(ref)

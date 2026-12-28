@@ -506,7 +506,7 @@ func finishRetiredConv(convID string, shutdown, deleteWorktree bool, wt agentWor
 type retireStatusFilter map[string]bool
 
 // validRetireStatuses is the closed vocabulary of ?status= tokens — the
-// outputs of normalizeMemberStatus. Kept in sync with that switch: an
+// outputs of core.NormalizeMemberStatus. Kept in sync with that switch: an
 // unknown token is rejected rather than silently matching nobody.
 var validRetireStatuses = map[string]bool{
 	"offline": true, "idle": true, "working": true, "awaiting": true, "error": true,

@@ -45,7 +45,7 @@ func processCmd() *cobra.Command {
 }
 
 // processPhaseView / processTransitionView / processStateView mirror the
-// daemon's wire shape (agentd/process.go).
+// daemon's wire shape (agentd/group_phases.go).
 type processPhaseView struct {
 	Name     string   `json:"name"`
 	Roles    []string `json:"roles"`

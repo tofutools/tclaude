@@ -237,7 +237,7 @@ type processGroupContext struct {
 	// (tcl-8o4rjj).
 	Processes []core.ProcessGroupProcess `json:"processes"`
 	// Drawing boards and Pages are the group's other collab resources, listed to the
-	// operator only (process_group_resources.go).
+	// operator only (group_resources_pages.go).
 	DrawingBoards []core.ProcessGroupDrawingBoard `json:"drawingBoards,omitempty"`
 	Pages         []core.ProcessGroupPage         `json:"pages,omitempty"`
 }
@@ -301,7 +301,7 @@ func handleProcessContext(w http.ResponseWriter, r *http.Request) {
 type processContextVisible struct {
 	all bool
 	// human is the operator: only it is listed groups' drawing boards and pages
-	// (process_group_resources.go). An agent granted process.runs.read sees
+	// (group_resources_pages.go). An agent granted process.runs.read sees
 	// every run (all), not every resource.
 	human   bool
 	groups  map[int64]bool

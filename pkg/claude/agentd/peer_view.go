@@ -246,13 +246,13 @@ func peerViewRules() map[string]peerViewRule {
 	rules["POST /api/teleport-subscription"] = peerViewRule{feature: "agents.teleport.credentials", publicRead: true, write: servePeerTeleportSubscription}
 	// The fleet brief, under an instance grant (fleet.go).
 	rules["GET /api/fleet"] = peerViewRule{feature: "fleet", requires: PermFleetRead, serve: servePeerFleet}
-	// Process runs (process_peer_runs.go): reads under the instance grant,
+	// Process runs (peer_process_runs.go): reads under the instance grant,
 	// redacted; a start under its group or member grant, owned by the peer.
 	rules["GET /v1/process/runs"] = peerViewRule{feature: "process.runs", requires: PermProcessRunsRead, serve: servePeerProcessRuns}
 	rules["POST /v1/process/runs"] = peerViewRule{feature: "process.runs.start", requires: PermProcessRunsStart, group: true, write: servePeerProcessRuns}
 	rules["GET /v1/process/runs/{id}"] = peerViewRule{feature: "process.runs", requires: PermProcessRunsRead, serve: servePeerProcessRunRead}
 	rules["GET /v1/process/runs/{id}/events"] = peerViewRule{feature: "process.runs", requires: PermProcessRunsRead, serve: servePeerProcessRunRead}
-	// Run manage verbs (process_peer_manage.go): on program-free runs only,
+	// Run manage verbs (peer_process_manage.go): on program-free runs only,
 	// pause excepted, with the peer recorded as the actor.
 	for _, pattern := range []string{
 		"POST /v1/process/runs/{id}/pause",
