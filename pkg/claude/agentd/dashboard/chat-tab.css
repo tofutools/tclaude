@@ -396,10 +396,14 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-tab[data-click-opens] .chat-post-foot:not(:has(.chat-thread-chip, .chat-sending, button:not(.chat-post-reply))) .chat-post-reply:focus-visible { position: absolute; bottom: 0; }
 .chat-post-tools .ui-btn { height: 20px; min-height: 0; padding-block: 0; line-height: 18px; white-space: nowrap; }
 .chat-scroll-content { container-type: inline-size; }
-@container (max-width: 640px) {
-  .chat-tool-words { font-size: 0; }
-  .chat-tool-words::after { content: attr(data-sign); font-size: 12px; }
-}
+/* The signs of what one can do with a post (chat-tab-post-signs.js). */
+.chat-post-sign { display: block; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.chat-post-sign:is([data-sign="done"], [data-sign="propose"]) { color: #3fb950; }
+.chat-post-sign[data-sign="task"] { color: var(--ui-on); }
+.chat-post-sign[data-sign="edit"] { color: var(--ui-warn-text); }
+.chat-post-sign[data-sign="delete"] { color: var(--ui-danger); }
+.chat-post-tools .chat-post-sign { height: 1lh; }
+.chat-post-menu-sign { display: inline-flex; flex: none; justify-content: center; width: 15px; color: var(--ui-muted-text); }
 .chat-edited { color: var(--ui-muted); font-size: 11.5px; }
 .chat-deleted { margin: 0; color: var(--ui-muted); font-style: italic; }
 

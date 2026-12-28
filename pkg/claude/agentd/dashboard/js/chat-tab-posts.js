@@ -15,12 +15,13 @@ import { HarnessCorner, ModelName } from './chat-tab-runs.js';
 import { postText } from './chat-tab-drafts.js';
 import { Ended, Settled, settledText } from './chat-tab-question.js';
 import { Choices, Sending, withPicks } from './chat-tab-choices.js';
-import { ReactIcon, Reactions } from './chat-tab-reactions.js';
+import { Reactions } from './chat-tab-reactions.js';
 import { PostFiles, PostLinks } from './chat-tab-files.js';
 import { DoneRun, FoldButton, FoldedPost, foldRuns, isLine, openRunFor, unfold, useChanging, useFold } from './chat-tab-folds.js';
 import { FoldArrow, flowOf, newestOf, noteReadTo, PlaceContext, ShortContext, useReading, useShort } from './chat-tab-short.js';
 import { toField } from './chat-tab-focus.js';
 import { asked, postEntries } from './chat-tab-post-menu.js';
+import { PostSign } from './chat-tab-post-signs.js';
 import { Proposed } from './chat-tab-propose.js';
 import { CodeBlock } from './chat-tab-code.js';
 import { ChatTextarea } from './chat-tab-textarea.js';
@@ -127,9 +128,6 @@ function EditPost({ post, writing, how, onClose }) {
   </div>`;
 }
 
-// Tool is one of a post's buttons: its words, or where there is little room its sign.
-const Tool = ({ words, sign, title = words, ...rest }) => html`<${Button} size="sm" aria-label=${words} title=${title} ...${rest}><span class="chat-tool-words" data-sign=${sign}>${words}</span><//>`;
-
 // StartFailed is tclaude's own entry that an agent could not be started. The rest of its text
 // is for agents: the command to try again, which here is a button while nobody else was started.
 function StartFailed({ post, time, found, onAgain }) {
@@ -194,9 +192,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         </button>${post.state.done && html` <${FoldButton} post=${post} />`}`}
         ${onThread && !post.thread && html`<${PRMarks} post=${post} onMore=${() => onThread(post.id)} />`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
-          ${buttons.map(({ key, icon, run, bar }) => (key === 'react' || key === 'task'
-            ? html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}>${key === 'react' ? html`<${ReactIcon} />` : icon}<//>`
-            : html`<${Tool} key=${key} class=${bar.class} words=${bar.words} sign=${bar.sign || icon} title=${bar.title} onClick=${run} />`))}
+          ${buttons.map(({ key, sign, run, bar }) => html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}><${PostSign} name=${sign} /><//>`)}
         </div>`}
       </div>
     </div>
