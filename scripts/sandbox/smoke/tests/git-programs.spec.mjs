@@ -110,11 +110,18 @@ test('a hook runs once it is allowed', async ({ page }) => {
 for (const repo of ['filter', 'script', 'all']) {
   test(`a filter runs once it is allowed: ${repo}`, async ({ page }) => {
     let { dialog, line } = await form(page, repo, 'one');
-    await expect(line).toContainText('filter.capitals.smudge');
+    await expect(line).toContainText('filter.capitals');
+    await expect(line).not.toContainText('smudge');
     await expect(line).not.toContainText('lfs');
     await start(page, dialog, repo, 'one');
     expect(words(repo, 'one')).toBe(`some words of ${repo}`);
     ({ dialog, line } = await form(page, repo, 'two'));
+    await line.getByRole('button', { name: 'Look and allow' }).click();
+    const box = page.locator('#git-program-modal'); // both lines on one page
+    await expect(box).toContainText('tr A-Z a-z');
+    await expect(box).toContainText(repo === 'script' ? 'sh tools/capitals.sh' : 'tr a-z A-Z');
+    if (repo === 'script') await shot(page, 'dialog-filter');
+    await box.getByRole('button', { name: 'Not now' }).click();
     await allow(page, line);
     await start(page, dialog, repo, 'two');
     expect(words(repo, 'two')).toBe(`SOME WORDS OF ${repo.toUpperCase()}`);
