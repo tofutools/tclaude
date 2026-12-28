@@ -118,6 +118,8 @@ func TestForWorktree_configuredHooks(t *testing.T) {
 	// The user's line, but the repository would say when it runs.
 	w.git("config", "--global", "hook.shared.command", "echo shared")
 	w.git("config", "hook.shared.event", "post-checkout")
+	w.git("config", "alias.hook", "!touch '"+filepath.Join(w.root, "seen")+"'") // git before 2.36 has no such command
+	defer func() { assert.NoFileExists(t, filepath.Join(w.root, "seen")) }()
 	if out, _ := exec.Command("git", "-C", w.repo, "hook", "list", "post-checkout").CombinedOutput(); strings.Contains(string(out), "usage:") {
 		assert.Empty(t, w.named(), "this git doesn't run them")
 		return
@@ -160,14 +162,18 @@ func TestForWorktree_filters(t *testing.T) {
 
 func TestForWorktree_whichFile(t *testing.T) {
 	w := newWorld(t)
-	for _, name := range []string{"tools/x", "x.sh", "5", "nice"} {
+	for _, name := range []string{"tools/x", "x.sh", "5", "nice", "sh"} {
 		w.write("repo/"+name, name, 0o755)
 	}
+	require.NoError(t, os.Symlink("x.sh", filepath.Join(w.repo, "link")))
 	w.write("repo/.gitattributes", "* filter=f\n", 0o644)
 	w.commit()
 	for line, file := range map[string]string{
-		`./tools/x "%f"`: "./tools/x", `tools/x '%f'`: "tools/x", "nice -n 5 tools/x": "tools/x", "sh x.sh %f": "x.sh",
-		"nice": "", "cat": "", `sh -c "tools/x"`: "",
+		`./tools/x "%f"`: "./tools/x", `tools/x '%f'`: "tools/x", "sh x.sh %f": "x.sh",
+		"/bin/sh tools/x 5": "tools/x", "python3.12 x.sh": "x.sh", "sh sh": "sh",
+		// Which one runs isn't sure, or isn't the one that could be shown.
+		"nice -n 5 tools/x": "", "sh link ./5": "", "./link ./5": "", "python3 -m tools ./5": "", "A=./5 tools/x": "", "make 5": "",
+		"nice": "", "cat": "", `sh -c "tools/x"`: "", "sh -e x.sh": "",
 	} {
 		w.git("config", "filter.f.smudge", line)
 		found := w.named()

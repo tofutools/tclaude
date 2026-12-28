@@ -50,6 +50,10 @@ has to name its work tree once, or tclaude makes no worktree of it:
 `git config core.worktree <path of the work tree>`. Linked worktrees and
 submodules say so by themselves.
 
+Your own global post-checkout hook (`core.hooksPath` in `~/.gitconfig`) runs for
+`tclaude worktree add` on your command line, not for worktrees that the daemon
+makes.
+
 ## Restoring a worktree
 
 ```bash

@@ -132,7 +132,7 @@ func RunAdd(branch, fromBranch, fromConv, path string, global, detached bool) er
 			return fmt.Errorf("failed to create worktree: %w", err)
 		}
 	} else {
-		added, err := AddWorktreeIn(gitInfo.RepoRoot, branch, baseBranch, worktreePath)
+		added, err := addWorktree(gitInfo.RepoRoot, branch, baseBranch, worktreePath, true)
 		if err != nil {
 			return err
 		}

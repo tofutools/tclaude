@@ -3,6 +3,7 @@ package gitwork
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path"
@@ -177,6 +178,7 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]configure
 		case ".command":
 			h.command, h.origin, h.theirs = s.Value, s.Origin, h.theirs || s.Theirs
 		case ".enabled":
+			h.theirs = h.theirs || (h.off && s.Theirs && isTrue(s.Value))
 			h.off = !isTrue(s.Value)
 		case ".event":
 			h.theirs = h.theirs || s.Theirs // who says when it runs, makes it run
@@ -192,6 +194,7 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]configure
 		if h.command == "" || h.off || !slices.Contains(h.events, event) {
 			continue
 		}
+		h.theirs = h.theirs || l.runsFileOfTheirs(ctx, h.command)
 		// With the event, as in a file's name: allowed for one, it isn't for another.
 		p := gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Hook, Name: event + " hook." + h.name + ".command",
 			Origin: l.origin(h.origin), Content: []byte(h.command)}
@@ -206,8 +209,22 @@ func (l *looked) configuredHooks(ctx context.Context, event string) ([]configure
 		return nil, nil
 	}
 	// An older git knows no such hooks, and doesn't run them.
-	if _, err := l.repository.Ask(ctx, "hook", "list", event); err != nil && strings.Contains(err.Error(), "exit status 129") {
-		return nil, nil
+	if known, err := l.gitIsAtLeast(ctx, 2, 54); err != nil || !known {
+		return nil, err
 	}
 	return programs, nil
+}
+
+// gitIsAtLeast asks for the version, and not whether git knows a command: one
+// that it doesn't know it looks for among the aliases, the repository's too.
+func (l *looked) gitIsAtLeast(ctx context.Context, major, minor int) (bool, error) {
+	said, err := l.repository.Ask(ctx, "version")
+	if err != nil {
+		return false, err
+	}
+	var is, sub int
+	if _, err := fmt.Sscanf(said, "git version %d.%d", &is, &sub); err != nil {
+		return false, fmt.Errorf("git says of its version %q", strings.TrimSpace(said))
+	}
+	return is > major || (is == major && sub >= minor), nil
 }

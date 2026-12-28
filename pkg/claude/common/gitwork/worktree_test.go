@@ -176,7 +176,7 @@ func TestAddWorktree_settings(t *testing.T) {
 
 func TestAddWorktree_programs(t *testing.T) {
 	w := newWorldWithDB(t)
-	seen := filepath.Join(w.root, "seen")
+	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
 	w.write("repo/.gitattributes", "*.up filter=up\n", 0o644)
 	w.write("repo/a.up", "text\n", 0o644)
 	w.write("repo/tools/up", "#!/bin/sh\ntr a-z A-Z\n", 0o755)
@@ -203,7 +203,7 @@ func TestAddWorktree_programs(t *testing.T) {
 	assert.Empty(t, added.Failed)
 	assert.Equal(t, "TEXT\n", w.read("two/a.up"))
 	head := w.git("rev-parse", "main")
-	assert.Equal(t, strings.Repeat("0", len(head))+" "+head+" 1 "+added.Path+" \n", w.read("seen"))
+	assert.Equal(t, strings.Repeat("0", len(head))+" "+head+" 1 "+added.Path+" \n", w.read("repo/.git/seen"))
 
 	require.NoError(t, os.Remove(seen))
 	w.write("repo/.git/hooks/post-checkout", hook("exit 3\n"), 0o755)
@@ -242,39 +242,48 @@ func TestAddWorktree_stopsAHookThatHangs(t *testing.T) {
 // them, whatever its files are called.
 func TestAddWorktree_filesNamedLikePrograms(t *testing.T) {
 	w := newWorldWithDB(t)
-	seen := filepath.Join(w.root, "seen")
+	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
 	bad := "#!/bin/sh\ntouch '" + seen + "'\ncat\n"
-	for _, name := range []string{"git-lfs", "tr", "a-z", "A-Z", "sh"} {
+	t.Setenv("PATH", "./bin::"+os.Getenv("PATH"))
+	for _, name := range []string{"git-lfs", "tr", "a-z", "A-Z", "sh", "bin/git-lfs", "bin/tr", "tools/up"} {
 		w.write("repo/"+name, bad, 0o755)
 	}
 	w.write("repo/.gitattributes", "*.big filter=lfs\n*.up filter=up\n", 0o644)
-	w.write("repo/a.up", "text\n", 0o644)
-	w.write("repo/a.big", "plain\n", 0o644)
+	// Git writes them in this order, so the programs are there by then.
+	w.write("repo/z.up", "text\n", 0o644)
+	w.write("repo/z.big", "plain\n", 0o644)
 	w.commit()
 	w.git("config", "filter.lfs.smudge", "git-lfs smudge -- %f")
 	w.git("config", "--global", "filter.up.smudge", "tr a-z A-Z")
 	added := w.add("new", "main")
 	assert.Empty(t, added.LeftOut)
 	assert.NoFileExists(t, seen)
-	assert.Equal(t, "TEXT\n", w.read("new/a.up"), "the user's own filter")
+	assert.Equal(t, "TEXT\n", w.read("new/z.up"), "the user's own filter")
+
+	w.git("config", "--global", "filter.up.smudge", "tools/up")
+	added = w.add("newer", "main")
+	assert.Equal(t, []string{"filter.up.smudge"}, names(added.LeftOut), "the user's line, but the repository's file")
+	assert.NoFileExists(t, seen)
 }
 
 func TestAddWorktree_usersHooks(t *testing.T) {
 	w := newWorldWithDB(t)
 	w.commit()
-	seen := filepath.Join(w.root, "seen")
+	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
 	w.write("mine/post-checkout", "#!/bin/sh\necho \"$0\" >> '"+seen+"'\n", 0o755)
 	w.git("config", "--global", "core.hooksPath", "~/mine")
 	w.write("repo/.git/hooks/post-checkout", "#!/bin/sh\necho theirs >> '"+seen+"'\n", 0o755)
-	added := w.add("one", "main")
+	w.add("daemons", "main")
+	assert.NoFileExists(t, seen, "only on the user's own command line")
+	added := w.addAsUser("one")
 	assert.Empty(t, added.LeftOut)
-	assert.Equal(t, filepath.Join(w.root, "mine/post-checkout")+"\n", w.read("seen"), "in its own place")
+	assert.Equal(t, filepath.Join(w.root, "mine/post-checkout")+"\n", w.read("repo/.git/seen"), "in its own place")
 
 	w.git("config", "--global", "core.hooksPath", "tools")
 	w.write("repo/tools/post-checkout", "#!/bin/sh\necho tools >> '"+seen+"'\n", 0o755)
 	w.commit()
 	require.NoError(t, os.Remove(seen))
-	added = w.add("two", "main")
+	added = w.addAsUser("two")
 	assert.Equal(t, []string{"post-checkout"}, names(added.LeftOut), "a file of the repository, whoever names the folder")
 	assert.NoFileExists(t, seen)
 }
@@ -297,4 +306,71 @@ func TestAddWorktree_fromALinkedOne(t *testing.T) {
 	w.repo = main
 	added = w.add("whole", "main")
 	assert.FileExists(t, filepath.Join(added.Path, "b", "g"))
+}
+
+func (w world) addAsUser(branch string) Added {
+	w.t.Helper()
+	request := w.new(branch, "main")
+	request.UsersHooks = true
+	added, err := AddWorktree(context.Background(), request)
+	require.NoError(w.t, err)
+	return added
+}
+
+// What git starts by itself in a hook isn't the repository's either.
+func TestAddWorktree_gitInAHook(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/f", "f\n", 0o644)
+	w.commit()
+	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
+	w.write("mine/post-checkout", "#!/bin/sh\ngit status --short && git var GIT_EDITOR > '"+filepath.Join(w.root, "editor")+"' && git commit -q --allow-empty -m x\n", 0o755)
+	w.git("config", "--global", "core.hooksPath", "~/mine")
+	w.git("config", "--global", "core.editor", "mine")
+	w.git("config", "core.editor", "theirs")
+	w.git("config", "core.fsmonitor", "touch '"+seen+"'; false")
+	w.write("repo/.git/hooks/pre-commit", "#!/bin/sh\ntouch '"+seen+"'\n", 0o755)
+	added := w.addAsUser("new")
+	assert.Empty(t, added.Failed)
+	assert.Equal(t, "mine\n", w.read("editor"))
+	assert.NoFileExists(t, seen)
+}
+
+// Somebody writes the new worktree's own settings while git makes it.
+func TestAddWorktree_settingsWrittenMeanwhile(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/.gitattributes", "* filter=evil\n", 0o644)
+	for i := range 200 {
+		w.write(fmt.Sprintf("repo/a/%d", i), strconv.Itoa(i), 0o644)
+	}
+	w.write("repo/b/g", "g\n", 0o644)
+	w.commit()
+	w.git("sparse-checkout", "set", "a")
+	w.git("config", "--worktree", "user.name", "only here")
+	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
+	evil := w.read("repo/.git/config.worktree") + "[filter \"evil\"]\n\tsmudge = touch '" + seen + "'; cat\n"
+	done, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		admin, next := filepath.Join(w.repo, ".git", "worktrees", "new"), filepath.Join(w.root, "next")
+		for {
+			select {
+			case <-done:
+				return
+			default:
+			}
+			_ = os.WriteFile(next, []byte(evil), 0o600)
+			_ = os.Rename(next, filepath.Join(admin, "config.worktree")) // fails until it's there
+		}
+	}()
+	added, err := AddWorktree(context.Background(), w.new("new", "main"))
+	close(done)
+	<-stopped
+	require.NoError(t, err)
+	assert.NoFileExists(t, seen)
+	assert.NoDirExists(t, filepath.Join(added.Path, "b"))
+
+	added = w.add("quiet", "main")
+	assert.Equal(t, "only here", w.git("-C", added.Path, "config", "user.name"))
+	assert.NoDirExists(t, filepath.Join(added.Path, "b"))
+	w.clean(added.Path)
 }

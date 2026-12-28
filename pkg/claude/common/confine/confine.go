@@ -175,6 +175,51 @@ func (f *Folder) OpenFile(names ...string) (*os.File, error) {
 	return file, nil
 }
 
+// OpenFolder opens a folder below this one, name by name, and follows no link.
+func (f *Folder) OpenFolder(names ...string) (*Folder, error) {
+	if len(names) == 0 {
+		return nil, errors.New("no folder named")
+	}
+	for _, name := range names {
+		if name != filepath.Base(name) || name == "." || name == ".." || name == "/" {
+			return nil, fmt.Errorf("%q isn't the name of a folder", name)
+		}
+	}
+	path := filepath.Join(append([]string{f.path}, names...)...)
+	file, err := openBelow(f.file, names)
+	if err != nil {
+		return nil, &os.PathError{Op: "open", Path: path, Err: err}
+	}
+	if info, err := file.Stat(); err != nil || !info.IsDir() {
+		_ = file.Close()
+		return nil, errors.Join(fmt.Errorf("%s isn't a folder", path), err)
+	}
+	return &Folder{file: file, path: path}, nil
+}
+
+// Root is this very folder for os.Root's calls, which don't leave it.
+func (f *Folder) Root() (*os.Root, error) {
+	path, err := f.RealPath()
+	if err != nil {
+		return nil, err
+	}
+	root, err := os.OpenRoot(path)
+	if err != nil {
+		return nil, err
+	}
+	is, err := root.Stat(".")
+	if err == nil {
+		var want os.FileInfo
+		if want, err = f.file.Stat(); err == nil && !os.SameFile(is, want) {
+			err = fmt.Errorf("%s has become another folder", path)
+		}
+	}
+	if err != nil {
+		return nil, errors.Join(err, root.Close())
+	}
+	return root, nil
+}
+
 // Edit changes a file directly in the folder as git changes its configuration:
 // the new content is written to <name>.lock, which keeps others out meanwhile and
 // then takes the file's place, with its mode. For a file that isn't there edit

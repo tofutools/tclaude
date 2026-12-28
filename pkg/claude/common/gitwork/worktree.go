@@ -2,7 +2,9 @@ package gitwork
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -24,6 +26,9 @@ type Worktree struct {
 	// NoTrack: the new branch follows none, whatever Base is.
 	NoTrack    bool
 	NoLockWait bool // see repogit.Own
+	// UsersHooks: the user's own post-checkout hooks run too, as with git. That's
+	// for their own command line; the daemon has never run them.
+	UsersHooks bool
 }
 
 // Added is a new worktree.
@@ -86,9 +91,11 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if err != nil {
 		return Added{}, err
 	}
-	usersHooks, err := l.usersHooks(ctx, "post-checkout")
-	if err != nil {
-		return Added{}, err
+	var usersHooks []usersHook
+	if w.UsersHooks {
+		if usersHooks, err = l.usersHooks(ctx, "post-checkout"); err != nil {
+			return Added{}, err
+		}
 	}
 	asked := slices.Clone(hooks)
 	for _, f := range l.filters {
@@ -111,11 +118,18 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		return Added{}, err
 	}
 	added.LeftOut, added.NotFetched = append(added.LeftOut, notes...), notFetched
-	target, err := makeTarget(w.Path)
+	if err := ctx.Err(); err != nil {
+		return Added{}, err
+	}
+	// From here on nobody's leaving stops it: a git that is stopped in between
+	// leaves the branch taken by a worktree that isn't there.
+	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), worktreeTime)
+	defer cancel()
+	target, parent, err := makeTarget(w.Path)
 	if err != nil {
 		return Added{}, err
 	}
-	defer func() { _ = target.Close() }()
+	defer func() { _ = errors.Join(target.Close(), parent.Close()) }()
 
 	args := []string{"worktree", "add"}
 	switch {
@@ -131,8 +145,11 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	}
 	if _, err := own.RunWith(ctx, repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true}, args...); err != nil {
 		// Git has emptied it, but for one that was stopped.
-		_ = os.RemoveAll(w.Path)
+		_ = parent.RemoveAll(filepath.Base(w.Path))
 		return Added{}, err
+	}
+	if err := l.giveWorktreeSettings(ctx, own, w.Path); err != nil {
+		slog.Warn("git: the new worktree doesn't have the settings of the one it's made from", "worktree", w.Path, "error", err)
 	}
 	if !w.NoTrack {
 		added.NoUpstream = own.GiveUpstream(ctx, w.Branch)
@@ -140,9 +157,9 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 
 	if l.commit != "" { // git runs none for a branch without a commit
 		args := []string{strings.Repeat("0", len(l.commit)), l.commit, "1"}
-		run := &copies{folder: filepath.Join(own.Dir, "hooks-run")}
+		run := &copies{folder: filepath.Join(own.Dir, "hooks-run"), env: l.hookEnv()}
 		for _, hook := range usersHooks {
-			if failed := hook.run(ctx, w.Path, args...); failed != nil {
+			if failed := hook.run(ctx, w.Path, run.env, args...); failed != nil {
 				added.Failed = append(added.Failed, *failed)
 			}
 		}
@@ -176,20 +193,26 @@ func existing(ctx context.Context, repository repogit.Repository, branch string)
 }
 
 // makeTarget makes the folder that git is to fill, and opens it: that very one
-// is where git may write.
-func makeTarget(path string) (*confine.Folder, error) {
+// is where git may write. parent is the folder it's in, to remove it from there.
+func makeTarget(path string) (target *confine.Folder, parent *os.Root, err error) {
 	if !filepath.IsAbs(path) {
-		return nil, fmt.Errorf("%s isn't an absolute path", path)
+		return nil, nil, fmt.Errorf("%s isn't an absolute path", path)
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	parent, err := confine.Open(filepath.Dir(path))
+	in, err := confine.Open(filepath.Dir(path))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer func() { _ = parent.Close() }()
-	return parent.MakeFolder(filepath.Base(path), 0o777)
+	defer func() { _ = in.Close() }()
+	if parent, err = in.Root(); err != nil {
+		return nil, nil, err
+	}
+	if target, err = in.MakeFolder(filepath.Base(path), 0o777); err != nil {
+		return nil, nil, errors.Join(err, parent.Close())
+	}
+	return target, parent, nil
 }
 
 // harmless are the settings of a repository by which git makes a work tree and
@@ -225,24 +248,21 @@ func notGiven(s repogit.Setting) bool {
 // give writes into our git directory what git needs of the settings: the user's,
 // those of the repository that are harmless, and the filters that may run.
 // allowed has an entry for each filter that was asked about.
+//
+// extensions.worktreeConfig isn't given: git would read the new worktree's file in
+// the repository then, which anybody can have written by that time. See
+// giveWorktreeSettings.
 func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base string) error {
 	var settings []repogit.Setting
-	sparse, perWorktree := false, false
 	for _, s := range l.settings {
 		section, _, _ := strings.Cut(s.Key, ".")
 		switch {
-		case s.Theirs && s.Key == "extensions.worktreeconfig":
-			perWorktree = isTrue(s.Value)
-			continue
 		case s.Theirs:
 			fetch := section == "remote" && strings.HasSuffix(s.Key, ".fetch")
 			// With branch.autoSetupMerge=inherit the new branch follows what its base does.
 			follows := s.Key == "branch."+base+".remote" || s.Key == "branch."+base+".merge"
 			if !harmless[s.Key] && !fetch && !follows {
 				continue
-			}
-			if s.Key == "core.sparsecheckout" {
-				sparse = isTrue(s.Value)
 			}
 		case notGiven(s):
 			continue
@@ -266,23 +286,6 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base s
 		settings = append(settings, repogit.Setting{Key: f.program.Name, Value: line})
 		if f.required {
 			settings = append(settings, repogit.Setting{Key: "filter." + f.name + ".required", Value: "true"})
-		}
-	}
-	if sparse {
-		if perWorktree {
-			settings = append(settings, repogit.Setting{Key: "core.repositoryformatversion", Value: "1"},
-				repogit.Setting{Key: "extensions.worktreeConfig", Value: "true"})
-			var perTree []repogit.Setting
-			settings = slices.DeleteFunc(settings, func(s repogit.Setting) bool {
-				if s.Key == "core.sparsecheckout" || s.Key == "core.sparsecheckoutcone" {
-					perTree = append(perTree, s)
-					return true
-				}
-				return false
-			})
-			if err := own.Give("config.worktree", perTree); err != nil {
-				return err
-			}
 		}
 	}
 	if err := own.Copy("info/attributes", "info", "attributes"); err != nil {

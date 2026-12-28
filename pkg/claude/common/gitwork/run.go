@@ -49,6 +49,7 @@ var programTime = 5 * time.Minute
 // was allowed, whatever becomes of the repository's.
 type copies struct {
 	folder string
+	env    []string // for hooks
 	count  int
 }
 
@@ -71,14 +72,8 @@ func (c *copies) line(p gitallow.Program) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	// addFile found it as a word of a line without quotes.
-	words := strings.Fields(line)
-	for i, word := range words {
-		if word == p.File {
-			words[i] = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
-			break
-		}
-	}
+	words := strings.Fields(line) // of a line without quotes; see addFile
+	words[fileWord(words)] = "'" + strings.ReplaceAll(name, "'", `'\''`) + "'"
 	return strings.Join(words, " "), nil
 }
 
@@ -101,7 +96,7 @@ func (c *copies) runHook(ctx context.Context, p gitallow.Program, dir string, ar
 		}
 		argv = append([]string{name}, args...)
 	}
-	return failed.run(ctx, dir, argv)
+	return failed.run(ctx, dir, c.env, argv)
 }
 
 func commandLine(line string, args []string) []string {
@@ -109,22 +104,22 @@ func commandLine(line string, args []string) []string {
 }
 
 // run runs one of the user's own.
-func (h usersHook) run(ctx context.Context, dir string, args ...string) *ProgramFailed {
+func (h usersHook) run(ctx context.Context, dir string, env []string, args ...string) *ProgramFailed {
 	argv := append([]string{h.file}, args...)
 	if h.file == "" {
 		argv = commandLine(h.line, args)
 	}
-	return (&ProgramFailed{Kind: gitallow.Hook, Name: h.name, ExitCode: -1}).run(ctx, dir, argv)
+	return (&ProgramFailed{Kind: gitallow.Hook, Name: h.name, ExitCode: -1}).run(ctx, dir, env, argv)
 }
 
 // run runs a program, and returns failed when it was so.
-func (failed *ProgramFailed) run(ctx context.Context, dir string, argv []string) *ProgramFailed {
+func (failed *ProgramFailed) run(ctx context.Context, dir string, env, argv []string) *ProgramFailed {
 	ctx, cancel := context.WithTimeout(ctx, programTime)
 	defer cancel()
 	out := &lastOf{limit: 16 << 10}
 	start := func() error {
 		cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-		cmd.Dir, cmd.Env = dir, hookEnv()
+		cmd.Dir, cmd.Env = dir, env
 		cmd.Stdout, cmd.Stderr = out, out
 		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // to stop all that it started
 		cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
@@ -152,16 +147,63 @@ func (failed *ProgramFailed) run(ctx context.Context, dir string, argv []string)
 	return failed
 }
 
-// hookEnv has nothing of the daemon's own, and no GIT_…: git names the hook of a
-// new worktree none either.
-func hookEnv() []string {
+// programSettings are the settings with one value that name a program which a git
+// may start in a hook, and what holds when the user has none.
+var programSettings = [][2]string{
+	{"core.fsmonitor", "false"}, {"core.sshcommand", "ssh"}, {"core.askpass", ""}, {"core.gitproxy", ""},
+	{"core.pager", "cat"}, {"core.editor", "false"}, {"sequence.editor", "false"}, {"core.alternaterefscommand", ""},
+	{"diff.external", ""}, {"interactive.difffilter", ""}, {"gpg.program", "gpg"}, {"gpg.openpgp.program", "gpg"},
+	{"gpg.x509.program", "gpgsm"}, {"gpg.ssh.program", "ssh-keygen"}, {"gpg.ssh.defaultkeycommand", ""},
+}
+
+// hookEnv has nothing of the daemon's own, and none of the GIT_… that tell where
+// the repository is: git names the hook of a new worktree none either.
+//
+// A git that the hook starts reads the repository's configuration, and asks
+// nobody. The usual programs that this can name are the user's for it, or none.
+// Filters, merge drivers and the like have any name, so they aren't among them:
+// a hook that checks out, adds or compares files runs those of the repository,
+// as one that calls make runs its Makefile.
+func (l *looked) hookEnv() []string {
 	env := repogit.Env()
 	for _, name := range []string{"USER", "LOGNAME", "SHELL", "LANG"} {
 		if value, ok := os.LookupEnv(name); ok {
 			env = append(env, name+"="+value)
 		}
 	}
-	return env
+	count := 0
+	set := func(key, value string) {
+		n := strconv.Itoa(count)
+		env = append(env, "GIT_CONFIG_KEY_"+n+"="+key, "GIT_CONFIG_VALUE_"+n+"="+value)
+		count++
+	}
+	users := &looked{settings: l.users()}
+	for _, p := range programSettings {
+		value := p[1]
+		if s, ok := users.get(p[0]); ok && !namesWorkTree(s.Value) {
+			value = s.Value
+		}
+		set(p[0], value)
+	}
+	hooks := os.DevNull
+	if s, ok := users.get("core.hookspath"); ok && (filepath.IsAbs(s.Value) || strings.HasPrefix(s.Value, "~/")) {
+		hooks = s.Value
+	}
+	set("core.hookspath", hooks)
+	set("credential.helper", "") // forgets the ones before
+	for _, s := range users.settings {
+		if strings.HasPrefix(s.Key, "credential.") && strings.HasSuffix(s.Key, ".helper") && !namesWorkTree(s.Value) {
+			set(s.Key, s.Value)
+		}
+	}
+	return append(env, "GIT_CONFIG_COUNT="+strconv.Itoa(count))
+}
+
+// namesWorkTree: a command line runs a file by a path in the work tree.
+func namesWorkTree(line string) bool {
+	words := strings.Fields(line)
+	at := fileWord(words)
+	return at >= 0 && !filepath.IsAbs(words[at]) && !strings.HasPrefix(words[at], "~")
 }
 
 // lastOf keeps the end of what is written.

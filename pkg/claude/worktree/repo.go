@@ -653,12 +653,10 @@ type Added = gitwork.Added
 // repository names to be run runs only when the operator allowed it, and git
 // writes only in the repository and the new worktree; see gitwork.
 func AddWorktreeIn(repoPath, branch, fromBranch, path string) (Added, error) {
-	return AddWorktreeFor(context.Background(), repoPath, branch, fromBranch, path)
+	return addWorktree(repoPath, branch, fromBranch, path, false)
 }
 
-// AddWorktreeFor is AddWorktreeIn that ends with ctx, for a caller who may have
-// gone.
-func AddWorktreeFor(ctx context.Context, repoPath, branch, fromBranch, path string) (Added, error) {
+func addWorktree(repoPath, branch, fromBranch, path string, usersHooks bool) (Added, error) {
 	branch = strings.TrimSpace(branch)
 	if branch == "" {
 		return Added{}, fmt.Errorf("branch name is required")
@@ -702,11 +700,11 @@ func AddWorktreeFor(ctx context.Context, repoPath, branch, fromBranch, path stri
 		return Added{}, fmt.Errorf("worktree path already exists: %s", worktreePath)
 	}
 
-	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists}
+	w := gitwork.Worktree{Root: repoRoot, Path: worktreePath, Branch: branch, New: !branchExists, UsersHooks: usersHooks}
 	if w.New && hasCommits {
 		w.Base = baseBranch
 	}
-	added, err := gitwork.AddWorktree(ctx, w)
+	added, err := gitwork.AddWorktree(context.Background(), w)
 	if err != nil {
 		if !hasCommits {
 			return Added{}, fmt.Errorf("failed to create worktree in a repo with no commits "+

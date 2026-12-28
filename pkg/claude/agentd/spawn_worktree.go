@@ -340,7 +340,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	defer lock.(*sync.Mutex).Unlock()
 
 	branchExisted := worktree.BranchExistsIn(root, branch)
-	added, addErr := worktree.AddWorktreeFor(r.Context(), root, branch, base, "")
+	added, addErr := worktree.AddWorktreeIn(root, branch, base, "")
 	if addErr != nil {
 		// `git worktree add -b` creates the branch ref before it
 		// populates the checkout, so a checkout that fails half-way

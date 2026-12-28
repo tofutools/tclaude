@@ -442,6 +442,17 @@ func (o *Own) Common() string { return o.common }
 // Mkdir makes a folder directly in the repository's directory.
 func (o *Own) Mkdir(name string) error { return o.repository.Mkdir(name) }
 
+// GiveWorktree puts a file into the repository's directory for one of its linked
+// work trees.
+func (o *Own) GiveWorktree(worktree, name string, content []byte) error {
+	folder, err := o.repository.OpenFolder("worktrees", worktree)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = folder.Close() }()
+	return folder.Edit(name, 0o644, func([]byte) ([]byte, error) { return content, nil })
+}
+
 // LinkFile is confine.Folder.LinkFile for the repository's directory.
 func (o *Own) LinkFile(target string, names ...string) error {
 	return o.repository.LinkFile(target, names...)

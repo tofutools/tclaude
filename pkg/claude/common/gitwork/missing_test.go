@@ -99,6 +99,25 @@ func TestAddWorktree_LFS(t *testing.T) {
 	assert.NotContains(t, w.read("link/a.big"), other, "only the repository's own")
 	assert.Equal(t, other, w.read("other"))
 	require.NoError(t, os.RemoveAll(objects))
+
+	away := func(branch, base string) {
+		t.Helper()
+		added := w.add(branch, base)
+		assert.NoError(t, added.NotFetched, "nobody wanted it")
+		assert.Contains(t, w.read(branch+"/a.big"), "version https://git-lfs.github.com/spec/v1")
+		assert.NoDirExists(t, objects)
+	}
+	w.git("config", "lfs.fetchexclude", "*.big")
+	away("excluded", "origin/main")
+	w.git("config", "--unset", "lfs.fetchexclude")
+	w.write("clone/.lfsconfig", "[lfs]\n\tfetchexclude = *.big\n", 0o644)
+	w.git("add", ".lfsconfig")
+	w.git("commit", "-q", "-m", "exclude")
+	away("excluded-by-all", "main")
+	w.git("config", "filter.lfs.process", "git-lfs filter-process --skip")
+	away("skipped", "origin/main")
+	w.git("config", "--unset", "filter.lfs.process")
+
 	w.git("config", "lfs.standalonetransferagent", "mine")
 	w.git("config", "lfs.customtransfer.mine.path", "/bin/false")
 	require.NoError(t, os.Rename(server, server+".gone"))

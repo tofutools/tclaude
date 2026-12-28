@@ -1,6 +1,7 @@
 package confine
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -267,6 +268,17 @@ func TestMakeFolderAndLinkFile(t *testing.T) {
 		_, err := in.MakeFolder(name, 0o700)
 		assert.Error(t, err, name)
 	}
+	for _, name := range []string{"there", "a/f", "none", ".."} {
+		_, err := in.OpenFolder(name)
+		assert.Error(t, err, name)
+	}
+	below, err := in.OpenFolder("a")
+	require.NoError(t, err)
+	root, err := below.Root()
+	require.NoError(t, err)
+	_, err = root.Stat("f")
+	assert.NoError(t, err)
+	require.NoError(t, errors.Join(root.Close(), below.Close()))
 	target := filepath.Join(base, "target")
 	require.Error(t, in.LinkFile(target, "a", "link"))
 	require.Error(t, in.LinkFile(target, "a"))

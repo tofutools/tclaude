@@ -78,7 +78,10 @@ func (l *looked) fetchFolders(ctx context.Context, own *repogit.Own, promisor st
 // fetchLFS gets the files of Git LFS. Without them there is a worktree all the
 // same: that's notFetched.
 func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (notes []gitallow.Note, notFetched, err error) {
-	if !slices.ContainsFunc(l.filters, func(f filter) bool { return f.lfs || (!f.theirs && f.name == "lfs") }) {
+	if !slices.ContainsFunc(l.filters, func(f filter) bool {
+		// With --skip they are to stay away.
+		return (f.lfs || (!f.theirs && f.name == "lfs")) && !strings.Contains(string(f.program.Content), " --skip")
+	}) {
 		return nil, nil, nil
 	}
 	if l.commit == "" {
@@ -110,10 +113,41 @@ func (l *looked) fetchLFS(ctx context.Context, own *repogit.Own, base string) (n
 	if remote == "" {
 		return notes, errors.New("the repository has no remote to get Git LFS's files from"), nil
 	}
-	if err := l.transfer(own).lfs(ctx, remote, files); err != nil {
+	chosen, err := l.chosenLFS(ctx, own)
+	if err != nil {
+		return notes, nil, err
+	}
+	if err := l.transfer(own).lfs(ctx, remote, files, chosen); err != nil {
 		return notes, fmt.Errorf("get Git LFS's files from %s: %w", remote, err), nil
 	}
 	return notes, nil, nil
+}
+
+// chosenLFS are the settings by which only some of LFS's files are fetched. Those
+// of the configuration go before the ones of the commit's .lfsconfig.
+func (l *looked) chosenLFS(ctx context.Context, own *repogit.Own) (chosen []repogit.Setting, err error) {
+	content, found, _, err := l.file(ctx, ".lfsconfig", false)
+	if err != nil {
+		return nil, err
+	}
+	file := filepath.Join(own.Dir, "lfsconfig")
+	if found {
+		if err := os.WriteFile(file, content, 0o600); err != nil {
+			return nil, err
+		}
+	}
+	for _, key := range []string{"lfs.fetchinclude", "lfs.fetchexclude"} {
+		s, ok := l.get(key)
+		if !ok && found {
+			// Without the key it's an error to git.
+			value, err := own.Run(ctx, "config", "--file", file, "--get", key)
+			ok, s = err == nil, repogit.Setting{Key: key, Value: strings.TrimSuffix(value, "\n")}
+		}
+		if ok && s.Value != "" {
+			chosen = append(chosen, s)
+		}
+	}
+	return chosen, nil
 }
 
 // promisor is the remote that has what a partial clone left out.
@@ -192,12 +226,18 @@ func (l *looked) missingObjects(ctx context.Context, own *repogit.Own) (string, 
 // sparseOf takes over which files a sparse work tree has. Git takes those of the
 // work tree in which it's asked for a new one; a linked one has its own.
 func (l *looked) sparseOf(ctx context.Context, own *repogit.Own, root string) error {
-	from := []string{"info", "sparse-checkout"}
-	if name := repogit.WorktreeName(root); name != "" {
-		from = append([]string{"worktrees", name}, from...)
-		if err := own.Copy("asked-in", "worktrees", name, "config.worktree"); err != nil {
+	from, settings := []string{"info", "sparse-checkout"}, []string{"config.worktree"}
+	name := repogit.WorktreeName(root)
+	if name != "" {
+		settings = []string{"worktrees", name, "config.worktree"}
+	}
+	if l.perWorktree() {
+		if err := own.Copy("asked-in", settings...); err != nil {
 			return err
 		}
+	}
+	if name != "" {
+		from = append([]string{"worktrees", name}, from...)
 		l.settings = slices.DeleteFunc(l.settings, func(s repogit.Setting) bool { return s.Theirs && s.PerWorktree })
 		for _, key := range []string{"core.sparsecheckout", "core.sparsecheckoutcone"} {
 			// Without the file or the key it's an error to git.
@@ -211,6 +251,29 @@ func (l *looked) sparseOf(ctx context.Context, own *repogit.Own, root string) er
 		return nil
 	}
 	return own.Copy("info/sparse-checkout", from...)
+}
+
+// perWorktree: each work tree of the repository has settings of its own.
+func (l *looked) perWorktree() bool {
+	s, _ := l.get("extensions.worktreeconfig")
+	return s.Theirs && isTrue(s.Value)
+}
+
+// giveWorktreeSettings gives the new worktree at path the settings of the one
+// that it's made from, as git does: but for where that one is.
+func (l *looked) giveWorktreeSettings(ctx context.Context, own *repogit.Own, path string) error {
+	file := filepath.Join(own.Dir, "asked-in")
+	if _, err := os.Stat(file); err != nil {
+		return nil // it has none
+	}
+	for _, key := range []string{"core.bare", "core.worktree"} {
+		_, _ = own.Run(ctx, "config", "--file", file, "--unset-all", key) // an error when it isn't there
+	}
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	return own.GiveWorktree(repogit.WorktreeName(path), "config.worktree", content)
 }
 
 // wantedPaths are those of the list's that a sparse checkout has; nil is all of
@@ -394,8 +457,9 @@ func (t *transfer) give(ctx context.Context, pack string) error {
 }
 
 // lfs gets these files, and gives them to our git directory and the repository.
-func (t *transfer) lfs(ctx context.Context, remote string, files []lfsFile) error {
-	var more []repogit.Setting
+// With chosen, only those that it leaves; that others stay away is no error.
+func (t *transfer) lfs(ctx context.Context, remote string, files []lfsFile, chosen []repogit.Setting) error {
+	more := slices.Clone(chosen)
 	for _, s := range t.settings { // an address of its own for LFS
 		if s.Theirs && (s.Key == "lfs.url" || s.Key == "remote."+remote+".lfsurl") {
 			more = append(more, repogit.Setting{Key: "lfs.url", Value: s.Value})
@@ -405,7 +469,7 @@ func (t *transfer) lfs(ctx context.Context, remote string, files []lfsFile) erro
 		return err
 	}
 	args := []string{"lfs", "fetch"}
-	if only := onlyThese(files); only != "" {
+	if only := onlyThese(files); only != "" && len(chosen) == 0 {
 		args = append(args, "--include", only)
 	}
 	fetched := t.run(ctx, "", append(args, "here", t.commit)...)
@@ -416,6 +480,9 @@ func (t *transfer) lfs(ctx context.Context, remote string, files []lfsFile) erro
 		got := f.below(filepath.Join(t.dir, "lfs", "objects"))
 		// LFS looks into the repository for them, too, and may have found a link.
 		if err := hasContent(got, f.oid); err != nil {
+			if _, statErr := os.Lstat(got); len(chosen) > 0 && errors.Is(statErr, os.ErrNotExist) {
+				continue
+			}
 			fetched = errors.Join(fetched, err)
 			continue
 		}

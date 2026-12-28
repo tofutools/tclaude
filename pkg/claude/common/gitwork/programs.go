@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
@@ -124,7 +125,8 @@ func (l *looked) findFilters(ctx context.Context) error {
 			}
 		}
 		required, _ := l.get("filter." + name + ".required")
-		f := filter{name: name, theirs: line.Theirs, process: process, required: isTrue(required.Value),
+		theirs := line.Theirs || l.runsFileOfTheirs(ctx, line.Value)
+		f := filter{name: name, theirs: theirs, process: process, required: isTrue(required.Value),
 			lfs: slices.Contains(lfsLines, line.Value)}
 		f.program = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Filter, Name: key,
 			Origin: l.origin(line.Origin), Content: []byte(line.Value)}
@@ -253,60 +255,89 @@ func (l *looked) usedFilters(ctx context.Context) (map[string]bool, error) {
 // readSmall reads a file that may be missing; whole is false when it's something
 // else than a file of a usual size.
 func readSmall(name string) (text string, whole bool, err error) {
-	info, err := os.Stat(name)
+	// Not to wait for a pipe's other end.
+	file, err := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if errors.Is(err, os.ErrNotExist) {
 		return "", true, nil
 	}
 	if err != nil {
 		return "", false, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > maxAttributes {
-		return "", false, nil
-	}
-	file, err := os.Open(name)
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
 	if err != nil {
 		return "", false, err
 	}
-	defer func() { _ = file.Close() }()
+	if !info.Mode().IsRegular() || info.Size() > maxAttributes {
+		return "", false, nil
+	}
 	content, err := io.ReadAll(io.LimitReader(file, maxAttributes+1))
 	return string(content), len(content) <= maxAttributes, err
 }
 
-// addFile puts in the file of the repository that a command line runs: the first
-// word that names one in the commit, whose files are what a new worktree has. A
-// word that says so with a "/" goes before others. The first word of a line is
-// none without it: the shell looks for a program of that name.
+// addFile puts in the file of the repository that a command line runs, as it is in
+// the commit, whose files are what a new worktree has. Without one the line stands
+// alone: what of the repository it may run besides isn't known, nor held fast.
 func (l *looked) addFile(ctx context.Context, p *gitallow.Program) error {
 	line := string(p.Content)
 	if l.commit == "" || !simpleLine.MatchString(quotedName.Replace(line)) {
 		return nil
 	}
 	words := strings.Fields(line)
-	if len(words) == 0 {
+	at := fileWord(words)
+	if at < 0 {
 		return nil
 	}
-	withSlash := func(word string) bool { return strings.Contains(word, "/") }
-	ordered := slices.DeleteFunc(slices.Clone(words), func(word string) bool { return !withSlash(word) })
-	for _, word := range words[1:] {
-		if !withSlash(word) {
-			ordered = append(ordered, word)
-		}
+	name := path.Clean(words[at])
+	if path.IsAbs(name) || !filepath.IsLocal(name) || name == "." {
+		return nil
 	}
-	for _, word := range ordered {
-		name := path.Clean(word)
-		if strings.HasPrefix(word, "-") || path.IsAbs(name) || !filepath.IsLocal(name) || name == "." {
-			continue
-		}
-		content, found, tooLong, err := l.file(ctx, name, false)
-		if err != nil {
-			return err
-		}
-		if found {
-			p.File, p.FileContent, p.TooLong = word, content, tooLong
-			return nil
-		}
+	content, found, tooLong, err := l.file(ctx, name, false)
+	if found {
+		p.File, p.FileContent, p.TooLong = words[at], content, tooLong
 	}
-	return nil
+	return err
+}
+
+// interpreters are programs whose first word is the file that they run.
+var interpreters = []string{"sh", "bash", "dash", "ksh", "zsh", "python", "node", "ruby", "perl"}
+
+// fileWord is the word of a command line that is the file it runs: the first when
+// it's a path, or the one after an interpreter. It's -1 when that can't be told,
+// or the shell looks for a program of that name. No other word is guessed at: it
+// would show one file while another runs.
+func fileWord(words []string) int {
+	if len(words) == 0 {
+		return -1
+	}
+	if name := strings.TrimRight(path.Base(words[0]), "0123456789."); slices.Contains(interpreters, name) &&
+		(path.IsAbs(words[0]) || !strings.Contains(words[0], "/")) {
+		if len(words) > 1 && !strings.HasPrefix(words[1], "-") {
+			return 1
+		}
+		return -1
+	}
+	if strings.Contains(words[0], "/") && !strings.HasPrefix(words[0], "~") && !strings.Contains(words[0], "=") {
+		return 0
+	}
+	return -1
+}
+
+// runsFileOfTheirs: a line of the user's names a file by a path in the work tree,
+// and the repository has something there.
+func (l *looked) runsFileOfTheirs(ctx context.Context, line string) bool {
+	words := strings.Fields(line)
+	at := fileWord(words)
+	if at < 0 || l.commit == "" {
+		return false
+	}
+	name := path.Clean(strings.Trim(words[at], `"'`))
+	if path.IsAbs(name) || !filepath.IsLocal(name) || strings.HasPrefix(name, "~") {
+		return false
+	}
+	first, _, _ := strings.Cut(name, "/") // which can be a link
+	entry, err := l.repository.Ask(ctx, "--literal-pathspecs", "ls-tree", "-z", l.commit, "--", first)
+	return err != nil || entry != ""
 }
 
 // file is a file of the commit, or its beginning; an executable one only, if
