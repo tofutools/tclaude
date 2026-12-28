@@ -80,7 +80,7 @@ func announceManagedRefusal(source managedRefusalSource, kind, detail string) bo
 	body := fmt.Sprintf("%s could not spawn its worker: %s.%s\n\n"+
 		"Every run is refused the same way until that changes. "+
 		"This notice is sent once; later refusals show only in the run history.", source.Label, strings.TrimSuffix(detail, "."), remedy)
-	source.send(subject, body)
+	sendRefusal(source, subject, body)
 	return true
 }
 
@@ -106,7 +106,7 @@ func announceManagedLaunchFailure(source managedRefusalSource, fail *spawnFailur
 	if !latchManagedRefusal(source.Key, "launch_failed", "") {
 		return false
 	}
-	source.send(source.Label+": its agent didn't start", fmt.Sprintf("%s could not start its agent: %s\n\n"+
+	sendRefusal(source, source.Label+": its agent didn't start", fmt.Sprintf("%s could not start its agent: %s\n\n"+
 		"The next run tries it again. This notice is sent once, until an agent has started; later failures show only in the run history.",
 		source.Label, fail.Msg))
 	return true
@@ -131,9 +131,9 @@ func announceOwnerRefusal(source managedRefusalSource, ownerAgent string, err er
 	announceManagedRefusal(source, "permission_denied", refusal.Error())
 }
 
-// send sends a notice to the automation's owner, when an agent owns it, and to
+// sendRefusal sends a notice to the automation's owner, when an agent owns it, and to
 // the operator.
-func (source managedRefusalSource) send(subject, body string) {
+func sendRefusal(source managedRefusalSource, subject, body string) {
 	if source.OwnerConv != "" {
 		if _, err := queueAgentMessage(&db.AgentMessage{ToConv: source.OwnerConv, Subject: subject, Body: body}); err != nil {
 			slog.Warn("managed workers: refusal notice to owner not sent", "source", source.Key, "error", err)
