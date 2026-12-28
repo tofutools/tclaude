@@ -114,6 +114,15 @@ func WorktreeName(root string) string {
 	return filepath.Base(gitDir)
 }
 
+// WorktreeDir is the directory that the work tree root has in the repository, whose
+// common directory is common.
+func WorktreeDir(root, common string) string {
+	if name := WorktreeName(root); name != "" {
+		return filepath.Join(common, "worktrees", name)
+	}
+	return common
+}
+
 // Resolve is what a revision means in the work tree root, in a form that means
 // the same anywhere in the repository: a branch or tag by its whole name, and
 // anything else, HEAD too, as a commit's id. For "" it's "".

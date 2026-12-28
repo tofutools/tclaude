@@ -189,8 +189,11 @@ func TestAddWorktree_programs(t *testing.T) {
 	w.write("repo/.git/hooks/reference-transaction", "#!/bin/sh\ntouch '"+seen+"'\n", 0o755)
 
 	added := w.add("one", "main")
-	assert.Equal(t, []string{"post-checkout", "filter.up.smudge"}, names(added.LeftOut))
+	assert.Equal(t, []string{"post-checkout", "filter.up.smudge", "filter.up.clean"}, names(added.LeftOut))
 	assert.NoFileExists(t, seen)
+	w.allow(added.LeftOut[1:2])
+	assert.Equal(t, []string{"post-checkout", "filter.up.clean"}, names(w.add("half", "main").LeftOut))
+	assert.Equal(t, "text\n", w.read("half/a.up"), "all of a filter or nothing")
 	assert.Equal(t, "text\n", w.read("one/a.up"), "as stored")
 
 	w.allow(added.LeftOut)

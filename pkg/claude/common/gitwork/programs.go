@@ -27,6 +27,10 @@ import (
 // for a bare one. A new worktree's commit isn't known yet, so it's HEAD's that
 // is looked at.
 func ForWorktree(ctx context.Context, root string) ([]gitallow.Program, error) {
+	return programsOf(ctx, root, "post-checkout")
+}
+
+func programsOf(ctx context.Context, root string, events ...string) (programs []gitallow.Program, err error) {
 	repository, err := repogit.Look(ctx, root)
 	if err != nil {
 		return nil, err
@@ -38,9 +42,12 @@ func ForWorktree(ctx context.Context, root string) ([]gitallow.Program, error) {
 	if err := l.findFilters(ctx); err != nil {
 		return nil, err
 	}
-	programs, err := l.hooks(ctx, "post-checkout")
-	if err != nil {
-		return nil, err
+	for _, event := range events {
+		hooks, err := l.hooks(ctx, event)
+		if err != nil {
+			return nil, err
+		}
+		programs = append(programs, hooks...)
 	}
 	for _, f := range l.filters {
 		if f.theirs && !f.lfs {
@@ -55,6 +62,7 @@ type looked struct {
 	repository repogit.Repository
 	settings   []repogit.Setting
 	commit     string          // "" without any
+	others     []string        // more commits whose filters count
 	filters    []filter        // those in use
 	ran        []ran           // see filterCommand
 	notRun     []ProgramFailed // of the user's, for their nameInCommand
@@ -62,7 +70,7 @@ type looked struct {
 	lockable   bool            // the attributes name files that LFS keeps read-only
 }
 
-// filter is a filter.<name> for the way out of the repository.
+// filter is one line of a filter.<name>.
 type filter struct {
 	name     string
 	theirs   bool // from the repository's own configuration
@@ -118,35 +126,50 @@ func (l *looked) findFilters(ctx context.Context) error {
 		if used != nil && !used[name] {
 			continue
 		}
-		key := "filter." + name + ".process"
-		line, ok := l.get(key)
-		process := ok && line.Value != ""
-		if !process { // as git does
-			key = "filter." + name + ".smudge"
-			if line, ok = l.get(key); !ok || line.Value == "" {
-				continue
-			}
+		if found, err := l.addFilter(ctx, name, "process"); err != nil {
+			return err
+		} else if found { // git asks no other then
+			continue
 		}
-		required, _ := l.get("filter." + name + ".required")
-		f := filter{name: name, theirs: line.Theirs, process: process, required: isTrue(required.Value),
-			lfs: slices.Contains(lfsLines, line.Value)}
-		f.program = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Filter, Name: key,
-			Origin: l.origin(line.Origin), Content: []byte(line.Value)}
-		f.program.NameInCommand = !process && nameInCommand(line.Value)
-		if f.theirs && !f.lfs {
-			if err := l.addFile(ctx, &f.program); err != nil {
-				return err
-			}
+		if found, err := l.addFilter(ctx, name, "smudge"); err != nil {
+			return err
+		} else if !found { // files are as they're stored
+			continue
 		}
-		l.filters = append(l.filters, f)
+		// The way in is needed too: git compares files that it has just written with
+		// what is stored.
+		if _, err := l.addFilter(ctx, name, "clean"); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
-// lfsLines are what `git lfs install` writes for the way out.
+func (l *looked) addFilter(ctx context.Context, name, way string) (found bool, err error) {
+	key := "filter." + name + "." + way
+	line, ok := l.get(key)
+	if !ok || line.Value == "" {
+		return false, nil
+	}
+	required, _ := l.get("filter." + name + ".required")
+	f := filter{name: name, theirs: line.Theirs, process: way == "process", required: isTrue(required.Value),
+		lfs: slices.Contains(lfsLines, line.Value)}
+	f.program = gitallow.Program{Repo: l.repository.Common, Kind: gitallow.Filter, Name: key,
+		Origin: l.origin(line.Origin), Content: []byte(line.Value)}
+	f.program.NameInCommand = !f.process && nameInCommand(line.Value)
+	if f.theirs && !f.lfs {
+		if err := l.addFile(ctx, &f.program); err != nil {
+			return false, err
+		}
+	}
+	l.filters = append(l.filters, f)
+	return true, nil
+}
+
+// lfsLines are what `git lfs install` writes.
 var lfsLines = []string{
 	"git-lfs filter-process", "git-lfs filter-process --skip",
-	"git-lfs smudge -- %f", "git-lfs smudge --skip -- %f",
+	"git-lfs smudge -- %f", "git-lfs smudge --skip -- %f", "git-lfs clean -- %f",
 }
 
 func isTrue(value string) bool {
@@ -230,6 +253,13 @@ func (l *looked) usedFilters(ctx context.Context) (map[string]bool, error) {
 	files, err := l.repository.Ask(ctx, "ls-tree", "-r", "-z", l.commit)
 	if err != nil {
 		return nil, err
+	}
+	for _, other := range l.others {
+		more, err := l.repository.Ask(ctx, "ls-tree", "-r", "-z", other)
+		if err != nil {
+			return nil, err
+		}
+		files += more
 	}
 	ids, count := strings.Builder{}, 0
 	for entry := range strings.SplitSeq(files, "\x00") {

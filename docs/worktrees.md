@@ -60,6 +60,9 @@ A filter gets a file's name (`%f`) only as an argument of its own: `tool %f`,
 `tool "%f"` or `tool --name=%f`. One that has it elsewhere, in `sed s/x/%f/` or
 `sh -c "tool %f"`, doesn't run. Put such a line into a script and give that `%f`.
 
+A filter's `smudge` and `clean` lines go together: it runs only when both are
+allowed, since git compares the files that it has written with what is stored.
+
 ## Restoring a worktree
 
 ```bash

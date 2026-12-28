@@ -221,6 +221,7 @@ var harmless = map[string]bool{
 	"core.checkstat": true, "core.trustctime": true, "core.sparsecheckout": true, "core.sparsecheckoutcone": true,
 	"index.version": true, "index.skiphash": true, "index.sparse": true, "index.threads": true,
 	"checkout.workers": true, "checkout.thresholdforparallelism": true, "checkout.defaultremote": true,
+	"core.excludesfile": true, "user.name": true, "user.email": true,
 	"branch.autosetupmerge": true, "branch.autosetuprebase": true,
 	"lfs.fetchinclude": true, "lfs.fetchexclude": true,
 }
@@ -266,15 +267,22 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base s
 		}
 		settings = append(settings, s)
 	}
+	// Of a filter all runs or nothing. Git doesn't know it then, and leaves the
+	// files as stored.
+	out := map[string]bool{}
 	for _, f := range l.filters {
 		if f.theirs && !f.lfs {
-			ok := allowed[0]
-			if allowed = allowed[1:]; !ok {
-				continue // git doesn't know it then, and leaves the files as stored
-			}
+			out[f.name] = out[f.name] || !allowed[0]
+			allowed = allowed[1:]
+		} else if f.program.NameInCommand {
+			out[f.name] = true
 		}
-		if f.program.NameInCommand { // the user's own
+	}
+	for _, f := range l.filters {
+		if f.program.NameInCommand && (!f.theirs || f.lfs) {
 			l.notRun = append(l.notRun, ProgramFailed{Kind: gitallow.Filter, Name: f.program.Name, ExitCode: -1, Output: gitallow.NameInCommandText})
+		}
+		if out[f.name] {
 			continue
 		}
 		line, err := l.filterCommand(own, programs, f)
@@ -286,8 +294,10 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool, base s
 			settings = append(settings, repogit.Setting{Key: "filter." + f.name + ".required", Value: "true"})
 		}
 	}
-	if err := own.Copy("info/attributes", "info", "attributes"); err != nil {
-		return err
+	for _, name := range []string{"attributes", "exclude"} {
+		if err := own.Copy("info/"+name, "info", name); err != nil {
+			return err
+		}
 	}
 	// While files are written there is no network, for LFS neither: it has no
 	// address then, and leaves alone what isn't here.

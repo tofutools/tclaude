@@ -93,6 +93,11 @@ func absolutePath(list string) string {
 	}), string(filepath.ListSeparator))
 }
 
+// Ask is Repository.Ask in the work tree dir: about its HEAD and its files.
+func Ask(ctx context.Context, dir string, args ...string) (string, error) {
+	return local(ctx, dir, args...)
+}
+
 // local asks git something in dir that needs no network, and refuses it one:
 // a partial clone would otherwise fetch what it lacks.
 func local(ctx context.Context, dir string, args ...string) (string, error) {

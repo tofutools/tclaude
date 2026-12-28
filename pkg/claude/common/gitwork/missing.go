@@ -397,6 +397,9 @@ type transfer struct {
 	*looked
 	own *repogit.Own
 	dir string
+	// whole: git checks that nothing is missing, as in a repository that isn't a
+	// partial clone.
+	whole bool
 }
 
 func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.Setting) error {
@@ -412,11 +415,18 @@ func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.S
 	if strings.ContainsAny(borrowed, "\n\"") {
 		return fmt.Errorf("git can't borrow from %q", borrowed)
 	}
-	version := "[core]\n\tbare = true\n\trepositoryformatversion = 1\n[extensions]\n\tpartialClone = here\n"
-	if len(t.commit) == 64 {
-		version += "\tobjectFormat = sha256\n"
+	version := "[core]\n\tbare = true\n\trepositoryformatversion = 1\n"
+	if !t.whole {
+		version += "[extensions]\n\tpartialClone = here\n"
 	}
-	for name, content := range map[string]string{"HEAD": t.commit + "\n", "config": version, "objects/info/alternates": borrowed + "\n"} {
+	if t.repository.ObjectFormat == "sha256" {
+		version += "[extensions]\n\tobjectFormat = sha256\n"
+	}
+	head := t.commit
+	if head == "" {
+		head = "ref: refs/heads/none"
+	}
+	for name, content := range map[string]string{"HEAD": head + "\n", "config": version, "objects/info/alternates": borrowed + "\n"} {
 		if err := os.WriteFile(filepath.Join(t.dir, name), []byte(content), 0o600); err != nil {
 			return err
 		}
@@ -443,6 +453,11 @@ func (t *transfer) objects(ctx context.Context, remote, ids string) error {
 		"--filter=blob:none", "--stdin", "--", "here"); err != nil {
 		return err
 	}
+	return t.givePacks(ctx)
+}
+
+// givePacks gives what was fetched to the repository.
+func (t *transfer) givePacks(ctx context.Context) error {
 	packs, err := filepath.Glob(filepath.Join(t.dir, "objects", "pack", "*.pack"))
 	if err != nil {
 		return err
@@ -461,7 +476,11 @@ func (t *transfer) give(ctx context.Context, pack string) error {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	_, err = t.own.RunWith(ctx, repogit.RunOptions{Given: true, Input: file}, "index-pack", "--stdin", "--promisor=tclaude")
+	args := []string{"index-pack", "--stdin"}
+	if !t.whole {
+		args = append(args, "--promisor=tclaude")
+	}
+	_, err = t.own.RunWith(ctx, repogit.RunOptions{Given: true, Input: file}, args...)
 	return err
 }
 
@@ -568,6 +587,12 @@ var loginInAddress = regexp.MustCompile(`://[^\s'"]*@`)
 // run runs git with the network and the user's login, but nothing of the
 // repository's: not in its folder, nor with its settings.
 func (t *transfer) run(ctx context.Context, input string, args ...string) error {
+	_, err := t.ask(ctx, input, args...)
+	return err
+}
+
+// ask is run with git's answer.
+func (t *transfer) ask(ctx context.Context, input string, args ...string) (string, error) {
 	argv := []string{"--no-pager", "--git-dir", t.dir}
 	for _, pin := range repogit.Pins(os.DevNull) {
 		if !strings.HasPrefix(pin, "credential.") {
@@ -589,11 +614,13 @@ func (t *transfer) run(ctx context.Context, input string, args ...string) error 
 	cmd.WaitDelay = 2 * time.Second
 	problem := &lastOf{limit: 4 << 10}
 	cmd.Stderr = problem
+	var answer strings.Builder
+	cmd.Stdout = &answer
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return fmt.Errorf("git %s: %w: %s", args[0], err, loginInAddress.ReplaceAllString(strings.TrimSpace(string(problem.text)), "://"))
+		return "", fmt.Errorf("git %s: %w: %s", args[0], err, loginInAddress.ReplaceAllString(strings.TrimSpace(string(problem.text)), "://"))
 	}
-	return nil
+	return answer.String(), nil
 }
