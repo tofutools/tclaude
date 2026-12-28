@@ -41,6 +41,7 @@ jobs:
   test:
     name: Test
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -51,6 +52,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Test suite (${{ matrix.shard }})
         uses: ./.github/actions/test-suite
@@ -63,11 +65,13 @@ jobs:
   version:
     name: Generate Version
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     outputs:
       new_version: ${{ steps.version.outputs.new_version }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
@@ -98,6 +102,7 @@ jobs:
     needs: [version]
     name: Build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       matrix:
         include:
@@ -114,6 +119,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
@@ -181,6 +187,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Test suite (agentd)
         uses: ./.github/actions/test-suite
@@ -196,6 +203,7 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
 
       - name: Test suite (rest-all)
         uses: ./.github/actions/test-suite
@@ -209,12 +217,14 @@ jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     needs:
       [test, macos, macos-agentd, macos-rest, lint, version, build, sandbox-v2-smoke,
        filtered-proxy-smoke, proxy-posture-e2e]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
+        timeout-minutes: 5
         with:
           fetch-depth: 0
 
