@@ -126,7 +126,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 	peerDashboardMux().ServeHTTP(rec, req)
 	core.WriteRedacted(w, rec, func(doc map[string]any) {
 		if view, ok := doc["run"].(map[string]any); ok {
-			redactPeerRunView(view)
+			theProcesses.Machine.Redact(view)
 		}
 	})
 }
