@@ -166,3 +166,19 @@ func TestForWorktree_includedAndFromALinkedOne(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, want, programs)
 }
+
+func TestLFSHook(t *testing.T) {
+	begin, end := "#!/bin/sh\ncommand -v git-lfs >/dev/null 2>&1 || { ", "; exit 2; }\ngit lfs post-checkout \"$@\"\n"
+	for _, usual := range []string{
+		`printf >&2 "\n%s\n\n" "This repository is configured for Git LFS but 'git-lfs' was not found on your path."`,
+		`echo >&2 "\nThis repository is configured for Git LFS.\n"`,
+	} {
+		assert.True(t, lfsHook.MatchString(begin+usual+end), usual)
+	}
+	for _, other := range []string{
+		`echo >&2 "$(touch x)"`, "echo >&2 \"`touch x`\"", `echo >&2 "a"; touch x; echo "b"`, `echo >&2 "a\" ";touch x;"b"`,
+	} {
+		assert.False(t, lfsHook.MatchString(begin+other+end), other)
+	}
+	assert.False(t, lfsHook.MatchString(begin+`echo >&2 "a"`+end+"touch x\n"))
+}

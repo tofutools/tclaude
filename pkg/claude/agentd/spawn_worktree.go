@@ -340,7 +340,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	defer prepareWorktreeMu.Unlock()
 
 	branchExisted := worktree.BranchExistsIn(root, branch)
-	path, addErr := worktree.AddWorktreeIn(root, branch, base, "")
+	added, addErr := worktree.AddWorktreeIn(root, branch, base, "")
 	if addErr != nil {
 		// `git worktree add -b` creates the branch ref before it
 		// populates the checkout, so a checkout that fails half-way
@@ -358,6 +358,8 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "worktree", addErr.Error())
 		return
 	}
+	warnNoUpstream(root, branch, added)
+	path := added.Path
 	resolvedPath, _ := filepath.EvalSymlinks(path)
 	// The admin dir is vouched for only inside the proved repository: its .git
 	// may be a gitfile pointing into another repository, whose metadata the

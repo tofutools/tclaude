@@ -151,7 +151,8 @@ func resolveTUIWorktree(repoDir, branch string) (path string, created bool, stat
 	if err != nil {
 		return "", false, http.StatusBadRequest, fmt.Errorf("create worktree: %w", err)
 	}
-	return made, true, http.StatusOK, nil
+	warnNoUpstream(root, branch, made)
+	return made.Path, true, http.StatusOK, nil
 }
 
 // tuiMaxWorktreeBranchLen bounds a typed branch name. Long enough for the

@@ -291,6 +291,10 @@ type RunOptions struct {
 	// Given: the user's and the system's settings are in the git directory's own
 	// configuration already, so git reads no other.
 	Given bool
+	Input io.Reader
+	Env   []string
+	// Program is run in git's place, with the same bounds.
+	Program string
 }
 
 // RunWith is Run with options.
@@ -299,13 +303,18 @@ func (o *Own) RunWith(ctx context.Context, options RunOptions, args ...string) (
 	for _, pin := range append(Pins(os.DevNull), "core.sshCommand=false") {
 		argv = append(argv, "-c", pin)
 	}
-	cmd := exec.CommandContext(ctx, "git", append(argv, args...)...)
-	cmd.Dir = o.Dir
+	program := "git"
+	if options.Program != "" {
+		program, argv = options.Program, nil
+	}
+	cmd := exec.CommandContext(ctx, program, append(argv, args...)...)
+	cmd.Dir, cmd.Stdin = o.Dir, options.Input
 	// The first says so to the git that this one starts, too.
 	cmd.Env = append(Env(), "GIT_COMMON_DIR="+o.Dir, noTransport, newerNoFetch)
 	if options.Given {
 		cmd.Env = append(cmd.Env, "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 	}
+	cmd.Env = append(cmd.Env, options.Env...)
 	cmd.WaitDelay = 2 * time.Second
 	if o.Umask != "" {
 		if err := confine.Umask(cmd, o.Umask); err != nil {
@@ -323,7 +332,7 @@ func (o *Own) RunWith(ctx context.Context, options RunOptions, args ...string) (
 			err = ctx.Err()
 		}
 		said := strings.ReplaceAll(strings.TrimSpace(problem.text.String()), o.Dir, o.common)
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, said)
+		return "", fmt.Errorf("%s %s: %w: %s", program, args[0], err, said)
 	}
 	if err := o.Written(); err != nil {
 		// It has happened; at worst others can't read the refs.
@@ -391,11 +400,11 @@ func (o *Own) CopyTracking(ctx context.Context, r Repository) error {
 		name := strings.TrimSuffix(strings.TrimPrefix(key, "remote."), ".fetch")
 		text += "[remote " + quoted(name) + "]\n\tfetch = " + quoted(value) + "\n"
 	}
-	return o.appendTo("config", text)
+	return appendTo(filepath.Join(o.Dir, "config"), text)
 }
 
-func (o *Own) appendTo(name, text string) error {
-	file, err := os.OpenFile(filepath.Join(o.Dir, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+func appendTo(name, text string) error {
+	file, err := os.OpenFile(name, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -406,6 +415,11 @@ func (o *Own) appendTo(name, text string) error {
 // Give writes settings into the git directory's own configuration, or into
 // another of its files, such as config.worktree.
 func (o *Own) Give(name string, settings []Setting) error {
+	return WriteSettings(filepath.Join(o.Dir, name), settings)
+}
+
+// WriteSettings writes settings at the end of a configuration file of ours.
+func WriteSettings(file string, settings []Setting) error {
 	var text strings.Builder
 	for _, s := range settings {
 		first, last := strings.Index(s.Key, "."), strings.LastIndex(s.Key, ".")
@@ -419,8 +433,14 @@ func (o *Own) Give(name string, settings []Setting) error {
 		value := strings.NewReplacer("\n", `\n`, "\t", `\t`, "\b", `\b`).Replace(quoted(s.Value))
 		text.WriteString("]\n\t" + s.Key[last+1:] + " = " + value + "\n")
 	}
-	return o.appendTo(name, text.String())
+	return appendTo(file, text.String())
 }
+
+// Common is the repository's directory, a path without links.
+func (o *Own) Common() string { return o.common }
+
+// Mkdir makes a folder directly in the repository's directory.
+func (o *Own) Mkdir(name string) error { return o.repository.Mkdir(name) }
 
 // Copy takes a small file over from the repository's git directory, if it's there.
 func (o *Own) Copy(names ...string) error {

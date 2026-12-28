@@ -35,6 +35,9 @@ func ForWorktree(ctx context.Context, root string) ([]gitallow.Program, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := l.findFilters(ctx); err != nil {
+		return nil, err
+	}
 	programs, err := l.hooks(ctx, "post-checkout")
 	if err != nil {
 		return nil, err
@@ -53,6 +56,7 @@ type looked struct {
 	settings   []repogit.Setting
 	commit     string   // "" without any
 	filters    []filter // those in use
+	lockable   bool     // the attributes name files that LFS keeps read-only
 }
 
 // filter is a filter.<name> for the way out of the repository.
@@ -65,6 +69,7 @@ type filter struct {
 	program  gitallow.Program
 }
 
+// look reads the settings and finds the commit; findFilters needs its files.
 func look(ctx context.Context, repository repogit.Repository, revision string) (*looked, error) {
 	l := &looked{repository: repository}
 	var err error
@@ -75,7 +80,7 @@ func look(ctx context.Context, repository repogit.Repository, revision string) (
 	if id, err := repository.Ask(ctx, "rev-parse", "--verify", "--quiet", "--end-of-options", revision+"^{commit}"); err == nil {
 		l.commit = strings.TrimSpace(id)
 	}
-	return l, l.findFilters(ctx)
+	return l, nil
 }
 
 // get is the value of a key that has only one, given in small letters but for a
@@ -158,7 +163,8 @@ func (l *looked) origin(origin string) string {
 }
 
 var (
-	namesFilter = regexp.MustCompile(`(?:^|\s)filter=(\S+)`)
+	namesFilter   = regexp.MustCompile(`(?:^|\s)filter=(\S+)`)
+	namesLockable = regexp.MustCompile(`\slockable(?:\s|$)`)
 	// simpleLine has nothing by which a shell makes something else of a word.
 	simpleLine = regexp.MustCompile(`^[\w\s./%@:=,+-]+$`)
 )
@@ -173,6 +179,7 @@ const (
 func (l *looked) usedFilters(ctx context.Context) (map[string]bool, error) {
 	used := map[string]bool{}
 	add := func(text string) {
+		l.lockable = l.lockable || namesLockable.MatchString(text)
 		for _, found := range namesFilter.FindAllStringSubmatch(text, -1) {
 			used[found[1]] = true
 		}

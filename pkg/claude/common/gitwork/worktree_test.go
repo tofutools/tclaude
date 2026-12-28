@@ -118,6 +118,15 @@ func TestAddWorktree(t *testing.T) {
 	require.NoError(t, err)
 	w.clean(added.Path)
 
+	w.git("update-ref", "refs/remotes/origin/theirs", "HEAD")
+	guessed := w.new("theirs", "")
+	guessed.New = false
+	added, err = AddWorktree(context.Background(), guessed)
+	require.NoError(t, err)
+	assert.NoError(t, added.NoUpstream)
+	w.clean(added.Path)
+	assert.Equal(t, "refs/heads/theirs", w.git("config", "branch.theirs.merge"))
+
 	request.Path = filepath.Join(w.root, "again")
 	_, err = AddWorktree(context.Background(), request)
 	require.Error(t, err, "it's checked out already")
@@ -139,9 +148,8 @@ func TestAddWorktree_lockedConfig(t *testing.T) {
 	request := w.new("new", "origin/main")
 	request.NoLockWait = true
 	added, err := AddWorktree(context.Background(), request)
-	var upstream *UpstreamError
-	require.ErrorAs(t, err, &upstream)
-	assert.ErrorContains(t, err, "could not lock config file")
+	require.NoError(t, err)
+	assert.ErrorContains(t, added.NoUpstream, "could not lock config file")
 	w.clean(added.Path)
 }
 

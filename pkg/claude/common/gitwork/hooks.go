@@ -7,12 +7,21 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"syscall"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 )
+
+// lfsHook is what `git lfs install` writes, in its several versions: only the
+// words of its message are free, and those can't end their quotes. Nobody is
+// asked about it, and it isn't run either: all that it does for a new worktree is
+// to make files read-only that LFS can lock. See fetchLFS.
+var lfsHook = regexp.MustCompile("^#!/bin/sh\n" +
+	"command -v git-lfs >/dev/null 2>&1 \\|\\| \\{ (?:echo|printf) >&2(?: \"(?:[^\"`$\\\\]|\\\\n)*\")+; exit 2; \\}\n" +
+	"git lfs [a-z-]+ \"\\$@\"\n?$")
 
 // hooks are the repository's hooks for an event, as git would run them: those of
 // its configuration (git 2.54 and newer), then the file in the hooks folder. Git
@@ -32,7 +41,7 @@ func (l *looked) hooks(ctx context.Context, event string) ([]gitallow.Program, e
 	if err != nil {
 		return nil, err
 	}
-	if file != nil {
+	if file != nil && !lfsHook.Match(file.Content) {
 		programs = append(programs, *file)
 	}
 	return programs, nil

@@ -33,21 +33,16 @@ type Added struct {
 	// hasn't allowed them. Files of a filter that was left out are as stored.
 	LeftOut []gitallow.Note
 	Failed  []ProgramFailed
+	// NoUpstream is why the branch doesn't say yet which one it follows, though it
+	// should: mostly that somebody holds the lock on the configuration.
+	NoUpstream error
+	// NotFetched is why files that the repository keeps elsewhere, with Git LFS,
+	// aren't there. What git has in their place is.
+	NotFetched error
 }
-
-// UpstreamError: the worktree is made, but its branch doesn't say yet which one
-// it follows.
-type UpstreamError struct{ Err error }
-
-func (e *UpstreamError) Error() string {
-	return "unable to write upstream branch configuration: " + e.Err.Error()
-}
-
-func (e *UpstreamError) Unwrap() error { return e.Err }
 
 // AddWorktree makes a worktree as git worktree add does. Git gets the settings as
 // they were read before, and writes only in the repository and the worktree.
-// After an UpstreamError the rest is there.
 func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	own, repository, err := repogit.OwnFor(ctx, w.Root, repogit.Options{
 		Links: []string{"lfs", "git-crypt", "shallow"}, Folders: []string{"objects", "worktrees"}, Head: true})
@@ -57,12 +52,20 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	defer func() { _ = own.Close() }()
 	own.NoLockWait = w.NoLockWait
 
-	revision := "refs/heads/" + w.Branch
-	if w.New {
-		revision = w.Base
+	revision := w.Base
+	if !w.New {
+		if revision, err = existing(ctx, repository, w.Branch); err != nil {
+			return Added{}, err
+		}
 	}
 	l, err := look(ctx, repository, revision)
 	if err != nil {
+		return Added{}, err
+	}
+	if err := l.fetchObjects(ctx, own); err != nil {
+		return Added{}, err
+	}
+	if err := l.findFilters(ctx); err != nil {
 		return Added{}, err
 	}
 	hooks, err := l.hooks(ctx, "post-checkout")
@@ -85,6 +88,11 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	if err := l.give(own, programs, allowed[len(hooks):]); err != nil {
 		return Added{}, err
 	}
+	notes, notFetched, err := l.fetchLFS(ctx, own, w.Base)
+	if err != nil {
+		return Added{}, err
+	}
+	added.LeftOut, added.NotFetched = append(added.LeftOut, notes...), notFetched
 	target, err := makeTarget(w.Path)
 	if err != nil {
 		return Added{}, err
@@ -107,19 +115,16 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		_ = os.Remove(w.Path) // git has emptied it
 		return Added{}, err
 	}
-	var upstream error
-	if w.New && !w.NoTrack {
-		if err := own.GiveUpstream(ctx, w.Branch); err != nil {
-			upstream = &UpstreamError{err}
-		}
+	if !w.NoTrack {
+		added.NoUpstream = own.GiveUpstream(ctx, w.Branch)
 	}
 
-	if w.Base != "" || !w.New { // git runs none for a branch without a commit
+	if l.commit != "" { // git runs none for a branch without a commit
 		args := []string{strings.Repeat("0", len(l.commit)), l.commit, "1"}
 		run := &copies{folder: filepath.Join(own.Dir, "hooks-run")}
 		configured, err := l.configuredHooks(ctx, "post-checkout")
 		if err != nil {
-			return added, errors.Join(err, upstream)
+			return added, err
 		}
 		for _, h := range configured {
 			if !h.theirs { // the user's own
@@ -136,7 +141,25 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 			}
 		}
 	}
-	return added, upstream
+	return added, nil
+}
+
+// existing is what a new worktree of something that is there begins with: the
+// ref of the branch, or of the remote's branch from which git makes one. A tag or
+// a commit stays as it is; git makes a worktree without a branch then.
+func existing(ctx context.Context, repository repogit.Repository, branch string) (string, error) {
+	out, err := repository.Ask(ctx, "for-each-ref", "--format=%(refname)", "refs/heads/"+branch, "refs/remotes/*/"+branch)
+	if err != nil {
+		return "", err
+	}
+	refs := strings.Fields(out)
+	if slices.Contains(refs, "refs/heads/"+branch) {
+		return "refs/heads/" + branch, nil
+	}
+	if len(refs) == 0 {
+		return branch, nil
+	}
+	return refs[0], nil // git refuses when it can't choose
 }
 
 // makeTarget makes the folder that git is to fill, and opens it: that very one
@@ -171,6 +194,23 @@ var harmless = map[string]bool{
 	"branch.autosetupmerge": true, "branch.autosetuprebase": true,
 }
 
+// notGiven are the settings of the user that aren't for a git directory of ours:
+// those about a repository, and those that are looked after here. The files that
+// one includes are in the list already.
+func notGiven(s repogit.Setting) bool {
+	section, _, _ := strings.Cut(s.Key, ".")
+	switch section {
+	case "include", "includeif", "extensions", "hook", "filter":
+		return true
+	}
+	switch s.Key {
+	case "core.bare", "core.worktree", "core.repositoryformatversion", "core.logallrefupdates", "core.sharedrepository",
+		"worktree.userelativepaths": // it goes with an extension of the repository
+		return true
+	}
+	return false
+}
+
 // give writes into our git directory what git needs of the settings: the user's,
 // those of the repository that are harmless, and the filters that may run.
 // allowed has an entry for each filter that was asked about.
@@ -191,11 +231,7 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error 
 			if s.Key == "core.sparsecheckout" {
 				sparse = isTrue(s.Value)
 			}
-		// The included files are in the list; the others are about a repository.
-		case section == "include" || section == "includeif" || section == "extensions" || section == "hook" || section == "filter",
-			s.Key == "core.bare", s.Key == "core.worktree", s.Key == "core.repositoryformatversion",
-			s.Key == "core.logallrefupdates", s.Key == "core.sharedrepository",
-			s.Key == "worktree.userelativepaths": // it goes with an extension of the repository
+		case notGiven(s):
 			continue
 		}
 		settings = append(settings, s)
@@ -239,5 +275,9 @@ func (l *looked) give(own *repogit.Own, programs *copies, allowed []bool) error 
 	if err := own.Copy("info", "attributes"); err != nil {
 		return err
 	}
+	// While files are written there is no network, for LFS neither: it has no
+	// address then, and leaves alone what isn't here.
+	settings = append(settings, repogit.Setting{Key: "lfs.url", Value: "https://not-now.invalid"},
+		repogit.Setting{Key: "lfs.skipdownloaderrors", Value: "true"}, repogit.Setting{Key: "lfs.transfer.maxretries", Value: "1"})
 	return own.Give("config", settings)
 }

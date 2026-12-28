@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
 // Flow coverage for the opt-in dir-trust flag threading from the spawn body
@@ -133,7 +132,7 @@ func TestClaudeSpawn_DefaultSiblingWorktreeAutoTrustedForAgentCaller(t *testing.
 	haveSpawnCapableSandboxParent(t, f, "squad", parent, harness.DefaultName, "")
 
 	repo, _ := initRepoOnMain(t)
-	worktreeDir, err := worktree.AddWorktreeIn(repo, "agent-child", "main", "")
+	worktreeDir, err := addedWorktree(repo, "agent-child", "main", "")
 	require.NoError(t, err)
 
 	rec := agentReqProof(t, f, parent, http.MethodPost, "/v1/groups/squad/spawn", map[string]any{
@@ -173,7 +172,7 @@ func TestCodexSpawn_DefaultSiblingWorktreeAutoTrustedForAgentCaller(t *testing.T
 	haveSpawnCapableSandboxParent(t, f, "squad", parent, harness.CodexName, harness.SandboxManagedProfile)
 
 	repo, _ := initRepoOnMain(t)
-	worktreeDir, err := worktree.AddWorktreeIn(repo, "agent-child", "main", "")
+	worktreeDir, err := addedWorktree(repo, "agent-child", "main", "")
 	require.NoError(t, err)
 	gitDir, err := harness.GitDir(worktreeDir)
 	require.NoError(t, err)

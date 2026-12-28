@@ -356,13 +356,14 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 		return place, nil
 	}
 	branch := perAgentBranchName(wt.BranchPrefix, agentName, finalName)
-	path, err := worktree.AddWorktreeIn(wt.Repo, branch, wt.FromBranch, "")
+	added, err := worktree.AddWorktreeIn(wt.Repo, branch, wt.FromBranch, "")
 	if err != nil {
 		return waveAgentPlacement{}, err
 	}
-	place.worktreePath, place.worktreeBranch = path, branch
+	warnNoUpstream(wt.Repo, branch, added)
+	place.worktreePath, place.worktreeBranch = added.Path, branch
 	if wt.WorktreeAsCwd {
-		place.cwd = path
+		place.cwd = added.Path
 	}
 	return place, nil
 }
