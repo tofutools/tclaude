@@ -51,14 +51,14 @@ func tellOfPeerHumanChat() error {
 	if err != nil || !told {
 		return err // told is false when one was changed meanwhile: the next time
 	}
-	dispatchHumanMessageNotification("", from, "", subject, body)
+	need.Mail.TellOperator("", from, "", subject, body)
 	return nil
 }
 
 // handleFederationPeerHumanChat reads (GET ?peer=) or sets (POST {instance, off}) whether a linked
 // machine may see what waits for the operator in the chat, beside its rights.
 func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
-	if !requireHuman(w, r, "manage what a peer sees of the chat that waits for you") {
+	if !need.Rights.RequireHuman(w, r, "manage what a peer sees of the chat that waits for you") {
 		return
 	}
 	ref := r.URL.Query().Get("peer")
@@ -79,7 +79,7 @@ func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == http.MethodPost {
-		setAuditDetail(r, fmt.Sprintf("peer=%s off=%t", peer.InstanceID, *in.Off))
+		need.Audit.Detail(r, fmt.Sprintf("peer=%s off=%t", peer.InstanceID, *in.Off))
 		if err := db.SetPeerHumanChatOff(peer.InstanceID, *in.Off); err != nil {
 			writeError(w, http.StatusServiceUnavailable, "io", "could not save it")
 			return
@@ -90,7 +90,7 @@ func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "io", "could not read it")
 		return
 	}
-	reads, answers := fedPeerHoldsSomewhere(peer.InstanceID, PermHumanChatRead), fedPeerHoldsSomewhere(peer.InstanceID, PermHumanChatAnswer)
+	reads, answers := need.Machines.HoldsSomewhere(peer.InstanceID, PermHumanChatRead), need.Machines.HoldsSomewhere(peer.InstanceID, PermHumanChatAnswer)
 	why := ""
 	switch {
 	case is.Off:
@@ -104,9 +104,4 @@ func handleFederationPeerHumanChat(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"peer": peer.InstanceID, "label": peer.Label, "off": is.Off,
 		"reads": why == "", "answers": why == "" && answers, "why": why})
-}
-
-// fedPeerHoldsSomewhere reports whether the peer holds the right for the whole node or in a group.
-func fedPeerHoldsSomewhere(peer, slug string) bool {
-	return fedPeerHoldsUnscoped(peer, slug) || peerOperatorHoldsInSomeGroup(&peerView{peer: &db.FederationPeer{InstanceID: peer}}, slug)
 }

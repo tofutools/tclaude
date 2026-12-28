@@ -184,7 +184,7 @@ func queueTaskboardAskWithFiles(w http.ResponseWriter, m *db.AgentMessage, files
 	}
 	core.ChatFilesMu.Lock()
 	defer core.ChatFilesMu.Unlock()
-	if err := checkMessageFileQuota(by, paths, 0, len(paths)); err != nil {
+	if err := theChat.Posts.CheckRoom(by, paths, 0, len(paths)); err != nil {
 		_ = os.RemoveAll(dir)
 		core.WriteHumanMessageAttachmentQuotaError(w, err)
 		return 0, nil

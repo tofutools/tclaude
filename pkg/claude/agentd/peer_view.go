@@ -402,7 +402,7 @@ func (v *peerView) allows(rule peerViewRule, groupID int64) bool {
 	if rule.unrestrictedOnly {
 		return v.unrestricted()
 	}
-	if rule.byLink || rule.humanChat && (v == nil || !peerHumanChatOpen(v.peer.InstanceID)) {
+	if rule.byLink || rule.humanChat && (v == nil || !theChat.Routes.PeerHumanOpen(v.peer.InstanceID)) {
 		return false
 	}
 	if v != nil && rule.accessRequest {

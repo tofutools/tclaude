@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -39,7 +40,7 @@ var chatPeerSearchTime = 2 * time.Second
 
 // peerChatRoutes are open to a machine's agents as to its operator (agentPeerViewRefusal). {name}
 // is the group's identity (grp_…), and so is what stands for it among the agent's groups.
-var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup){
+var peerChatRoutes = map[string]chatseam.PeerRoute{
 	"GET /v1/groups/{name}/chat/channels": handlePeerChatChannels,
 	"GET /v1/groups/{name}/chat/history":  handlePeerChatHistory,
 	"GET /v1/groups/{name}/chat/thread":   handlePeerChatThread,
@@ -53,74 +54,26 @@ var peerChatRoutes = map[string]func(http.ResponseWriter, *http.Request, chatCal
 	"POST /v1/groups/{name}/chat/threads":     handlePeerChatThreadState,
 }
 
-func addPeerChatRules(rules map[string]peerViewRule) {
-	for pattern, handler := range peerChatRoutes {
-		rule := peerViewRule{feature: "groups.chat", requires: PermChatRead, group: true, byLink: true}
-		serve := func(w http.ResponseWriter, r *http.Request, v *peerView, _ peerViewRule) {
-			servePeerChat(w, r, v, handler)
-		}
-		if strings.HasPrefix(pattern, "GET ") {
-			rule.serve = serve
-		} else {
-			rule.write = serve
-		}
-		rules[pattern] = rule
-	}
-}
-
-// servePeerChat finds out who asks and for which group. Without a link that opens the group's
-// channels nothing is there, whatever the reason.
-func servePeerChat(w http.ResponseWriter, r *http.Request, v *peerView, handler func(http.ResponseWriter, *http.Request, chatCaller, *db.AgentGroup)) {
-	nothing := func() { writeError(w, http.StatusNotFound, "not_found", "object not found") }
-	if !chatMachinesOn() {
-		nothing()
-		return
-	}
-	machine := v.peer.InstanceID
+// chatPeerAdmits counts what a machine asks for, and refuses what is over a limit.
+func chatPeerAdmits(w http.ResponseWriter, r *http.Request, machine string) bool {
 	if strings.HasSuffix(r.URL.Path, "/chat/files/piece") {
 		if !chatPeerSentPieces.allow(machine) {
 			chatPeerLimited(w, fmt.Sprintf("has sent pieces of files here %d times in the last minute", chatPeerSentPiecesPerMinute), time.Minute)
-			return
+			return false
 		}
 	} else if strings.HasSuffix(r.URL.Path, "/chat/files") {
 		if !chatPeerPieces.allow(machine) {
 			chatPeerLimited(w, fmt.Sprintf("has asked for files here %d times in the last minute", chatPeerPiecesPerMinute), time.Minute)
-			return
+			return false
 		}
 	} else if r.Method == http.MethodGet && !chatPeerReads.allow(machine) {
 		chatPeerLimited(w, fmt.Sprintf("has read the chat here %d times in the last minute", chatPeerReadsPerMinute), time.Minute)
-		return
+		return false
 	} else if r.Method != http.MethodGet && !chatPeerPosts.allow(machine) {
 		chatPeerLimited(w, fmt.Sprintf("has tried to post or react here %d times in the last minute", chatPeerPostsPerMinute), time.Minute)
-		return
+		return false
 	}
-	// The authority holds no gate: what asks for a right on the way is refused.
-	a := &peerGrantAuthority{peer: machine, author: peerFollowUpAuthor(v, machine), principal: peerPrincipal(v, machine), operator: v.agent == nil}
-	r = withPeerChatAuthority(r, a)
-	by, err := chatCallerOf(r)
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	if v.agent != nil {
-		by.Name = v.agent.Name
-	}
-	g, err := chatGroupForMachine(by, r.PathValue("name"))
-	if err != nil {
-		writeChatError(w, err)
-		return
-	}
-	if g == nil {
-		nothing()
-		return
-	}
-	a.group = g
-	v.groupName = g.Name
-	handler(w, r, by, g)
-}
-
-func withPeerChatAuthority(r *http.Request, a *peerGrantAuthority) *http.Request {
-	return r.WithContext(context.WithValue(context.WithValue(r.Context(), remoteAuthedCtxKey{}, true), peerGrantKey{}, a))
+	return true
 }
 
 // chatPeerQuery refuses what a route doesn't know, rather than answer something else than was
@@ -234,7 +187,7 @@ var chatPeerSearchParams = []string{"q", "from", "since", "until", "before", "li
 
 // chatSearchTime is how long a search of the caller's may take.
 func chatSearchTime(by chatCaller) time.Duration {
-	if by.here() {
+	if by.Here() {
 		return chatSearchTimeout
 	}
 	return chatPeerSearchTime
@@ -465,7 +418,7 @@ func chatPeerMayWake(w http.ResponseWriter, machine string, wakes int) bool {
 		writeError(w, http.StatusConflict, "too_many_wakes", fmt.Sprintf("a post from another machine reaches %d agents at most, and this one would reach more; nothing is stored, name fewer", core.FedInboundMailPerMinute))
 		return false
 	}
-	if rt := currentFederation(); wakes > 0 && rt != nil && !rt.allowInboundN(machine, wakes) {
+	if wakes > 0 && !need.Machines.Take(machine, wakes) {
 		chatPeerLimited(w, fmt.Sprintf("has sent agents here %d messages in the last minute, or would with this post", core.FedInboundMailPerMinute), time.Minute)
 		return false
 	}

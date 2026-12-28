@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -75,9 +76,9 @@ func registerChatRoutes(mux *http.ServeMux) {
 	}
 }
 
-func registerDashboardChatRoutes(mux *http.ServeMux) {
+func registerDashboardChatRoutes(mux *http.ServeMux, wrap func(http.HandlerFunc) http.HandlerFunc) {
 	for _, route := range chatRoutes {
-		mux.HandleFunc(route.pattern, dashboardProcessRoute(chatRoute(route.handler)))
+		mux.HandleFunc(route.pattern, wrap(chatRoute(route.handler)))
 	}
 }
 
@@ -137,7 +138,7 @@ func chatChannelView(c *db.ChatChannel, by chatCaller) chatChannelJSON {
 		members, _ = db.ListChatMembers(c.ID)
 	}
 	out := chatChannelViewWith(c, by, members, chatParticipantName)
-	if c.Kind == db.ChatTopic && by.here() {
+	if c.Kind == db.ChatTopic && by.Here() {
 		// A failed read leaves them out, as with the names.
 		admins, _ := db.ChatAdmins(c.ID)
 		out.Admins = admins[c.ID]
@@ -264,7 +265,7 @@ func chatMentionViews(mentions []db.ChatMention) []chatParticipant {
 // chatAuthorFor is chatShownAuthor for the reader, and the machine from which the operator wrote the
 // post. What a machine is called here is nothing for another one.
 func chatAuthorFor(by chatCaller, p *db.ChatPost) (name, machine string) {
-	if !by.here() && p.Author == db.ChatOperator {
+	if !by.Here() && p.Author == db.ChatOperator {
 		return core.OperatorCalled(), ""
 	}
 	return core.ChatShownAuthor(p), core.ChatOperatorMachine(p)
@@ -343,12 +344,12 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			Files: chatFileViews(files[p.ID]), Channels: links[p.ID], Reactions: chatReactionViews(reactions[p.ID])}
 		view.AuthorName, view.FromMachine = chatAuthorFor(by, p)
 		view.TaskFor = chatStartView(starts[p.ID])
-		view.Outside = by.here() && core.ChatFromOutside(p)
+		view.Outside = by.Here() && core.ChatFromOutside(p)
 		view.Title, view.Earlier, view.Cut = p.Title, p.Mail.Earlier, p.Mail.Cut
 		for _, id := range p.Mail.AlsoTo {
 			view.AlsoTo = append(view.AlsoTo, chatParticipant{ID: id, Name: chatParticipantName(id)})
 		}
-		if by.operator() && p.Source == db.ChatSourceStart {
+		if by.Operator() && p.Source == db.ChatSourceStart {
 			s, err := db.NewestChatStart(p.RootID)
 			if err != nil {
 				return nil, err
@@ -357,7 +358,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 				view.Retry = &chatRetryJSON{Name: s.Name, Profile: s.Profile}
 			}
 		}
-		if by.operator() {
+		if by.Operator() {
 			view.FileLinks = core.FileLinkViews(p.Body, p.FileLinks, "/api/chat-posts/"+p.ID+"/file-links/")
 		}
 		if view.Choices, view.Asked, err = chatQuestionViews(by, p); err != nil {
@@ -372,7 +373,7 @@ func chatPostViews(by chatCaller, posts []*db.ChatPost) ([]chatPostJSON, error) 
 			view.State.Tasks = tasks[p.ID]
 			view.State.PRs, view.State.MorePRs = chatFirstPRs(prs[p.ID])
 		}
-		if !by.here() {
+		if !by.Here() {
 			chatForElsewhere(&view)
 		}
 		out = append(out, view)
@@ -447,7 +448,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	onlyArchived := r.URL.Query().Get("archived") == "only"
 	archived := onlyArchived || r.URL.Query().Get("archived") == "1"
 	// What the operator is not in is left out unless they ask for it.
-	along := by.operator() && r.URL.Query().Get("along") == "1"
+	along := by.Operator() && r.URL.Query().Get("along") == "1"
 	asked, err := chatListAskedFor(r)
 	if err != nil {
 		writeChatError(w, err)
@@ -524,7 +525,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 		}
 	}
-	if name != "" && len(out) == 0 && (!by.operator() || len(groups) == 0) {
+	if name != "" && len(out) == 0 && (!by.Operator() || len(groups) == 0) {
 		writeError(w, http.StatusNotFound, "not_found", "no group "+name+" with a channel that you can read")
 		return
 	}
@@ -571,7 +572,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 			return names[id]
 		}
-		if by.operator() {
+		if by.Operator() {
 			if direct, err = asked.direct(direct, members, totals); err != nil {
 				writeChatError(w, err)
 				return
@@ -586,7 +587,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			}
 		}
 	}
-	if archived && by.operator() && name == "" {
+	if archived && by.Operator() && name == "" {
 		kept, err := db.ListChatDeletedGroupChannels()
 		if err != nil {
 			writeChatError(w, err)
@@ -621,7 +622,7 @@ func handleChatChannels(w http.ResponseWriter, r *http.Request, by chatCaller) {
 			return
 		}
 	}
-	if by.operator() {
+	if by.Operator() {
 		if err := addChatMutes(answer); err != nil {
 			writeChatError(w, err)
 			return
@@ -636,7 +637,7 @@ func addChatChannelsThere(r *http.Request, by chatCaller, channels []chatChannel
 	if err != nil {
 		return err
 	}
-	if by.operator() {
+	if by.Operator() {
 		mutes, err := readChatMutesThere()
 		if err != nil {
 			return err
@@ -672,8 +673,8 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 			writeError(w, http.StatusBadRequest, "invalid_arg", "a channel is in a group or in none, not both")
 			return
 		}
-		if !by.operator() {
-			if _, ok := requirePermission(w, r, PermChatChannelsCreateUngrouped, ActionContext{Count: 1}); !ok {
+		if !by.Operator() {
+			if _, ok := need.Rights.Require(w, r, PermChatChannelsCreateUngrouped, chatseam.About{Making: true}); !ok {
 				return
 			}
 		}
@@ -708,17 +709,17 @@ func handleChatChannelCreate(w http.ResponseWriter, r *http.Request, by chatCall
 		writeError(w, http.StatusNotFound, "not_found", "no such group")
 		return
 	}
-	core.SetAuditGroup(r, g.Name)
-	if !by.operator() {
+	need.Audit.Group(r, g.Name)
+	if !by.Operator() {
 		// Count 1 asks for the right; how many are allowed is asked with the channel.
-		if _, ok := requireGroupPermission(w, r, PermChatChannelsCreate, g, ActionContext{Count: 1}); !ok {
+		if _, ok := need.Rights.RequireGroup(w, r, PermChatChannelsCreate, g, chatseam.About{Making: true}); !ok {
 			return
 		}
 	}
-	if !requireGroupActive(w, g) {
+	if !need.Rights.GroupActive(w, g) {
 		return
 	}
-	in := by.operator()
+	in := by.Operator()
 	if !in {
 		var err error
 		if in, err = chatInGroup(by, g.ID); err != nil {
@@ -737,7 +738,7 @@ func chatMakeChannel(w http.ResponseWriter, r *http.Request, by chatCaller, g *d
 	if g != nil {
 		slug = PermChatChannelsCreate
 	}
-	ownLimit, held, err := chatOwnLimit(r, by, g, cfg)
+	ownLimit, held, err := need.Rights.OwnLimit(r, by, g, cfg)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -754,14 +755,14 @@ func chatMakeChannel(w http.ResponseWriter, r *http.Request, by chatCaller, g *d
 		writeChatError(w, err)
 		return
 	}
-	setAuditTargetLabel(r, chatAddress(c))
+	need.Audit.Label(r, chatAddress(c))
 	var out struct {
 		chatChannelJSON
 		chatFirstResult
 	}
 	if first.any() {
 		out.chatFirstResult = chatAddFirst(by, c, first)
-		setAuditDetail(r, fmt.Sprintf("%d agents added, %d not", len(out.Added), len(out.NotAdded)))
+		need.Audit.Detail(r, fmt.Sprintf("%d agents added, %d not", len(out.Added), len(out.NotAdded)))
 		if now, err := db.GetChatChannel(c.ID); err == nil {
 			c = now
 		}
@@ -795,8 +796,8 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 		writeError(w, http.StatusBadRequest, "invalid_arg", "a direct message has no name and is not archived")
 		return
 	}
-	core.SetAuditGroup(r, c.GroupName)
-	setAuditTargetLabel(r, chatAddress(c))
+	need.Audit.Group(r, c.GroupName)
+	need.Audit.Label(r, chatAddress(c))
 	if !requireChatManage(w, r, by, c) {
 		return
 	}
@@ -815,7 +816,7 @@ func handleChatChannelEdit(w http.ResponseWriter, r *http.Request, by chatCaller
 				g, groupErr = db.GetAgentGroupByID(c.GroupID)
 			}
 			if groupErr == nil && (g != nil || c.Ungrouped) {
-				ownLimit, _, groupErr = chatOwnLimit(r, by, g, cfg)
+				ownLimit, _, groupErr = need.Rights.OwnLimit(r, by, g, cfg)
 			}
 			if groupErr != nil {
 				writeChatError(w, groupErr)

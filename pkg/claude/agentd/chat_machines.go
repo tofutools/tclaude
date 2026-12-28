@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"log/slog"
-	"net/http"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -29,7 +28,7 @@ func tellOfLinkChannels() error {
 	if err != nil {
 		return err
 	}
-	subject, body, opens, err := machineLinksNotice(links)
+	subject, body, opens, err := need.Machines.Opened(links)
 	if err != nil || len(opens) == 0 {
 		return err
 	}
@@ -39,8 +38,8 @@ func tellOfLinkChannels() error {
 		return err // told is false when one was changed meanwhile: the next time
 	}
 	// The other machines are told that this one takes notices of the chat now.
-	broadcastFederationCatalogs()
-	dispatchHumanMessageNotification("", from, "", subject, body)
+	need.Machines.Announce()
+	need.Mail.TellOperator("", from, "", subject, body)
 	return nil
 }
 
@@ -82,7 +81,7 @@ func tellOfLinkChannelsNow() {
 // chatLinkFromMachine is the link by which somebody of another machine uses a channel here, nil
 // for none. Which of its agents the link is for is for that machine to say, as with its mail.
 func chatLinkFromMachine(by chatCaller, c *db.ChatChannel) (*db.FederationGroupLink, error) {
-	if by.here() {
+	if by.Here() {
 		return nil, nil
 	}
 	return chatLinkOfElsewhere(by.ID, c)
@@ -103,7 +102,7 @@ func chatLinkOfElsewhere(id string, c *db.ChatChannel) (*db.FederationGroupLink,
 // chatLinkIntoGroup is the link that opens the channels of an active group here to somebody of
 // another machine.
 func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGroupLink, error) {
-	if peer, err := db.GetFederationPeer(from.Machine); err != nil || peer == nil || !fedPeerGroupVisible(from.Machine, groupID) {
+	if peer, err := db.GetFederationPeer(from.Machine); err != nil || peer == nil || !need.Machines.SeesGroup(from.Machine, groupID) {
 		return nil, err
 	}
 	if from.Agent != "" {
@@ -123,12 +122,9 @@ func chatLinkIntoGroup(from db.ChatElsewhere, groupID int64) (*db.FederationGrou
 	return nil, nil
 }
 
-// linkReachChat is for whoever has asked for the rest of what a link needs itself.
-var linkReachChat = core.LinkReach{Trusted: true, Group: true, Shared: true, Chat: true}
-
 // chatLinkOpens: the link's half here opens channels to the machine.
 func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
-	return l.Peer == machine && l.Direction == "in" && carriageOf(&l, linkReachChat).Channels
+	return l.Peer == machine && l.Direction == "in" && need.Machines.Carries(&l)
 }
 
 // chatGroupForMachine finds a group by its identity (grp_…) among those whose channels are open to
@@ -137,7 +133,7 @@ func chatLinkOpens(l db.FederationGroupLink, machine string) bool {
 // and one that is only not open take the same way, and nothing is stored for either.
 func chatGroupForMachine(by chatCaller, identity string) (*db.AgentGroup, error) {
 	from, ok := db.ParseChatElsewhere(by.ID)
-	if !ok || by.here() || !chatMachinesOn() {
+	if !ok || by.Here() || !chatMachinesOn() {
 		return nil, nil
 	}
 	links, err := db.ListFederationGroupLinks(0)
@@ -164,43 +160,6 @@ func chatGroupForMachine(by chatCaller, identity string) (*db.AgentGroup, error)
 			return nil, err
 		}
 		return g, nil
-	}
-	return nil, nil
-}
-
-// chatLinkToMachine is the link by which an agent here, or the operator with conv "", uses the
-// open channels of a group on another machine, nil for none. slug is PermChatRead or PermChatPost.
-// A deny of it holds, and one of reading for both. What the other machine lets in, it asks itself.
-func chatLinkToMachine(r *http.Request, conv, slug, peer, remoteGroupID string) (*db.FederationGroupLink, error) {
-	if !chatMachinesOn() {
-		return nil, nil
-	}
-	if known, err := db.GetFederationPeer(peer); err != nil || known == nil {
-		return nil, err
-	}
-	links, err := db.ListFederationGroupLinks(0)
-	if err != nil {
-		return nil, err
-	}
-	for i, l := range links {
-		if l.Peer != peer || l.RemoteGroupID != remoteGroupID || !carriageOf(&l, linkReachChat).Channels {
-			continue
-		}
-		if conv == "" {
-			if groupLinkSenderAllowed(r, "", l) {
-				return &links[i], nil
-			}
-			continue
-		}
-		if !linkSenderMember(conv, l) {
-			continue
-		}
-		actx := ActionContext{RemotePeer: l.Peer, RemoteGroup: l.RemoteGroupName}
-		if resolvePermissionVerdictForAction(r, conv, PermChatRead, actx).denies(conv, actx) ||
-			resolvePermissionVerdictForAction(r, conv, slug, actx).denies(conv, actx) {
-			continue
-		}
-		return &links[i], nil
 	}
 	return nil, nil
 }

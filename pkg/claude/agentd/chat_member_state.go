@@ -23,7 +23,7 @@ func addChatMemberStates(w http.ResponseWriter, r *http.Request, by chatCaller, 
 	if err != nil {
 		return true, err
 	}
-	shared, ok := requestStatusSnapshot(w, r, nil)
+	now, ok := need.Boards.Now(w, r)
 	if !ok {
 		return false, nil
 	}
@@ -46,7 +46,7 @@ func addChatMemberStates(w http.ResponseWriter, r *http.Request, by chatCaller, 
 		if conv == "" || m.ID != by.ID && !shown(conv) {
 			continue
 		}
-		state, _ := shared.stateFor(conv)
+		state := now(conv)
 		out := &chatMemberState{Status: state.Status, SubagentCount: state.SubagentCount}
 		if p, err := db.ProjectedAgentFederationPresence(m.ID); err == nil && p != nil && p.State == "away" {
 			// Its mail is there with it.
@@ -62,7 +62,7 @@ func addChatMemberStates(w http.ResponseWriter, r *http.Request, by chatCaller, 
 // peersShownTo says which conversations handlePeers shows to the caller: those of
 // their groups, or of all when they may see the whole fleet, and agents without a group.
 func peersShownTo(r *http.Request, by chatCaller) (func(conv string) bool, error) {
-	groups, err := peerGroups(r, by.Conv, by.operator())
+	groups, err := need.Boards.PeerGroups(r, by.Conv, by.Operator())
 	if err != nil {
 		return nil, err
 	}

@@ -213,7 +213,7 @@ type snapshotPayload struct {
 	// without restarting agentd.
 	GroupAttachmentsMode config.GroupAttachmentsMode `json:"group_attachments_mode"`
 	// Chat is absent while features.chat is off (dashboard_chat_live.go).
-	Chat *dashboardChat `json:"chat,omitempty"`
+	Chat any `json:"chat,omitempty"`
 	// About is what agents, by id, and the operator say of themselves (docs/about.md).
 	About map[string]dashboardAbout `json:"about,omitempty"`
 	// TerminalPaletteShortcut mirrors the opt-in feature switch. The palette

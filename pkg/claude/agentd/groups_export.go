@@ -109,7 +109,7 @@ func handleGroupExport(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	// The board's setup rides along unless left out (board_options=false),
 	// or the calling agent may not read the board's options.
 	board := !core.QueryFalse(r.URL.Query().Get("board_options")) && agentCarriesTaskboardSetup(r, g)
-	chat, said, err := groupChatForExport(r, g)
+	chat, said, err := theChat.Groups.Export(r, g)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "export: chat: "+err.Error())
 		return
@@ -604,7 +604,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	// import may still leave it out (board_options=false).
 	board, boardWarnings := sanitizeTaskboardSetup(exp.Taskboard, nil)
 	foreignWarnings = append(foreignWarnings, boardWarnings...)
-	chatWarnings, err := settleImportChat(exp, keep)
+	chatWarnings, err := theChat.Groups.Import(exp, keep.noChat, keep.fromPeer)
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
 	}
@@ -905,7 +905,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		exp.Taskboard, boardWarnings = sanitizeTaskboardSetup(exp.Taskboard, nil)
 		foreignWarnings = append(foreignWarnings, boardWarnings...)
 	}
-	chatWarnings, err := settleImportChat(exp, keep)
+	chatWarnings, err := theChat.Groups.Import(exp, keep.noChat, keep.fromPeer)
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
 	}

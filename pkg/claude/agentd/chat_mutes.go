@@ -89,7 +89,7 @@ func addChatMutes(out map[string]any) error {
 // chatMuteTarget finds what is to be muted, or with old to be muted no more. there is set for what
 // is on another machine. For a refusal it has written the answer.
 func chatMuteTarget(w http.ResponseWriter, r *http.Request, by chatCaller, channel, thread, group, machine string, old bool) (m db.ChatMute, there *db.ChatMuteThere, ok bool) {
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator mutes; for a thread there is: tclaude agent chat unfollow po_…")
 		return m, nil, false
 	}
@@ -121,7 +121,7 @@ func chatMuteTarget(w http.ResponseWriter, r *http.Request, by chatCaller, chann
 			return m, nil, false
 		}
 		if there != nil {
-			setAuditDetail(r, "on "+there.Peer)
+			need.Audit.Detail(r, "on "+there.Peer)
 			return m, there, true
 		}
 	}
@@ -140,7 +140,7 @@ func chatMuteHere(w http.ResponseWriter, r *http.Request, by chatCaller, channel
 			writeError(w, http.StatusNotFound, "not_found", "no group "+group)
 			return m, false
 		}
-		core.SetAuditGroup(r, g.Name)
+		need.Audit.Group(r, g.Name)
 		return db.ChatMute{GroupID: g.ID, GroupName: g.Name}, true
 	}
 	var c *db.ChatChannel
@@ -270,7 +270,7 @@ type chatMutedJSON struct {
 }
 
 func handleChatMutes(w http.ResponseWriter, _ *http.Request, by chatCaller) {
-	if !by.operator() {
+	if !by.Operator() {
 		writeError(w, http.StatusForbidden, "auth", "only the operator mutes")
 		return
 	}

@@ -47,7 +47,7 @@ func chatWakeViews(wakes []db.ChatWake, post *db.ChatPost) []chatWakeJSON {
 	out := []chatWakeJSON{}
 	for _, w := range wakes {
 		view := chatWakeJSON{chatParticipant: chatParticipant{ID: w.AgentID, Name: chatParticipantName(w.AgentID)}, Why: w.Why, Online: isConvOnline(w.Conv)}
-		if convRunsTclaude(w.Conv) == harness.RunsNot {
+		if need.Mail.RunsTclaude(w.Conv) == harness.RunsNot {
 			view.Mute = chatMute
 			text := post.Body
 			if post.ID != "" {
@@ -114,7 +114,7 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 			return nil, err
 		}
 		stopped := map[string]bool{}
-		if !by.operator() {
+		if !by.Operator() {
 			// The operator does not see who stopped following, and would wait for nothing.
 			if stopped, err = db.ChatUnfollowed(c.ID, root); err != nil {
 				return nil, err
@@ -141,7 +141,7 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 		}
 	}
 	// Somebody hears what the operator says.
-	if by.operator() && len(out) == 0 && len(named) == 0 && ask == "" && c.GroupID != 0 {
+	if by.Operator() && len(out) == 0 && len(named) == 0 && ask == "" && c.GroupID != 0 {
 		owners, err := db.ListAgentGroupOwners(c.GroupID)
 		if err != nil {
 			return nil, err
@@ -156,7 +156,7 @@ func chatWakes(by chatCaller, c *db.ChatChannel, root string, named []chatPartic
 			}
 		}
 	}
-	if by.operator() && len(out) == 0 && len(named) == 0 && ask == "" && c.Ungrouped {
+	if by.Operator() && len(out) == 0 && len(named) == 0 && ask == "" && c.Ungrouped {
 		admins, err := db.ChatAdmins(c.ID)
 		if err != nil {
 			return nil, err
@@ -218,7 +218,7 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 		writeChatError(w, err)
 		return
 	}
-	if !by.operator() && !requireChatDryRun(w, r, by, c, root) {
+	if !by.Operator() && !requireChatDryRun(w, r, by, c, root) {
 		return
 	}
 	var named []chatParticipant
@@ -266,7 +266,7 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatCaller) {
 	if len(absent) > 0 {
 		out["absent"] = absent
 	}
-	if len(there) > 0 && by.here() {
+	if len(there) > 0 && by.Here() {
 		out["told_there"] = chatToldThereViews(there)
 	}
 	writeJSON(w, http.StatusOK, out)

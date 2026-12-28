@@ -76,12 +76,12 @@ func chatChannelsToMark(r *http.Request, by chatCaller, one string) ([]*db.ChatC
 		return []*db.ChatChannel{c}, err
 	}
 	ids, err := chatReadableIDs(by.ID)
-	if err == nil && by.operator() {
+	if err == nil && by.Operator() {
 		ids, err = db.ListChatOperatorChannels(false)
 	}
 	var muted map[string]db.ChatMute
 	var direct map[string]db.ChatDirectRow
-	if err == nil && by.operator() {
+	if err == nil && by.Operator() {
 		// What came in a muted one is to be new after it, and in a closed one when it is back.
 		if muted, err = db.ChatMutedChannels(); err == nil {
 			direct, err = db.ChatDirectRows(by.ID, nil)

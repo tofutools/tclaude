@@ -202,12 +202,12 @@ func checkChatFilesFrom(machine string, paths []string, announced int64) error {
 	if err != nil {
 		return err
 	}
-	used, more := roomOf(sent, paths)
-	if used.mine+more.mine+announced <= chatPeerKeptMost {
+	used, more := need.Files.Mine(sent, paths)
+	if used+more+announced <= chatPeerKeptMost {
 		return nil
 	}
 	return &chatRefError{status: http.StatusTooManyRequests, code: chatMachineLimited, message: fmt.Sprintf(
-		"your machine has %s of files on posts here, all its agents and its operator together, of at most %s; delete posts with files that nobody needs", core.FormatAttachmentBytes(used.mine), core.FormatAttachmentBytes(chatPeerKeptMost))}
+		"your machine has %s of files on posts here, all its agents and its operator together, of at most %s; delete posts with files that nobody needs", core.FormatAttachmentBytes(used), core.FormatAttachmentBytes(chatPeerKeptMost))}
 }
 
 // chatPeerKeptMost is chatPeerKeptBytes but in tests.

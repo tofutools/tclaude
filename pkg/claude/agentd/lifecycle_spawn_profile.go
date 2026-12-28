@@ -11,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
@@ -52,7 +53,7 @@ type spawnParams struct {
 	defaultProfiles *pinnedDefaultProfiles
 	explicitLaunch  map[string]db.ExplicitLaunchValue
 	// chat is the thread that the agent's task goes to (spawn_chat.go), nil for none.
-	chat *chatStart
+	chat chatseam.Thread
 	// relaunchOverrides are the agent's per-agent relaunch-policy rows,
 	// resolved at the first spawn (resolveRelaunchOverrides).
 	relaunchOverrides []db.RelaunchPolicyOverride

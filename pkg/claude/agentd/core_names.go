@@ -74,10 +74,6 @@ func resolveFederationPeerOpt(ref string, allowName bool) (*db.FederationPeer, e
 
 func rfc3339(t time.Time) string { return core.Rfc3339(t) }
 
-func setAuditDetail(r *http.Request, detail string) { core.SetAuditDetail(r, detail) }
-
-func setAuditTargetLabel(r *http.Request, label string) { core.SetAuditTargetLabel(r, label) }
-
 func spawnAttachmentsBaseDir() string { return core.SpawnAttachmentsBaseDir() }
 
 func writeError(w http.ResponseWriter, status int, code string, msg string) {

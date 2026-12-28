@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
@@ -93,7 +94,7 @@ func chatAbsentViews(by chatCaller, c *db.ChatChannel, absent []chatParticipant)
 		}
 		who := agentHere(conv, p.ID)
 		view := chatAbsentJSON{chatParticipant: p, May: []string{}}
-		if manages && !chatDenied(httpRequestAsAgent(conv), who, PermChatRead, chatContext(c)) {
+		if manages && !need.Rights.Denied(need.Who.AskAs(conv), who, PermChatRead, chatseam.In(c)) {
 			if in, err := chatParticipantIsIn(p.ID, c); err != nil {
 				return nil, err
 			} else if !in {
@@ -186,7 +187,7 @@ func chatNameIn(postID, id string) error {
 	}
 	added, err := db.NameInChatPost(p.ID, who.Name, db.ChatWake{AgentID: id, Conv: conv, Why: db.ChatWakeNamed})
 	if err == nil && added {
-		enqueueDeliveryForConv(conv)
+		need.Mail.Deliver(conv)
 	}
 	return err
 }

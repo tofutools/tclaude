@@ -11,7 +11,7 @@ import (
 // in or could start. It is "" when the dashboard listener is off, and good as long as the
 // daemon runs (taskboard_link.go).
 func chatPostURL(p *db.ChatPost) string {
-	base := strings.TrimRight(popupBaseURL, "/")
+	base := strings.TrimRight(need.Mail.DashboardURL(), "/")
 	if base == "" {
 		return ""
 	}
