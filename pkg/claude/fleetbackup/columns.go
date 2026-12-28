@@ -127,9 +127,10 @@ var pathColumns = map[string]columnRule{
 }
 
 // machineTables hold only what was true on the old machine: running servers,
-// their sockets and ports, sandboxes in force, and a cache keyed by folder.
-// tclaude fills them again as agents start.
+// their sockets and ports, sandboxes in force, a cache keyed by folder, and what
+// the operator allowed the repositories in their folders there. tclaude fills
+// them again as agents start; it asks the operator anew.
 var machineTables = []string{
 	"codex_app_server_capabilities", "codex_app_server_runtimes", "copilot_api_runtimes", "git_cache",
-	"opencode_runtimes", "session_execution_boundaries",
+	"git_programs", "opencode_runtimes", "session_execution_boundaries",
 }
