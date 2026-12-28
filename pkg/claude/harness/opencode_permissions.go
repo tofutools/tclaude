@@ -1,12 +1,13 @@
 package harness
 
 import (
+	"context"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/common/skillroots"
 )
@@ -52,11 +53,11 @@ const (
 // OpenCodeWorktree returns the root OpenCode v1.18.4 uses when forming
 // read/edit permission patterns: the git worktree root, or "/" outside git.
 func OpenCodeWorktree(cwd string) string {
-	out, err := exec.Command("git", "-C", cwd, "rev-parse", "--show-toplevel").Output()
+	out, err := repogit.Ask(context.Background(), cwd, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return string(filepath.Separator)
 	}
-	root := strings.TrimSpace(string(out))
+	root := strings.TrimSpace(out)
 	if root == "" {
 		return string(filepath.Separator)
 	}

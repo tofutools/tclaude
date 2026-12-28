@@ -472,6 +472,5 @@ func handleFederationNodeProfileOffer(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
+	copyRecorded(w, rec)
 }

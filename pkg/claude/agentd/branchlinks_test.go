@@ -345,7 +345,7 @@ func TestGHPRListArgsCannotNameARepository(t *testing.T) {
 	} {
 		t.Run(branch, func(t *testing.T) {
 			for _, rich := range []bool{true, false} {
-				args := ghPRListArgs("", branch, rich)
+				args := ghPRListArgs("tofutools/tclaude", "", branch, rich)
 
 				// The whole argv is fixed literals except one slot. Pinning it
 				// exactly is what proves the branch is ONLY ever the value of
@@ -353,8 +353,8 @@ func TestGHPRListArgsCannotNameARepository(t *testing.T) {
 				// took, would change this prefix or the length.
 				want := []string{"pr", "list", "--head", branch,
 					"--state", "all", "--limit", "10", "--json"}
-				require.Len(t, args, len(want)+1,
-					"the argv is that fixed prefix plus exactly one --json field list")
+				require.Len(t, args, len(want)+3,
+					"the argv is that fixed prefix plus one --json field list and --repo <owner/repo>")
 				assert.Equal(t, want, args[:len(want)],
 					"never `pr view`, whose positional accepts a number or a URL")
 				assert.Equal(t, branch, args[3],
@@ -375,14 +375,11 @@ func TestGHPRListArgsCannotNameARepository(t *testing.T) {
 // pointed while `git remote get-url origin` (and therefore the dashboard) still
 // reported the agent's own repo.
 //
-// The fix is to say it out loud. The hardened caller passes a daemon-resolved
-// owner/repo, which must appear as the VALUE of --repo and nowhere else; the
-// legacy caller passes "" and must get an argv with no --repo at all, because
-// that path deliberately keeps the old work-tree-selects-the-repo behaviour for
-// an operator who has not configured the Git proxy.
+// The fix is to say it out loud: the daemon-resolved owner/repo must appear as
+// the VALUE of --repo and nowhere else.
 func TestGHPRListArgsNamesTheRepositoryExplicitly(t *testing.T) {
 	for _, rich := range []bool{true, false} {
-		args := ghPRListArgs("tofutools/tclaude", "feature", rich)
+		args := ghPRListArgs("tofutools/tclaude", "", "feature", rich)
 		require.Len(t, args, 12, "the fixed prefix, one --json field list, and --repo <owner/repo>")
 		assert.Equal(t, []string{"pr", "list", "--head", "feature",
 			"--state", "all", "--limit", "10", "--json"}, args[:9],
@@ -390,11 +387,6 @@ func TestGHPRListArgsNamesTheRepositoryExplicitly(t *testing.T) {
 		assert.Equal(t, "--repo", args[10])
 		assert.Equal(t, "tofutools/tclaude", args[11],
 			"the repository may only ever be the VALUE of --repo")
-
-		assert.NotContains(t, ghPRListArgs("", "feature", rich), "--repo",
-			"the legacy path must keep gh's own repository selection")
-		assert.NotContains(t, ghPRListArgs("   ", "feature", rich), "--repo",
-			"a blank repository is not a repository")
 	}
 }
 
@@ -455,4 +447,18 @@ func TestBranchLinksForPartsKeepsDraftFromTheFresherWorkspaceRender(t *testing.T
 		})
 	assert.Equal(t, "merged", links.BranchPRState,
 		"a draft badge must still give way to a merged observation")
+}
+
+func TestOwnerRepoOf(t *testing.T) {
+	for remote, want := range map[string]string{
+		"https://github.com/tofutools/tclaude.git": "tofutools/tclaude",
+		"git@github.com:tofutools/tclaude.git":     "tofutools/tclaude",
+		"https://github.com/example.com/a/b":       "", // gh would ask example.com
+		"https://github.com/name_company/tool":     "name_company/tool",
+		"https://github.com/tofutools":             "",
+		"https://github.com/-R/tclaude":            "",
+		"https://gitlab.com/tofutools/tclaude":     "",
+	} {
+		assert.Equal(t, want, ownerRepoOf(repoHTTPSFromRemote(remote)), remote)
+	}
 }

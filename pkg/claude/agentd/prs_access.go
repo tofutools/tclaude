@@ -44,7 +44,7 @@ func livePresentedPRAccessValidator(ctx context.Context, caller, requestedDir, r
 	if fault != nil {
 		return "", fmt.Errorf("could not validate the calling agent's repository: %s", fault.Msg)
 	}
-	remote := strings.TrimSpace(runInDir(repoRoot, "git", "remote", "get-url", "origin"))
+	remote := gitInDir(repoRoot, "remote", "get-url", "origin")
 	// Under the operator's policy, so an https origin on a configured GitLab
 	// instance's own port is read the way the proxy reads it.
 	var policy config.GitProxyConfig

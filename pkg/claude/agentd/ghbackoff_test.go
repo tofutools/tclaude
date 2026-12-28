@@ -89,7 +89,7 @@ func TestPollersWaitOutGitHubBackoff(t *testing.T) {
 func TestRunInDirWithTimeoutHonoursGitHubBackoff(t *testing.T) {
 	resetGitHubBackoffForTest(t)
 	noteGitHubResultAt(errors.New("gh: You have exceeded a secondary rate limit"), time.Now())
-	_, err := runInDirWithTimeout("", time.Second, "gh", "api", "user")
+	_, err := runGHWithTimeout(time.Second, "api", "user")
 	assert.ErrorIs(t, err, errGitHubBackoff, "gh is not even started while paused")
 	_, err = liveTrackedPRGraphQL([]string{"api", "graphql"})
 	assert.ErrorIs(t, err, errGitHubBackoff)

@@ -222,14 +222,18 @@ func writeTaskboardCommentError(w http.ResponseWriter, err error) {
 	}
 }
 
-func writeTaskboardComment(w http.ResponseWriter, status int, t *db.GroupTask, g *db.AgentGroup, c *db.GroupTaskEvent) {
+// writeTaskboardComment answers with the comment. sentTo are those who got it as a message.
+func writeTaskboardComment(w http.ResponseWriter, status int, t *db.GroupTask, g *db.AgentGroup, c *db.GroupTaskEvent, sentTo ...string) {
 	files, err := db.ListGroupTaskCommentAttachments(t.ID)
 	if err != nil {
 		core.WriteError(w, http.StatusInternalServerError, "db", err.Error())
 		return
 	}
-	core.WriteJSON(w, status, map[string]any{"id": t.ID, "group": g.Name,
-		"comment": commentView(c, files[c.ID], newTaskboardLabeler(g))})
+	out := map[string]any{"id": t.ID, "group": g.Name, "comment": commentView(c, files[c.ID], newTaskboardLabeler(g))}
+	if len(sentTo) > 0 {
+		out["sent_to"] = sentTo
+	}
+	core.WriteJSON(w, status, out)
 }
 
 // GET /v1/taskboard/tasks/{id}/comments
@@ -303,12 +307,16 @@ func handleTaskboardCommentAdd(w http.ResponseWriter, r *http.Request, t *db.Gro
 		return
 	}
 	status := http.StatusOK
+	var sentTo []string
 	if created {
 		status = http.StatusCreated
 		need.Audit.Detail(r, fmt.Sprintf("commented on %s (#%d)", t.ID, c.ID))
-		mailTaskboardComment(r, g, t, c)
+		sentTo = mailTaskboardComment(r, g, t, c)
 	}
-	writeTaskboardComment(w, status, t, g, c)
+	if taskboardPeerAuthor(r) != "" {
+		sentTo = nil // who owns a group isn't a linked machine's to know
+	}
+	writeTaskboardComment(w, status, t, g, c, sentTo...)
 }
 
 // taskboardCommentOf resolves {cid}, writing the 404 itself.
@@ -367,11 +375,11 @@ func handleTaskboardCommentDelete(w http.ResponseWriter, r *http.Request, t *db.
 // and its creator too when that is an agent other than the commenter and
 // the assignee, as the board sends comment messages (by default to both).
 // On a task the operator holds, the assignee's copy goes to the agent that
-// asked the operator (its assigner).
-func mailTaskboardComment(r *http.Request, g *db.AgentGroup, t *db.GroupTask, c *db.GroupTaskEvent) {
+// asked the operator (its assigner). It returns the names of those who got it.
+func mailTaskboardComment(r *http.Request, g *db.AgentGroup, t *db.GroupTask, c *db.GroupTaskEvent) []string {
 	n := newTaskboardNotice(r, g, t, boardopts.EventComment)
 	if !n.event.Enabled.Value {
-		return
+		return nil
 	}
 	by := taskboardCallerName(r)
 	var b strings.Builder
@@ -389,7 +397,7 @@ func mailTaskboardComment(r *http.Request, g *db.AgentGroup, t *db.GroupTask, c 
 	fmt.Fprintf(&b, "Reply: tclaude agent taskboard comment add %s \"…\"\nThe whole stream: tclaude agent taskboard activity %s\n", t.ID, t.ID)
 	subject, body := taskboardSubject(g, t, "comment by "+by), taskboardLinked(g, t, b.String())
 	mail := func(recipient, id string) {
-		if conv, _ := db.CurrentConvForAgent(id); conv != "" {
+		if conv := activeTaskboardAgentConv(id); conv != "" { // a retired one reads no mail
 			n.mail(recipient, id, conv, subject, body)
 		}
 	}
@@ -405,4 +413,5 @@ func mailTaskboardComment(r *http.Request, g *db.AgentGroup, t *db.GroupTask, c 
 		mail(boardopts.RecipientAssignee, asker)
 	}
 	n.others("comment by "+by, body, boardopts.RecipientAssignee, boardopts.RecipientCreator)
+	return n.sent
 }

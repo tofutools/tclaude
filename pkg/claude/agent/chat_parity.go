@@ -45,7 +45,7 @@ func chatReplyCmd() *cobra.Command {
 // runReplyToPost answers in the thread of a post.
 func runReplyToPost(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 	// A channel need not be named with a thread.
-	in := &messageParams{Thread: p.ID, Text: p.Text, Body: p.Body, Stdin: p.Stdin, File: p.File, Attach: p.Attach, Subject: p.Subject}
+	in := &messageParams{Thread: p.ID, Text: p.Text, Body: p.Body, Stdin: p.Stdin, File: p.File, Attach: p.Attach, Subject: p.Subject, Force: p.Force}
 	body := ""
 	if p.Text != "" || p.Body != "" || p.Stdin || p.File != "" || len(p.Attach) == 0 {
 		var rc int

@@ -47,6 +47,8 @@ func TestChatParity_PostAndDryRun(t *testing.T) {
 	var post struct{ ID, URL string }
 	require.NoError(t, json.Unmarshal([]byte(out), &post))
 	assert.Regexp(t, `^http://localhost:12345/chat/ch_[0-9a-z]+/`+post.ID+`$`, post.URL)
+	_, _, rc = h.Cli(flowtest.ChatBob, "thread", post.ID)
+	require.Zero(t, rc)
 	out, _, rc = h.Cli(flowtest.ChatBob, "reply", post.ID, "hello")
 	require.Zero(t, rc)
 	assert.Contains(t, out, "In the dashboard: "+post.URL, "an answer's link opens its thread")
@@ -276,6 +278,8 @@ func TestChatParity_SkillCommandsWork(t *testing.T) {
 	number := strconv.FormatInt(flowtest.InboxOf(t, me)[0].ID, 10)
 	reported := h.Send(flowtest.ChatAnn, map[string]any{"channel": "ch:web/main", "body": "The button is on the right."})
 
+	_, _, rc := h.Cli(me, "thread", asked.ID)
+	require.Zero(t, rc)
 	ran := 0
 	for i, block := range strings.Split(string(skill), "```") {
 		commands, isBash := strings.CutPrefix(block, "bash\n")

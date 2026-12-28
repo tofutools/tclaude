@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
@@ -43,6 +44,8 @@ func stubTclaudeLayerTooling(t *testing.T) {
 // authored limits silently skips the cgroup here.
 func TestRunNewTclaudeLayerWithoutLimitsWrapsPaneInAccountingCgroup(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	current := fakeCurrentResourceCgroup(t, "cpu memory", "")
 	prevCheck := ClaudeAncestorCheck
 	ClaudeAncestorCheck = func() bool { return false }
@@ -73,6 +76,8 @@ func TestRunNewTclaudeLayerWithoutLimitsWrapsPaneInAccountingCgroup(t *testing.T
 // by name.
 func TestRunNewTclaudeLayerLaunchesWhenTheHostHasNoDelegation(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	oldRoot := resourceCgroupRoot
 	resourceCgroupRoot = t.TempDir()
 	t.Cleanup(func() { resourceCgroupRoot = oldRoot })

@@ -130,6 +130,7 @@ func TestDashboardBoardItemPullPreviewImportWithoutPairing(t *testing.T) {
 	stale := call("POST", base+"/import", map[string]any{"preview_token": previewToken})
 	require.Equal(t, 409, stale.Code, stale.Body.String())
 	require.Contains(t, stale.Body.String(), "preview_changed")
+	require.Equal(t, "application/json", stale.Header().Get("Content-Type"), "the inner answer keeps its type")
 	_, e = db.DeleteRole("board-role")
 	require.NoError(t, e)
 	preview = must("POST", base+"/preview", map[string]any{})

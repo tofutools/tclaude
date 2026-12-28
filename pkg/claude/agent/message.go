@@ -46,6 +46,7 @@ type messageParams struct {
 	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
 	Recommend int      `long:"recommend" optional:"true" help:"With --option: the number of the one you recommend, from 1"`
 	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
+	Force     bool     `long:"force" help:"With --thread: send at once, also when others have written there since you last read it. Without it the answer is held once and you see theirs"`
 	DryRun    bool     `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
 	JSON      bool     `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
 	Absent    string   `long:"absent" optional:"true" help:"With a chat channel: what to do for each agent that the post names and that is not in the channel: 'add' it, 'invite' it, or 'dm' to send it the text as a direct message"`

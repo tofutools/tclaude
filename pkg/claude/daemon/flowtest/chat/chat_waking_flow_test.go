@@ -35,13 +35,13 @@ func TestChatWaking_Thread(t *testing.T) {
 	}
 	out, _, rc := h.Cli(flowtest.ChatBob, "unread")
 	assert.Zero(t, rc)
-	assert.Contains(t, out, "7 new", "all of them are new for whoever was not woken")
+	assert.Contains(t, out, "8 new", "all of them are new for whoever was not woken")
 
-	out, _, rc = h.Cli(flowtest.ChatCat, "message", "--thread", root.ID, "@silent bye")
+	out, _, rc = h.Cli(flowtest.ChatCat, "message", "ch:alpha", "--force", "--thread", root.ID, "@silent bye")
 	assert.Zero(t, rc)
 	assert.Contains(t, out, "It wakes nobody")
 	assert.NotContains(t, out, "@silent names nobody")
-	out, _, _ = h.Cli(flowtest.ChatCat, "message", "--thread", root.ID, "@only @bob bye")
+	out, _, _ = h.Cli(flowtest.ChatCat, "message", "ch:alpha", "--force", "--thread", root.ID, "@only @bob bye")
 	assert.Contains(t, out, "Here it wakes only bob.")
 }
 
@@ -58,7 +58,7 @@ func TestChatWaking_Refused(t *testing.T) {
 		assert.Equal(t, http.StatusBadRequest, h.SendCode(flowtest.ChatBob, body), "%v", body)
 	}
 	assert.Equal(t, http.StatusBadRequest, h.SendCode("", map[string]any{"thread": root.ID, "body": "@only @channel stop"}))
-	_, errs, rc := h.Cli(flowtest.ChatBob, "message", "--thread", root.ID, "--dry-run", "@only go on")
+	_, errs, rc := h.Cli(flowtest.ChatBob, "message", "ch:alpha", "--thread", root.ID, "--dry-run", "@only go on")
 	assert.NotZero(t, rc)
 	assert.Contains(t, errs, "names nobody")
 	_, why := h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "@only why?", "ask": "ann"})

@@ -367,6 +367,8 @@ func TestRunNewRollsBackItsSessionRowWhenLaunchFails(t *testing.T) {
 	// The recording tmux models a local server without external delegation.
 	t.Setenv(ResourceDelegationDirEnv, "")
 	t.Setenv("HOME", t.TempDir())
+	db.ResetForTest() // not the last test's database, whose folder is gone
+	t.Cleanup(db.ResetForTest)
 	rec := &launchRecordingTmux{failNewSession: true}
 	swapTmux(t, rec)
 	prevCheck := ClaudeAncestorCheck

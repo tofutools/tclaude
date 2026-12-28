@@ -316,8 +316,9 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Subject     string                    `json:"subject,omitempty"`
 		Body        string                    `json:"body"`
 		Attachments []proto.AttachmentPayload `json:"attachments,omitempty"`
-		// Later is as in chatPostBody.
-		Later bool `json:"later,omitempty"`
+		// Later and Crossed are as in chatPostBody.
+		Later   bool   `json:"later,omitempty"`
+		Crossed string `json:"crossed,omitempty"`
 	}
 	files, ok := readMessageRequest(w, r, &body)
 	if !ok {
@@ -341,7 +342,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	if theChat.Posts.AnswerThere(w, r, myID, orig, body.Body, body.Later, files) {
 		return
 	}
-	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Files: files}) {
+	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Crossed: body.Crossed, Files: files}) {
 		return
 	}
 	subject := body.Subject

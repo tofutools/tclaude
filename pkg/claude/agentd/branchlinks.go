@@ -9,12 +9,14 @@ import (
 	"log/slog"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/common/executil"
 )
@@ -645,22 +647,21 @@ func hardenedGitInfo(policy config.GitProxyConfig, repoDir, branch string) (repo
 			info.PRNumber, info.PRURL, info.PRState, info.PRTitle, info.Checks, info.Reviews = gitlabMRForBranch(policy, repo, branch)
 			return info, true
 		}
-		// An explicit --repo, and a working directory that is not the agent's.
+		// An explicit --repo, and a working directory that is not the agent's
+		// (see runGH).
 		// The guarantee is the flag: it names the repository outright, so gh
 		// never runs its base-repo resolution and a repo-local
-		// `remote.origin.gh-resolved` has nothing to influence. The empty dir
-		// leaves gh in the daemon's own cwd — out of the agent's work tree,
-		// which is the point, though it is the daemon's directory rather than
-		// an empty one. Same shape as the presented-PR resolvers in prs.go.
-		info.PRNumber, info.PRURL, info.PRState, info.PRTitle, info.Checks, info.Reviews = ghPRForBranch("", repo.OwnerRepo, branch)
+		// `remote.origin.gh-resolved` has nothing to influence. Same shape as
+		// the presented-PR resolvers in prs.go.
+		info.PRNumber, info.PRURL, info.PRState, info.PRTitle, info.Checks, info.Reviews = ghPRForBranch(repo.OwnerRepo, "", branch)
 	}
 	return info, true
 }
 
-// legacyGitInfo is the resolution as it stood before TCL-1169: git and gh both
-// run inside the agent's own work tree, which is what lets that directory's
-// configuration choose the repository. It remains the behaviour for an operator
-// who has not configured the Git proxy — see liveGitInfoResolver for why.
+// legacyGitInfo is the resolution for an operator who has not configured the
+// Git proxy, see liveGitInfoResolver for why: the repository is whichever the
+// work tree's origin names, with no allow-list. For pull requests see
+// pullRequestRepo.
 func legacyGitInfo(repoDir, branch string) (repoBranchInfo, bool) {
 	repoURL := repoHTTPSFromRemote(gitInDir(repoDir, "remote", "get-url", "origin"))
 	if repoURL == "" {
@@ -677,55 +678,120 @@ func legacyGitInfo(repoDir, branch string) (repoBranchInfo, bool) {
 	// skips the slowest call (`gh` hits the network) for the common
 	// case of an agent sitting on main.
 	if info.DefaultBranch == "" || branch != info.DefaultBranch {
-		info.PRNumber, info.PRURL, info.PRState, info.PRTitle, info.Checks, info.Reviews = ghPRForBranch(repoDir, "", branch)
+		ownerRepo, headOwner := pullRequestRepo(repoDir, ownerRepoOf(repoURL), branch)
+		info.PRNumber, info.PRURL, info.PRState, info.PRTitle, info.Checks, info.Reviews = ghPRForBranch(ownerRepo, headOwner, branch)
 	}
 	return info, true
 }
 
-// runInDir runs name+args anchored at dir under a timeout and returns
-// trimmed stdout, or "" on any failure (non-zero exit, timeout, binary
-// missing). Anchored (cmd.Dir) rather than relying on the daemon's own
-// working directory — it inspects arbitrary agent repos.
-func runInDir(dir, name string, args ...string) string {
-	out, err := runInDirWithError(dir, name, args...)
+// ownerRepoOf is what repoHTTPSFromRemote's address names, or "" when that is
+// not exactly an owner and a repository: gh reads a third part as a host.
+func ownerRepoOf(repoURL string) string {
+	owner, repo, ok := strings.Cut(strings.TrimPrefix(repoURL, "https://github.com/"), "/")
+	// A company's managed accounts are called name_company.
+	if !ok || !isGitHubOwnerSlug(strings.Replace(owner, "_", "-", 1)) || !isGitHubRepoSlug(repo) {
+		return ""
+	}
+	return owner + "/" + repo
+}
+
+// pullRequestRepo is where the pull requests of a work tree are, chosen as gh
+// itself does (BaseRepo in its context/context.go): what gh repo set-default
+// noted, else the first remote on GitHub in gh's order. When the branch is pushed
+// elsewhere, to a fork, headOwner is the owner that a pull request must come from.
+func pullRequestRepo(repoDir, origin, branch string) (ownerRepo, headOwner string) {
+	if origin == "" {
+		return "", ""
+	}
+	type remote struct{ name, repo string }
+	var remotes []remote
+	for line := range strings.Lines(gitInDir(repoDir, "remote", "-v")) {
+		name, address, _ := strings.Cut(strings.TrimSpace(line), "\t")
+		address, _, fetch := strings.Cut(address, " (fetch)")
+		if repo := ownerRepoOf(repoHTTPSFromRemote(address)); fetch && repo != "" {
+			remotes = append(remotes, remote{name, repo})
+		}
+	}
+	order := []string{"upstream", "github", "origin"}
+	slices.SortStableFunc(remotes, func(a, b remote) int {
+		rank := func(r remote) uint { return uint(slices.Index(order, strings.ToLower(r.name))) } // others: -1, so last
+		return cmp.Compare(rank(a), rank(b))
+	})
+	chosen := origin
+	if len(remotes) > 0 {
+		chosen = remotes[0].repo
+	}
+	for _, r := range remotes {
+		noted := gitInDir(repoDir, "config", "--get", "remote."+r.name+".gh-resolved")
+		if noted == "" {
+			continue
+		}
+		if chosen = r.repo; noted != "base" {
+			chosen = ownerRepoOf("https://github.com/" + noted)
+		}
+		break
+	}
+	setting := func(key string) string { return gitInDir(repoDir, "config", "--get", key) }
+	pushed := []string{setting("branch." + branch + ".pushRemote"), setting("remote.pushDefault")}
+	// A branch started from another one follows that one, and says nothing of
+	// where it is pushed itself.
+	if setting("branch."+branch+".merge") == "refs/heads/"+branch {
+		pushed = append(pushed, setting("branch."+branch+".remote"))
+	}
+	head := origin
+	for _, name := range pushed {
+		if i := slices.IndexFunc(remotes, func(r remote) bool { return r.name == name }); i >= 0 {
+			head = remotes[i].repo
+			break
+		}
+	}
+	if strings.EqualFold(chosen, head) {
+		return chosen, ""
+	}
+	headOwner, _, _ = strings.Cut(head, "/")
+	return chosen, headOwner
+}
+
+// runGH runs gh under a timeout and returns trimmed stdout, or "" on any
+// failure (non-zero exit, timeout, binary missing). There is no folder to give:
+// gh runs git where it stands, so it always stands in executil.NeutralDir, and
+// what it should know of a repository is among its arguments.
+func runGH(args ...string) string {
+	out, err := runGHWithError(args...)
 	if err != nil {
 		return ""
 	}
 	return out
 }
 
-// runInDirWithError is runInDir's diagnostic form. It retains a short,
+// runGHWithError is runGH's diagnostic form. It retains a short,
 // single-line stderr detail so long-lived background pollers can distinguish
 // missing binaries, authentication failures, and API/rate-limit errors without
 // dumping an unbounded subprocess response into output.log.
-func runInDirWithError(dir, name string, args ...string) (string, error) {
-	return runInDirWithTimeout(dir, branchLinkCmdTimeout, name, args...)
+func runGHWithError(args ...string) (string, error) {
+	return runGHWithTimeout(branchLinkCmdTimeout, args...)
 }
 
-// runInDirWithTimeout is runInDirWithError under a caller-chosen timeout. A
+// runGHWithTimeout is runGHWithError under a caller-chosen timeout. A
 // timeout is reported as "timed out after <timeout>", not the "signal:
 // killed" of the context's kill, and a non-JSON error page on stdout is
 // summarized into the error (see subprocessError). A gh call that would reach
 // GitHub is refused while the shared rate-limit backoff holds (ghbackoff.go),
 // and its outcome feeds that backoff.
-func runInDirWithTimeout(dir string, timeout time.Duration, name string, args ...string) (string, error) {
-	if name == "gh" {
-		if err := gitHubBackoffGate(args); err != nil {
-			return "", err
-		}
+func runGHWithTimeout(timeout time.Duration, args ...string) (string, error) {
+	if err := gitHubBackoffGate(args); err != nil {
+		return "", err
 	}
-	out, err := runInDirWithTimeoutUngated(dir, timeout, name, args...)
-	if name == "gh" {
-		noteGitHubResult(args, err)
-	}
+	out, err := runWithTimeout(timeout, "gh", args...)
+	noteGitHubResult(args, err)
 	return out, err
 }
 
-func runInDirWithTimeoutUngated(dir string, timeout time.Duration, name string, args ...string) (string, error) {
+func runWithTimeout(timeout time.Duration, name string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Dir = cmp.Or(dir, executil.NeutralDir)
+	cmd.Dir = executil.NeutralDir
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -735,10 +801,16 @@ func runInDirWithTimeoutUngated(dir string, timeout time.Duration, name string, 
 	return strings.TrimSpace(string(out)), nil
 }
 
-// gitInDir runs a git command anchored at dir, returning trimmed
-// stdout or "" on failure.
+// gitInDir asks git something in the work tree dir, which may be an agent's; see
+// repogit.Ask. "" on failure.
 func gitInDir(dir string, args ...string) string {
-	return runInDir(dir, "git", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), branchLinkCmdTimeout)
+	defer cancel()
+	out, err := repogit.Ask(ctx, dir, args...)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
 }
 
 // gitDefaultBranch returns the repo's default branch — origin/HEAD's
@@ -774,38 +846,34 @@ func gitDefaultBranchWith(probe func(args ...string) string) string {
 // lower-cased to open|draft|merged|closed. Returns zero values when there's no
 // PR, gh isn't installed, or gh isn't authenticated — all best-effort.
 //
-// dir and ownerRepo are the two ways the repository can be selected, and only
-// one of them is ever set. ownerRepo is the hardened form: the repository was
-// resolved and allow-listed by the caller, gh is TOLD which one it is, and dir
-// is left empty so gh runs somewhere neutral. An empty ownerRepo is the legacy
-// form, where gh picks the repository out of the work tree at dir — including
-// out of `remote.origin.gh-resolved`, which is precisely why the hardened form
-// exists. See liveGitInfoResolver for which operator gets which.
+// ownerRepo is the repository, resolved by the caller: gh is told which one it
+// is and never picks one itself. Without one there is nothing to ask. headOwner
+// is set when the branch lives in that owner's fork, see pullRequestRepo.
 //
 // statusCheckRollup rides this existing call rather than getting one of
 // its own: the dashboard already pays for a `gh pr list` per branch PR per
 // branchLinkTTL, and asking for one more JSON field is free next to a
 // second network round-trip per PR.
-func ghPRForBranch(dir, ownerRepo, branch string) (number int, url, state, title string, checks *prChecksInfo, reviews *prReviewObservation) {
-	if !safeBranchForGH(dir, branch) {
+func ghPRForBranch(ownerRepo, headOwner, branch string) (number int, url, state, title string, checks *prChecksInfo, reviews *prReviewObservation) {
+	if ownerRepo == "" || !safeBranchForGH(ownerRepo, branch) {
 		return 0, "", "", "", nil, nil
 	}
-	out := runInDir(dir, "gh", ghPRListArgs(ownerRepo, branch, true)...)
+	out := runGH(ghPRListArgs(ownerRepo, headOwner, branch, true)...)
 	if out == "" {
 		// The CI rollup is an enhancement; the PR link is not. A `gh` that
 		// rejects the field (old version, or a host that doesn't serve it)
 		// must not take the branch's PR number/URL/state down with it, so
 		// retry once for the fields that predate this feature.
-		number, url, state, checks = ghPRForBranchWithoutChecks(dir, ownerRepo, branch)
+		number, url, state, checks = ghPRForBranchWithoutChecks(ownerRepo, headOwner, branch)
 		return number, url, state, "", checks, nil
 	}
 	var prs []struct {
-		Number            int             `json:"number"`
-		URL               string          `json:"url"`
-		State             string          `json:"state"`
-		Title             string          `json:"title"`
-		IsDraft           bool            `json:"isDraft"`
-		IsCrossRepository bool            `json:"isCrossRepository"`
+		Number  int    `json:"number"`
+		URL     string `json:"url"`
+		State   string `json:"state"`
+		Title   string `json:"title"`
+		IsDraft bool   `json:"isDraft"`
+		ghPRHead
 		StatusCheckRollup json.RawMessage `json:"statusCheckRollup"`
 		ReviewDecision    string          `json:"reviewDecision"`
 	}
@@ -814,7 +882,7 @@ func ghPRForBranch(dir, ownerRepo, branch string) (number int, url, state, title
 	}
 	pick := -1
 	for i := range prs {
-		if prs[i].IsCrossRepository {
+		if !prs[i].isOf(headOwner) {
 			continue
 		}
 		if strings.EqualFold(prs[i].State, "open") {
@@ -833,6 +901,23 @@ func ghPRForBranch(dir, ownerRepo, branch string) (number int, url, state, title
 		prStateFromGH(prs[pick].State, prs[pick].IsDraft),
 		truncateAuthoredPRTitle(prs[pick].Title), &resolved,
 		prReviewDecisionFromGH(prs[pick].ReviewDecision)
+}
+
+// ghPRHead is where the branch of a pull request lives.
+type ghPRHead struct {
+	IsCrossRepository   bool `json:"isCrossRepository"`
+	HeadRepositoryOwner struct {
+		Login string `json:"login"`
+	} `json:"headRepositoryOwner"`
+}
+
+// isOf says whether that is the repository asked about, or with a headOwner,
+// that owner's fork: gh pr list can only filter by the branch's name.
+func (h ghPRHead) isOf(headOwner string) bool {
+	if headOwner == "" {
+		return !h.IsCrossRepository
+	}
+	return strings.EqualFold(h.HeadRepositoryOwner.Login, headOwner)
 }
 
 // ghPRListArgs builds the argv for a branch's pull-request lookup.
@@ -856,22 +941,21 @@ func ghPRForBranch(dir, ownerRepo, branch string) (number int, url, state, title
 // it a fork's identically-named branch is rendered as this branch's PR, which
 // is a wrong answer rather than a missing enhancement.
 //
-// ownerRepo, when set, becomes the value of `--repo` and nothing else. It is
-// daemon-resolved — read from a validated work tree's own remote and matched
-// against the operator's allow-list (resolveBranchLinkRepo) — never a string
-// that arrived from an agent, so the concern here is only that it stay in its
-// own slot. An empty ownerRepo omits the flag, leaving gh to select the
-// repository from its working directory as it always did.
-func ghPRListArgs(ownerRepo, branch string, rich bool) []string {
+// ownerRepo becomes the value of `--repo` and nothing else. It is
+// daemon-resolved, read from the work tree's own remote, and the concern here is
+// only that it stay in its own slot.
+func ghPRListArgs(ownerRepo, headOwner, branch string, rich bool) []string {
 	fields := "number,url,state,isCrossRepository"
 	if rich {
 		fields += ",isDraft,statusCheckRollup,reviewDecision,title"
 	}
-	args := []string{"pr", "list", "--head", branch, "--state", "all", "--limit", "10", "--json", fields}
-	if strings.TrimSpace(ownerRepo) != "" {
-		args = append(args, "--repo", ownerRepo)
+	limit := "10"
+	if headOwner != "" {
+		// Other forks have a branch of that name too.
+		fields += ",headRepositoryOwner"
+		limit = "30"
 	}
-	return args
+	return []string{"pr", "list", "--head", branch, "--state", "all", "--limit", limit, "--json", fields, "--repo", ownerRepo}
 }
 
 // safeBranchForGH is the gate in front of every `gh` call this file makes, and
@@ -900,10 +984,10 @@ func ghPRListArgs(ownerRepo, branch string, rich bool) []string {
 // validateBranchName is the same gate the git and github proxies put in front
 // of every ref they accept; sharing it is deliberate, so a rule added there is
 // not silently missing here.
-func safeBranchForGH(dir, branch string) bool {
+func safeBranchForGH(ownerRepo, branch string) bool {
 	if fault := validateBranchName(branch); fault != nil {
 		slog.Debug("branchlinks: refusing a branch name that could re-aim gh",
-			"repo", dir, "module", "agentd")
+			"repo", ownerRepo, "module", "agentd")
 		return false
 	}
 	return true
@@ -933,26 +1017,26 @@ func prStateFromGH(state string, isDraft bool) string {
 // another one that could be rejected too would defeat it. The cost is that
 // a draft resolved down here renders as a plain open badge, which is what
 // it did before drafts had a colour of their own.
-func ghPRForBranchWithoutChecks(dir, ownerRepo, branch string) (int, string, string, *prChecksInfo) {
-	if !safeBranchForGH(dir, branch) {
+func ghPRForBranchWithoutChecks(ownerRepo, headOwner, branch string) (int, string, string, *prChecksInfo) {
+	if !safeBranchForGH(ownerRepo, branch) {
 		return 0, "", "", nil
 	}
-	out := runInDir(dir, "gh", ghPRListArgs(ownerRepo, branch, false)...)
+	out := runGH(ghPRListArgs(ownerRepo, headOwner, branch, false)...)
 	if out == "" {
 		return 0, "", "", nil
 	}
 	var prs []struct {
-		Number            int    `json:"number"`
-		URL               string `json:"url"`
-		State             string `json:"state"`
-		IsCrossRepository bool   `json:"isCrossRepository"`
+		Number int    `json:"number"`
+		URL    string `json:"url"`
+		State  string `json:"state"`
+		ghPRHead
 	}
 	if json.Unmarshal([]byte(out), &prs) != nil {
 		return 0, "", "", nil
 	}
 	pick := -1
 	for i := range prs {
-		if prs[i].IsCrossRepository {
+		if !prs[i].isOf(headOwner) {
 			continue
 		}
 		if strings.EqualFold(prs[i].State, "open") {
@@ -967,7 +1051,7 @@ func ghPRForBranchWithoutChecks(dir, ownerRepo, branch string) (int, string, str
 		return 0, "", "", nil
 	}
 	slog.Debug("branchlinks: resolved PR without the CI rollup",
-		"repo", dir, "pr", prs[pick].Number, "module", "agentd")
+		"repo", ownerRepo, "pr", prs[pick].Number, "module", "agentd")
 	// No isDraft in the minimal field set, so a draft that comes through here
 	// renders as a plain open badge — main's documented trade for keeping the
 	// fallback able to fall back.
