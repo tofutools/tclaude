@@ -154,15 +154,15 @@ func TestGitProxyPush_UploadsLFSFiles(t *testing.T) {
 	a, b := l.file(t, "a.bin", "content a"), l.file(t, "sub/b.bin", "content bb")
 	code, body := l.push(t, map[string]any{}, a, b)
 	require.Equal(t, 200, code, body)
-	assert.Equal(t, []string{"batch", "PUT", "POST", "PUT", "POST", "push"}, l.calls, "the files first, then the push")
+	assert.Equal(t, []string{"batch", "batch", "PUT", "POST", "PUT", "POST", "push"}, l.calls, "the files first, then the push")
 	assert.Equal(t, map[string]string{l.href + a.OID: "content a", l.href + b.OID: "content bb"}, l.got)
 	assert.Contains(t, body, `Uploaded 2 Git LFS files (19 B): \"a.bin\", \"sub/b.bin\".`)
 	assert.NotContains(t, body, "Not checked")
-	put, verify := l.asked[1], l.asked[2]
+	put, verify := l.asked[2], l.asked[3]
 	assert.Equal(t, int64(9), put.ContentLength)
 	assert.Equal(t, "s1", put.Header.Get("X-Sign"))
 	assert.Equal(t, "v1", verify.Header.Get("X-Verify"))
-	for _, r := range l.asked[1:] {
+	for _, r := range l.asked[2:] {
 		assert.Empty(t, r.Header.Get("Authorization"), "our credential is for the batch interface alone")
 		assert.Equal(t, r.URL.Host, r.Host)
 	}
@@ -251,7 +251,7 @@ func TestGitProxyPush_AFailureOnTheWaySaysWhatWentOut(t *testing.T) {
 	assert.Equal(t, http.StatusBadGateway, code)
 	assert.Contains(t, body, "1 of 2 files are uploaded")
 	assert.Contains(t, body, "b.bin")
-	assert.Equal(t, []string{"batch", "PUT", "PUT"}, l.calls)
+	assert.Equal(t, []string{"batch", "batch", "PUT", "PUT"}, l.calls)
 	auditSays(t, "uploaded 1 Git LFS file (9 B), ")
 
 	l = newLFSUploadWorld(t)
@@ -285,8 +285,8 @@ func TestGitProxyPush_LFSFilesInPieces(t *testing.T) {
 	l.header = map[string]string{"Transfer-Encoding": "chunked"}
 	code, body := l.push(t, map[string]any{}, l.file(t, "a.bin", "content a"), l.file(t, "empty", ""))
 	assert.Equal(t, 200, code, body)
-	assert.Equal(t, int64(-1), l.asked[1].ContentLength)
-	assert.Equal(t, int64(0), l.asked[2].ContentLength)
+	assert.Equal(t, int64(-1), l.asked[2].ContentLength)
+	assert.Equal(t, int64(0), l.asked[3].ContentLength)
 }
 
 func TestGitProxyPush_LFSThroughTheOperatorsWebProxy(t *testing.T) {
@@ -295,6 +295,6 @@ func TestGitProxyPush_LFSThroughTheOperatorsWebProxy(t *testing.T) {
 	l.useProxy = true
 	code, body := l.push(t, map[string]any{}, l.file(t, "a.bin", "content a"))
 	assert.Equal(t, 200, code, body)
-	assert.Equal(t, []string{"http://proxy.invalid:3128", "http://proxy.invalid:3128"}, l.proxies)
-	assert.Equal(t, []string{"https://github.com/", "https://storage.invalid/"}, l.proxyAsked, "asked without the address's path")
+	assert.Equal(t, []string{"http://proxy.invalid:3128", "http://proxy.invalid:3128", "http://proxy.invalid:3128"}, l.proxies)
+	assert.Equal(t, []string{lfsHTTPS + ".git/info/lfs/objects/batch", lfsHTTPS + ".git/info/lfs/objects/batch", "https://storage.invalid/"}, l.proxyAsked, "an upload's address without its path")
 }

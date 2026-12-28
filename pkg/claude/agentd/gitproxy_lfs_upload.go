@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -90,11 +91,6 @@ var lfsUploads = make(chan struct{}, 2)
 const lfsAskOperator = "Nothing was pushed: ask the operator to push this branch. Their git runs with this repository's own " +
 	"configuration and hooks, which can name programs, so they should look at those first."
 
-type wantedLFSFile struct {
-	repogit.LFSPointer
-	upload, verify *lfsAction
-}
-
 // uploadLFSFiles sends the server what it wants of the pointers' files; first is
 // its answer for the first gitProxyLFSBatch of them. Any failure is a fault: a
 // push without one of them would leave a branch that can't be checked out, and
@@ -103,7 +99,7 @@ func (s *gitProxySession) uploadLFSFiles(ctx context.Context, remote resolvedRem
 	pointers []repogit.LFSPointer, first map[string]lfsObject, complete bool) *proxyFault {
 	ctx, cancel := context.WithTimeout(ctx, gitProxyLFSSendTime)
 	defer cancel()
-	var wanted []wantedLFSFile
+	var wanted []repogit.LFSPointer
 	failed := func(p repogit.LFSPointer, err error) *proxyFault {
 		err = lfsPlainError(err)
 		slog.Info("git proxy: uploading an LFS file failed", "remote", remote.PushRef.Key(), "oid", p.OID, "error", err, "module", "agentd")
@@ -117,9 +113,7 @@ func (s *gitProxySession) uploadLFSFiles(ctx context.Context, remote resolvedRem
 	}
 	// All that can be known before is said before anything is sent.
 	answers := first
-	for rest := pointers; len(rest) > 0; {
-		some := rest[:min(len(rest), gitProxyLFSBatch)]
-		rest = rest[len(some):]
+	for some := range slices.Chunk(pointers, gitProxyLFSBatch) {
 		if answers == nil {
 			var err error
 			if answers, err = server.batch(ctx, "upload", some); err != nil {
@@ -127,14 +121,12 @@ func (s *gitProxySession) uploadLFSFiles(ctx context.Context, remote resolvedRem
 			}
 		}
 		for _, p := range some {
-			answer, ok := answers[p.OID]
-			switch {
-			case !ok:
-				return failed(p, errors.New("the server left it out of its answer"))
-			case answer.Error != nil:
-				return failed(p, fmt.Errorf("the server answered %d for it", answer.Error.Code))
-			case answer.Actions != nil && answer.Actions.Upload != nil:
-				wanted = append(wanted, wantedLFSFile{p, answer.Actions.Upload, answer.Actions.Verify})
+			upload, _, err := lfsWants(answers, p)
+			if err != nil {
+				return failed(p, err)
+			}
+			if upload != nil {
+				wanted = append(wanted, p)
 			}
 		}
 		answers = nil
@@ -148,19 +140,18 @@ func (s *gitProxySession) uploadLFSFiles(ctx context.Context, remote resolvedRem
 	}
 	defer s.closeLFSFolder()
 	var total int64
-	var absent, all []repogit.LFSPointer
+	var absent []repogit.LFSPointer
 	for _, w := range wanted {
 		if w.Size > gitProxyLFSMaxFile {
 			return faultf(http.StatusRequestEntityTooLarge, "lfs_too_large",
 				"the Git LFS file %s has %s; the proxy uploads at most %s for one file. "+lfsAskOperator,
-				lfsNames([]repogit.LFSPointer{w.LFSPointer}), humanBytes(w.Size), humanBytes(gitProxyLFSMaxFile))
+				lfsNames([]repogit.LFSPointer{w}), humanBytes(w.Size), humanBytes(gitProxyLFSMaxFile))
 		}
 		total += w.Size
-		all = append(all, w.LFSPointer)
 		file, err := openLFSObject(ctx, s, w.OID)
 		if err != nil {
 			slog.Info("git proxy: an LFS file can't be read", "oid", w.OID, "error", err, "module", "agentd")
-			absent = append(absent, w.LFSPointer)
+			absent = append(absent, w)
 			continue
 		}
 		_ = file.Close()
@@ -176,46 +167,71 @@ func (s *gitProxySession) uploadLFSFiles(ctx context.Context, remote resolvedRem
 	if total > gitProxyLFSMaxPush {
 		return faultf(http.StatusRequestEntityTooLarge, "lfs_too_large",
 			"the Git LFS files of this branch have %s together (%s); the proxy uploads at most %s for one push. "+lfsAskOperator,
-			humanBytes(total), lfsNames(all), humanBytes(gitProxyLFSMaxPush))
+			humanBytes(total), lfsNames(wanted), humanBytes(gitProxyLFSMaxPush))
 	}
 
 	select {
 	case lfsUploads <- struct{}{}:
 		defer func() { <-lfsUploads }()
 	case <-ctx.Done():
-		return failed(wanted[0].LFSPointer, errors.New("other uploads took all the time"))
+		return failed(wanted[0], errors.New("other uploads took all the time"))
 	}
 	folder, fault := lfsCopyFolder()
 	if fault != nil {
 		return fault
 	}
 	defer func() { _ = os.RemoveAll(folder) }()
-	for _, w := range wanted {
-		if err := s.uploadLFSFile(ctx, folder, w); err != nil {
-			return failed(w.LFSPointer, err)
+	// Asked again: an address for an upload may hold for minutes only.
+	for some := range slices.Chunk(wanted, gitProxyLFSBatch) {
+		answers, err := server.batch(ctx, "upload", some)
+		if err != nil {
+			return failed(some[0], err)
+		}
+		for _, p := range some {
+			upload, verify, err := lfsWants(answers, p)
+			if err == nil && upload != nil {
+				err = s.uploadLFSFile(ctx, folder, p, upload, verify)
+			}
+			if err != nil {
+				return failed(p, err)
+			}
 		}
 	}
 	return nil
 }
 
-func (s *gitProxySession) uploadLFSFile(ctx context.Context, folder string, w wantedLFSFile) error {
-	file, err := s.copyLFSFile(ctx, folder, w.LFSPointer)
+// lfsWants is how the server wants the file; upload is nil when it has it.
+func lfsWants(answers map[string]lfsObject, p repogit.LFSPointer) (upload, verify *lfsAction, err error) {
+	answer, ok := answers[p.OID]
+	switch {
+	case !ok:
+		return nil, nil, errors.New("the server left it out of its answer")
+	case answer.Error != nil:
+		return nil, nil, fmt.Errorf("the server answered %d for it", answer.Error.Code)
+	case answer.Actions == nil:
+		return nil, nil, nil
+	}
+	return answer.Actions.Upload, answer.Actions.Verify, nil
+}
+
+func (s *gitProxySession) uploadLFSFile(ctx context.Context, folder string, p repogit.LFSPointer, upload, verify *lfsAction) error {
+	file, err := s.copyLFSFile(ctx, folder, p)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = file.Close() }()
-	if err := lfsSend(ctx, http.MethodPut, w.upload, "application/octet-stream", file, w.Size); err != nil {
+	if err := lfsSend(ctx, http.MethodPut, upload, "application/octet-stream", file, p.Size); err != nil {
 		return err
 	}
-	s.lfsSent = append(s.lfsSent, w.LFSPointer) // the server has the content now, confirmed or not
-	if w.verify == nil {
+	s.lfsSent = append(s.lfsSent, p) // the server has the content now, confirmed or not
+	if verify == nil {
 		return nil
 	}
-	body, err := json.Marshal(lfsObject{OID: w.OID, Size: w.Size})
+	body, err := json.Marshal(lfsObject{OID: p.OID, Size: p.Size})
 	if err != nil {
 		return err
 	}
-	if err := lfsSend(ctx, http.MethodPost, w.verify, lfsMediaType, bytes.NewReader(body), int64(len(body))); err != nil {
+	if err := lfsSend(ctx, http.MethodPost, verify, lfsMediaType, bytes.NewReader(body), int64(len(body))); err != nil {
 		return fmt.Errorf("the server doesn't confirm it: %w", err)
 	}
 	return nil

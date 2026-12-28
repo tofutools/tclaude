@@ -32,6 +32,7 @@ type lfsPushWorld struct {
 	codes     map[string]int
 	elsewhere bool
 	complete  bool
+	refuses   int    // the status for the question for an upload
 	login     string // git-lfs-authenticate's answer
 	asked     []*http.Request
 	ssh       [][]string
@@ -73,12 +74,17 @@ func (l *lfsPushWorld) push(t *testing.T, remote string) (code int, body string,
 			Objects   []struct{ OID string }
 		}
 		require.NoError(t, json.NewDecoder(r.Body).Decode(&ask))
-		assert.Equal(t, "upload", ask.Operation)
+		if ask.Operation == "upload" && l.refuses != 0 {
+			return &http.Response{StatusCode: l.refuses, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+		}
+		if l.refuses == 0 && l.status == 200 {
+			assert.Equal(t, "upload", ask.Operation)
+		}
 		var out []string
 		for _, o := range ask.Objects {
 			if slices.Contains(l.has, o.OID) {
 				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1}`, o.OID))
-			} else if code := l.codes[o.OID]; code == 404 {
+			} else if code := l.codes[o.OID]; code == 404 && ask.Operation == "upload" {
 				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1,"actions":{"upload":{"href":"https://github.com/up"}}}`, o.OID))
 			} else if code != 0 {
 				out = append(out, fmt.Sprintf(`{"oid":%q,"size":1,"error":{"code":%d,"message":"no"}}`, o.OID, code))
@@ -134,6 +140,7 @@ func TestGitProxyPush_AsksForLFSFiles(t *testing.T) {
 		"not allowed":          {status: 401, complete: true},
 		"sent elsewhere":       {status: 307, complete: true},
 		"there may be more":    {status: 200, has: []string{"aa", "bb"}},
+		"no upload, all there": {status: 200, refuses: 403, has: []string{"aa", "bb"}, complete: true},
 		"files kept elsewhere": {status: 200, codes: map[string]int{"aa": 404, "bb": 404}, elsewhere: true, complete: true},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -155,6 +162,7 @@ func TestGitProxyPush_NotWhenTheServerCantTakeAFile(t *testing.T) {
 	for name, l := range map[string]*lfsPushWorld{
 		"an error for it":        {status: 200, has: []string{"aa"}, codes: map[string]int{"bb": 422}, complete: true},
 		"left out of the answer": {status: 200, has: []string{"aa"}, complete: true},
+		"no upload, one lacking": {status: 200, refuses: 403, has: []string{"aa"}, codes: map[string]int{"bb": 404}, complete: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			code, body, pushed := l.push(t, lfsHTTPS)

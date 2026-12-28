@@ -80,8 +80,8 @@ func (s *gitProxySession) lfsFilesBeforePush(ctx context.Context, remote resolve
 		return "Not checked: whether the Git LFS files of this branch are uploaded, since this repository keeps them in a place of its own. The proxy doesn't upload there.", nil
 	}
 	// The question for an upload is answered with what the server wants, and so
-	// with what it lacks. Only here, before anything is known, does no answer
-	// mean a push without the check: from now on the server has LFS and answers.
+	// with what it lacks. Only here, before anything is known, can no answer mean
+	// a push without the check: from now on the server has LFS and answers.
 	var server *lfsServer
 	var first map[string]lfsObject
 	if err == nil {
@@ -91,7 +91,14 @@ func (s *gitProxySession) lfsFilesBeforePush(ctx context.Context, remote resolve
 		first, err = server.batch(askCtx, "upload", pointers[:min(len(pointers), gitProxyLFSBatch)])
 	}
 	if err != nil {
-		slog.Info("git proxy: asking for LFS files failed", "remote", remote.PushRef.Key(), "error", lfsPlainError(err), "module", "agentd")
+		err = lfsPlainError(err)
+		slog.Info("git proxy: asking for LFS files failed", "remote", remote.PushRef.Key(), "error", err, "module", "agentd")
+		if lacking := s.lfsLacking(askCtx, remote, pointers[:min(len(pointers), gitProxyLFSBatch)]); len(lacking) > 0 {
+			return "", faultf(http.StatusBadGateway, "lfs_upload_failed",
+				"the server lacks Git LFS files of this branch and doesn't take them from the proxy (%v): %s. Nothing was pushed: "+
+					"without them the branch can't be checked out. Tell your operator; the account may lack the right or the room for LFS files.",
+				err, lfsNames(lacking))
+		}
 		return unchecked, nil
 	}
 	if fault := s.uploadLFSFiles(ctx, remote, server, pointers, first, complete); fault != nil {
@@ -104,6 +111,26 @@ func (s *gitProxySession) lfsFilesBeforePush(ctx context.Context, remote resolve
 		note = strings.TrimSpace(note + " " + unchecked)
 	}
 	return note, nil
+}
+
+// lfsLacking is for a server that doesn't answer the question for an upload. It
+// may still have LFS and take the push, for an account that can't upload, say.
+// Then it answers the question for a download. Without an answer: none.
+func (s *gitProxySession) lfsLacking(ctx context.Context, remote resolvedRemote, pointers []repogit.LFSPointer) (lacking []repogit.LFSPointer) {
+	server, err := s.lfsServer(ctx, remote, "download")
+	if err != nil {
+		return nil
+	}
+	answers, err := server.batch(ctx, "download", pointers)
+	if err != nil {
+		return nil
+	}
+	for _, p := range pointers {
+		if answer := answers[p.OID]; answer.Error != nil && (answer.Error.Code == http.StatusNotFound || answer.Error.Code == http.StatusGone) {
+			lacking = append(lacking, p)
+		}
+	}
+	return lacking
 }
 
 // lfsServer is a repository's LFS interface, with what it wants to be shown.
@@ -241,6 +268,8 @@ func (s *gitProxySession) lfsServerBySSH(ctx context.Context, remote resolvedRem
 
 type lfsSessionKey struct{}
 
+const lfsBatchPath = "/objects/batch"
+
 // lfsWebProxy is the web proxy that the push's git would use for the address:
 // none from the environment, none from the repository, only what the operator's
 // own configuration sets for this address (http.<address>.proxy).
@@ -249,10 +278,14 @@ func lfsWebProxy(r *http.Request) (*url.URL, error) {
 	if s == nil {
 		return nil, nil
 	}
-	// Without the path: an upload's address can be a login by itself, and an
+	// An upload's address without its path: it can be a login by itself, and an
 	// argv can be read by others.
+	address := url.URL{Scheme: "https", Host: r.URL.Host, Path: "/"}
+	if strings.HasSuffix(r.URL.Path, lfsBatchPath) {
+		address.Path = r.URL.Path
+	}
 	res, err := proxyExec(r.Context(), ProxyCommand{Tool: "git", Path: s.gitPath, Dir: executil.NeutralDir, Env: gitProxyEnv(),
-		Args: append(append([]string(nil), s.pins...), "config", "--get-urlmatch", "http.proxy", "https://"+r.URL.Host+"/")})
+		Args: append(append([]string(nil), s.pins...), "config", "--get-urlmatch", "http.proxy", address.String())})
 	if err != nil {
 		return nil, errors.New("the web proxy's setting can't be read")
 	}
@@ -306,7 +339,7 @@ func (l *lfsServer) batch(ctx context.Context, operation string, pointers []repo
 	if err != nil {
 		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+"/objects/batch", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, l.url+lfsBatchPath, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
