@@ -82,7 +82,7 @@ test('Enter sends from a block of code, without the empty lines at its end', () 
   for (const [marked, want] of [
     ['```\na|\n```', '```\na\n```'], ['```\na\n|\n```', '```\na\n```'], ['```\n|a\n\nb\n\n  \n```\nbelow', '```\na\n\nb\n```\nbelow'],
     ['```\na\n\n```\n```\nb|\n\n```', '```\na\n\n```\n```\nb\n```'], ['hi\n```\n\n|\n```', 'hi\n```\n\n```'], ['- a\n  ```\n  b|\n  ```', '- a\n  ```\n  b\n  ```'],
-    ['```js\n|\n```\n', ''], ['a|\n```\nb\n```', null], ['```\na\n```\n|', null], ['- a|', null], ['|', null],
+    ['```js\n\n|\n```\n', '```js\n\n```\n'], ['a|\n```\nb\n```', null], ['```\na\n```\n|', null], ['- a|', null], ['|', null],
   ]) {
     const { text, from } = read(marked);
     assert.equal(codeDone(text, from), want, JSON.stringify(marked));

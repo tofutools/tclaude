@@ -318,13 +318,12 @@ export const enter = withCut((text, at) => {
 });
 
 // codeDone is the text to send when Enter sends from a block of code: without the empty
-// lines at the block's end. '' has nothing to send, and null is not in a block.
+// lines at the block's end. null is not in a block.
 export function codeDone(text, at) {
   const lines = readLines(text);
   const line = lines[rowOf(lines, at)];
   if (line.kind !== 'code') return line.kind === 'open' || line.code ? text : null;
   const empty = (one) => !one.raw.trim();
-  if (lines.every((one) => ['fence', 'end'].includes(one.kind) || empty(one))) return '';
   let last = line.end - 1;
   while (last > line.box + 1 && empty(lines[last])) last -= 1;
   return [...lines.slice(0, last + 1), ...lines.slice(line.end)].map(raw).join('\n');

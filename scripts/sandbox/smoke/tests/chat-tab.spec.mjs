@@ -450,7 +450,7 @@ test('a block of code, a list and a quote are drawn while one writes, and sent a
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'Otters:' });
   await expect(post.locator('li li')).toHaveText('under it');
   await expect(post.locator('pre')).toHaveText('let otter;\nlet heron;\n');
-  await expect(post.locator('strong')).toHaveText('After');
+  await expect(post.locator('.chat-text strong')).toHaveText('After');
   await expect(post.locator('blockquote')).toHaveText('said so');
   // Changed, it has its box again.
   await post.hover();
@@ -489,7 +489,9 @@ test('Enter sends from a block of code, or saves a post that is changed; Shift+E
   await press('ArrowUp', 'ArrowUp', 'Enter');
   await written(box).toBe('');
   const post = page.locator('.chat-channel-pane .chat-post').filter({ hasText: 'A coot:' });
-  await expect(post.locator('pre')).toHaveText('let coot;\n\nlet rail;\n');
+  // toHaveText would not see an empty line too many.
+  const code = () => expect.poll(() => post.locator('pre code').textContent());
+  await code().toBe('let coot;\n\nlet rail;\n');
   await post.hover();
   await post.getByRole('button', { name: 'Edit' }).click();
   const edit = page.locator('.chat-edit .cm-content');
@@ -498,7 +500,20 @@ test('Enter sends from a block of code, or saves a post that is changed; Shift+E
   await type('let crake;');
   await press('Shift+Enter', 'Enter');
   await expect(edit).toHaveCount(0);
-  await expect(post.locator('pre')).toHaveText('let coot;\n\nlet rail;\nlet crake;\n');
+  await code().toBe('let coot;\n\nlet rail;\nlet crake;\n');
+  // Nothing in it is not sent, and the name of a language isn't either.
+  await box.click();
+  await type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await press('Enter');
+  await expect(page.locator('.chat-channel-pane .chat-composer')).toContainText('Write something first');
+  await press('Control+a', 'Delete');
+  await type('```');
+  await expect(box.locator('.chat-ed-head')).toBeVisible();
+  await type('mermaid');
+  await press('Enter');
+  await written(box).toBe('```mermaid\n\n```');
+  await press('Control+a', 'Delete');
 });
 
 // formatting has the snapshot of a page say whether the phone's field draws what is written.

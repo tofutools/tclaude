@@ -252,7 +252,7 @@ field, unless you turn on **Formatting while you type, on the phone too** in Con
 - **Code**: ``` at the start of a line opens a box. Enter sends from it too,
   without the empty lines at its end, and Shift+Enter is a new line of code. Type ``` at the
   end of a line, or press the arrow down, to go on below it. The language is in the corner; you
-  can also type it as the first line, and Enter takes it. Backspace in an empty box takes it
+  can also type a common one as the first line, and Enter takes it. Backspace in an empty box takes it
   away, and Ctrl+Z right after it opened leaves you the plain ```. What you paste into a box
   stays in it as it is. On the phone Enter is a new line of code, and twice on an empty last
   line it goes on below the box. `code` in a line needs one ` before and after.

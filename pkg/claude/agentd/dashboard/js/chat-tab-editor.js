@@ -24,8 +24,9 @@ export async function loadEditor() {
 }
 
 const mod = (event) => event.ctrlKey || event.metaKey;
-// A word that is one of these, alone in a block that was just opened, names its language.
-const LANGUAGES = /^(js|jsx|ts|tsx|javascript|typescript|go|golang|py|python|rb|ruby|rs|rust|c|cpp|cs|csharp|java|kotlin|swift|php|sh|bash|zsh|fish|shell|console|sql|json|jsonc|yaml|yml|toml|ini|xml|html|css|scss|md|markdown|diff|patch|dockerfile|text|txt|log)$/i;
+// A word that is one of these, alone in a block that was just opened, names its language. Another
+// one is code, and Enter sends it.
+const LANGUAGES = /^(js|jsx|ts|tsx|javascript|typescript|go|golang|py|python|rb|ruby|rs|rust|c|cpp|cs|csharp|java|kotlin|swift|php|sh|bash|zsh|fish|shell|console|sql|json|jsonc|yaml|yml|toml|ini|xml|html|css|scss|md|markdown|diff|patch|dockerfile|text|txt|plaintext|log|csv|http|mermaid|graphql|proto|protobuf|lua|perl|r|scala|groovy|elixir|erlang|haskell|clojure|ocaml|dart|zig|nix|hcl|terraform|tf|makefile|cmake|powershell|ps1|vue|svelte|sass|less|svg|latex|tex|vim|awk)$/i;
 
 // changeOf is the smallest one change between two texts, so that the cursor's
 // neighbourhood is all that is drawn again.
@@ -254,7 +255,7 @@ export function mountEditor(parent, { doc, selection = null, placeholder = '', o
       }
       fresh = false;
       const code = plain && wants.sends ? codeDone(text, head) : null;
-      if (code !== null) { if (code) wants.onSubmit(code); return true; }
+      if (code !== null) { wants.onSubmit(code); return true; }
       const answer = plain || (line.kind === 'code' && !wants.sends) ? enter(text, from, to) : lineBreak(text, from, to);
       if (answer) return apply(view, answer);
       if (wants.sends) wants.onSubmit(); else apply(view, lineBreak(text, from, to));
