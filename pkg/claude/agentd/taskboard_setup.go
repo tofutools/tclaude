@@ -46,7 +46,7 @@ func sanitizeTaskboardSetup(tb *groupexport.Taskboard, existing []string) (*grou
 				warnings = append(warnings, fmt.Sprintf("board column %s left out: named twice", c.Slug))
 			}
 			continue
-		case containsFold(labels, label):
+		case core.ContainsFold(labels, label):
 			warnings = append(warnings, fmt.Sprintf("board column %s left out: its label %q is taken", c.Slug, label))
 			continue
 		case len(slugs) >= db.GroupTaskColumnsCap:

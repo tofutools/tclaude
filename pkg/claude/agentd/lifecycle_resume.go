@@ -309,7 +309,7 @@ func resumeOneConvWithCodexRollbackLocked(convID string, recreateMissingDir bool
 	profile, err := db.AgentRelaunchProfileForConv(convID)
 	if err != nil || profile == nil {
 		res.Action = "error:codex_drive_rollback"
-		res.Detail = "load durable Codex drive: " + firstNonEmpty(errorString(err), "missing stable-agent relaunch profile")
+		res.Detail = "load durable Codex drive: " + core.FirstNonEmpty(errorString(err), "missing stable-agent relaunch profile")
 		return res
 	}
 	if profile.CodexAppServer == nil || !*profile.CodexAppServer {

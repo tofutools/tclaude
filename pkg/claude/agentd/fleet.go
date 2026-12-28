@@ -407,7 +407,7 @@ func fleetAgentAttention(a fleetAgent, state agentState, now time.Time) []fleetI
 			out = append(out, item(fleetError, detail))
 		case session.StatusIdle:
 			if a.LastActivity != nil && now.Sub(*a.LastActivity) >= fleetIdleAfter && a.Subagents == 0 {
-				out = append(out, item(fleetIdleLonger, "has been idle for "+fleetAge(now.Sub(*a.LastActivity))))
+				out = append(out, item(fleetIdleLonger, "has been idle for "+core.FleetAge(now.Sub(*a.LastActivity))))
 			}
 		}
 	}
@@ -452,21 +452,6 @@ func approvalLine(req dashboardAccessRequest) string {
 		return perm + " on " + req.TargetConvTitle
 	}
 	return perm
-}
-
-// fleetAge renders a duration the way the brief speaks it: "45s", "12m",
-// "3h", "2d".
-func fleetAge(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return strconv.Itoa(int(d/time.Second)) + "s"
-	case d < time.Hour:
-		return strconv.Itoa(int(d/time.Minute)) + "m"
-	case d < 48*time.Hour:
-		return strconv.Itoa(int(d/time.Hour)) + "h"
-	default:
-		return strconv.Itoa(int(d/(24*time.Hour))) + "d"
-	}
 }
 
 func plural(n int, noun string) string {

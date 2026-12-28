@@ -18,49 +18,11 @@ import (
 // Files travel inline in the encrypted mail payload. The receiver accepts
 // them only for a recipient in a group exported to the sender with both
 // `mail` and `attachments`, re-derives every name and content type itself,
-// accepts only the types below, and bounds what one peer may keep on disk.
-
-// fedAttachmentTypes is the receive (and send) allow-list, by extension.
-// Deliberately no HTML, SVG, archives or executables.
-var fedAttachmentTypes = map[string]string{
-	".png":   "image/png",
-	".jpg":   "image/jpeg",
-	".jpeg":  "image/jpeg",
-	".gif":   "image/gif",
-	".webp":  "image/webp",
-	".txt":   "text/plain; charset=utf-8",
-	".log":   "text/plain; charset=utf-8",
-	".md":    "text/markdown; charset=utf-8",
-	".csv":   "text/csv; charset=utf-8",
-	".json":  "application/json",
-	".yaml":  "text/yaml; charset=utf-8",
-	".yml":   "text/yaml; charset=utf-8",
-	".diff":  "text/x-diff; charset=utf-8",
-	".patch": "text/x-diff; charset=utf-8",
-	".pdf":   "application/pdf",
-}
+// accepts only the types of core.FedAttachmentName, and bounds what one peer may keep on disk.
 
 // fedAttachmentPeerQuota bounds the attachment bytes one peer may have
 // stored here at once.
 const fedAttachmentPeerQuota = 64 << 20
-
-// fedAttachmentName gates a file name crossing the federation boundary
-// and returns it with its content type.
-func fedAttachmentName(name string) (string, string, error) {
-	base := filepath.Base(strings.ReplaceAll(name, "\\", "/"))
-	if ext := filepath.Ext(base); len(base) > proto.MaxNameLen && len(ext) < 10 {
-		base = base[:proto.MaxNameLen-len(ext)] + ext
-	}
-	clean := proto.SafeName(base, false)
-	if clean == "unknown" || strings.HasPrefix(clean, ".") {
-		return "", "", fmt.Errorf("attachment name %q is not usable", name)
-	}
-	ct, ok := fedAttachmentTypes[strings.ToLower(filepath.Ext(clean))]
-	if !ok {
-		return "", "", fmt.Errorf("attachment %q: type not allowed (allowed: images, text, markdown, csv, json, yaml, diff/patch, pdf)", clean)
-	}
-	return clean, ct, nil
-}
 
 // validateFedAttachments checks count, size and names.
 func validateFedAttachments(atts []proto.AttachmentPayload) error {
@@ -73,7 +35,7 @@ func validateFedAttachments(atts []proto.AttachmentPayload) error {
 			return fmt.Errorf("attachment %q is empty", a.Name)
 		}
 		total += len(a.Data)
-		if _, _, err := fedAttachmentName(a.Name); err != nil {
+		if _, _, err := core.FedAttachmentName(a.Name); err != nil {
 			return err
 		}
 	}
@@ -133,7 +95,7 @@ func storeMessageAttachments(dir string, atts []proto.AttachmentPayload) ([]db.A
 	}
 	used := map[string]bool{}
 	for i, a := range atts {
-		name, ct, err := fedAttachmentName(a.Name)
+		name, ct, err := core.FedAttachmentName(a.Name)
 		if err != nil {
 			_ = os.RemoveAll(dir)
 			return nil, "", err

@@ -236,7 +236,7 @@ func githubRunSummaryURL(detailsURL string) string {
 	if err != nil || !strings.EqualFold(u.Host, "github.com") {
 		return ""
 	}
-	segs := pathSegments(u.Path)
+	segs := core.PathSegments(u.Path)
 	if len(segs) < 5 || segs[2] != "actions" || segs[3] != "runs" ||
 		!isAllDigits(segs[4]) || !isGitHubOwnerSlug(segs[0]) || !isGitHubRepoSlug(segs[1]) {
 		return ""

@@ -38,13 +38,6 @@ import (
 // position and a refusal at a full lane are task facts, not settings: they
 // read with the board under taskboard.read.
 
-const (
-	PermTaskboardOptionsOwnRead  = "taskboard.options.own.read"
-	PermTaskboardOptionsOwnWrite = "taskboard.options.own.write"
-	PermTaskboardOptionsRead     = "taskboard.options.read"
-	PermTaskboardOptionsWrite    = "taskboard.options.write"
-)
-
 // agentIsActiveMember reports whether the agent behind conv is an active
 // member of g.
 func agentIsActiveMember(conv string, g *db.AgentGroup) bool {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // prs_gitlab.go teaches the presented-PR machinery to read a GitLab merge
@@ -67,7 +68,7 @@ func gitlabMRRefFromURL(rawURL string) (gitlabMRRef, bool) {
 	if !validRemoteHost(host) {
 		return gitlabMRRef{}, false
 	}
-	segs := pathSegments(u.Path)
+	segs := core.PathSegments(u.Path)
 	// group/project/-/merge_requests/<n> is the shortest form.
 	if len(segs) < 5 || segs[len(segs)-3] != "-" || segs[len(segs)-2] != "merge_requests" {
 		// Allow a trailing sub-path (/diffs, /pipelines) by scanning for the

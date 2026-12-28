@@ -5,6 +5,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // An agent on a peer operator's Claude subscription loses its token when this
@@ -45,7 +46,7 @@ func switchAgentToOwnLogin(w http.ResponseWriter, r *http.Request, agentID, by s
 	}
 	dropClaudeSubscription(agentID)
 	auditRowWritten(r)
-	recordFederationAudit("federation.claude_subscription.switch_local", marker.Peer, "", "", "agent="+agentID+" by="+firstNonEmpty(by, "operator"), 200)
+	recordFederationAudit("federation.claude_subscription.switch_local", marker.Peer, "", "", "agent="+agentID+" by="+core.FirstNonEmpty(by, "operator"), 200)
 	writeJSON(w, 200, map[string]any{"agent_id": agentID, "switched": true})
 }
 

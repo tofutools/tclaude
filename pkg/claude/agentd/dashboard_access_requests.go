@@ -425,7 +425,7 @@ func serveAccessRequestDecision(w http.ResponseWriter, r *http.Request) {
 // decideApproval sends the operator's decision on an agent's pending
 // request (approve, always, always_scoped or deny) to its waiter, which
 // applies it once. The Access-requests route and the board's mirrored
-// question (taskboard_mirror.go) decide through it. "always" is gated on the
+// question (approval_on_board.go) decide through it. "always" is gated on the
 // request's AutoGrantable flag so a hand-crafted POST can't self-grant an
 // ineligible slug even though the frontend hides the button.
 // "always_scoped" is the narrow twin — same eligibility gate, plus the

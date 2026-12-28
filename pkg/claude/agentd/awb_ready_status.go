@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
@@ -384,7 +385,7 @@ func awbPickupState(p agentwire.AWBPickupProcess, cfg config.AWBReadyPollingConf
 	}
 	a := d.Agent
 	if d.Phase != "spawned" && (a == nil || (!a.Exists && !a.PendingSpawn)) {
-		if msg := firstNonEmpty(d.LatestError, p.LastError); msg != "" {
+		if msg := core.FirstNonEmpty(d.LatestError, p.LastError); msg != "" {
 			return agentwire.AWBPickupStateError, msg
 		}
 		return agentwire.AWBPickupStateStarting, ""
@@ -404,7 +405,7 @@ func awbPickupState(p agentwire.AWBPickupProcess, cfg config.AWBReadyPollingConf
 		}
 		return agentwire.AWBPickupStateAgentIdle, "agent is idle; the issue is still open"
 	}
-	if msg := firstNonEmpty(d.LatestError, d.IssueError); msg != "" {
+	if msg := core.FirstNonEmpty(d.LatestError, d.IssueError); msg != "" {
 		return agentwire.AWBPickupStateWorking, msg
 	}
 	return agentwire.AWBPickupStateWorking, ""

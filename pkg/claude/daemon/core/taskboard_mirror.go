@@ -14,3 +14,7 @@ func TruncateBytes(s string, n int) string {
 	}
 	return s[:n]
 }
+
+const MirrorActorOperator = "human:operator"
+
+const MirrorActorSystem = "system"

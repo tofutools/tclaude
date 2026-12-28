@@ -74,6 +74,20 @@ func confirmedAgentConv(r *http.Request) string {
 	return p.ConvID
 }
 
+// callerAgentID is the confirmed calling agent's id and conv, "" for anyone
+// else.
+func callerAgentID(r *http.Request) (agentID, conv string) {
+	conv = confirmedAgentConv(r)
+	if conv == "" {
+		return "", ""
+	}
+	id, err := db.AgentIDForConv(conv)
+	if err != nil {
+		return "", ""
+	}
+	return id, conv
+}
+
 // groupResourceContext is the action context for a resource in group: it
 // selects the group as the membership subject.
 func groupResourceContext(group string) ActionContext {
