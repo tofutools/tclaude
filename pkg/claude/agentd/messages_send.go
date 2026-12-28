@@ -448,7 +448,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	if !storeMessageFiles(w, fromID, req.files, req.Attachments) {
 		return
 	}
-	id, pending, err := queueAgentMail(&db.AgentMessage{
+	msg := &db.AgentMessage{
 		GroupID:        groupID,
 		FromConv:       fromID,
 		ToConv:         finalConv,
@@ -461,7 +461,8 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		ToRecipients: []string{finalConv},
 		Chat:         inChat,
 		PinGen:       pinGen,
-	}, req.files)
+	}
+	id, pending, err := queueAgentMail(msg, req.files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			core.WriteQueueFull(w, finalConv, full)
@@ -473,7 +474,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 	// Async delivery (JOH-310): queueAgentMessage handed the recipient to the
 	// per-agent worker; the sender never blocks on the tmux nudge.
 	writeJSON(w, http.StatusOK, sendResp{
-		Waking:         mailWaking(inChat, req.Body),
+		Waking:         wakingOf(msg),
 		ID:             id,
 		Queued:         true,
 		Pending:        pending,
@@ -587,13 +588,13 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		return
 	}
 
-	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}, Waking: mailWaking(inChat, req.Body)}
+	out := sendResp{ViaGroup: primaryViaName, Recipients: []recipient{}}
 	var posts []*db.ChatPost
 
 	// Insert + nudge primary first so the response order matches the
 	// "To:, CC: ..." header order in inbox read.
 	primaryTitle := agentwire.TitleFor(primaryConv)
-	primaryID, primaryPending, err := queueAgentMail(&db.AgentMessage{
+	primary := &db.AgentMessage{
 		GroupID:        primaryGroupID,
 		FromConv:       fromID,
 		ToConv:         primaryConv,
@@ -603,7 +604,9 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		ToRecipients:   toRecipients,
 		Chat:           inChat,
 		CcRecipients:   ccRecipients,
-	}, req.files)
+	}
+	primaryID, primaryPending, err := queueAgentMail(primary, req.files)
+	out.Waking = wakingOf(primary)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			out.Recipients = append(out.Recipients, recipient{

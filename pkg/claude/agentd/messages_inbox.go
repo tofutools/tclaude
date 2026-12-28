@@ -426,7 +426,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	if !requireNotOnly(w, inChat, body.Body) || !storeMessageFiles(w, myID, files, body.Attachments) {
 		return
 	}
-	newID, pending, err := queueAgentMail(&db.AgentMessage{
+	msg := &db.AgentMessage{
 		GroupID:        replyGroupID,
 		FromConv:       myID,
 		ToConv:         replyTarget,
@@ -435,7 +435,8 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Body:           body.Body,
 		ParentID:       orig.ID,
 		Chat:           inChat,
-	}, files)
+	}
+	newID, pending, err := queueAgentMail(msg, files)
 	if err != nil {
 		if full, ok := agentMessageQueueFull(err); ok {
 			core.WriteQueueFull(w, replyTarget, full)
@@ -446,7 +447,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 	}
 	writeJSON(w, http.StatusOK, sendResp{
 		ID:             newID,
-		Waking:         mailWaking(inChat, body.Body),
+		Waking:         wakingOf(msg),
 		Queued:         true,
 		Pending:        pending,
 		ViaGroup:       replyViaName,

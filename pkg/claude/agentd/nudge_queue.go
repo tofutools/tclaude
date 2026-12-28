@@ -118,6 +118,15 @@ func mailWaking(inChat *db.AgentMessageChat, body string) string {
 	return word
 }
 
+// wakingOf is "silent" for a message that was stored so. One to an agent that is away on another
+// machine is not.
+func wakingOf(m *db.AgentMessage) string {
+	if m.NudgeCancelReason == db.NudgeCancelReasonSilent {
+		return agentwire.ChatSilent
+	}
+	return ""
+}
+
 // requireNotOnly refuses a message with @only: whom it wakes is said already.
 func requireNotOnly(w http.ResponseWriter, inChat *db.AgentMessageChat, body string) bool {
 	if mailWaking(inChat, body) != agentwire.ChatOnly {
@@ -151,7 +160,7 @@ func withSilentMail(convID, notice string) (text string, told func()) {
 		}
 		lines = append(lines, "[system: also sent to you, without waking you:]")
 		for _, item := range items {
-			lines = append(lines, "  from "+item.From+": "+item.Read)
+			lines = append(lines, item.line(core.NoticeNow()))
 		}
 	} else {
 		for _, m := range msgs {
