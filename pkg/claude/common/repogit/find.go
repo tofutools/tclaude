@@ -82,9 +82,15 @@ func findElsewhere(ctx context.Context, root string) (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("the .git of %s leads to %s, which doesn't name this work tree; if it belongs here, say so there: git config core.worktree %s",
-		root, gitDir, root)
+	problem := fmt.Sprintf("the .git of %s leads to %s, which doesn't name this work tree", root, gitDir)
+	// A bare one can't name any.
+	if bare, _ := local(ctx, gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--type=bool", "--get", "core.bare"); strings.TrimSpace(bare) != "true" {
+		problem += "; if it belongs here, say so once: git -C " + shellQuoted(root) + " config core.worktree " + shellQuoted(root)
+	}
+	return "", errors.New(problem)
 }
+
+func shellQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
 // namedGitDir is what the .git file of the work tree root names, without links.
 func namedGitDir(root string) (string, error) {

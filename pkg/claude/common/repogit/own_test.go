@@ -318,3 +318,28 @@ func TestSetConfig_notThroughALink(t *testing.T) {
 	assert.Equal(t, string(before), string(after))
 	assert.NoFileExists(t, w.config()+".lock")
 }
+
+// The command in the error is there to be pasted.
+func TestFind_saysWhatSettlesIt(t *testing.T) {
+	ctx := context.Background()
+	w := newOwnWorld(t, nil)
+	apart, apartGit := filepath.Join(w.root, "it's $(apart)"), filepath.Join(w.root, "apart.git")
+	w.git(w.root, "init", "-q", "--separate-git-dir", apartGit, apart)
+	_, err := Find(ctx, apart)
+	require.Error(t, err)
+	_, command, found := strings.Cut(err.Error(), "say so once: ")
+	require.True(t, found, err.Error())
+	out, err := exec.Command("sh", "-c", command).CombinedOutput()
+	require.NoError(t, err, string(out))
+	common, err := Find(ctx, apart)
+	require.NoError(t, err)
+	assert.Equal(t, apartGit, common)
+
+	bare := filepath.Join(w.root, "of-a-bare-one")
+	require.NoError(t, os.Mkdir(bare, 0o755))
+	w.git(w.root, "init", "-q", "--bare", "bare.git")
+	require.NoError(t, os.WriteFile(filepath.Join(bare, ".git"), []byte("gitdir: ../bare.git\n"), 0o600))
+	_, err = Find(ctx, bare)
+	require.Error(t, err)
+	assert.NotContains(t, err.Error(), "git -C")
+}
