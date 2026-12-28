@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -15,8 +16,10 @@ import (
 // relative to the directory, read-only under root in a directory named by
 // their content hash, and returns that directory. Every call checks each file
 // against its embedded bytes and replaces one that differs (tampered with, or
-// truncated by a crash) rather than leaving it to be loaded. The hash covers
-// every name and content, so a new version gets a directory of its own.
+// truncated by a crash) rather than leaving it to be loaded, and removes
+// anything else in the directory: a harness that loads a whole directory
+// (Vibe's --add-dir) would load a planted file too. The hash covers every
+// name and content, so a new version gets a directory of its own.
 func materializeHashedFiles(root string, files map[string][]byte) (string, error) {
 	names := make([]string, 0, len(files))
 	for name := range files {
@@ -38,8 +41,56 @@ func materializeHashedFiles(root string, files map[string][]byte) (string, error
 			return "", err
 		}
 	}
+	if err := pruneHashedDir(dir, names); err != nil {
+		return "", err
+	}
 	return dir, nil
 }
+
+// pruneHashedDir removes every entry under dir that is neither one of names
+// nor a directory holding one. A regular file named like an in-flight write
+// (materializeHashedFile's temp file) is left for its writer, which renames
+// or removes it; no harness loads a stray file by that name.
+func pruneHashedDir(dir string, names []string) error {
+	keep := map[string]bool{".": true}
+	for _, name := range names {
+		for rel := filepath.FromSlash(name); rel != "."; rel = filepath.Dir(rel) {
+			keep[rel] = true
+		}
+	}
+	var stray []string
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if keep[rel] && (entry.IsDir() || entry.Type().IsRegular()) {
+			return nil
+		}
+		if entry.Type().IsRegular() && hashedTempFileRe.MatchString(entry.Name()) {
+			return nil
+		}
+		stray = append(stray, path)
+		if entry.IsDir() {
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for _, path := range stray {
+		if err := os.RemoveAll(path); err != nil {
+			return fmt.Errorf("remove %s: %w", path, err)
+		}
+	}
+	return nil
+}
+
+var hashedTempFileRe = regexp.MustCompile(`^\.tclaude-[0-9]+\.tmp$`)
 
 func materializeHashedFile(dir, name string, source []byte) error {
 	// The hash directory and every directory below it must be real

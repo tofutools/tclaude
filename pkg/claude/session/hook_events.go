@@ -217,6 +217,16 @@ func applyHookEvent(ev *hookEvent) hookOutcome {
 	case "Notification":
 		return applyNotificationHook(ev)
 
+	case vibePostLLMEvent:
+		// Vibe's main agent got a model response, so an approval or question
+		// it was waiting on has been answered. A denied tool runs no
+		// post_tool, so this is the only sign the wait is over.
+		if !isAwaitingStatus(state.Status) {
+			return hookStampAndReturn
+		}
+		state.Status = StatusWorking
+		state.StatusDetail = ""
+
 	default:
 		// Unknown hook event - log but don't update status
 		return hookStampAndReturn

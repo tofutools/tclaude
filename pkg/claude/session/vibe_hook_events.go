@@ -17,7 +17,7 @@ import (
 // Vibe's names are lowercase snake_case, which no other harness emits, so the
 // mapping is decided from the payload alone, as Gemini's is. post_llm has no
 // Claude Code counterpart and keeps its name: it carries the context use, and
-// otherwise only stamps the session's last hook.
+// ends an approval or question wait (applyHookEvent).
 var vibeHookEventNames = map[string]string{
 	"session_start": "SessionStart",
 	"pre_agent":     "UserPromptSubmit",
@@ -32,8 +32,14 @@ const vibePostLLMEvent = "post_llm"
 
 // vibeNotificationTypes maps the notifications the plugin forwards. An
 // approval is Claude Code's permission prompt and a question its elicitation
-// dialog. A failed turn is idle rather than an error: Vibe reports an
-// interrupted turn the same way, and it ends no post_agent.
+// dialog. A failed turn ends no post_agent, so it settles idle rather than
+// leaving the turn working. Vibe reports nothing for an interrupted turn: it
+// stays as it was until the next prompt.
+//
+// Vibe runs pre_tool before it asks for approval and reports nothing when
+// the human grants it, so an approved tool shows the approval wait until the
+// tool finishes (post_tool). Notification hooks run in the background and
+// may land after a later event; the next event settles that.
 var vibeNotificationTypes = map[string]string{
 	"approval_requested": "permission_prompt",
 	"question_asked":     "elicitation_dialog",
@@ -81,6 +87,11 @@ func normalizeVibeHookEvent(input *HookCallbackInput, raw []byte) {
 		} `json:"usage"`
 	}
 	_ = json.Unmarshal(raw, &extra)
+
+	// Vibe's transcript_path names the session's store directory, which
+	// does not exist until the first message is saved. tclaude reads that
+	// field as a conversation file, so Vibe sends none.
+	input.TranscriptPath = ""
 
 	// Vibe qualifies a tool with its provider (file_system.bash); the
 	// status shows the tool.

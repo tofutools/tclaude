@@ -1,7 +1,8 @@
 # Every hook hands its payload to tclaude's hook callback, which maps it onto
 # tclaude's status. Outside a tclaude launch the variable is unset and the
-# hook exits at once. The callback's output is discarded and the hook always
-# succeeds, so it can never deny, rewrite or warn about anything in the turn.
+# hook exits at once. The callback's output is discarded and the hook exits 0,
+# so it can never deny or rewrite anything in the turn; only a callback that
+# overruns its timeout surfaces as a hook failure in Vibe.
 
 [[hooks]]
 name = "session-start"

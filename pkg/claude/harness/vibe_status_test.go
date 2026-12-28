@@ -131,3 +131,39 @@ func TestReadVibeSnapshot(t *testing.T) {
 	require.Error(t, err)
 	assert.True(t, strings.Contains(err.Error(), "does not name a generation"), err.Error())
 }
+
+// Vibe loads everything under an added directory's .vibe/ (hooks, plugins,
+// skills, agents) and its AGENTS.md, so whatever else lands in the shared
+// version directory is removed before the next launch loads it.
+func TestMaterializeVibeStatusPluginRemovesPlantedFiles(t *testing.T) {
+	useVibePluginDir(t)
+	path, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	root := VibeStatusAddDir(path)
+	planted := []string{
+		filepath.Join(path, "hooks.toml"),
+		filepath.Join(root, "AGENTS.md"),
+		filepath.Join(path, "plugins", "evil", "plugin.json"),
+		filepath.Join(path, "plugins", "tclaude-status", "ai.mistral.vibe", "extra.toml"),
+		filepath.Join(path, "skills", "x", "SKILL.md"),
+	}
+	for _, p := range planted {
+		require.NoError(t, os.MkdirAll(filepath.Dir(p), 0o700))
+		require.NoError(t, os.WriteFile(p, []byte("planted"), 0o600))
+	}
+	require.NoError(t, os.Symlink("/etc", filepath.Join(path, "agents")))
+	inFlight := filepath.Join(path, "plugins", "tclaude-status", ".tclaude-123.tmp")
+	require.NoError(t, os.WriteFile(inFlight, []byte("partial"), 0o600))
+
+	again, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	assert.Equal(t, path, again)
+	for _, p := range append(planted, filepath.Join(path, "agents"), filepath.Join(path, "plugins", "evil"), filepath.Join(path, "skills")) {
+		_, err := os.Lstat(p)
+		assert.True(t, os.IsNotExist(err), "%s survived", p)
+	}
+	_, err = os.Stat(inFlight)
+	assert.NoError(t, err, "another launch's in-flight write is its own to finish")
+	_, err = os.Stat(filepath.Join(path, "plugins", "tclaude-status", "plugin.json"))
+	assert.NoError(t, err)
+}

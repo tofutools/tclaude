@@ -25,12 +25,13 @@ func decodeVibeHookForTest(t *testing.T, raw string) HookCallbackInput {
 // recorded run (trimmed to the fields that matter).
 func TestNormalizeVibeHookEvent(t *testing.T) {
 	in := decodeVibeHookForTest(t, `{"hook_event_name":"session_start","session_id":"`+vibeTestSession+`",`+
-		`"cwd":"/w","parent_session_id":null,"source":"startup","agent_name":"default","model":"mistral-large-4-0"}`)
+		`"transcript_path":"/home/u/.vibe/logs/session/unified/`+vibeTestSession+`","cwd":"/w","parent_session_id":null,"source":"startup","agent_name":"default","model":"mistral-large-4-0"}`)
 	assert.Equal(t, "SessionStart", in.HookEventName)
 	assert.Equal(t, "session_start", in.NativeHookEvent)
 	assert.Equal(t, "startup", in.Source)
 	assert.Equal(t, "mistral-large-4-0", in.Model)
 	assert.Equal(t, vibeTestSession, in.ConvID)
+	assert.Empty(t, in.TranscriptPath, "Vibe's is a store directory, not a conversation file")
 
 	in = decodeVibeHookForTest(t, `{"hook_event_name":"session_start","session_id":"s","source":"fork"}`)
 	assert.Equal(t, "resume", in.Source, "a fork continues the pane under another session id")

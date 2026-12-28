@@ -111,7 +111,7 @@ warning. Model and effort are remembered by the harness itself.
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
-| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ no hook events yet | ❌ no hook source |
+| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ not wired yet | ❌ no hook source |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
 | Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
 | Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
@@ -1109,8 +1109,10 @@ in a tmux pane. Support started at the minimum bar from
   installed into `~/.vibe`, and `tclaude setup` has nothing to do. The
   added directory is visible to the model as an extra working directory.
   The context meter fills from a session's second model call: Vibe saves
-  the window it measures against only after the first. An interrupted or
-  failed turn settles idle. Exit is still detected by the reaper's tmux/PID
+  the window it measures against only after the first. Vibe's hooks leave
+  some gaps: an approved tool shows the approval wait until it finishes, a
+  failed turn settles idle, and an interrupted turn keeps its last status
+  until the next prompt. Exit is still detected by the reaper's tmux/PID
   liveness, since a killed Vibe reports no session end.
 - **Process name.** `vibe` is a launcher that execs a bundled native
   `vibe-rs`; tclaude recognises both as the harness process. Each launch sets
