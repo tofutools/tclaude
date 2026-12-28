@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -49,7 +50,9 @@ func (l *lfsPushWorld) push(t *testing.T, remote string) (code int, body string,
 			return agentd.ProxyResult{Stdout: l.login}, nil
 		}
 		if slices.Contains(cmd.Args, "credential") {
-			assert.Equal(t, "protocol=https\nhost=github.com\npath="+strings.TrimPrefix(remote, "https://github.com/")+"\n\n", cmd.Stdin)
+			path, err := url.PathUnescape(strings.TrimPrefix(remote, "https://github.com/"))
+			assert.NoError(t, err)
+			assert.Equal(t, "protocol=https\nhost=github.com\npath="+path+"\n\n", cmd.Stdin)
 			assert.NotEqual(t, rec.repoRoot, cmd.Dir)
 			return agentd.ProxyResult{Stdout: "protocol=https\nhost=" + cmp.Or(l.answersFor, "github.com") + "\nusername=u\npassword=p\n"}, nil
 		}
@@ -102,6 +105,16 @@ func TestGitProxyPush_AsksForLFSFiles(t *testing.T) {
 		assert.Equal(t, lfsHTTPS+".git/info/lfs/objects/batch", l.asked[0].URL.String())
 		name, password, _ := l.asked[0].BasicAuth()
 		assert.Equal(t, "u:p", name+":"+password)
+	})
+	t.Run("a space in the address", func(t *testing.T) {
+		const remote = "https://github.com/tofutools/My%20Project/_git/repo"
+		l := &lfsPushWorld{status: 200, has: []string{"aa", "bb"}, complete: true}
+		code, body, pushed := l.push(t, remote)
+		assert.Equal(t, 200, code, body)
+		assert.True(t, pushed)
+		assert.NotContains(t, body, `"note"`)
+		require.Len(t, l.asked, 1)
+		assert.Equal(t, remote+".git/info/lfs/objects/batch", l.asked[0].URL.String())
 	})
 	t.Run("one missing", func(t *testing.T) {
 		l := &lfsPushWorld{status: 200, has: []string{"aa"}, codes: map[string]int{"bb": 404}, complete: true}

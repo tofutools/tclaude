@@ -1757,8 +1757,9 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 		}
 		// Once more on what the %-escapes stand for: a line break in the path or
 		// the user name would begin a line of its own where they are passed on.
-		if strings.ContainsFunc(u.User.Username()+u.Path, func(r rune) bool { return r == ' ' || unicode.IsControl(r) }) {
-			return remoteRef{}, errors.New("refusing a remote URL containing whitespace or control characters")
+		// An escaped space is ordinary (Azure DevOps).
+		if strings.ContainsFunc(u.User.Username()+u.Path, unicode.IsControl) {
+			return remoteRef{}, errors.New("refusing a remote URL containing control characters")
 		}
 		if port := u.Port(); port != "" &&
 			(admitPort == nil || !admitPort(strings.ToLower(u.Scheme), strings.ToLower(u.Hostname()), port)) {
