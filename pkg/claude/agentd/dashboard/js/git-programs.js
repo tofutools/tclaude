@@ -70,10 +70,14 @@ const folderOf = (repo) => String(repo ?? '').replace(/(.)\/\.git$/, '$1');
 const KINDS = { hook: 'hook', filter: 'filter', ssh_command: 'SSH command', lfs: 'LFS setting' };
 const kindOf = (kind) => KINDS[kind] || 'program';
 
+// A hook that git's configuration names, with a command and not a file (git 2.54 and newer).
+const isConfigured = (program) => program.kind === 'hook' && /^hook\..+\.command$/.test(program.name);
+
 function when(program) {
   if (program.kind === 'hook') {
     if (program.name === 'post-checkout') return 'each time tclaude makes a worktree of this repository or switches its branch';
     if (program.name === 'post-merge') return 'each time tclaude pulls this repository';
+    if (isConfigured(program)) return 'when tclaude makes a worktree of this repository, switches its branch or pulls it: the setting beside it says at which of these, and can change without asking you';
   }
   if (program.kind === 'filter') return 'each time tclaude checks out files of this repository, a new worktree included';
   if (program.kind === 'ssh_command') return 'each time tclaude fetches or pulls this repository';
@@ -166,7 +170,7 @@ export function GitProgramDialog({ ids, onClose, onAllowed = null, fetchImpl = g
       onAllowed?.(id); // the next one only by Next: a second click must not allow what wasn't looked at
     } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
-  const command = program && program.kind !== 'hook';
+  const command = program && (program.kind !== 'hook' || isConfigured(program));
   return html`<${Dialog} id="git-program-modal" dialogClass="cron-create-modal git-program-modal" onClose=${onClose} busy=${busy}
     title=${program ? html`Allow this ${kindOf(program.kind)}?` : 'Hooks and filters'} error=${error}
     cancel=${isAllowed || program?.refused ? 'Close' : 'Not now'}
