@@ -43,11 +43,11 @@ test('what is not seen, or would turn the text around, is written out', async (t
 });
 
 test('the line names what is left out, and allowing sends the fingerprint that was shown', async (t) => {
-  const programs = { 1: hook('1'), 2: hook('2', { name: 'post-merge', now: { content: 'echo two\n' } }) };
+  const programs = { 1: hook('1'), 2: hook('2', { kind: 'filter', name: 'filter.notes.smudge', now: { content: 'echo two\n' } }) };
   const { show, calls } = await setup(t, programs, { leftOut: [
-    { id: '1', repo: REPO, kind: 'hook', name: 'post-checkout' }, { id: '2', repo: REPO, kind: 'hook', name: 'post-merge' }] });
+    { id: '1', repo: REPO, kind: 'hook', name: 'post-checkout' }, { id: '2', repo: REPO, kind: 'filter', name: 'filter.notes.smudge' }] });
   const line = await show('NewWorktreeLeftOut', { repo: '/work/app' });
-  assert.match(line.text(), /2 hooks of this repository won't run in the new worktree until you allow them: post-checkout, post-merge\..*You can start without them\./);
+  assert.match(line.text(), /1 hook and 1 filter of this repository won't run in the new worktree until you allow them: post-checkout, filter\.notes\.smudge\..*You can start without them\./);
   await line.click('Look and allow');
   assert.match(line.text(), /outside the sandbox, with your rights/);
   assert.match(line.text(), /echo one/);
@@ -59,7 +59,7 @@ test('the line names what is left out, and allowing sends the fingerprint that w
   assert.match(line.text(), /echo one/, 'the next one comes only by Next');
   await line.click('Next');
   assert.match(line.text(), /echo two/);
-  assert.match(line.text(), /1 hook of this repository won't run in the new worktree until you allow it/);
+  assert.match(line.text(), /1 filter of this repository won't run in the new worktree until you allow it/);
   await line.click('Allow this content');
   assert.ok(line.button('Allowed').disabled);
   await line.click('Close');

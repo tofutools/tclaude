@@ -42,7 +42,8 @@ func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.Handler
 	}
 }
 
-// gitProgramsForWorktree finds what making a worktree of a repository would run.
+// gitProgramsForWorktree finds what making a worktree of a repository would run:
+// its post-checkout hook and its filters, not what only a pull runs.
 var gitProgramsForWorktree = func(context.Context, string) ([]gitallow.Program, error) { return nil, nil }
 
 // GET /api/git-programs/worktree?repo=<folder> says what a new worktree there would leave out.
