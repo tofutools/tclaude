@@ -323,12 +323,11 @@ func (r *gitProxyRecorder) exec(ctx context.Context, cmd agentd.ProxyCommand) (a
 			return agentd.ProxyResult{Stdout: filepath.Join(r.repoRoot, ".git") + "\n"}, nil
 		}
 		if slices.Contains(sub, "--git-common-dir") {
-			// Only a linked-worktree fixture sets this. Leaving it unanswered
-			// models an ordinary repository, where the daemon never asks.
+			// Only a linked-worktree fixture sets this.
 			if r.gitCommonDir != "" {
 				return agentd.ProxyResult{Stdout: r.gitCommonDir + "\n"}, nil
 			}
-			return miss, nil
+			return agentd.ProxyResult{Stdout: filepath.Join(r.repoRoot, ".git") + "\n"}, nil
 		}
 		if slices.Contains(sub, "--abbrev-ref") {
 			return agentd.ProxyResult{Stdout: r.branch + "\n"}, nil

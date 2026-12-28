@@ -2,9 +2,11 @@ package agentd
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -969,6 +971,107 @@ func TestRealGit_FetchIsolatesTheCredentialedHalfAndImportsRefs(t *testing.T) {
 	assert.NoError(t, err, "a tag the fetch followed must be imported like an ordinary fetch's")
 	assert.Equal(t, w.first, mustGit(agent, "rev-parse", "refs/heads/main"),
 		"the agent's own branches are never touched by a fetch")
+}
+
+// The ref import has a hook, and since git 2.54 a configuration can name one.
+// So the import reads nothing of the repository's configuration, and still
+// leaves the refs as a fetch would, however the repository keeps them.
+// TCLAUDE_TEST_NEWER_GIT is a bin folder with such a git; an older one has no
+// configured hook to run, and shows the rest.
+func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
+	newer := os.Getenv("TCLAUDE_TEST_NEWER_GIT")
+	if newer != "" {
+		t.Setenv("PATH", newer+string(os.PathListSeparator)+os.Getenv("PATH"))
+	}
+	for name, prepare := range map[string]func(t *testing.T, w *realGitFetchWorld){
+		"ordinary": func(*testing.T, *realGitFetchWorld) {},
+		"packed":   func(_ *testing.T, w *realGitFetchWorld) { w.mustGit(w.agent, "pack-refs", "--all") },
+		"reftable": func(t *testing.T, w *realGitFetchWorld) {
+			if out, err := w.git(w.agent, "refs", "migrate", "--ref-format=reftable"); err != nil {
+				t.Skip("this git can't: " + out)
+			}
+		},
+		"linked worktree": func(_ *testing.T, w *realGitFetchWorld) {
+			linked := filepath.Join(w.root, "linked")
+			w.mustGit(w.agent, "worktree", "add", "-q", "-b", "other", linked)
+			w.session.repoRoot = linked
+		},
+		"no logs": func(t *testing.T, w *realGitFetchWorld) {
+			require.NoError(t, os.RemoveAll(filepath.Join(w.agent, ".git", "logs")))
+		},
+		"shared": func(_ *testing.T, w *realGitFetchWorld) {
+			w.mustGit(w.agent, "config", "core.sharedRepository", "0666")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newRealGitFetchWorld(t)
+			w.mustGit(w.agent, "update-ref", "refs/remotes/origin/gone", w.first)
+			prepare(t, w)
+			ran := filepath.Join(w.root, "ran")
+			config, err := os.OpenFile(filepath.Join(w.agent, ".git", "config"), os.O_APPEND|os.O_WRONLY, 0)
+			require.NoError(t, err)
+			for _, hook := range []string{"mine", "odd\xff"} {
+				_, err = fmt.Fprintf(config, "[hook \"%s\"]\n\tevent = reference-transaction\n\tcommand = echo ran >> '%s'\n", hook, ran)
+				require.NoError(t, err)
+			}
+			_, err = config.WriteString("[hook \"reference-transaction\"]\n\tparallel = true\n")
+			require.NoError(t, err)
+			require.NoError(t, config.Close())
+			if newer != "" {
+				w.mustGit(w.agent, "update-ref", "refs/heads/control", w.first)
+				require.FileExists(t, ran, "the hook must run where nothing stops it")
+				require.NoError(t, os.Remove(ran))
+			}
+
+			second := w.advanceUpstream("two")
+			w.mustGit(w.seed, "-c", "protocol.file.allow=always", "push", "-q", w.upstream, "main:main", "main:in/side")
+			ctx := context.Background()
+			xfer, fault := newGitProxyXfer(ctx, w.session, xferShareObjects)
+			require.Nil(t, fault, "%+v", fault)
+			defer xfer.cleanup()
+			require.Nil(t, xfer.seedRefs(ctx, w.session, "origin"))
+			res, err := xfer.git(ctx, w.session, w.fetchArgs("", false, true)...)
+			require.NoError(t, err)
+			require.Equal(t, 0, res.ExitCode, res.Stderr)
+
+			real, updates := proxyExec, 0
+			defer SetProxyExecForTest(func(ctx context.Context, cmd ProxyCommand) (ProxyResult, error) {
+				if slices.Contains(cmd.Args, "update-ref") {
+					updates++
+					at := slices.Index(cmd.Args, "--git-dir")
+					if assert.Positive(t, at) {
+						assert.Equal(t, filepath.Join(xfer.dir, "import"), cmd.Args[at+1])
+					}
+					assert.Equal(t, filepath.Join(xfer.dir, "import"), cmd.Dir)
+				}
+				return real(ctx, cmd)
+			})()
+			imported, fault := xfer.importRefs(ctx, w.session, "origin", true)
+			require.Nil(t, fault, "%+v", fault)
+			require.Equal(t, 0, imported.ExitCode, imported.Stderr)
+			assert.Equal(t, 1, updates)
+			assert.NoFileExists(t, ran)
+			xfer.cleanup()
+
+			for _, branch := range []string{"main", "in/side"} {
+				assert.Equal(t, second, w.mustGit(w.agent, "rev-parse", "refs/remotes/origin/"+branch))
+			}
+			_, err = w.git(w.agent, "rev-parse", "--verify", "refs/remotes/origin/gone")
+			assert.Error(t, err)
+			assert.NoFileExists(t, filepath.Join(w.agent, ".git", "logs", "refs", "remotes", "origin", "gone"))
+			for _, branch := range []string{"main", "in/side"} {
+				assert.Contains(t, w.mustGit(w.agent, "reflog", "show", "refs/remotes/origin/"+branch), second[:7])
+			}
+			if name == "shared" {
+				for _, kind := range []string{"refs", "logs/refs"} {
+					info, err := os.Stat(filepath.Join(w.agent, ".git", kind, "remotes/origin/in/side"))
+					require.NoError(t, err)
+					assert.Equal(t, os.FileMode(0o666), info.Mode().Perm(), kind)
+				}
+			}
+			w.mustGit(w.agent, "fsck", "--no-dangling")
+		})
+	}
 }
 
 // realGitFetchWorld is the fixture the fetch tests share: an upstream, a seed
