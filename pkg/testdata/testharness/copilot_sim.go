@@ -330,7 +330,7 @@ func (c *CopilotSim) Launch() CopilotLaunch {
 // alone; something has to write this file first.
 func TrustCopilotFolder(t *testing.T, home, dir string) {
 	t.Helper()
-	h, err := harness.Resolve(copilotHarnessName)
+	h, err := harness.Resolve(CopilotHarnessName)
 	if err != nil {
 		t.Fatalf("copilot sim: resolving the Copilot harness: %v", err)
 	}
@@ -1131,11 +1131,11 @@ func CopilotHomeFor(home string) string {
 	return filepath.Join(home, ".copilot")
 }
 
-// copilotHarnessName is the harness tag the production spawn path threads for
+// CopilotHarnessName is the harness tag the production spawn path threads for
 // a Copilot agent. Declared here rather than imported so the constant's
 // spelling is asserted once, in copilot_sim_test.go, against
 // harness.CopilotName.
-const copilotHarnessName = "copilot"
+const CopilotHarnessName = "copilot"
 
 // CopilotBuildLaunchCommand renders the REAL production launch string for a
 // simulated spawn.
@@ -1153,7 +1153,7 @@ const copilotHarnessName = "copilot"
 // original. A field production threads and this does not would be invisible
 // here; that is a known gap, not a claim of coverage.
 func CopilotBuildLaunchCommand(args CopilotLaunchArgs) (string, error) {
-	h, err := harness.Resolve(copilotHarnessName)
+	h, err := harness.Resolve(CopilotHarnessName)
 	if err != nil {
 		return "", err
 	}

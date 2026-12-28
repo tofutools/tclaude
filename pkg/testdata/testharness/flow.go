@@ -260,7 +260,7 @@ func (s *simSpawner) SpawnNew(args clcommon.SpawnArgs) error {
 	if args.Harness == codexHarnessName {
 		return s.spawnNewCodex(args)
 	}
-	if args.Harness == copilotHarnessName {
+	if args.Harness == CopilotHarnessName {
 		return s.spawnNewCopilot(args)
 	}
 	if args.Harness == geminiHarnessName {
@@ -421,7 +421,7 @@ func (s *simSpawner) SpawnResume(args clcommon.SpawnArgs) error {
 	if args.Harness == codexHarnessName {
 		return s.spawnResumeCodex(args)
 	}
-	if args.Harness == copilotHarnessName {
+	if args.Harness == CopilotHarnessName {
 		return s.spawnResumeCopilot(args)
 	}
 	if args.Harness == geminiHarnessName {

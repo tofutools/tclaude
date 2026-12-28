@@ -51,7 +51,7 @@ func newTrustedCopilotSim(t *testing.T, cmd string) (*testharness.CopilotSim, st
 // local constant that drifted would route every Copilot spawn to the Claude
 // Code branch and quietly report it as covered.
 func TestCopilotSimHarnessNameMatchesProduction(t *testing.T) {
-	assert.Equal(t, harness.CopilotName, copilotHarnessName)
+	assert.Equal(t, harness.CopilotName, testharness.CopilotHarnessName)
 }
 
 // The launch grammar. Each row is either a spelling the production spawner

@@ -22,10 +22,10 @@ import (
 // true/false, which is exactly where PATH-resolution would already be
 // the lesser evil. Guard the property we actually rely on in CI.
 func TestTmuxSim_CoreutilsResolveAbsolute(t *testing.T) {
-	require.True(t, filepath.IsAbs(trueBin),
-		"true must resolve to an absolute path (got %q) so has-session needs no PATH lookup", trueBin)
-	require.True(t, filepath.IsAbs(falseBin),
-		"false must resolve to an absolute path (got %q) so has-session needs no PATH lookup", falseBin)
+	require.True(t, filepath.IsAbs(testharness.TrueBin),
+		"true must resolve to an absolute path (got %q) so has-session needs no PATH lookup", testharness.TrueBin)
+	require.True(t, filepath.IsAbs(testharness.FalseBin),
+		"false must resolve to an absolute path (got %q) so has-session needs no PATH lookup", testharness.FalseBin)
 }
 
 // The has-session cmd must carry an absolute Path and no LookPath error,
@@ -51,7 +51,7 @@ func TestTmuxSim_HasSessionCmdIsPathIndependent(t *testing.T) {
 // matches IsAlive. With a bare-name true/false this Run() would fail
 // LookPath and read every session as dead — the bug JOH-191 fixes.
 func TestTmuxSim_HasSessionSurvivesEmptyEnv(t *testing.T) {
-	if !filepath.IsAbs(trueBin) || !filepath.IsAbs(falseBin) {
+	if !filepath.IsAbs(testharness.TrueBin) || !filepath.IsAbs(testharness.FalseBin) {
 		t.Skip("coreutils not at absolute paths on this host; PATH-independence not assertable")
 	}
 	tm := testharness.NewTmuxSim()

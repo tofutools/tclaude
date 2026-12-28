@@ -22,8 +22,8 @@ import (
 // hermetic: exec.Command skips LookPath when the name contains a
 // separator, so cmd.Path is taken verbatim regardless of $PATH.
 var (
-	trueBin  = resolveCoreutil("true")
-	falseBin = resolveCoreutil("false")
+	TrueBin  = resolveCoreutil("true")
+	FalseBin = resolveCoreutil("false")
 	// echoBin backs the `display-message -p '#{pane_pid}'` query: the sim
 	// answers it with `echo <pane-pid>` so the caller's .Output() reads the
 	// pid back, the same hermetic-absolute-path discipline as true/false.
@@ -206,7 +206,7 @@ func NewTmuxSim() *TmuxSim {
 
 // Command satisfies the clcommon.Tmux interface. Returns a no-op
 // exit-0 / exit-1 exec.Cmd (absolute-path true/false, hermetic under
-// empty PATH — see trueBin/falseBin) whose Run() exits with the
+// empty PATH — see TrueBin/FalseBin) whose Run() exits with the
 // appropriate status; for verbs that mutate state (send-keys,
 // kill-session), the mutation happens here before the cmd is returned.
 func (t *TmuxSim) Command(args ...string) *exec.Cmd {
@@ -221,7 +221,7 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 	var parseErr error
 	args, parseErr = tmuxCommandArgs(args)
 	if parseErr != nil {
-		cmd := exec.Command(falseBin)
+		cmd := exec.Command(FalseBin)
 		cmd.Err = parseErr
 		return cmd
 	}
@@ -231,7 +231,7 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		t.mu.Unlock()
 		if fault, ok := t.takeCommandFault(args[0]); ok {
 			if fault.fail {
-				return exec.Command(falseBin)
+				return exec.Command(FalseBin)
 			}
 			return exec.Command(sleepBin, strconv.FormatFloat(fault.hang.Seconds(), 'f', 3, 64))
 		}
@@ -240,7 +240,7 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 	case len(args) >= 4 && args[0] == "new-session":
 		name := tmuxArgValue(args, "-s")
 		if name == "" {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		// tmux refuses a name it still lists, and a remain-on-exit CORPSE is
 		// still listed even though its pane is dead. Modelling only the live
@@ -248,18 +248,18 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		// picked its name by asking "is an agent alive there?" gets back a
 		// name new-session then rejects with "duplicate session".
 		if t.hasSession(name) {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.MarkAlive(name)
 		t.mu.Lock()
 		t.sessions[name].remainOnExit = t.newSessionRemainOnExit
 		t.mu.Unlock()
-		return exec.Command(trueBin)
+		return exec.Command(TrueBin)
 	case len(args) >= 3 && args[0] == "has-session" && args[1] == "-t":
 		if name := t.resolveTarget(args[2], false); name != "" && t.hasSession(name) {
-			return exec.Command(trueBin)
+			return exec.Command(TrueBin)
 		}
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	case len(args) >= 1 && args[0] == "list-sessions":
 		// The bounded production snapshot uses Command + Output rather than
 		// the unbounded ListSessions interface. Like real tmux, this lists every
@@ -284,7 +284,7 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		return exec.Command(echoBin, strings.Join(names, "\n"))
 	case len(args) >= 4 && args[0] == "send-keys" && args[1] == "-t":
 		if strings.HasPrefix(args[2], "=%") {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.routeSendKeys(args[2], args[3])
 	case len(args) >= 5 && args[0] == "send-keys" && args[1] == "-l" && args[2] == "-t":
@@ -292,7 +292,7 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		// interpreted as tmux key names. The pane simulator already treats
 		// routed text literally; account for the extra production flag here.
 		if strings.HasPrefix(args[3], "=%") {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.routeSendKeys(args[3], tmuxLiteral(args[4]))
 	case len(args) >= 3 && args[0] == "set-buffer":
@@ -302,14 +302,14 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		// pane: =%N") — same parity guard as send-keys, so a production
 		// regression that re-mangles pane IDs fails instead of no-oping.
 		if hasExactPinnedPaneTarget(args[1:]) {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.pasteBuffer(args[1:])
 	case len(args) >= 3 && args[0] == "kill-session" && args[1] == "-t":
 		// Real tmux: "can't find session: %N" — the '=' pin makes the pane
 		// ID parse as an (invalid) exact session name.
 		if strings.HasPrefix(args[2], "=%") {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.recordMutationTarget("kill-session", args[2])
 		t.killSession(args[2])
@@ -331,20 +331,20 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		target := tmuxArgValue(args, "-t")
 		name := t.resolveTarget(target, false)
 		if tty == "" || name == "" || !t.IsAlive(name) {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.mu.Lock()
 		if _, ok := t.clients[tty]; !ok {
 			t.mu.Unlock()
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.clients[tty] = name
 		t.mu.Unlock()
-		return exec.Command(trueBin)
+		return exec.Command(TrueBin)
 	case len(args) >= 3 && args[0] == "kill-pane" && args[1] == "-t":
 		// Real tmux: "can't find pane: =%N".
 		if strings.HasPrefix(args[2], "=%") {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.recordMutationTarget("kill-pane", args[2])
 		t.killSession(args[2])
@@ -357,18 +357,18 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 	case len(args) >= 6 && args[0] == "set-option" && args[1] == "-p" && args[2] == "-u" && args[3] == "-t":
 		name := t.resolveTarget(args[4], true)
 		if name == "" {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.mu.Lock()
 		if s := t.sessions[name]; s != nil && args[5] == "@tclaude_exit_generation" {
 			s.exitGeneration = ""
 		}
 		t.mu.Unlock()
-		return exec.Command(trueBin)
+		return exec.Command(TrueBin)
 	case len(args) >= 6 && args[0] == "set-option" && args[1] == "-p" && args[2] == "-t":
 		name := t.resolveTarget(args[3], true)
 		if name == "" {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.mu.Lock()
 		if s := t.sessions[name]; s != nil && args[4] == "remain-on-exit" {
@@ -377,29 +377,29 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 			s.exitGeneration = args[5]
 		}
 		t.mu.Unlock()
-		return exec.Command(trueBin)
+		return exec.Command(TrueBin)
 	case len(args) >= 6 && args[0] == "set-hook" && args[1] == "-p" && args[2] == "-t":
 		name := t.resolveTarget(args[3], true)
 		if name == "" || args[4] != "pane-died" {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.mu.Lock()
 		if s := t.sessions[name]; s != nil {
 			s.paneDiedHook = args[5]
 		}
 		t.mu.Unlock()
-		return exec.Command(trueBin)
+		return exec.Command(TrueBin)
 	case len(args) >= 6 && args[0] == "set-hook" && args[1] == "-p" && args[2] == "-u" && args[3] == "-t":
 		name := t.resolveTarget(args[4], true)
 		if name == "" || args[5] != "pane-died" {
-			return exec.Command(falseBin)
+			return exec.Command(FalseBin)
 		}
 		t.mu.Lock()
 		if s := t.sessions[name]; s != nil {
 			s.paneDiedHook = ""
 		}
 		t.mu.Unlock()
-		return exec.Command(trueBin)
+		return exec.Command(TrueBin)
 	case len(args) >= 3 && args[0] == "set-option" && args[1] == "-t":
 		// Pane-typed like the real command, so the production set-option
 		// sites' ExactTarget(name)+":" form is exercised through the same
@@ -408,15 +408,15 @@ func (t *TmuxSim) Command(args ...string) *exec.Cmd {
 		// resolveTarget). The option itself isn't modelled; only whether
 		// the target resolves.
 		if name := t.resolveTarget(args[2], true); name != "" && t.IsAlive(name) {
-			return exec.Command(trueBin)
+			return exec.Command(TrueBin)
 		}
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	case len(args) >= 3 && args[0] == "list-panes" && args[1] == "-t":
 		return t.listPanes(args[2])
 	case len(args) >= 4 && args[0] == "list-panes" && args[1] == "-a" && args[2] == "-F":
 		return t.listAllPanes(args[3])
 	}
-	return exec.Command(trueBin)
+	return exec.Command(TrueBin)
 }
 
 // tmuxCommandArgs drops client-level options and returns the command plus its
@@ -559,7 +559,7 @@ func (t *TmuxSim) listPanes(target string) *exec.Cmd {
 	s, ok := t.sessions[name]
 	t.mu.Unlock()
 	if !ok || (s.pane != nil && !s.pane.IsAlive()) {
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	}
 	return exec.Command(echoBin, strconv.Itoa(s.panePID))
 }
@@ -574,7 +574,7 @@ const brokerPaneListFormat = "#{session_name}|#{pane_id}|#{pane_pid}|#{pane_dead
 // remain-on-exit corpse is listed with pane_dead=1.
 func (t *TmuxSim) listAllPanes(format string) *exec.Cmd {
 	if format != brokerPaneListFormat {
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	}
 	t.mu.Lock()
 	names := make([]string, 0, len(t.sessions))
@@ -613,7 +613,7 @@ type paneRenderer interface {
 // capturePane models `tmux capture-pane -p -e -J -t <target>`: it echoes the
 // target pane's rendered content to stdout so the caller's .Output() reads it
 // back (the same hermetic echoBin trick as displayMessage). A missing or
-// no-longer-alive pane exits non-zero (falseBin) — exactly how real tmux fails
+// no-longer-alive pane exits non-zero (FalseBin) — exactly how real tmux fails
 // the capture on a dead target — which observeRemoteControl reads as
 // "unknown". A pane that doesn't implement paneRenderer echoes empty content.
 func (t *TmuxSim) capturePane(args []string) *exec.Cmd {
@@ -639,7 +639,7 @@ func (t *TmuxSim) capturePane(args []string) *exec.Cmd {
 		return exec.Command(echoBin, deadOutput)
 	}
 	if !ok || s.pane == nil || !s.pane.IsAlive() {
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	}
 	if r, isRenderer := s.pane.(paneRenderer); isRenderer {
 		return exec.Command(echoBin, r.RenderPane())
@@ -649,7 +649,7 @@ func (t *TmuxSim) capturePane(args []string) *exec.Cmd {
 
 // displayMessage models the pane_pid and pane_current_path formats used by
 // production lifecycle code. A missing or no-longer-alive session exits
-// non-zero (falseBin), exactly like real tmux.
+// non-zero (FalseBin), exactly like real tmux.
 // deadPaneStatusFormat reports whether a display-message format asks for the
 // pane's exit evidence — the two formats answered below that carry
 // pane_dead_status and pane_dead_signal.
@@ -670,7 +670,7 @@ func (t *TmuxSim) displayMessage(args []string) *exec.Cmd {
 	s, ok := t.sessions[name]
 	if !ok {
 		t.mu.Unlock()
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	}
 	// Only a read of the dead-pane status itself advances the settle, so an
 	// unrelated probe cannot reap the pane on the caller's behalf.
@@ -685,7 +685,7 @@ func (t *TmuxSim) displayMessage(args []string) *exec.Cmd {
 	exitStatus, exitSignal, exitGeneration := s.exitStatus, s.exitSignal, s.exitGeneration
 	t.mu.Unlock()
 	if dead && !remainOnExit {
-		return exec.Command(falseBin)
+		return exec.Command(FalseBin)
 	}
 	if format == "#{pane_current_path}" {
 		return exec.Command(echoBin, cwd)
