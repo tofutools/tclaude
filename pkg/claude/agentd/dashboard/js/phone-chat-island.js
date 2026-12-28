@@ -252,7 +252,7 @@ function ElsewhereScreen({ state, writing, filter, active }) {
 }
 
 export function PhoneChat({ state, snapshot, actions, active = { value: true }, store = globalThis.localStorage, prefs = dashPrefs }) {
-  const jump = useJump();
+  const jump = useJump(() => state.setFilter(''));
   const { channel, thread } = state.open.value;
   const rich = !!snapshot.value?.chat?.format_on_phone;
   useEffect(() => { richOnPhone.value = rich; }, [rich]);

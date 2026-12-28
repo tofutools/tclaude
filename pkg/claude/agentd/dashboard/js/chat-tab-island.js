@@ -163,7 +163,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   // What it can do is for the channel that is open.
   useEffect(() => cards.close(), [channel, thread]);
   const latest = useRef(null);
-  const jump = useJump();
+  const jump = useJump(() => state.setFilter(''));
   // A second click on a member closes its card, and the first one keeps a card that came by itself.
   const again = useRef(null);
   again.current = (from) => {
@@ -233,7 +233,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       : there.channel && state.elsewhere.channel.feed.value ? html`<${ElsewhereChannel} onMute=${actions.mute ? (of) => setManaging({ what: 'mute', channel: of }) : null} writing=${writing} filter=${filterThere} elsewhere=${state.elsewhere} known=${state.machines.find(there.channel)} here=${state.here} onBack=${state.leave} onThread=${(post) => showThere(post === there.thread ? '' : post)} />`
       : there.thread && state.elsewhere.thread.feed.value ? html`<${ElsewherePane} ...${muteThere} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} />`
       : html`<div class="chat-pane chat-channel-pane">${state.list.value.channels.length > 0 && html`<p class="ui-empty chat-none">Pick a channel in the list.</p>`}</div>`}
-    ${threadFeed && html`<${ThreadPane} key=${thread} thread=${thread} onShow=${(post) => showInChannel(jump, post, closeThread)} mute=${state.list.value.mutes?.threads.find((one) => one.thread === threadView?.first?.id)} onMute=${actions.mute ? (id) => setManaging({ what: 'mute', thread: id }) : null} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}
+    ${threadFeed && html`<${ThreadPane} key=${thread} thread=${thread} onShow=${(post) => showInChannel(jump, post, state.narrow.peek() ? closeThread : null)} mute=${state.list.value.mutes?.threads.find((one) => one.thread === threadView?.first?.id)} onMute=${actions.mute ? (id) => setManaging({ what: 'mute', thread: id }) : null} via=${state.via.value?.page} onResults=${() => state.toResults()} along=${opened?.along || ''} feed=${threadFeed} fresh=${state.threadFresh.value} here=${state.here} focus=${state.focus.value} onClose=${closeThread} onRetry=${state.retry} writing=${{ ...writing, people, ...about(inThread) }} />`}
     ${farThread && state.merged.reading.feed.value && html`<${WaitingThread} key=${farThread} merged=${state.merged} writing=${writing} here=${state.here} onBack=${closeThread} onClose=${closeThread} />`}
     ${beside && state.elsewhere.thread.feed.value && html`<${ElsewherePane} ...${muteThere} key=${beside} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} outside=${state.narrow.value} onClose=${closeThread} />`}
     ${members && feed && html`<${MembersPanel} key=${`${channel} ${thread}`} boxes=${boxes} focusNow=${members === 'asked'} onFocused=${() => setMembers(true)} onInvite=${can.invite ? () => manage('invite') : null} onSpawn=${can.spawn && actions.spawn ? () => actions.spawn(opened) : null} pending=${pending} vacant=${vacant}

@@ -43,7 +43,8 @@ test('marks that are close are one', async (t) => {
   const marks = marksOf([{ id: 'o', at: 'older', y: 0 }, { id: 'p', at: 'older', y: 0 }, { id: 'a', at: 'here', y: 2 }, { id: 'b', at: 'here', y: 60 }, { id: 'c', at: 'here', y: 66 }, { id: 'n', at: 'newer', y: 200 }], 200);
   assert.deepEqual(marks.map(({ y, places }) => [y, places.map(({ id }) => id).join('')]), [[7, 'op'], [7, 'a'], [60, 'bc'], [193, 'n']]);
   const beside = (y, by) => marksOf([{ id: 'a', at: 'here', y }, { id: 'o', at: 'here', y: by, open: true }], 200).map((mark) => mark.y);
-  assert.deepEqual([beside(60, 100), beside(60, 58), beside(193, 193)], [[60, 100], [60, 66], [193, 187]], 'the open thread’s is one of its own, and never hidden');
+  assert.deepEqual([beside(60, 100), beside(60, 58), beside(193, 193)], [[60, 100], [60, 50], [193, 183]], 'the open thread’s is one of its own, and takes no other one’s place');
+  assert.equal(marksOf([{ id: 'a', at: 'here', y: 100 }, { id: 'b', at: 'here', y: 110 }, { id: 'o', at: 'here', y: 101, open: true }], 200).at(-1).y, 90, 'nor lies between two');
 });
 
 // The list of posts is 100 high and each post 40; scrollTop is where it is.
@@ -200,18 +201,42 @@ test('an open thread in older posts is marked at the top, and a click fetches it
 });
 
 test('the title of a thread leads to its post, at once or when the channel can be seen', async (t) => {
-  const { all, asked, harness, jump, lit, settle, showInChannel, view } = await pane(t, undefined, { open: 26 });
+  const { all, asked, harness, jump, lit, settle, showInChannel, view } = await pane(t, undefined, { open: 3 });
   let left = 0;
   const show = async (post) => { await harness.act(() => showInChannel(jump, { ...post, channel_id: 'ch_1' }, () => { left += 1; })); await settle(); };
-  await show(all[25]);
-  assert.deepEqual([lit(), left, jump.wanted], ['po_26', 0, null], 'the thread stays open');
   const { show: real } = jump.list;
   jump.list.show = () => false;
-  jump.list.covered = () => true;
   await show(all[2]);
   assert.deepEqual([left, jump.wanted.id], [1, 'po_3'], 'it lies over the channel: it is closed');
   jump.list.show = real;
   await harness.act(() => { view.value = { ...view.value }; });
   await settle();
   assert.deepEqual([asked, lit(), jump.wanted], [[3], 'po_3', null]);
+  await show(all[2]);
+  assert.deepEqual([asked.length, left, jump.wanted], [1, 1, null], 'it can be seen: the thread stays open');
+});
+
+test('a filter that hides the post of the open thread is taken off for it', async (t) => {
+  const { harness, jump, lit, settle, showInChannel, view, all } = await pane(t, undefined, {});
+  let taken = 0;
+  jump.showAll = () => { taken += 1; view.value = { ...view.value, filter: null, posts: all.slice(10, 20) }; };
+  await harness.act(() => { view.value = { ...view.value, filter: { hidden_new: 0 }, older: false }; });
+  await harness.act(() => showInChannel(jump, { ...all[14], channel_id: 'ch_1' })); // it is neither loaded nor found
+  await settle();
+  assert.deepEqual([taken, lit(), jump.wanted], [1, 'po_15', null]);
+});
+
+test('what was wanted of a channel is forgotten with it, and when another thread is opened', async (t) => {
+  const { harness, jump, all } = await pane(t, undefined, { open: 26 });
+  jump.list.show = () => false;
+  const { useWanted } = await harness.importDashboardModule('js/chat-tab-news.js');
+  const other = { list: {}, wanted: { ...all[1], channel_id: 'ch_1' } };
+  const Pane = ({ open }) => { useWanted(other, 'ch_1', open); return null; };
+  const view = await harness.mount(harness.html`<${Pane} open="po_2" />`);
+  assert.equal(other.wanted.id, 'po_2');
+  await view.rerender(harness.html`<${Pane} open="po_9" />`);
+  assert.equal(other.wanted, null);
+  other.wanted = { ...all[1], channel_id: 'ch_1' };
+  await view.unmount();
+  assert.equal(other.wanted, null);
 });

@@ -550,7 +550,8 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   };
   // goTo scrolls to a thread's post, which it has fetched when it isn't loaded, and lights it
   // up. One that is loaded is asked for too while other posts are on their way.
-  const goTo = async ({ id, seq, at }) => {
+  // hidden is what to do about one that a filter hides.
+  const goTo = async ({ id, seq, at }, hidden = null) => {
     elsewhere();
     const mine = goes.current;
     if (at !== 'here' || feed.moving?.()) {
@@ -558,6 +559,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
       if (mine !== goes.current || !boxRef.current) return;
       const { error, posts: now } = feed.view.peek();
       if (error) return; // the pane says it
+      if (hidden && !now.some((post) => post.id === id)) { hidden(); return; }
       if (!now.some((post) => post.id === id)) { shellToast('That thread is not there any more.', true); return; }
       filled.current = 0;
     }
@@ -582,12 +584,12 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   const placeOpen = useMemo(() => (marks && openThread ? openPlace(openPost?.id === openThread ? openPost : null, { posts: shown, older, newer: windowed, filter: feed.view.peek().filter }) : null), [marks, openThread, openPost?.id, openPost?.seq, shown, older, windowed]);
   const onBar = useMemo(() => (placeOpen ? [...places, placeOpen] : places), [places, placeOpen]);
   if (jump) {
-    jump.list.show = ({ id, seq }) => {
+    jump.list.show = (post) => {
+      const { id, seq } = post;
       if (!boxRef.current?.clientHeight) return false;
-      void goTo({ id, seq, at: shown.some((post) => post.id === id) ? 'here' : '' });
+      void goTo({ id, seq, at: shown.some((one) => one.id === id) ? 'here' : '' }, feed.view.peek().filter && jump.showAll ? () => { jump.wanted = post; jump.list.show = null; jump.showAll(); } : null);
       return true;
     };
-    jump.list.covered = () => !!boxRef.current && !boxRef.current.clientHeight;
   }
   if (jump) jump.list.go = (way) => { if (boxRef.current && places.length) void goTo(nextPlace(places, way, { at: jump.at.peek(), sideOf })); };
   if (endRef) endRef.current = toEnd;
@@ -710,6 +712,6 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
       </div>
       ${(windowed || newer) && html`<div key="newer" class="chat-newer-at" aria-live="off"><${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//></div>`}
     </div>
-    ${marks && onBar.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${onBar} posts=${posts} rowsOf=${rowsOf} onGo=${goTo} onScroll=${stopGoing} />`}
+    ${marks && onBar.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${onBar} posts=${posts} rowsOf=${rowsOf} onGo=${(at) => goTo(at)} onScroll=${stopGoing} />`}
   </div><//><//>`;
 }

@@ -128,7 +128,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   const last = useRef(null);
   const own = useJump();
   const jump = given || own;
-  useWanted(jump, channel?.id);
+  useWanted(jump, channel?.id, openThread);
   const places = usePlaces(channel, feed, openThread);
   const counts = feed.view.value.filter;
   const reading = useReading();

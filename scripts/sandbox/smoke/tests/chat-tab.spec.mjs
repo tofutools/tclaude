@@ -2321,8 +2321,8 @@ test('the open thread is marked on the scroll bar, and its title and the mark le
   await expect(post).toBeInViewport();
   await expect(post).toHaveClass(/chat-post-found/);
   await expect(thread).toBeVisible();
-  await toEnd();
-  await expect(post).not.toBeInViewport();
+  // Posts can still be on their way at first.
+  await expect(async () => { await toEnd(); await expect(post).not.toBeInViewport({ timeout: 500 }); }).toPass();
   await mark.click();
   await expect(post).toBeInViewport();
   // In a narrow window the thread lies over the channel, and makes room for it.

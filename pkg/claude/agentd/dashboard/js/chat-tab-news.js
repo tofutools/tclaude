@@ -45,23 +45,25 @@ export const openPlace = (post, view) => {
 
 // createJump: at is the thread that was gone to last, and list is set by the list of posts:
 // go(way) goes to the next one, way is 1 for down and -1 for up. show(post) goes to a post, and
-// answers false when it can't yet. covered() says whether something lies over the list.
-// wanted is the post to show as soon as it can.
-export const createJump = () => ({ at: signal(''), list: { go: null, show: null, covered: null }, wanted: null });
-export const useJump = () => useMemo(createJump, []);
+// answers false when it can't yet. wanted is the post to show as soon as it can. showAll
+// takes a filter off that hides it.
+export const createJump = (showAll = null) => ({ at: signal(''), list: { go: null, show: null }, wanted: null, showAll });
+export const useJump = (showAll = null) => useMemo(() => createJump(showAll), []);
 
-// showInChannel goes to the open thread's post in its channel. leave closes the thread, where that
-// lies over the channel.
-export function showInChannel(jump, post, leave) {
+// showInChannel goes to the open thread's post in its channel. leave closes the thread, and is
+// given where that lies over the channel.
+export function showInChannel(jump, post, leave = null) {
   if (jump.list.show?.(post)) return;
   jump.wanted = post;
-  if (jump.list.covered?.()) leave();
+  leave?.();
 }
-// useWanted is for the pane of the channel: it goes to what was wanted before it was there.
-export function useWanted(jump, channel) {
+// useWanted is for the pane of the channel: it goes to what was wanted before the posts were
+// there. Whoever leaves the channel, or opens another thread, wants it no more.
+export function useWanted(jump, channel, openThread) {
+  useEffect(() => () => { jump.wanted = null; }, [jump]);
   useEffect(() => {
     const post = jump.wanted;
-    if (post && channel && (post.channel_id !== channel || jump.list.show?.(post))) jump.wanted = null;
+    if (post && channel && (post.channel_id !== channel || (openThread && openThread !== post.id) || jump.list.show?.(post))) jump.wanted = null;
   });
 }
 
@@ -85,8 +87,6 @@ export function Arrows({ places, jump, unread }) {
 // Marks closer than this are one, and none is nearer to an end of the bar.
 const APART = 10;
 const END = 7;
-// So far from another one the open thread's is seen.
-const BESIDE = 6;
 // A pointer that moves this far on a mark drags.
 const DRAGS = 4;
 
@@ -101,10 +101,10 @@ export function marksOf(all, height) {
     else marks.push({ y: at, kind: place.at, places: [place] });
   }
   if (!open) return marks;
-  // The open thread's is one of its own, beside one that it would lie on.
-  let y = Math.max(END, Math.min(height - END, open.y));
-  const under = marks.find((mark) => Math.abs(mark.y - y) < BESIDE);
-  if (under) y = under.y + (under.y + BESIDE > height - END ? -BESIDE : BESIDE);
+  // The open thread's is one of its own, at the nearest place where it takes no other one's clicks.
+  const wish = Math.max(END, Math.min(height - END, open.y));
+  const free = (at) => at >= END && at <= height - END && marks.every((mark) => Math.abs(mark.y - at) >= APART);
+  const y = [wish, ...marks.flatMap((mark) => [mark.y - APART, mark.y + APART])].filter(free).sort((a, b) => Math.abs(a - wish) - Math.abs(b - wish))[0] ?? wish;
   return [...marks, { y, kind: open.at, open: true, places: [open] }];
 }
 
