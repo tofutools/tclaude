@@ -672,7 +672,7 @@ type spawnRun struct {
 	jsonOut          io.Writer // for --json; stdout is stderr then
 	req              agentwire.SpawnRequest
 	createdWorktree  string
-	leftOut          agentwire.GitLeftOut // what making the worktree did not run
+	gitOutcome       agentwire.GitOutcome // what did not run or failed when the worktree was made
 	discardWorktree  string
 	resp             agentwire.SpawnResponse
 	// spawned and exitCode are RunSpawn's answer: the daemon's response, nil on
@@ -1351,7 +1351,7 @@ func (r *spawnRun) prepareWorktree() bool {
 			return false
 		}
 		wtPath := prepared.Path
-		r.leftOut = prepared.LeftOut
+		r.gitOutcome = prepared.GitOutcome
 		if prepared.Created {
 			r.createdWorktree, r.discardWorktree = wtPath, prepared.DiscardToken
 		}
@@ -1472,7 +1472,7 @@ func threadOfFailedSpawn(err error) string {
 
 // report prints the queued or launched agent, and where it landed.
 func (r *spawnRun) report() bool {
-	r.resp.GitLeftOut = r.leftOut
+	r.resp.GitOutcome = r.gitOutcome
 	if r.jsonOut != nil {
 		r.spawned, r.exitCode = &r.resp, rcOK
 		if err := json.NewEncoder(r.jsonOut).Encode(r.resp); err != nil {
@@ -1481,7 +1481,7 @@ func (r *spawnRun) report() bool {
 		}
 		return false
 	}
-	defer printGitLeftOut(r.stdout, r.leftOut)
+	defer printGitOutcome(r.stdout, r.gitOutcome)
 	if r.resp.Queued {
 		// The agent launches later from the queue, in the worktree made above.
 		fmt.Fprintf(r.stdout, "Queued spawn #%d in group %q at position %d (no ETA): %s\n",

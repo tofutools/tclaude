@@ -1,3 +1,4 @@
+import { gitTroubleText } from './git-programs.js';
 import { openInCompanion } from './companion-facade.js';
 import { handOverSteward, handoverSummary } from './steward-roster.js';
 import { clonePayload } from './clone-payload.js';
@@ -148,10 +149,13 @@ export function createActionDialogActions({
       return requestJSON(nodeFetch(node, { fetchImpl }), `/api/worktrees?repo=${encodeURIComponent(repo.trim())}`, { signal });
     },
     async createWorktree({ repo, branch, fromBranch, node = '' }) {
-      return requestJSON(nodeFetch(node, { fetchImpl }), '/api/worktrees', {
+      const created = await requestJSON(nodeFetch(node, { fetchImpl }), '/api/worktrees', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ repo, branch, from_branch: fromBranch || '' }),
       });
+      const trouble = gitTroubleText(created);
+      if (trouble) notify(trouble, true);
+      return created;
     },
     // node names another node's agent (blank is the page's). full says the
     // node takes the whole clone (this node, or one trusting it

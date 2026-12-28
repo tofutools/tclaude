@@ -8,6 +8,7 @@ import { trackedUpload } from './transfers.js';
 import { uploadSpawnFiles } from './spawn-upload.js';
 import { loadChatPlaces } from './chat-start-field.js';
 import { placesThere, threadAction } from './chat-start-model.js';
+import { gitTroubleText } from './git-programs.js';
 
 const EFFORT_KEY = 'tclaude.dash.spawn.modelEffort';
 const AUTOFOCUS_KEY = 'tclaude.dash.spawn.autofocus';
@@ -219,6 +220,8 @@ export function createAgentSpawnActions(dependencies = {}) {
         if (!response.ok) throw new Error((await responseText(response)) || `HTTP ${response.status}`);
         const payload = await response.json();
         if (payload.note) notify(payload.note);
+        const trouble = gitTroubleText(payload);
+        if (trouble) notify(trouble, true);
         if (payload.tracking_fallback) onProgress('Worktree created without tracking; spawning agent…');
         else onProgress('Worktree ready; spawning agent…');
         return { path: payload.path || '', branch: payload.branch || branch };

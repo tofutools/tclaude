@@ -1,3 +1,4 @@
+import { gitTroubleText } from './git-programs.js';
 import {
   loadProfiles,
   createProfile,
@@ -889,10 +890,15 @@ export function createManagementActions(deps) {
     return templates.loadWorktrees(repo);
   }
   async function createDeployWorktree(body) {
-    return templates.createWorktree(body);
+    const created = await templates.createWorktree(body);
+    const trouble = gitTroubleText(created);
+    if (trouble) notify(trouble, true);
+    return created;
   }
   async function deployTemplate(name, kind, payload, mode = '') {
     const result = await templates.deployTemplate(name, kind, payload);
+    const trouble = gitTroubleText(...(result?.agents || []));
+    if (trouble) notify(trouble, true);
     state.closeDialog();
     state.closeTemplateManager();
     const group = result.group || payload.group_name;

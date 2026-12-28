@@ -376,6 +376,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	})
 	writeJSON(w, http.StatusOK, agentwire.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,
+		GitOutcome: gitOutcomeFor(r, added),
 	})
 }
 

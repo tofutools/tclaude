@@ -244,7 +244,7 @@ func spawnWaveAgent(g *db.AgentGroup, a db.GroupTemplateAgent, existing map[stri
 		res.Error = "create worktree: " + err.Error()
 		return res, false
 	}
-	res.WorktreePath, res.WorktreeBranch = place.worktreePath, place.worktreeBranch
+	res.WorktreePath, res.WorktreeBranch, res.added = place.worktreePath, place.worktreeBranch, place.added
 	// Resolve the behavior/access role from the agent itself, or from its
 	// selected spawn profile when the agent leaves role_ref blank.
 	roles, rfail := resolveTemplateAgentRoles(a)
@@ -340,6 +340,7 @@ type waveAgentPlacement struct {
 	cwd            string
 	worktreePath   string
 	worktreeBranch string
+	added          worktree.Added // empty but for its own worktree
 }
 
 // placeWaveAgent cuts the member's own worktree when the deployment asks for
@@ -361,7 +362,7 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 		return waveAgentPlacement{}, err
 	}
 	warnNoUpstream(wt.Repo, branch, added)
-	place.worktreePath, place.worktreeBranch = added.Path, branch
+	place.worktreePath, place.worktreeBranch, place.added = added.Path, branch, added
 	if wt.WorktreeAsCwd {
 		place.cwd = added.Path
 	}

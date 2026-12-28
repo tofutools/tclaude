@@ -83,6 +83,14 @@ test('one that failed is named with what it printed, as text', async (t) => {
   assert.equal(failed.root.querySelectorAll('details').length, 1, 'no place for output where there is none');
 });
 
+test('a notice says what failed, once for worktrees that came out alike', async (t) => {
+  const { page } = await setup(t);
+  const failed = { git_failed: [{ kind: 'hook', name: 'post-checkout', exit_code: 3, output: 'a\nb\nc\nno \u202e disk\n' }], git_left_out: [{ kind: 'hook', name: 'x' }] };
+  assert.equal(page.gitTroubleText({}, undefined, { git_left_out: failed.git_left_out }), '');
+  assert.equal(page.gitTroubleText(failed, failed), 'The hook post-checkout failed with exit code 3; the worktree is there all the same. It said: b / c / no [U+202E] disk');
+  assert.match(page.gitTroubleText({ git_lfs_missing: true }), /placeholders in their place\.$/);
+});
+
 test('nothing is said when nothing is left out, or no folder is chosen', async (t) => {
   const { show, calls } = await setup(t);
   assert.equal((await show('NewWorktreeLeftOut', { repo: '/work/app' })).root.textContent, '');

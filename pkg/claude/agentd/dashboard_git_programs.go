@@ -1,7 +1,6 @@
 package agentd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"path/filepath"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 )
 
 // The operator's page for the hooks and filters that repositories name: what waits, what is allowed,
@@ -42,10 +42,6 @@ func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.Handler
 	}
 }
 
-// gitProgramsForWorktree finds what making a worktree of a repository would run:
-// its post-checkout hook and its filters, not what only a pull runs.
-var gitProgramsForWorktree = func(context.Context, string) ([]gitallow.Program, error) { return nil, nil }
-
 // GET /api/git-programs/worktree?repo=<folder> says what a new worktree there would leave out.
 func handleGitProgramsForWorktree(w http.ResponseWriter, r *http.Request) {
 	repo := expandTilde(r.URL.Query().Get("repo"))
@@ -62,7 +58,7 @@ func handleGitProgramsForWorktree(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"git_left_out": []gitallow.Note{}})
 		return
 	}
-	programs, err := gitProgramsForWorktree(r.Context(), repo)
+	programs, err := gitwork.ForWorktree(r.Context(), repo)
 	if err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "git", err.Error())
 		return

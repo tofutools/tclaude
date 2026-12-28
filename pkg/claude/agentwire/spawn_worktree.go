@@ -36,16 +36,32 @@ type WorktreePrepareResponse struct {
 	// would land, so the caller can tell an in-place worktree from a
 	// monorepo sub-repo without reading the group's default directory.
 	LaunchDir string `json:"launch_dir,omitempty"`
-	GitLeftOut
+	GitOutcome
 }
 
-// GitLeftOut says which hooks and filters of a repository did not run, because the operator hasn't
-// allowed them, and where the operator can.
-type GitLeftOut struct {
+// GitOutcome says what of a repository's own didn't do its work when tclaude made a worktree of it. The
+// worktree is there all the same.
+type GitOutcome struct {
+	// Programs are the hooks and filters that did not run, because the operator hasn't allowed them;
+	// AllowURL is where the operator can.
 	Programs []gitallow.Note `json:"git_left_out,omitempty"`
 	AllowURL string          `json:"git_left_out_url,omitempty"`
 	// Count stands alone in an answer to a linked machine: how many, without paths and names.
-	Count int `json:"git_left_out_count,omitempty"`
+	Count  int                `json:"git_left_out_count,omitempty"`
+	Failed []GitProgramFailed `json:"git_failed,omitempty"`
+	// LFSMissing: files that Git LFS keeps elsewhere couldn't be fetched, and git's placeholders are in
+	// their place. Why is for this machine's operator only: it can hold the remote's address.
+	LFSMissing    bool   `json:"git_lfs_missing,omitempty"`
+	LFSMissingWhy string `json:"git_lfs_missing_why,omitempty"`
+}
+
+// GitProgramFailed is an allowed hook or filter that failed. Output is for this machine's operator only:
+// it ran with their rights.
+type GitProgramFailed struct {
+	Kind     gitallow.Kind `json:"kind"`
+	Name     string        `json:"name"`
+	ExitCode int           `json:"exit_code"` // -1: it didn't start, or was stopped
+	Output   string        `json:"output,omitempty"`
 }
 
 // WorktreeDiscardRequest takes back a worktree prepared earlier in this

@@ -122,6 +122,21 @@ export function GitFailed({ failed }) {
     : html`<div key=${i}>${line(one)}</div>`))}</div>`;
 }
 
+// gitTroubleText says in a notice what went wrong when worktrees were made: allowed hooks and filters
+// that failed, with the end of what they printed, and Git LFS files that couldn't be fetched. What was
+// left out isn't trouble: the form has said it, and Config lists it. '' when all went well.
+export function gitTroubleText(...outcomes) {
+  const said = new Set();
+  for (const outcome of outcomes) {
+    for (const one of outcome?.git_failed || []) {
+      const printed = visibleText(String(one.output || '').trim().split('\n').slice(-3).join(' / '));
+      said.add(`The ${kindOf(one.kind)} ${visibleText(shortName(one.name))} ${one.exit_code >= 0 ? `failed with exit code ${one.exit_code}` : 'did not run to its end'}; the worktree is there all the same.${printed && ` It said: ${printed.slice(-300)}`}`);
+    }
+    if (outcome?.git_lfs_missing) said.add(`Git LFS files couldn't be fetched, so the worktree has placeholders in their place.${outcome.git_lfs_missing_why ? ` ${visibleText(outcome.git_lfs_missing_why).slice(0, 300)}` : ''}`);
+  }
+  return [...said].join(' ');
+}
+
 function Content({ now, before, label }) {
   const [whole, setWhole] = useState(false);
   const count = (text) => text.replace(/\n$/, '').split('\n').length;

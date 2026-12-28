@@ -2,15 +2,21 @@ package agentd
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
-func TestGitLeftOut_WhoSeesWhat(t *testing.T) {
+func TestGitOutcome_WhoSeesWhat(t *testing.T) {
 	notes := []gitallow.Note{{ID: "1", Repo: "/home/ada/src/shop/.git", Kind: gitallow.Hook, Name: "post-checkout"}, {Kind: gitallow.Filter, Name: "x"}}
 	as := func(p *peer) *http.Request {
 		r := httptest.NewRequest(http.MethodPost, "/v1/worktrees/prepare", nil)
@@ -35,7 +41,8 @@ func TestGitLeftOut_WhoSeesWhat(t *testing.T) {
 		"linked machine, known by node": {withPeerNode(as(dashboard), "node", false), false, false},
 		"linked machine's own operator": {withPeerNode(as(operator), "node", true), false, false},
 	} {
-		got := gitLeftOutFor(c.r, notes)
+		got := gitOutcomeFor(c.r, worktree.Added{LeftOut: notes, NotFetched: errors.New("https://u:p@host.invalid"),
+			Failed: []gitwork.ProgramFailed{{Kind: gitallow.Hook, Name: "post-checkout", ExitCode: 3, Output: "a secret"}}})
 		if c.names {
 			assert.Equal(t, notes, got.Programs, name)
 			assert.Zero(t, got.Count, name)
@@ -44,7 +51,14 @@ func TestGitLeftOut_WhoSeesWhat(t *testing.T) {
 			assert.Empty(t, got.AllowURL, name)
 			assert.Equal(t, 2, got.Count, name)
 		}
-		assert.Equal(t, c.output, seesGitOutput(c.r), name)
-		assert.Empty(t, gitLeftOutFor(c.r, nil), name)
+		assert.True(t, got.LFSMissing, name)
+		require.Len(t, got.Failed, 1, name)
+		assert.Equal(t, "post-checkout", got.Failed[0].Name, name)
+		assert.Equal(t, 3, got.Failed[0].ExitCode, name)
+		wire, err := json.Marshal(got)
+		require.NoError(t, err)
+		assert.Equal(t, c.output, strings.Contains(string(wire), "a secret"), name)
+		assert.Equal(t, c.output, strings.Contains(string(wire), "host.invalid"), name)
+		assert.Empty(t, gitOutcomeFor(c.r, worktree.Added{Path: "/x"}), name)
 	}
 }

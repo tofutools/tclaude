@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
@@ -54,6 +55,7 @@ type tuiWorktreeResponse struct {
 	Path    string `json:"path"`
 	Branch  string `json:"branch"`
 	Created bool   `json:"created"`
+	agentwire.GitOutcome
 }
 
 // buildTUIConsoleMux is the in-process console's handler: the daemon's own /v1
@@ -96,12 +98,12 @@ func handleTUIWorktree(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
 	}
-	path, created, status, err := resolveTUIWorktree(body.Repo, branch)
+	added, created, status, err := resolveTUIWorktree(body.Repo, branch)
 	if err != nil {
 		writeError(w, status, "worktree", err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, tuiWorktreeResponse{Path: path, Branch: branch, Created: created})
+	writeJSON(w, http.StatusOK, tuiWorktreeResponse{Path: added.Path, Branch: branch, Created: created, GitOutcome: gitOutcomeFor(r, added)})
 }
 
 // resolveTUIWorktree turns "the worktree on this branch" into a directory,
@@ -123,36 +125,36 @@ func handleTUIWorktree(w http.ResponseWriter, r *http.Request) {
 // to guess: everything the caller can fix by editing a field is a 400, and a
 // git command that broke on the daemon's side is a 500 — the same split the
 // dashboard's own worktree endpoint makes.
-func resolveTUIWorktree(repoDir, branch string) (path string, created bool, status int, err error) {
+func resolveTUIWorktree(repoDir, branch string) (added worktree.Added, created bool, status int, err error) {
 	dir, err := resolveSpawnCwd(repoDir)
 	if err != nil {
-		return "", false, http.StatusBadRequest, err
+		return added, false, http.StatusBadRequest, err
 	}
 	if dir == "" {
 		if dir, err = os.Getwd(); err != nil {
-			return "", false, http.StatusInternalServerError,
+			return added, false, http.StatusInternalServerError,
 				fmt.Errorf("read the daemon's working directory: %w", err)
 		}
 	}
 	root, err := worktree.RepoRootForPath(dir)
 	if err != nil {
-		return "", false, http.StatusBadRequest, fmt.Errorf("a new worktree needs a git repo: %w", err)
+		return added, false, http.StatusBadRequest, fmt.Errorf("a new worktree needs a git repo: %w", err)
 	}
 	wts, err := worktree.ListWorktreesIn(root)
 	if err != nil {
-		return "", false, http.StatusInternalServerError, fmt.Errorf("list worktrees in %s: %w", root, err)
+		return added, false, http.StatusInternalServerError, fmt.Errorf("list worktrees in %s: %w", root, err)
 	}
 	for _, wt := range wts {
 		if wt.Branch == branch {
-			return wt.Path, false, http.StatusOK, nil
+			return worktree.Added{Path: wt.Path}, false, http.StatusOK, nil
 		}
 	}
-	made, err := worktree.AddWorktreeIn(root, branch, "", "")
+	added, err = worktree.AddWorktreeIn(root, branch, "", "")
 	if err != nil {
-		return "", false, http.StatusBadRequest, fmt.Errorf("create worktree: %w", err)
+		return added, false, http.StatusBadRequest, fmt.Errorf("create worktree: %w", err)
 	}
-	warnNoUpstream(root, branch, made)
-	return made.Path, true, http.StatusOK, nil
+	warnNoUpstream(root, branch, added)
+	return added, true, http.StatusOK, nil
 }
 
 // tuiMaxWorktreeBranchLen bounds a typed branch name. Long enough for the

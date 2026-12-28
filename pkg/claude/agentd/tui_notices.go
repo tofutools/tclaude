@@ -7,6 +7,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/common/termtext"
 )
 
 func tuiMutationOutcomeUnknown(err error) bool {
@@ -113,9 +114,23 @@ func tuiAttachCarryingSpawnNotice(cmd tea.Cmd, notice string) tea.Cmd {
 // pick one from.
 func tuiWorktreeReadyNotice(wt tuiWorktreeResponse) string {
 	if wt.Created {
-		return "Created worktree " + wt.Path + " on " + wt.Branch + "."
+		return "Created worktree " + wt.Path + " on " + wt.Branch + "." + gitOutcomeNote(wt.GitOutcome)
 	}
 	return "Reusing the existing worktree " + wt.Path + " on " + wt.Branch + "."
+}
+
+// gitOutcomeNote is the console's one line about the repository's hooks, filters and LFS files.
+func gitOutcomeNote(out agentwire.GitOutcome) (note string) {
+	if n := len(out.Programs); n > 0 {
+		note += fmt.Sprintf(" Left out: %d of its hooks and filters; allow them in the dashboard's Config, Git.", n)
+	}
+	for _, f := range out.Failed {
+		note += fmt.Sprintf(" Its %s %s failed.", f.Kind, termtext.Line(f.Name))
+	}
+	if out.LFSMissing {
+		note += " Its Git LFS files couldn't be fetched."
+	}
+	return note
 }
 
 // worktreeLandedNote names the worktree the new agent launched in, so the

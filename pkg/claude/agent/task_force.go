@@ -145,7 +145,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 			fmt.Fprintf(stderr, "Error: %v\n", wtErr)
 			return MapDaemonErrorToRC(wtErr)
 		}
-		defer printGitLeftOut(stdout, prepared.LeftOut)
+		defer printGitOutcome(stdout, prepared.GitOutcome)
 		if prepared.Created {
 			createdWorktree, discardWorktree = prepared.Path, prepared.DiscardToken
 		}
@@ -218,6 +218,7 @@ func runTaskForceDeploy(p *taskForceDeployParams, stdin io.Reader, stdout, stder
 		fmt.Fprintf(stdout, "  ✓ %-24s  %s\n", a.FinalName, strings.Join(tags, "  "))
 		printAgentLaunchProvenance(stdout, a.Resolved)
 	}
+	printGitOutcomes(stdout, resp.Agents)
 	if resp.PatternDelivered > 0 {
 		fmt.Fprintf(stdout, "  work pattern: %d message%s delivered\n",
 			resp.PatternDelivered, plural(resp.PatternDelivered))

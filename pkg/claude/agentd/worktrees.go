@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -198,13 +199,14 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 	if fallback {
 		postWorktreeTrackingFallbackNotice(root, strings.TrimSpace(body.Branch), base)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"path":              added.Path,
-		"branch":            strings.TrimSpace(body.Branch),
-		"tracking_retries":  retries,
-		"tracking_fallback": fallback,
-		"note":              note,
-	})
+	writeJSON(w, http.StatusOK, struct {
+		Path             string `json:"path"`
+		Branch           string `json:"branch"`
+		TrackingRetries  int    `json:"tracking_retries"`
+		TrackingFallback bool   `json:"tracking_fallback"`
+		Note             string `json:"note"`
+		agentwire.GitOutcome
+	}{added.Path, strings.TrimSpace(body.Branch), retries, fallback, note, gitOutcomeFor(r, added)})
 }
 
 func dashboardWorktreeProgressAPI(w http.ResponseWriter, r *http.Request) {
