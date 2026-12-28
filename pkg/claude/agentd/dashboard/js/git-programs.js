@@ -11,7 +11,7 @@
 import { h } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { Button } from './ui-components.js';
+import { Button, Switch } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
 import { shellConfirm } from './shell-state.js';
 import { lineDiff } from './line-diff.js';
@@ -201,7 +201,7 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   const refresh = useCallback(async () => {
     try {
       const data = await call(fetchImpl, ROOT);
-      if (mounted.current) setList({ allowed: data.allowed || [], waiting: data.waiting || [] });
+      if (mounted.current) setList({ withoutAsking: data.without_asking === true, allowed: data.allowed || [], waiting: data.waiting || [] });
     } catch (e) { if (mounted.current) setError(e.message); }
   }, [fetchImpl]);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -218,6 +218,20 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
     await refresh();
     if (mounted.current) setBusy(false);
   };
+  const setWithoutAsking = async (on) => {
+    setBusy(true); setError('');
+    try {
+      if (!on || await confirm({
+        title: 'Run what repositories name without asking?',
+        body: "Hooks, filters and SSH commands of every repository then run outside the sandbox, with your rights, whoever wrote them. An agent that can write in a repository can write them too. That suits you if your agents run without a sandbox anyway.",
+        okLabel: 'Run without asking',
+      })) {
+        await call(fetchImpl, `${ROOT}/without-asking`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ on }) });
+      }
+    } catch (e) { if (mounted.current) setError(e.message); }
+    await refresh(); // the switch shows what holds
+    if (mounted.current) setBusy(false);
+  };
   const rows = (programs, action) => html`<ul class="git-program-list">${programs.map((program) => html`<li key=${program.id}>
     <div><strong><${Visible} value=${program.name} /></strong> <span class="ui-hint">${kindOf(program.kind)}${program.changed && ', changed since you allowed it'}${action && `, ${allowedLabel(program)}`}</span><small><${Visible} value=${program.repo} /></small></div>
     <div class="git-program-actions"><${Button} size="sm" onClick=${() => setOpen(program.id)}>${action ? 'Look' : 'Look and allow'}<//>
@@ -226,6 +240,13 @@ export function GitProgramList({ fetchImpl = globalThis.fetch, confirm = shellCo
   return html`<div class="git-programs">
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
     ${list && html`
+      <label class="git-program-switch"><${Switch} checked=${list.withoutAsking} disabled=${busy} onChange=${(event) => {
+        event.stopPropagation(); // it holds at once: not one of the form's unsaved changes
+        const on = event.currentTarget.checked;
+        event.currentTarget.checked = list.withoutAsking; // until it holds
+        void setWithoutAsking(on);
+      }} /> Run what repositories name without asking</label>
+      <p class="ui-hint">${list.withoutAsking ? 'On: nothing is left out, and what is listed here makes no difference.' : 'Off: a hook, filter or SSH command of a repository runs only once you allow it.'}</p>
       <h4>Allowed</h4>${list.allowed.length ? rows(list.allowed, true) : html`<p class="ui-hint">None.</p>`}
       ${list.waiting.length > 0 && html`<h4>Left out</h4>${rows(list.waiting, false)}`}`}
     ${open && html`<${GitProgramDialog} ids=${[open]} fetchImpl=${fetchImpl} onAllowed=${refresh} onClose=${() => setOpen('')} />`}

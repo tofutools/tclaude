@@ -18,6 +18,7 @@ import (
 func registerDashboardGitProgramRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/git-programs", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramList))
 	mux.HandleFunc("GET /api/git-programs/worktree", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramsForWorktree))
+	mux.HandleFunc("PUT /api/git-programs/without-asking", dashboardGitProgramRoute("run the hooks of repositories without asking", handleGitProgramsWithoutAsking))
 	mux.HandleFunc("GET /api/git-programs/{id}", dashboardGitProgramRoute("see the hooks of repositories", handleGitProgramGet))
 	mux.HandleFunc("POST /api/git-programs/{id}/allow", dashboardGitProgramRoute("allow a repository's hook", handleGitProgramAllow))
 	mux.HandleFunc("DELETE /api/git-programs/{id}", dashboardGitProgramRoute("take back an allowed hook", handleGitProgramDisallow))
@@ -49,6 +50,15 @@ func handleGitProgramsForWorktree(w http.ResponseWriter, r *http.Request) {
 	repo := expandTilde(r.URL.Query().Get("repo"))
 	if !filepath.IsAbs(repo) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "repo needs the folder's whole path")
+		return
+	}
+	on, err := gitallow.WithoutAsking()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	if on {
+		writeJSON(w, http.StatusOK, map[string]any{"git_left_out": []gitallow.Note{}})
 		return
 	}
 	programs, err := gitProgramsForWorktree(r.Context(), repo)
@@ -115,7 +125,29 @@ func handleGitProgramList(w http.ResponseWriter, _ *http.Request) {
 	for i, p := range waits {
 		waits[i].Changed = has[which{p.Repo, p.Kind, p.Name}]
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"waiting": waits, "allowed": gitProgramViews(allowed)})
+	on, err := gitallow.WithoutAsking()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"without_asking": on, "waiting": waits, "allowed": gitProgramViews(allowed)})
+}
+
+// PUT /api/git-programs/without-asking is the switch for running all of them without asking.
+func handleGitProgramsWithoutAsking(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		On *bool `json:"on"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil || body.On == nil {
+		writeError(w, http.StatusBadRequest, "invalid_arg", "on needs true or false")
+		return
+	}
+	if err := db.SetGitProgramsWithoutAsking(*body.On, time.Now()); err != nil {
+		writeError(w, http.StatusInternalServerError, "io", err.Error())
+		return
+	}
+	setAuditDetail(r, map[bool]string{true: "on", false: "off"}[*body.On])
+	writeJSON(w, http.StatusOK, map[string]any{"without_asking": *body.On})
 }
 
 // gitProgramContent is what the operator reads before allowing. A binary's text is empty.

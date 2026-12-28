@@ -5,14 +5,15 @@ import { createPreactHarness } from './preact-harness.mjs';
 const REPO = '/work/app/.git';
 const hook = (id, over = {}) => ({ id, repo: REPO, kind: 'hook', name: 'post-checkout', fingerprint: `f${id}`, now: { content: 'echo one\n' }, ...over });
 
-async function setup(t, programs = {}, { leftOut = [], allowed = [], waiting = [] } = {}) {
+async function setup(t, programs = {}, given = {}) {
+  const { leftOut = [], allowed = [], waiting = [] } = given;
   const harness = await createPreactHarness(t);
   const page = await harness.importDashboardModule('js/git-programs.js');
   const calls = [];
   const fetchImpl = async (path, options = {}) => {
     calls.push({ path, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
     const reply = (status, body) => ({ ok: status < 400, status, json: async () => body });
-    if (path === '/api/git-programs') return reply(200, { allowed, waiting });
+    if (path === '/api/git-programs') return reply(200, { allowed, waiting, without_asking: given.without_asking });
     if (path.startsWith('/api/git-programs/worktree?')) return reply(200, { git_left_out: leftOut });
     const id = path.split('/')[3];
     if (options.method) return reply(200, {});
@@ -29,7 +30,7 @@ async function setup(t, programs = {}, { leftOut = [], allowed = [], waiting = [
     const button = (label) => [...root.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
     return { root, button, text: () => root.textContent.replace(/\s+/g, ' '), click: (label) => settle(() => harness.fireEvent(button(label), 'click')) };
   };
-  return { page, calls, show, settle };
+  return { page, calls, show, settle, harness };
 }
 
 test('what is not seen, or would turn the text around, is written out', async (t) => {
@@ -149,4 +150,30 @@ test('keys in the dialog stay there, whatever the dialog around does on them', a
   await harness.act(async () => { harness.fireEvent(find('Not now'), 'click'); });
   await press(mounted.container.querySelector('p'), { ctrlKey: true });
   assert.deepEqual(did, ['submit'], 'alone again, the outer dialog has its keys');
+});
+
+test('the switch for running without asking asks once itself, and shows what holds', async (t) => {
+  const answer = { allowed: [], waiting: [], without_asking: false };
+  const { show, calls, settle, harness } = await setup(t, {}, answer);
+  let yes = false;
+  const list = await show('GitProgramList', { confirm: async () => yes });
+  const puts = () => calls.filter((call) => call.method === 'PUT').map((call) => call.path);
+  const flip = async (on) => {
+    const input = list.root.querySelector('input[role=switch]');
+    input.checked = on;
+    await settle(() => harness.fireEvent(input, 'change'));
+  };
+  const shown = () => list.root.querySelector('input[role=switch]').checked;
+  await flip(true);
+  assert.deepEqual([puts(), shown()], [[], false], 'a no leaves it off');
+  yes = true;
+  answer.without_asking = true;
+  await flip(true);
+  assert.deepEqual([puts(), shown()], [['/api/git-programs/without-asking'], true]);
+  assert.match(list.text(), /On: nothing is left out/);
+  yes = false;
+  answer.without_asking = false;
+  await flip(false);
+  assert.equal(puts().length, 2, 'off needs no question');
+  assert.equal(shown(), false);
 });

@@ -374,6 +374,7 @@ var peerViewOwnNodeRoutes = []string{
 	// What a repository on this machine may run outside the sandbox.
 	"GET /api/git-programs",
 	"GET /api/git-programs/worktree",
+	"PUT /api/git-programs/without-asking",
 	"GET /api/git-programs/{id}",
 	"POST /api/git-programs/{id}/allow",
 	"DELETE /api/git-programs/{id}",
