@@ -69,9 +69,12 @@ var (
 const peerBlockedReason = "parked on this node's operator (the reason stays on that node)"
 
 func keepEach(v any, keys []string, fill map[string]any) any {
+	if v == nil {
+		return nil
+	}
 	list, ok := v.([]any)
 	if !ok {
-		return v
+		return []any{} // not what a run's view has: nothing of it goes out
 	}
 	out := make([]any, 0, len(list))
 	for _, item := range list {
