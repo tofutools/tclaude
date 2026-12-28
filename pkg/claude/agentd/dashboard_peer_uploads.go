@@ -218,7 +218,7 @@ func appendPeerUpload(w http.ResponseWriter, r *http.Request, owner string) {
 		writeError(w, http.StatusConflict, "offset", "offset must be the upload's size so far")
 		return
 	}
-	if u.size+int64(len(data)) > agentTransferLimit() {
+	if u.size+int64(len(data)) > core.AgentTransferLimit() {
 		writeError(w, http.StatusRequestEntityTooLarge, "too_large", "upload exceeds federation.agent_transfer_max_bytes")
 		return
 	}
@@ -421,7 +421,7 @@ func sendPeerUpload(w http.ResponseWriter, r *http.Request, peer *db.FederationP
 		raw, _ := json.Marshal(map[string]string{"id": opened.ID})
 		_, _ = exchange(fedPeerViewRequest{Method: http.MethodPost, URI: peerUploadFinishPath, Header: http.Header{"Content-Type": {"application/json"}}, Body: raw}, nil)
 	}
-	body := http.MaxBytesReader(w, r.Body, agentTransferLimit())
+	body := http.MaxBytesReader(w, r.Body, core.AgentTransferLimit())
 	buf := make([]byte, core.PeerUploadChunk)
 	var offset int64
 	for {

@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
@@ -92,7 +93,7 @@ func (w awbReadyWorker) cleanupAfterClose(ctx context.Context, dispatch *db.AWBR
 	// so the sweep does not pay for a worktree probe and a git fetch it is about
 	// to throw away. It is NOT the guard that makes the retire safe — that is
 	// awbReadyStillSettled below, evaluated at the commit itself.
-	if settled, err := liveAWBReadyAgentSettled(agentID); err != nil {
+	if settled, err := core.LiveAWBReadyAgentSettled(agentID); err != nil {
 		slog.Warn("awb ready polling: could not confirm the spawned agent settled before cleanup",
 			"process", w.process, "issue", dispatch.IssueID, "agent_id", agentID, "error", err)
 		return false
@@ -162,7 +163,7 @@ var awbReadyStillSettledFn = awbReadyStillSettled
 // as settled: the sweep is housekeeping and must fail toward leaving the actor
 // alone.
 func awbReadyStillSettled(agentID string) error {
-	settled, err := liveAWBReadyAgentSettled(agentID)
+	settled, err := core.LiveAWBReadyAgentSettled(agentID)
 	if err != nil {
 		return fmt.Errorf("confirm the spawned agent is still settled: %w", err)
 	}

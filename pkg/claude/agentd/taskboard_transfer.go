@@ -114,7 +114,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 		return
 	}
 	// The operator holds tasks on every board of this node.
-	keep := t.AssigneeID == db.OperatorAssignee || (t.AssigneeID != "" && activeGroupMember(target, t.AssigneeID) != "")
+	keep := t.AssigneeID == db.OperatorAssignee || (t.AssigneeID != "" && core.ActiveGroupMember(target, t.AssigneeID) != "")
 	// A started task that keeps its assignee lands in the target board's
 	// In progress and meets its limit there; queued, it lands held, in line.
 	defer lockTaskboardLanes(target.ID)()
@@ -128,7 +128,7 @@ func handleTaskboardMoveToGroup(w http.ResponseWriter, r *http.Request, t *db.Gr
 	// that takes tasks, as the move itself does.
 	want.GroupID = target.ID
 	if want.Column != "" {
-		slugs, _ := taskboardColumnSlugs(target.ID)
+		slugs, _ := core.TaskboardColumnSlugs(target.ID)
 		states, _ := db.ListGroupTaskColumnStates(target.ID)
 		if !slices.Contains(slugs, want.Column) || states[want.Column] == db.GroupTaskColumnCordoned {
 			want.Column = ""

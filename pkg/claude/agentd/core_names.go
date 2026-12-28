@@ -1,11 +1,12 @@
 package agentd
 
 import (
+	"net/http"
+	"time"
+
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
-	"net/http"
-	"time"
 )
 
 // Short names for what agentd uses most of the core.
@@ -95,3 +96,39 @@ type fedPeerViewRequest = core.FedPeerViewRequest
 type prChecksSummary = core.PrChecksSummary
 
 type spawnFailure = core.SpawnFailure
+
+const PermAgentBundleExport = core.PermAgentBundleExport
+
+const PermAgentProcess = core.PermAgentProcess
+
+const PermGroupsMembersProcess = core.PermGroupsMembersProcess
+
+const PermPermissionsGrant = core.PermPermissionsGrant
+
+const PermProcessRunsManage = core.PermProcessRunsManage
+
+const PermProcessRunsRead = core.PermProcessRunsRead
+
+const PermProcessRunsStart = core.PermProcessRunsStart
+
+const PermProcessTemplatesManage = core.PermProcessTemplatesManage
+
+const PermProcessTemplatesRead = core.PermProcessTemplatesRead
+
+const PermSelfProcess = core.PermSelfProcess
+
+func FederationKeyPath() string { return core.FederationKeyPath() }
+
+func harnessOrDefault(name string) string { return core.HarnessOrDefault(name) }
+
+func peerAgentID(conv string) string { return core.PeerAgentID(conv) }
+
+func processStoreRoot() string { return core.ProcessStoreRoot() }
+
+func sameActor(a string, b string) bool { return core.SameActor(a, b) }
+
+func sandboxProfilesDisabled(harnessName string, harnessBuiltinMode string, sandboxImplementation ...string) bool {
+	return core.SandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation...)
+}
+
+func short8(s string) string { return core.Short8(s) }

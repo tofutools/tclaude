@@ -763,17 +763,6 @@ func resolveRemoteControlIntent(groupPolicy, profileDefault, requested *bool) bo
 	}
 }
 
-// harnessOrDefault normalizes a (possibly blank) harness name to a canonical
-// name for equality checks: a blank name means the default harness (Claude
-// Code), so "" and "claude" compare equal.
-func harnessOrDefault(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		return harness.DefaultName
-	}
-	return name
-}
-
 type launchProfileTier struct {
 	profile *db.SpawnProfile
 	source  string

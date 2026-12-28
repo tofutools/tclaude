@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 )
@@ -123,7 +124,7 @@ func assignProcessNodePerformer(runID, nodeID, selector, actor string) (*db.Proc
 			"this attempt was already reported; it can no longer be reassigned"}
 	}
 
-	scope, err := processRunScopeOf(runID)
+	scope, err := core.ProcessRunScopeOf(runID)
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +185,7 @@ func assignProcessNodePerformer(runID, nodeID, selector, actor string) (*db.Proc
 // run's scope, using the same reach rules as resolution: an agent-scoped run
 // keeps its bound agent, a group run takes only active members, and an
 // unscoped run takes an agent its owner — and an agent caller — could task.
-func processAssignCandidate(scope processRunScope, actor, selector string) (*processPerformerCandidate, string) {
+func processAssignCandidate(scope core.ProcessRunScope, actor, selector string) (*processPerformerCandidate, string) {
 	if scope.Orphaned {
 		return nil, "the run is orphaned: its scope target is gone"
 	}
@@ -202,7 +203,7 @@ func processAssignCandidate(scope processRunScope, actor, selector string) (*pro
 			return nil, "an agent-scoped run is performed only by the agent it is bound to"
 		}
 		return candidate, ""
-	case processScopeGroup:
+	case core.ProcessScopeGroup:
 		group, err := db.GetAgentGroupByID(scope.GroupID)
 		if err != nil || group == nil || group.IsArchived() {
 			return nil, "the run's group is unavailable"

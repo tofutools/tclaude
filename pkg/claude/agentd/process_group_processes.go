@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
@@ -144,7 +145,7 @@ func handleProcessTemplateListing(w http.ResponseWriter, r *http.Request) {
 	if !processTemplateExists(w, r, id) {
 		return
 	}
-	if refuseLockedForAgent(w, r, resourceKindProcess, id, "process template "+id) {
+	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	if err := db.SetProcessTemplateListed(id, *body.Listed); err != nil {
@@ -190,7 +191,7 @@ func handleProcessGroupUnpin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("templateId")
-	if refuseLockedForAgent(w, r, resourceKindProcess, id, "process template "+id) {
+	if refuseLockedForAgent(w, r, core.ResourceKindProcess, id, "process template "+id) {
 		return
 	}
 	removed, err := db.UnpinProcessFromGroup(group.ID, id)
@@ -229,33 +230,6 @@ func decodeStrictProcessJSON(w http.ResponseWriter, r *http.Request, target any)
 	return dec.Decode(target)
 }
 
-// processGroupProcess is one saved process of a group, with what a one-click
-// start needs: the start inputs it asks for and the program profiles the
-// start must authorize.
-type processGroupProcess struct {
-	TemplateID      string                     `json:"templateId"`
-	Name            string                     `json:"name"`
-	Ref             string                     `json:"ref"`
-	Listed          bool                       `json:"listed"`
-	Steps           int                        `json:"steps"`
-	Params          []processGroupProcessParam `json:"params"`
-	ProgramProfiles []string                   `json:"programProfiles"`
-	// AgentsLocked is the operator's lock on the template
-	// (group_resource_locks.go).
-	AgentsLocked bool `json:"agentsLocked,omitempty"`
-	// Ran says the template has been run at least once: the editors then
-	// keep its step ids, which runs, decisions and messages name.
-	Ran bool `json:"ran,omitempty"`
-}
-
-type processGroupProcessParam struct {
-	Name        string `json:"name"`
-	Type        string `json:"type"`
-	Required    bool   `json:"required"`
-	Default     any    `json:"default,omitempty"`
-	Description string `json:"description,omitempty"`
-}
-
 // processSavedTemplateStore is what listing groups' saved processes reads
 // once per context build: the template store and the unlisted set.
 type processSavedTemplateStore struct {
@@ -265,7 +239,7 @@ type processSavedTemplateStore struct {
 	ran      map[string]bool
 	// read memoizes each template read in this build: a template pinned to
 	// several groups is read once.
-	read map[string]*processGroupProcess
+	read map[string]*core.ProcessGroupProcess
 }
 
 // processSavedTemplates opens the store for a context build. A store or
@@ -292,17 +266,17 @@ func processSavedTemplates() processSavedTemplateStore {
 		slog.Warn("process context: run history unavailable", "error", err)
 		ran = nil
 	}
-	return processSavedTemplateStore{fs: fs, unlisted: unlisted, locked: locked, ran: ran, read: map[string]*processGroupProcess{}}
+	return processSavedTemplateStore{fs: fs, unlisted: unlisted, locked: locked, ran: ran, read: map[string]*core.ProcessGroupProcess{}}
 }
 
 // groupProcesses lists a group's saved processes in pin order. A pin whose
 // template can no longer be read is skipped.
-func (s processSavedTemplateStore) groupProcesses(ctx context.Context, groupID int64) []processGroupProcess {
+func (s processSavedTemplateStore) groupProcesses(ctx context.Context, groupID int64) []core.ProcessGroupProcess {
 	ids, err := db.ListProcessGroupPins(groupID)
 	if err != nil || len(ids) == 0 {
-		return []processGroupProcess{}
+		return []core.ProcessGroupProcess{}
 	}
-	out := make([]processGroupProcess, 0, len(ids))
+	out := make([]core.ProcessGroupProcess, 0, len(ids))
 	for _, id := range ids {
 		view, seen := s.read[id]
 		if !seen {
@@ -317,7 +291,7 @@ func (s processSavedTemplateStore) groupProcesses(ctx context.Context, groupID i
 }
 
 // load reads one saved template's head; nil when it can no longer be read.
-func (s processSavedTemplateStore) load(ctx context.Context, id string) *processGroupProcess {
+func (s processSavedTemplateStore) load(ctx context.Context, id string) *core.ProcessGroupProcess {
 	head, err := s.fs.GetTemplateHead(ctx, id)
 	if err != nil {
 		if !errors.Is(err, store.ErrNotFound) {
@@ -336,9 +310,9 @@ func (s processSavedTemplateStore) load(ctx context.Context, id string) *process
 	return &view
 }
 
-func processGroupProcessOf(tmpl *model.Template, ref string, listed bool) processGroupProcess {
-	view := processGroupProcess{TemplateID: tmpl.ID, Name: tmpl.Name, Ref: ref, Listed: listed,
-		Params: []processGroupProcessParam{}, ProgramProfiles: missingProcessProgramAuthorizations(tmpl, nil)}
+func processGroupProcessOf(tmpl *model.Template, ref string, listed bool) core.ProcessGroupProcess {
+	view := core.ProcessGroupProcess{TemplateID: tmpl.ID, Name: tmpl.Name, Ref: ref, Listed: listed,
+		Params: []core.ProcessGroupProcessParam{}, ProgramProfiles: missingProcessProgramAuthorizations(tmpl, nil)}
 	if view.Name == "" {
 		view.Name = tmpl.ID
 	}
@@ -351,7 +325,7 @@ func processGroupProcessOf(tmpl *model.Template, ref string, listed bool) proces
 	// optional, the same rule a subprocess binding applies.
 	for _, name := range slices.Sorted(maps.Keys(tmpl.Params)) {
 		param := tmpl.Params[name]
-		view.Params = append(view.Params, processGroupProcessParam{
+		view.Params = append(view.Params, core.ProcessGroupProcessParam{
 			Name: name, Type: param.Type, Required: param.Default == nil && (param.Required == nil || *param.Required),
 			Default: param.Default, Description: param.Description,
 		})

@@ -3,8 +3,8 @@ package agentd
 import (
 	"fmt"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
-	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"io"
@@ -12,33 +12,12 @@ import (
 	"strings"
 )
 
-func agentTransferLimit() int64 {
-	cfg, err := config.Load()
-	if err == nil && cfg.Federation != nil && cfg.Federation.AgentTransferMaxBytes > 0 {
-		return cfg.Federation.AgentTransferMaxBytes
-	}
-	return agentbundle.MaxBytes
-}
-func agentRecordLimit() int {
-	cfg, err := config.Load()
-	if err == nil && cfg.Federation != nil && cfg.Federation.AgentHistoryRecordMaxBytes > 0 {
-		return cfg.Federation.AgentHistoryRecordMaxBytes
-	}
-	return harness.MaxHistoryRecordBytes
-}
 func agentTransferType() bundletransfer.Type {
 	kind := bundletransfer.Agent
-	kind.MaxBytes = agentTransferLimit()
+	kind.MaxBytes = core.AgentTransferLimit()
 	kind.PendingBytes = kind.MaxBytes * 2
 	return kind
 }
-
-type boundedHistoryReader struct {
-	io.Reader
-	limit int
-}
-
-func (r boundedHistoryReader) HistoryRecordLimit() int { return r.limit }
 
 type agentBundleDataContextKey struct{}
 
@@ -67,7 +46,7 @@ func snapshotAgentHistory(b *agentbundle.Bundle, h *harness.Harness, conv, cwd s
 		WithLimits(int64, int) harness.HistoryTransfer
 	}); ok {
 		clone := *h
-		clone.History = scoped.WithLimits(b.Limit(), agentRecordLimit())
+		clone.History = scoped.WithLimits(b.Limit(), core.AgentRecordLimit())
 		h = &clone
 	}
 	streaming, ok := h.History.(harness.StreamingHistoryTransfer)
@@ -118,7 +97,7 @@ func snapshotAgentHistory(b *agentbundle.Bundle, h *harness.Harness, conv, cwd s
 	if err != nil {
 		return err
 	}
-	err = streaming.ValidateReader(boundedHistoryReader{check, agentRecordLimit()}, conv)
+	err = streaming.ValidateReader(core.BoundedHistoryReader{Reader: check, Limit: core.AgentRecordLimit()}, conv)
 	_ = check.Close()
 	if err != nil {
 		return err
@@ -150,7 +129,7 @@ func validateBundleHistory(h *harness.Harness, b *agentbundle.Bundle) error {
 			return err
 		}
 		defer r.Close()
-		return streaming.ValidateReader(boundedHistoryReader{r, agentRecordLimit()}, b.Manifest.History.SourceConvID)
+		return streaming.ValidateReader(core.BoundedHistoryReader{Reader: r, Limit: core.AgentRecordLimit()}, b.Manifest.History.SourceConvID)
 	}
 	return h.History.Validate(b.Transcript, b.Manifest.History.SourceConvID)
 }
@@ -168,7 +147,7 @@ func importBundleHistory(h *harness.Harness, history *bundleHistoryLaunch, cwd s
 		return "", nil, err
 	}
 	defer f.Close()
-	return streaming.ImportReader(boundedHistoryReader{f, agentRecordLimit()}, history.SourceID, cwd)
+	return streaming.ImportReader(core.BoundedHistoryReader{Reader: f, Limit: core.AgentRecordLimit()}, history.SourceID, cwd)
 }
 
 // Native history uses the same daemon-proven per-agent XDG allocation as the

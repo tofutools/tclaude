@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
 
@@ -40,7 +41,6 @@ import (
 
 // Resource kinds as the API names them.
 const (
-	resourceKindProcess      = db.GroupResourceProcess
 	resourceKindDrawingBoard = db.GroupResourceDrawingBoard
 	resourceKindWheel        = db.GroupResourceWheel
 	resourceKindPage         = "page"
@@ -166,7 +166,7 @@ func decodeResourceLock(w http.ResponseWriter, r *http.Request) (resourceLockReq
 func applyResourceLock(w http.ResponseWriter, r *http.Request, req resourceLockRequest) {
 	id := req.ID
 	switch req.Kind {
-	case resourceKindProcess:
+	case core.ResourceKindProcess:
 		if err := store.ValidateTemplateID(id); err != nil {
 			writeError(w, http.StatusBadRequest, "process_template_id", err.Error())
 			return

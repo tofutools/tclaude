@@ -9,6 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // A board's setup travels with its group (docs/taskboard.md "Carrying a
@@ -135,7 +136,7 @@ func copyTaskboardSetup(from, to *db.AgentGroup, actor string) ([]string, error)
 
 // applyTaskboardSetup checks tb against g's board and applies what passes.
 func applyTaskboardSetup(g *db.AgentGroup, tb *groupexport.Taskboard, actor string) ([]string, error) {
-	existing, err := taskboardColumnSlugs(g.ID)
+	existing, err := core.TaskboardColumnSlugs(g.ID)
 	if err != nil {
 		return nil, err
 	}

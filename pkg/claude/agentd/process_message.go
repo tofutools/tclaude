@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -62,7 +63,7 @@ func sendProcessMessage(_ context.Context, runID string, command engine.Command)
 	if message == nil {
 		return fail("the message step has no message")
 	}
-	scope, err := processRunScopeOf(runID)
+	scope, err := core.ProcessRunScopeOf(runID)
 	if err != nil {
 		return fail("read the run's scope: " + err.Error())
 	}
@@ -155,7 +156,7 @@ func clipProcessMessage(text string, limit int) string {
 // the operator always; the lead, the whole group or a role among the run
 // group's members; an agent by name or id when it is one of them (or, in a
 // run scoped to an agent, that agent).
-func processMessageTargets(scope processRunScope, group *db.AgentGroup, to string) ([]processMessageTarget, error) {
+func processMessageTargets(scope core.ProcessRunScope, group *db.AgentGroup, to string) ([]processMessageTarget, error) {
 	if to == model.MessageToOperator {
 		return []processMessageTarget{{Key: processMessageKeyOperator, Name: "you"}}, nil
 	}

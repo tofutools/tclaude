@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Scheduling and triggers over the peer view (S7a, tcl-s0rmfe; S7b,
@@ -73,7 +74,7 @@ func allowKeys(m any, keys []string) map[string]any {
 	if !ok {
 		return nil
 	}
-	return keepKeys(doc, keys)
+	return core.KeepKeys(doc, keys)
 }
 
 // allowEach is allowKeys over each element of a list, then passed to then.
@@ -297,7 +298,7 @@ func servePeerCronLogs(w http.ResponseWriter, r *http.Request, v *peerView, _ pe
 		writeError(w, rec.Code, "cron_logs", "the job's runs could not be read")
 		return
 	}
-	writeRedacted(w, rec, func(doc map[string]any) {
+	core.WriteRedacted(w, rec, func(doc map[string]any) {
 		doc["runs"] = allowEach(doc["runs"], peerCronRunKeys, nil)
 	})
 }

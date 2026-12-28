@@ -18,6 +18,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/snapshotlib"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/paf"
 )
@@ -176,7 +177,7 @@ func handleSnapshotCreate(w http.ResponseWriter, r *http.Request) {
 	parts.Workflows = workflows
 	carriedFindings := scanWorkflowBundles(workflows)
 	meta.Findings = append(meta.Findings, carriedFindings...)
-	b.Manifest.Findings = append(b.Manifest.Findings, bundleFindings(carriedFindings)...)
+	b.Manifest.Findings = append(b.Manifest.Findings, core.BundleFindings(carriedFindings)...)
 	archive, err := archiveAgentPAFWith(b, false, parts)
 	if err != nil {
 		writeError(w, 400, "snapshot", err.Error())

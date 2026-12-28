@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Board options (docs/taskboard.md "Board options"): how one group's board
@@ -59,40 +60,6 @@ func taskboardOptionsGlobals() boardopts.Globals {
 	return g
 }
 
-// taskboardColumnSlugs are g's custom column slugs, in order.
-func taskboardColumnSlugs(groupID int64) ([]string, error) {
-	cols, err := db.ListGroupTaskColumns(groupID)
-	if err != nil {
-		return nil, err
-	}
-	out := make([]string, 0, len(cols))
-	for _, c := range cols {
-		out = append(out, c.Slug)
-	}
-	return out, nil
-}
-
-// taskboardOptions reads a board's stored options, dropping what names a
-// column the board no longer has. A document that does not parse (written
-// by a newer tclaude, say) reads as no options, so the board falls back to
-// the inherited behaviour rather than failing every read.
-func taskboardOptions(groupID int64) (db.GroupTaskboardOptions, boardopts.Options, []string, error) {
-	row, err := db.GetGroupTaskboardOptions(groupID)
-	if err != nil {
-		return row, boardopts.Options{}, nil, err
-	}
-	cols, err := taskboardColumnSlugs(groupID)
-	if err != nil {
-		return row, boardopts.Options{}, nil, err
-	}
-	o, err := boardopts.Parse(row.Options)
-	if err != nil {
-		return row, boardopts.Options{}, cols, nil
-	}
-	o.Prune(cols)
-	return row, o, cols, nil
-}
-
 type taskboardOptionsGlobalsView struct {
 	// IdleCheck is taskboard.idle_check; absent when unset.
 	IdleCheck *bool `json:"idle_check,omitempty"`
@@ -119,7 +86,7 @@ type taskboardOptionsView struct {
 }
 
 func taskboardOptionsViewOf(g *db.AgentGroup) (taskboardOptionsView, error) {
-	row, o, cols, err := taskboardOptions(g.ID)
+	row, o, cols, err := core.TaskboardOptions(g.ID)
 	if err != nil {
 		return taskboardOptionsView{}, err
 	}
@@ -261,7 +228,7 @@ var errTaskboardOptionsUnreadable = errors.New("unreadable board options")
 // stored document this daemon cannot read; a whole-document PUT replaces it.
 func updateTaskboardOptions(w http.ResponseWriter, r *http.Request, g *db.AgentGroup, expect int64,
 	change func(boardopts.Options) (boardopts.Options, error), audit string, merge bool) {
-	cols, err := taskboardColumnSlugs(g.ID)
+	cols, err := core.TaskboardColumnSlugs(g.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "db", err.Error())
 		return
@@ -319,7 +286,7 @@ func updateTaskboardOptions(w http.ResponseWriter, r *http.Request, g *db.AgentG
 // options, so a later column of the same slug does not inherit its place
 // in idle.check_columns or its limit.
 func pruneTaskboardOptionsColumn(g *db.AgentGroup, actor string) {
-	cols, err := taskboardColumnSlugs(g.ID)
+	cols, err := core.TaskboardColumnSlugs(g.ID)
 	if err != nil {
 		return
 	}

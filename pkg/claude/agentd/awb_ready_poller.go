@@ -17,8 +17,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 const defaultAWBReadyPollInterval = time.Minute
@@ -292,7 +292,7 @@ func (w awbReadyWorker) tickDispatch(ctx context.Context, dispatch *db.AWBReadyD
 			}
 		}
 		if spawned && w.config.MonitorClose {
-			settled, settleErr := liveAWBReadyAgentSettled(dispatch.AgentID)
+			settled, settleErr := core.LiveAWBReadyAgentSettled(dispatch.AgentID)
 			if settleErr != nil {
 				return settleErr
 			}
@@ -307,7 +307,7 @@ func (w awbReadyWorker) tickDispatch(ctx context.Context, dispatch *db.AWBReadyD
 	}
 	if dispatch.Phase == "spawned" {
 		if (w.config.MonitorPR && issue.PullRequestURL != "") || (w.config.MonitorCommit && issue.CommitHash != "") {
-			settled, settleErr := liveAWBReadyAgentSettled(dispatch.AgentID)
+			settled, settleErr := core.LiveAWBReadyAgentSettled(dispatch.AgentID)
 			if settleErr != nil {
 				return settleErr
 			}
@@ -669,31 +669,6 @@ func liveAWBReadyPRMerged(ctx context.Context, rawURL string) (state awbReadyPRS
 	return awbReadyPRState{Merged: strings.EqualFold(pr.State, "merged"),
 		HeadRef: strings.TrimSpace(pr.HeadRefName), HeadOID: strings.TrimSpace(pr.HeadRefOID),
 		BaseRef: strings.TrimSpace(pr.BaseRefName)}, true, nil
-}
-
-func liveAWBReadyAgentSettled(agentID string) (bool, error) {
-	a, err := db.GetAgent(agentID)
-	if err != nil {
-		return false, err
-	}
-	if a == nil {
-		pending, err := db.GetPendingSpawnByAgentID(agentID)
-		if err != nil {
-			return false, err
-		}
-		return pending == nil, nil
-	}
-	if !a.Active() {
-		return true, nil
-	}
-	if a.CurrentConvID == "" {
-		return false, nil
-	}
-	row, err := db.FindSessionByConvID(a.CurrentConvID)
-	if err != nil {
-		return false, err
-	}
-	return row == nil || row.Status == session.StatusIdle || row.Status == session.StatusExited, nil
 }
 
 // withIssueAgent applies non-empty issue overrides to a copy of the worker.

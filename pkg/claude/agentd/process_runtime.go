@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -1127,7 +1128,7 @@ func handleProcessRunList(w http.ResponseWriter, r *http.Request) {
 	// caller nothing about which groups or agents exist.
 	group := ""
 	if ref := strings.TrimSpace(r.URL.Query().Get("group")); ref != "" {
-		if g, err := resolveGroupToken(ref); err == nil && g != nil && !g.IsArchived() {
+		if g, err := core.ResolveGroupToken(ref); err == nil && g != nil && !g.IsArchived() {
 			group = g.Name
 		}
 	}
@@ -1236,11 +1237,11 @@ func startProcessRunAs(w http.ResponseWriter, r *http.Request, request processRu
 	scope.Owner = actor
 	run, warnings, err := createProcessRun(r.Context(), request, actor, scope, changeByOf(r),
 		savesUnstartable(r) || !strings.HasPrefix(actor, "agent:"))
-	var stuck *processUnstartableError
+	var stuck *core.ProcessUnstartableError
 	if errors.As(err, &stuck) {
 		// Nothing is created yet: once more, when the operator says so.
-		if _, ok := asksToSaveUnstartable(w, r, stuck.unstartable,
-			"A run of the process "+strconv.Quote(strings.TrimSpace(request.TemplateID))+" in the group "+groupNameByID(scope.GroupID)+"."); !ok {
+		if _, ok := asksToSaveUnstartable(w, r, stuck.Unstartable,
+			"A run of the process "+strconv.Quote(strings.TrimSpace(request.TemplateID))+" in the group "+core.GroupNameByID(scope.GroupID)+"."); !ok {
 			return
 		}
 		run, warnings, err = createProcessRun(r.Context(), request, actor, scope, changeByOf(r), true)
@@ -1657,7 +1658,7 @@ func createProcessRun(ctx context.Context, request processRunCreateRequest, acto
 		return nil, nil, err
 	}
 	if refused != nil && !stuckToo {
-		return nil, nil, &processUnstartableError{refused}
+		return nil, nil, &core.ProcessUnstartableError{Unstartable: refused}
 	}
 	authorizations, err := normalizeProcessRunAuthorizations(request.AuthorizeProgramProfiles)
 	if err != nil {

@@ -80,18 +80,6 @@ func arrivalNode() string {
 	}
 	return "this node"
 }
-func arrivalTrigger(caller, source string, human bool) string {
-	if human {
-		return "operator"
-	}
-	if caller == source {
-		return "agent itself"
-	}
-	if id, _ := db.AgentIDForConv(caller); id != "" {
-		return "agent " + id
-	}
-	return "another agent"
-}
 func arrivalOrigin(conv, cwd, model string) *agentbundle.Origin {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()

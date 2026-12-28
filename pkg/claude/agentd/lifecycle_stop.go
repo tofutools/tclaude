@@ -45,7 +45,7 @@ func handleGroupStop(w http.ResponseWriter, r *http.Request, g *db.AgentGroup) {
 		return
 	}
 	for _, member := range members {
-		online, _ := convLiveStatus(member.ConvID, alive)
+		online, _ := core.ConvLiveStatus(member.ConvID, alive)
 		if online {
 			affected = append(affected, member.ConvID)
 			selected[member.ConvID] = true

@@ -16,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -246,14 +247,14 @@ func serveWorkflowWithPerformers(w http.ResponseWriter, r *http.Request, bundle 
 		}
 		byConv[p.ConvID] = b
 		if caller, human, ok := authedCaller(w, r); ok && b.Manifest.Agent.Origin != nil {
-			b.Manifest.Agent.Origin.Trigger = arrivalTrigger(caller, p.ConvID, human)
+			b.Manifest.Agent.Origin.Trigger = core.ArrivalTrigger(caller, p.ConvID, human)
 		}
 		for _, f := range b.Manifest.Findings {
 			findings = append(findings, paf.Finding{Kind: f.Kind, Count: f.Count, Locations: f.Locations})
 		}
-		item := legacy.WriteOptions{MaxRecordBytes: pafContextRecordLimit(), Context: neutralContext(b)}
+		item := legacy.WriteOptions{MaxRecordBytes: core.PafContextRecordLimit(), Context: core.NeutralContext(b)}
 		if b.Manifest.History != nil {
-			item.EarlierLosses = storedConvLosses(b.Manifest.History.SourceConvID)
+			item.EarlierLosses = core.StoredConvLosses(b.Manifest.History.SourceConvID)
 		}
 		index[p.ConvID] = len(agents)
 		agents = append(agents, legacy.BundleAgent{Bundle: b, Options: item})
@@ -264,9 +265,9 @@ func serveWorkflowWithPerformers(w http.ResponseWriter, r *http.Request, bundle 
 	}
 	opts := legacy.WriteOptions{
 		Producer:        paf.Producer{Name: "tclaude", Version: buildversion.AppVersion()},
-		MaxRecordBytes:  pafContextRecordLimit(),
+		MaxRecordBytes:  core.PafContextRecordLimit(),
 		AllowedFindings: classify(peerFromContext(r.Context())) == classHuman && privacy.Blocking(findings),
-		ContentFindings: bundleFindings(workflowFindings),
+		ContentFindings: core.BundleFindings(workflowFindings),
 		AddContent: func(pw *paf.Writer, keys []string) error {
 			key := envelopeWorkflowKey(bundle.Root, map[string]bool{})
 			if err := pwf.WriteEmbedded(pw, key, bundle); err != nil {
@@ -287,7 +288,7 @@ func serveWorkflowWithPerformers(w http.ResponseWriter, r *http.Request, bundle 
 		return
 	}
 	defer func() { _ = file.Close(); _ = os.Remove(file.Name()) }()
-	if err := legacy.WriteBundlePAF(agents, file, opts, agentTransferLimit()); err != nil {
+	if err := legacy.WriteBundlePAF(agents, file, opts, core.AgentTransferLimit()); err != nil {
 		writeError(w, http.StatusUnprocessableEntity, "process_export", err.Error())
 		return
 	}
@@ -373,7 +374,7 @@ func openWorkflowFile(file io.ReaderAt, size int64, key string) (*pwf.Archive, *
 		a, err := pwf.Open(bytes.NewReader(data), size, pwf.DefaultLimits())
 		return a, nil, "", err
 	}
-	env, err := paf.Open(file, size, paf.Options{Purpose: paf.PurposeImport, Limits: paf.Limits{MaxArchiveBytes: legacy.ConvertedLimit(agentTransferLimit()), MaxRecordBytes: pafContextRecordLimit()}})
+	env, err := paf.Open(file, size, paf.Options{Purpose: paf.PurposeImport, Limits: paf.Limits{MaxArchiveBytes: legacy.ConvertedLimit(core.AgentTransferLimit()), MaxRecordBytes: core.PafContextRecordLimit()}})
 	if err != nil {
 		return nil, nil, "", err
 	}

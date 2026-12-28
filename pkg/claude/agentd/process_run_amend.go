@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -261,7 +262,7 @@ func handleProcessRunAmend(w http.ResponseWriter, r *http.Request) {
 		}
 		if approved {
 			// As when the operator applies a proposal.
-			appliedBy = processOwnerOperator
+			appliedBy = core.ProcessOwnerOperator
 		}
 	}
 	snapshot, _ := json.Marshal(amended)
@@ -362,7 +363,7 @@ func postProcessAmendmentCard(runID string, id int64) error {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s proposes amending run %s", processActorName(a.ProposedBy), runID)
 	if view.TemplateRef != "" {
-		fmt.Fprintf(&b, " (%s)", processRunTemplateID(view.TemplateRef))
+		fmt.Fprintf(&b, " (%s)", core.ProcessRunTemplateID(view.TemplateRef))
 	}
 	b.WriteString(". Only this run changes; the template stays as it is.\n\n")
 	line := func(label string, ids []string) {
@@ -405,19 +406,19 @@ func postProcessAmendmentCard(runID string, id int64) error {
 }
 
 // answerProcessAmendmentCard carries out the operator's pick on a proposal.
-func answerProcessAmendmentCard(orig *db.HumanMessage, a db.ProcessRunAmendment, decision string, body humanMessageReply) (map[string]any, *humanReplyFailure) {
+func answerProcessAmendmentCard(orig *db.HumanMessage, a db.ProcessRunAmendment, decision string, body core.HumanMessageReply) (map[string]any, *core.HumanReplyFailure) {
 	if decision != processChoiceApplyAmendment && decision != processChoiceRejectAmendment {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "pick Apply amendment or Reject")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "pick Apply amendment or Reject")
 	}
 	if a.State != db.ProcessAmendmentProposed {
-		return nil, replyFail(http.StatusConflict, "decided", "this amendment is already "+a.State)
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this amendment is already "+a.State)
 	}
 	claimed, err := db.DecideHumanMessage(orig.ID, decision)
 	if err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
 	}
 	if !claimed {
-		return nil, replyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
 	}
 	settled := func() {
 		if _, err := db.MarkHumanMessageRead(orig.ID); err != nil {
@@ -427,25 +428,25 @@ func answerProcessAmendmentCard(orig *db.HumanMessage, a db.ProcessRunAmendment,
 	}
 	outcome := "rejected"
 	if decision == processChoiceRejectAmendment {
-		if err := db.DecideProcessRunAmendment(a.RunID, a.ID, db.ProcessAmendmentRejected, processOwnerOperator, body.Body); err != nil {
-			return nil, replyFail(http.StatusConflict, "decided", err.Error())
+		if err := db.DecideProcessRunAmendment(a.RunID, a.ID, db.ProcessAmendmentRejected, core.ProcessOwnerOperator, body.Body); err != nil {
+			return nil, core.ReplyFail(http.StatusConflict, "decided", err.Error())
 		}
 	} else {
-		if err := applyProcessRunAmendment(a.RunID, a.ID, processOwnerOperator); err != nil {
+		if err := applyProcessRunAmendment(a.RunID, a.ID, core.ProcessOwnerOperator); err != nil {
 			if !errors.Is(err, executor.ErrAmendmentStale) && !errors.Is(err, engine.ErrAmendmentRefused) {
 				// A passing failure: the proposal stays, so give its card back.
 				if uerr := db.UndecideHumanMessage(orig.ID); uerr != nil {
 					slog.Warn("process amend: release a failed pick", "id", orig.ID, "error", uerr)
 				}
-				return nil, replyFail(http.StatusConflict, "process_amendment", err.Error())
+				return nil, core.ReplyFail(http.StatusConflict, "process_amendment", err.Error())
 			}
 			settled()
 			tellProcessAmendmentProposer(a, "could not be applied: "+err.Error())
 			if errors.Is(err, executor.ErrAmendmentStale) {
-				return nil, replyFail(http.StatusConflict, "process_amendment_stale",
+				return nil, core.ReplyFail(http.StatusConflict, "process_amendment_stale",
 					"the run moved on since this amendment was proposed; it was not applied and has to be proposed again")
 			}
-			return nil, replyFail(http.StatusConflict, "process_amendment", err.Error())
+			return nil, core.ReplyFail(http.StatusConflict, "process_amendment", err.Error())
 		}
 		if err := db.MarkProcessRunChanged(a.RunID, db.ChangeBy{Operator: true}); err != nil {
 			slog.Warn("process amend: keep who changed the run", "run", a.RunID, "error", err)
@@ -623,7 +624,7 @@ func handleProcessRunAmendmentSaveBack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The operator's lock on the template holds here as on any template save.
-	if refuseLockedForAgent(w, r, resourceKindProcess, tmpl.ID, "process template "+tmpl.ID) {
+	if refuseLockedForAgent(w, r, core.ResourceKindProcess, tmpl.ID, "process template "+tmpl.ID) {
 		return
 	}
 	fs, err := store.NewFS(processStoreRoot())

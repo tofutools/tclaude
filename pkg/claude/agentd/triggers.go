@@ -655,7 +655,7 @@ type managedSpawn struct {
 	proofDirs []string
 	// source is the automation that starts it, for a notice, when the caller
 	// doesn't keep it itself.
-	source managedRefusalSource
+	source core.ManagedRefusalSource
 }
 
 // setInitialMessage replaces the planned brief, composing the plan's saved
@@ -829,7 +829,7 @@ func checkManagedSpawn(g *db.AgentGroup, profileName string, roleRefs []string, 
 		// resolve from the same versions.
 		defaultProfiles: &pinnedDefaultProfiles{group: tiers[1].profile, global: tiers[2].profile}}
 	if fail := resolveManagedLaunch(g, &p, ownerConv, false); fail != nil {
-		if fail.Kind == "io" || fail.Kind == "permission_denied" || isManagedProfileRefusal(fail.Kind) {
+		if fail.Kind == "io" || fail.Kind == "permission_denied" || core.IsManagedProfileRefusal(fail.Kind) {
 			return nil, fail.Kind, fail.Msg
 		}
 		// The owner's sandbox refused the worker as it would refuse a child
@@ -923,7 +923,7 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 		var err error
 		ownerConv, err = triggerOwnerConv(rule)
 		if err != nil {
-			announceOwnerRefusal(managedRefusalSource{Key: source.Tag, Label: managedSourceLabel(rule, source)}, rule.OwnerAgent, err)
+			announceOwnerRefusal(core.ManagedRefusalSource{Key: source.Tag, Label: managedSourceLabel(rule, source)}, rule.OwnerAgent, err)
 			return "permission_denied", err.Error(), ""
 		}
 	}
@@ -945,7 +945,7 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 			return "", ""
 		})
 	if plan == nil {
-		announceManagedRefusal(managedRefusalSource{Key: source.Tag,
+		announceManagedRefusal(core.ManagedRefusalSource{Key: source.Tag,
 			Label: managedSourceLabel(rule, source), OwnerConv: ownerConv}, status, detail)
 		return status, detail, ""
 	}
@@ -963,7 +963,7 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 	}
 	out, fail := plan.launch()
 	if fail != nil {
-		announceManagedLaunchFailure(managedRefusalSource{Key: source.Tag,
+		announceManagedLaunchFailure(core.ManagedRefusalSource{Key: source.Tag,
 			Label: managedSourceLabel(rule, source), OwnerConv: ownerConv}, fail)
 		_ = db.CompleteTriggerWorker(workerID, "failed", fail.Msg, time.Now().UTC())
 		return "spawn_failed", fail.Msg, ""

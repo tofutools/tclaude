@@ -20,6 +20,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -543,7 +544,7 @@ func TestAWBReadyCommitWithoutOriginRejectsNonRepository(t *testing.T) {
 
 func TestAWBReadyAgentSettledForMissingAgent(t *testing.T) {
 	setupTestDB(t)
-	settled, err := liveAWBReadyAgentSettled("agt_missing")
+	settled, err := core.LiveAWBReadyAgentSettled("agt_missing")
 	require.NoError(t, err)
 	assert.True(t, settled, "an absent actor cannot still be working")
 }
@@ -576,7 +577,7 @@ func TestAWBReadyAgentSettledForMissingSession(t *testing.T) {
 	setupTestDB(t)
 	agentID, err := db.AllocateAgent("conv-pruned", "spawn")
 	require.NoError(t, err)
-	settled, err := liveAWBReadyAgentSettled(agentID)
+	settled, err := core.LiveAWBReadyAgentSettled(agentID)
 	require.NoError(t, err)
 	assert.True(t, settled, "a pruned session row means the actor cannot still be working")
 }

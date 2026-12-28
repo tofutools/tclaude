@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Resource locks through the federation peer view (tcl-i9elme).
@@ -86,7 +87,7 @@ func resourceLockGroups(kind, id string) ([]*db.AgentGroup, bool) {
 			return nil, true
 		}
 		return byID(groupID), true
-	case resourceKindProcess:
+	case core.ResourceKindProcess:
 		pinned, err := db.ProcessTemplatePinnedGroups()
 		if err != nil {
 			return nil, false
@@ -109,7 +110,7 @@ func servePeerResourceLock(w http.ResponseWriter, r *http.Request, v *peerView, 
 		return
 	}
 	switch req.Kind {
-	case resourceKindProcess, resourceKindDrawingBoard, resourceKindWheel, resourceKindPage:
+	case core.ResourceKindProcess, resourceKindDrawingBoard, resourceKindWheel, resourceKindPage:
 	default:
 		writeError(w, http.StatusBadRequest, "invalid_arg", "kind must be process, drawing_board, wheel or page")
 		return
@@ -149,11 +150,11 @@ func servePeerResourceLock(w http.ResponseWriter, r *http.Request, v *peerView, 
 
 // peerGroupResources is one group's resources as a peer sees them.
 type peerGroupResources struct {
-	Group         string                     `json:"group"`
-	Processes     []peerGroupProcess         `json:"processes"`
-	DrawingBoards []processGroupDrawingBoard `json:"drawingBoards"`
-	Pages         []processGroupPage         `json:"pages"`
-	CanLock       bool                       `json:"canLock"`
+	Group         string                          `json:"group"`
+	Processes     []peerGroupProcess              `json:"processes"`
+	DrawingBoards []core.ProcessGroupDrawingBoard `json:"drawingBoards"`
+	Pages         []core.ProcessGroupPage         `json:"pages"`
+	CanLock       bool                            `json:"canLock"`
 }
 
 type peerGroupProcess struct {
@@ -188,10 +189,10 @@ func servePeerGroupResources(w http.ResponseWriter, r *http.Request, v *peerView
 		CanLock:       fedPeerAllows(v.peer.InstanceID, g.ID, PermGroupsResourcesLock),
 	}
 	if out.DrawingBoards == nil {
-		out.DrawingBoards = []processGroupDrawingBoard{}
+		out.DrawingBoards = []core.ProcessGroupDrawingBoard{}
 	}
 	if out.Pages == nil {
-		out.Pages = []processGroupPage{}
+		out.Pages = []core.ProcessGroupPage{}
 	}
 	for _, p := range processSavedTemplates().groupProcesses(r.Context(), g.ID) {
 		out.Processes = append(out.Processes, peerGroupProcess{TemplateID: p.TemplateID, Name: p.Name, AgentsLocked: p.AgentsLocked,
@@ -203,7 +204,7 @@ func servePeerGroupResources(w http.ResponseWriter, r *http.Request, v *peerView
 // peerMayLockProcess is whether the peer's grants reach a template's lock: in
 // every group it is pinned to, as servePeerResourceLock requires.
 func peerMayLockProcess(peerID, templateID string) bool {
-	groups, _ := resourceLockGroups(resourceKindProcess, templateID)
+	groups, _ := resourceLockGroups(core.ResourceKindProcess, templateID)
 	if len(groups) == 0 {
 		return false
 	}

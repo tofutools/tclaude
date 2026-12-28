@@ -100,7 +100,7 @@ func (s *taskboardStaller) board(groupID int64) boardopts.ResolvedIdle {
 	if r, ok := s.boards[groupID]; ok {
 		return r
 	}
-	_, o, cols, err := taskboardOptions(groupID)
+	_, o, cols, err := core.TaskboardOptions(groupID)
 	if err != nil {
 		slog.Warn("taskboard idle check: board options unreadable; using the inherited ones", "group", groupID, "error", err)
 	}
@@ -284,7 +284,7 @@ func announceTaskboardStall(g *db.AgentGroup, t *db.GroupTask, idleFor string, b
 	if !board.Nudge.Value {
 		return
 	}
-	if conv := activeGroupMember(g, t.AssigneeID); conv != "" {
+	if conv := core.ActiveGroupMember(g, t.AssigneeID); conv != "" {
 		var b strings.Builder
 		fmt.Fprintf(&b, "You hold task %s %q in %s and have been idle for %s without reporting.\n", t.ID, t.Title, g.Name, idleFor)
 		b.WriteString("If you are still on it, carry on; otherwise say how it went:\n\n")

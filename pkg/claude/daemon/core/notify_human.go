@@ -305,3 +305,36 @@ var humanMessageAttachmentVideoCache = struct {
 }{entries: make(map[string]string)}
 
 const MaxHumanMessageAttachmentPreviewCacheEntries = 2048
+
+// HumanMessageReply is an operator reply to a notify-human message: id is
+// the human_messages row, and the optional token names a daemon-staged
+// browser upload batch.
+type HumanMessageReply struct {
+	ID              int64  `json:"id"`
+	Body            string `json:"body"`
+	AttachmentToken string `json:"attachment_token"`
+	// Choice answers a decision: the 1-based option the operator
+	// picked. Body is then an optional note to go with it.
+	Choice int `json:"choice"`
+}
+
+// HumanReplyFailure is why a reply was refused; write sends it.
+type HumanReplyFailure struct {
+	status    int
+	Code, msg string
+	// QueueFull, when set, is the agent's full inbox (writeQueueFull).
+	QueueFull *db.AgentMessageQueueFullError
+	Target    string
+}
+
+func (f *HumanReplyFailure) Write(w http.ResponseWriter) {
+	if f.QueueFull != nil {
+		WriteQueueFull(w, f.Target, f.QueueFull)
+		return
+	}
+	WriteError(w, f.status, f.Code, f.msg)
+}
+
+func ReplyFail(status int, code, msg string) *HumanReplyFailure {
+	return &HumanReplyFailure{status: status, Code: code, msg: msg}
+}

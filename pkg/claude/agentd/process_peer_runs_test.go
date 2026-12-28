@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
@@ -43,14 +44,14 @@ func TestProcessPeerOwner(t *testing.T) {
 	agent := processPeerOwner(inst, &proto.PeerViewAgent{ID: "agt_x"})
 	require.Equal(t, "peer:"+inst+"/agent:agt_x", agent)
 	for _, owner := range []string{"peer:" + inst, agent} {
-		require.True(t, processOwnerIsPeer(owner))
+		require.True(t, core.ProcessOwnerIsPeer(owner))
 		require.False(t, processOwnerMayTask(owner, processPerformerCandidate{AgentID: "agt_x"}), "a peer owner tasks no one outside its scope")
 	}
-	require.False(t, processOwnerIsPeer(processOwnerOperator))
-	require.False(t, processOwnerIsPeer("agent:agt_x"))
-	require.Equal(t, "the operator of a linked node", processPeerOwnerLabel("peer:"+inst), "an unknown peer is not named")
-	require.Equal(t, "a linked node", processPeerOwnerLabel("peer:not an instance]"))
-	require.Equal(t, "agent agt_x of a linked node", processPeerOwnerLabel(agent))
+	require.False(t, core.ProcessOwnerIsPeer(core.ProcessOwnerOperator))
+	require.False(t, core.ProcessOwnerIsPeer("agent:agt_x"))
+	require.Equal(t, "the operator of a linked node", core.ProcessPeerOwnerLabel("peer:"+inst), "an unknown peer is not named")
+	require.Equal(t, "a linked node", core.ProcessPeerOwnerLabel("peer:not an instance]"))
+	require.Equal(t, "agent agt_x of a linked node", core.ProcessPeerOwnerLabel(agent))
 }
 
 // The peer view of a run is an allowlist: a field it does not list, now or

@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -594,7 +595,7 @@ func applyCrossHarnessMorphUnderLaunchLock(agentID, convID string, pending db.Ag
 	if err := db.SetConvIndexArchived(convID, true); err != nil {
 		slog.Debug("morph: archive source conversation", "conv", short8(convID), "error", err)
 	}
-	recordConvLosses(newConv, storedConvLosses(convID), res.Report)
+	recordConvLosses(newConv, core.StoredConvLosses(convID), res.Report)
 	out := morphOutcome{result: "morphed", status: http.StatusOK, convID: newConv, history: res.Report}
 	if live == nil {
 		out.detail = "the agent is offline; it resumes as " + dst.Name + " when it is next woken"

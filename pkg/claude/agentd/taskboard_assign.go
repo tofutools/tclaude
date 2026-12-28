@@ -72,29 +72,6 @@ func requireTaskboardAssigneeAction(w http.ResponseWriter, r *http.Request, g *d
 	return ok
 }
 
-// activeGroupMember returns the agent's live conv when agentID is an active,
-// non-retired member of g, "" otherwise.
-func activeGroupMember(g *db.AgentGroup, agentID string) string {
-	if g == nil || g.IsArchived() || agentID == "" {
-		return ""
-	}
-	members, err := db.ListAgentGroupMembers(g.ID)
-	if err != nil {
-		return ""
-	}
-	for _, m := range members {
-		id, err := db.AgentIDForConv(m.ConvID)
-		if err != nil || id != agentID {
-			continue
-		}
-		if state, err := db.AgentState(m.ConvID); err != nil || state == db.AgentStateRetired {
-			return ""
-		}
-		return m.ConvID
-	}
-	return ""
-}
-
 // resolveTaskboardMember resolves a selector (name, agent id, conv id or
 // prefix) to an active member of g.
 func resolveTaskboardMember(g *db.AgentGroup, selector string) (agentID, conv string, err error) {
@@ -115,7 +92,7 @@ func resolveTaskboardMember(g *db.AgentGroup, selector string) (agentID, conv st
 				continue
 			}
 			id, _ := db.AgentIDForConv(m.ConvID)
-			c := activeGroupMember(g, id)
+			c := core.ActiveGroupMember(g, id)
 			if c == "" || id == agentID {
 				continue
 			}
@@ -136,7 +113,7 @@ func resolveTaskboardMember(g *db.AgentGroup, selector string) (agentID, conv st
 	if agentID == "" {
 		return "", "", notMember()
 	}
-	if conv = activeGroupMember(g, agentID); conv == "" {
+	if conv = core.ActiveGroupMember(g, agentID); conv == "" {
 		return "", "", notMember()
 	}
 	return agentID, conv, nil
@@ -224,7 +201,7 @@ func taskboardWithNote(r *http.Request, by, note, message string) string {
 	}
 	banner := ""
 	if author := taskboardPeerAuthor(r); author != "" {
-		banner = peerFollowUpBanner(author)
+		banner = core.PeerFollowUpBanner(author)
 	}
 	return fmt.Sprintf("%s%s writes:\n\n%s\n\n---\n%s", banner, by, note, message)
 }
@@ -311,7 +288,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	}
 	take := self != "" && target == self
 	if take {
-		if activeGroupMember(g, self) == "" {
+		if core.ActiveGroupMember(g, self) == "" {
 			writeError(w, http.StatusConflict, "not_member", "only an active member of "+g.Name+" takes its tasks")
 			return
 		}
@@ -388,7 +365,7 @@ func handleTaskboardAssign(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		if !take && before != "" {
 			gone = newTaskboardNotice(r, g, t, boardopts.EventUnassigned)
 			gone.told = n.told
-			if conv := activeGroupMember(g, before); conv != "" {
+			if conv := core.ActiveGroupMember(g, before); conv != "" {
 				gone.mail(boardopts.RecipientAssignee, before, conv, taskboardSubject(g, out, "reassigned by "+by),
 					taskboardLinked(g, out, fmt.Sprintf("Task %s %q in %s was reassigned by %s. You no longer hold it.\n", out.ID, out.Title, g.Name, by)))
 			}
@@ -467,7 +444,7 @@ func handleTaskboardUnassign(w http.ResponseWriter, r *http.Request, t *db.Group
 	what := "released by " + taskboardAgentLabel(t.AssigneeID)
 	if !release {
 		what = fmt.Sprintf("taken back from %s by %s", taskboardAgentLabel(t.AssigneeID), by)
-		if conv := activeGroupMember(g, t.AssigneeID); conv != "" {
+		if conv := core.ActiveGroupMember(g, t.AssigneeID); conv != "" {
 			n.mail(boardopts.RecipientAssignee, t.AssigneeID, conv, taskboardSubject(g, out, "unassigned by "+by),
 				taskboardLinked(g, out, fmt.Sprintf("Task %s %q in %s was taken back by %s. You no longer hold it.\n", out.ID, out.Title, g.Name, by)))
 		}
@@ -493,7 +470,7 @@ func handleTaskboardReport(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 		writeError(w, http.StatusBadRequest, "invalid_arg", "only the assignee reports; close a task with done")
 		return
 	}
-	if t.AssigneeID == self && activeGroupMember(g, self) == "" {
+	if t.AssigneeID == self && core.ActiveGroupMember(g, self) == "" {
 		setAuditDetail(r, "refused: not a member, "+t.ID)
 		writeError(w, http.StatusConflict, "not_member", "you are no longer an active member of "+g.Name)
 		return
@@ -593,7 +570,7 @@ func handleTaskboardMine(w http.ResponseWriter, r *http.Request) {
 		ok, seen := readable[a.GroupName]
 		if !seen {
 			g, err := db.GetAgentGroupByName(a.GroupName)
-			ok = err == nil && g != nil && activeGroupMember(g, self) != "" && agentReadsTaskboard(r, conv, g)
+			ok = err == nil && g != nil && core.ActiveGroupMember(g, self) != "" && agentReadsTaskboard(r, conv, g)
 			readable[a.GroupName] = ok
 		}
 		if !ok {

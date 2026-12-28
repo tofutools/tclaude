@@ -26,6 +26,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/managedinstructions"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -342,7 +343,7 @@ func cloneSpawnOnce(p cloneSpawnParams) (spawned cloneSpawnResult, cerr *cloneSp
 		arrival.Source.Paths.Branch, _ = arrivalGit(probeCtx, relaunch.Cwd, "symbolic-ref", "--short", "HEAD")
 		probeCancel()
 		arrival.Source.Origin = arrivalOrigin(sourceConv, relaunch.Cwd, relaunch.Model)
-		arrival.Source.Origin.Trigger = arrivalTrigger(p.HandoffFrom, sourceConv, isHumanCloneCaller(p.HandoffFrom))
+		arrival.Source.Origin.Trigger = core.ArrivalTrigger(p.HandoffFrom, sourceConv, isHumanCloneCaller(p.HandoffFrom))
 		sourceCwd, sourceErr := filepath.EvalSymlinks(relaunch.Cwd)
 		arrivalCwd, arrivalErr := filepath.EvalSymlinks(cwd)
 		if cwd != relaunch.Cwd && (sourceErr != nil || arrivalErr != nil || sourceCwd != arrivalCwd) {
@@ -2323,7 +2324,7 @@ func (co *cloneOrchestration) spawn(w http.ResponseWriter) bool {
 	co.newConv, co.newTmux, co.label, co.warn = co.spawned.NewConv, co.spawned.NewTmux, co.spawned.Label, co.spawned.Warn
 	if !co.noCopyConv {
 		// The copy is a native one, so the source's conversions are its own.
-		recordConvLosses(co.newConv, storedConvLosses(co.target), nil)
+		recordConvLosses(co.newConv, core.StoredConvLosses(co.target), nil)
 	}
 	// Take over the launch claim rather than re-claiming: releasing in
 	// cloneSpawnOnce and claiming again here would leave the new row briefly
@@ -2773,7 +2774,7 @@ func cloneHistory(sourceConv, cwd string, relaunch *durableRelaunchConfig, gitWr
 			// half-written one. OpenCode's export is a finished document.
 			records = newCompleteLinesReader(reader)
 		}
-		newConv, cleanup, err = dst.ImportReader(boundedHistoryReader{records, agentRecordLimit()}, sourceConv, cwd)
+		newConv, cleanup, err = dst.ImportReader(core.BoundedHistoryReader{Reader: records, Limit: core.AgentRecordLimit()}, sourceConv, cwd)
 	} else {
 		raw, exportErr := source.History.Export(sourceConv, sourceCwd)
 		if exportErr != nil {
@@ -2802,7 +2803,7 @@ type completeLinesReader struct {
 }
 
 func newCompleteLinesReader(r io.Reader) *completeLinesReader {
-	return &completeLinesReader{r: bufio.NewReader(r), limit: agentRecordLimit()}
+	return &completeLinesReader{r: bufio.NewReader(r), limit: core.AgentRecordLimit()}
 }
 
 func (c *completeLinesReader) Read(p []byte) (int, error) {

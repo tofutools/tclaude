@@ -8,6 +8,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // POST /v1/taskboard/tasks/{id}/reopen {"stage"?: "next"|"idea", "to"?:
@@ -60,7 +61,7 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 	self, selfConv := callerAgentID(r)
 	assignee, targetConv := db.KeepAssignee, ""
 	// A kept assignee who has left the group does not get the task back.
-	if body.To == nil && t.AssigneeID != "" && t.AssigneeID != db.OperatorAssignee && activeGroupMember(g, t.AssigneeID) == "" {
+	if body.To == nil && t.AssigneeID != "" && t.AssigneeID != db.OperatorAssignee && core.ActiveGroupMember(g, t.AssigneeID) == "" {
 		assignee = ""
 	}
 	if body.To != nil {
@@ -156,13 +157,13 @@ func handleTaskboardReopen(w http.ResponseWriter, r *http.Request, t *db.GroupTa
 			}
 		}
 		if t.AssigneeID != "" && t.AssigneeID != self {
-			if conv := activeGroupMember(g, t.AssigneeID); conv != "" {
+			if conv := core.ActiveGroupMember(g, t.AssigneeID); conv != "" {
 				n.mail(boardopts.RecipientAssignee, t.AssigneeID, conv, taskboardSubject(g, out, "reopened by "+by),
 					taskboardLinked(g, out, fmt.Sprintf("Task %s %q in %s was reopened by %s and no longer assigned to you.\n", out.ID, out.Title, g.Name, by)))
 			}
 		}
 	} else if out.AssigneeID != "" && out.AssigneeID != self && out.AssigneeID != db.OperatorAssignee {
-		if conv := activeGroupMember(g, out.AssigneeID); conv != "" && !queuedFor(conv) {
+		if conv := core.ActiveGroupMember(g, out.AssigneeID); conv != "" && !queuedFor(conv) {
 			n.mail(boardopts.RecipientAssignee, out.AssigneeID, conv, taskboardSubject(g, out, "reopened by "+by),
 				taskboardLinked(g, out, fmt.Sprintf("Task %s %q in %s was reopened by %s and is yours again.\n\n%s", out.ID, out.Title, g.Name, by, taskboardBrief(g, out, by))))
 		}

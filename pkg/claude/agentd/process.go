@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Advisory process runtime (JOH-242). A template carries a declarative,
@@ -31,14 +32,6 @@ import (
 // owner-pass every group-lifecycle verb uses), and otherwise the
 // process.advance slug.
 
-// roleLabelMatches reports whether two role labels are the same, the
-// case-insensitive trimmed-equality rule the work-pattern --role routing uses
-// (messages_send.go). Extracted so the process phase-role matcher and the message
-// router share ONE rule rather than inventing a second.
-func roleLabelMatches(a, b string) bool {
-	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
-}
-
 // phaseRoleAll is the reserved phase-role token that marks every member active
 // in a phase — the same broadcast sense "all" carries as a work-pattern
 // send_to target and the reason "all" is a reserved role name.
@@ -51,10 +44,10 @@ const phaseRoleAll = "all"
 // case-insensitively.
 func phaseActiveForRole(phaseRoles []string, memberRole string) bool {
 	for _, r := range phaseRoles {
-		if roleLabelMatches(r, phaseRoleAll) {
+		if core.RoleLabelMatches(r, phaseRoleAll) {
 			return true
 		}
-		if memberRole != "" && roleLabelMatches(r, memberRole) {
+		if memberRole != "" && core.RoleLabelMatches(r, memberRole) {
 			return true
 		}
 	}
@@ -337,7 +330,7 @@ func handleGroupProcessAdvance(w http.ResponseWriter, r *http.Request, g *db.Age
 func resolveAdvanceTarget(st *db.GroupProcessState, to string) (db.ProcessPhase, *spawnFailure) {
 	if to != "" {
 		for _, ph := range st.Process {
-			if roleLabelMatches(ph.Name, to) {
+			if core.RoleLabelMatches(ph.Name, to) {
 				return ph, nil
 			}
 		}

@@ -7,6 +7,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The operator as an assignee (tcl-p4t78f, docs/taskboard.md). "operator"
@@ -145,7 +146,7 @@ func mailTaskboardWaiters(r *http.Request, g *db.AgentGroup, t *db.GroupTask, st
 		}
 		fmt.Fprintf(&b, "Read the activity: tclaude agent taskboard activity %s\n", t.ID)
 		subject := taskboardSubject(g, d, what+": "+t.ID+" is "+map[bool]string{true: "done", false: "dropped"}[status == db.GroupTaskDone])
-		n.mail(boardopts.RecipientAssignee, d.AssigneeID, activeGroupMember(g, d.AssigneeID), subject, taskboardLinked(g, d, b.String()))
+		n.mail(boardopts.RecipientAssignee, d.AssigneeID, core.ActiveGroupMember(g, d.AssigneeID), subject, taskboardLinked(g, d, b.String()))
 		n.others(fmt.Sprintf("%s: %s %q was %s by %s", what, t.ID, t.Title, how, by), "", boardopts.RecipientAssignee)
 	}
 }

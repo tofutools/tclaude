@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/restorehold"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // cronTickInterval is how often the scheduler checks for due jobs.
@@ -165,7 +166,7 @@ func fireCronSpawn(j *db.AgentCronJob, runID int64, now time.Time) (string, stri
 	}
 	ownerConv, err := cronSpawnOwnerConv(j)
 	if err != nil {
-		announceOwnerRefusal(managedRefusalSource{Key: cronRefusalKey(j.ID), Label: cronRefusalLabel(j.Name)}, j.OwnerAgent, err)
+		announceOwnerRefusal(core.ManagedRefusalSource{Key: cronRefusalKey(j.ID), Label: cronRefusalLabel(j.Name)}, j.OwnerAgent, err)
 		return "permission_denied", err.Error(), 0, ""
 	}
 	active, err := db.ListActiveCronWorkers(j.ID)

@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 )
@@ -226,12 +227,12 @@ func sweepProcessWaitingCards() {
 
 // answerProcessWaitingCard carries out the operator's pick on a card: the
 // step's choice, through the decide path, as the operator.
-func answerProcessWaitingCard(orig *db.HumanMessage, card db.ProcessWaitingCard, decision string, body humanMessageReply) (map[string]any, *humanReplyFailure) {
+func answerProcessWaitingCard(orig *db.HumanMessage, card db.ProcessWaitingCard, decision string, body core.HumanMessageReply) (map[string]any, *core.HumanReplyFailure) {
 	if decision == "" {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "pick one of the card's choices; a note goes with the pick")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "pick one of the card's choices; a note goes with the pick")
 	}
 	if body.AttachmentToken != "" {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "attachments are not supported for process decisions")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "attachments are not supported for process decisions")
 	}
 	// Under the reconcile lock, so a settle elsewhere cannot close the card
 	// between this pick's claim and its release.
@@ -241,11 +242,11 @@ func answerProcessWaitingCard(orig *db.HumanMessage, card db.ProcessWaitingCard,
 		card = current
 	}
 	if card.Closed {
-		return nil, replyFail(http.StatusConflict, "decided", "this step no longer waits on you")
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this step no longer waits on you")
 	}
 	view, err := loadProcessRunView(card.RunID)
 	if err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "load run: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "load run: "+err.Error())
 	}
 	var entry *processRunDecisionView
 	for i, d := range view.AwaitingDecisions {
@@ -256,25 +257,25 @@ func answerProcessWaitingCard(orig *db.HumanMessage, card db.ProcessWaitingCard,
 	}
 	index := body.Choice - 1
 	if entry == nil || view.Status != engine.RunRunning {
-		return nil, replyFail(http.StatusConflict, "decided", "this step no longer waits on you")
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this step no longer waits on you")
 	}
 	if index < 0 || index >= len(entry.Verdicts) || processPersonChoiceLabel(card.Kind, entry.Verdicts[index]) != decision {
-		return nil, replyFail(http.StatusConflict, "stale", "this step's choices changed; open the run to finish it")
+		return nil, core.ReplyFail(http.StatusConflict, "stale", "this step's choices changed; open the run to finish it")
 	}
 	verdict := entry.Verdicts[index]
 	if card.Kind == processAwaitingTask && len(entry.Outputs) > 0 && slices.Contains(entry.Passing, verdict) &&
 		(len(entry.Outputs) > 1 || strings.TrimSpace(body.Body) == "") {
-		return nil, replyFail(http.StatusConflict, "needs_outputs",
+		return nil, core.ReplyFail(http.StatusConflict, "needs_outputs",
 			fmt.Sprintf("finishing this step as %s fills in %s: do that in the run view", decision, strings.Join(entry.Outputs, ", ")))
 	}
 	claimed, err := db.DecideHumanMessage(orig.ID, decision)
 	if err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
 	}
 	if !claimed {
-		return nil, replyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
 	}
-	if _, err := processRuns.submit(card.RunID, processOwnerOperator, processRunInput{
+	if _, err := processRuns.submit(card.RunID, core.ProcessOwnerOperator, processRunInput{
 		decision: &executor.DecisionInput{
 			NodeID: card.NodeID, Verdict: verdict, Evidence: body.Body,
 			Attempt: entry.Attempt, CurrentWindow: entry.Attempt == 0,
@@ -282,7 +283,7 @@ func answerProcessWaitingCard(orig *db.HumanMessage, card db.ProcessWaitingCard,
 		if uerr := db.UndecideHumanMessage(orig.ID); uerr != nil {
 			slog.Warn("process waiting cards: release a failed pick", "id", orig.ID, "error", uerr)
 		}
-		return nil, replyFail(http.StatusConflict, "process_decide", err.Error())
+		return nil, core.ReplyFail(http.StatusConflict, "process_decide", err.Error())
 	}
 	if _, err := db.CloseProcessWaitingCard(card); err != nil {
 		slog.Warn("process waiting cards: close answered", "id", orig.ID, "error", err)

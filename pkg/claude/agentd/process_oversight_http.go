@@ -11,6 +11,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The oversight endpoints:
@@ -358,7 +359,7 @@ func closeProcessConcernCard(c db.ProcessRunConcern, actor string) {
 		return
 	}
 	by := db.HumanDismissedByAgent
-	if actor == processOwnerOperator {
+	if actor == core.ProcessOwnerOperator {
 		by = db.HumanDismissedByOperator
 	}
 	if _, err := db.DismissHumanMessage(c.HumanMessageID, by, "settled by "+processActorName(actor)); err == nil {
@@ -452,8 +453,8 @@ func processOverseerRefOf(selector string) (string, error) {
 	switch strings.ToLower(selector) {
 	case "", "default":
 		return "", nil
-	case "operator", "human", processOwnerOperator:
-		return processOwnerOperator, nil
+	case "operator", "human", core.ProcessOwnerOperator:
+		return core.ProcessOwnerOperator, nil
 	}
 	resolved, _, err := agentwire.ResolveSelector(selector)
 	if err != nil || resolved == nil || resolved.AgentID == "" || !activeProcessAgent(resolved.AgentID) {

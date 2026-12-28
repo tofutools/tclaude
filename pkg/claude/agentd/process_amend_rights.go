@@ -44,15 +44,15 @@ func processStepAuthor(runID, nodeID, owner string) (string, error) {
 // applies it, and why caller ("" for the operator) may not have them spawned itself, nil when
 // it may.
 func amendedWorkers(caller, runID string, definition *engine.Definition, summary engine.AmendSummary) (says string, refusal, fail *spawnFailure) {
-	scope, err := processRunScopeOf(runID)
+	scope, err := core.ProcessRunScopeOf(runID)
 	if err != nil {
 		return "", nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 	}
-	if processOwnerIsPeer(scope.Owner) {
+	if core.ProcessOwnerIsPeer(scope.Owner) {
 		return "", nil, nil // no worker is ever spawned
 	}
 	var g *db.AgentGroup
-	if scope.Kind == processScopeGroup {
+	if scope.Kind == core.ProcessScopeGroup {
 		if g, err = db.GetAgentGroupByID(scope.GroupID); err != nil {
 			return "", nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
 		}

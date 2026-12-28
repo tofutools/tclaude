@@ -33,7 +33,6 @@ import (
 	"log/slog"
 	"os"
 	"os/user"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -81,11 +80,6 @@ const (
 
 func fedRetryableCode(code string) bool {
 	return code == "agent_moving" || code == core.FedCodeRateLimited || code == fedCodeQueueFull || code == core.FedCodeInternal
-}
-
-// FederationKeyPath is where this instance's signing key lives.
-func FederationKeyPath() string {
-	return filepath.Join(config.DataDir(), "federation", "instance.key")
 }
 
 var (

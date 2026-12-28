@@ -25,18 +25,6 @@ var (
 	managedRefusalNotified = map[string]bool{}
 )
 
-// managedRefusalSource names the automation a refusal stopped.
-type managedRefusalSource struct {
-	// Key identifies the automation for the first-refusal latch, e.g.
-	// "trigger:12", "cron:3" or "process:<run id>".
-	Key string
-	// Label is how the notice names it, e.g. `trigger "pr-review"`.
-	Label     string
-	OwnerConv string
-	// Process links the operator notice to its run, when set.
-	RunID, NodeID, CommandID string
-}
-
 // managedRefusalRemedy says for a refusal that repeats on every run what can be
 // done about it, as far as its detail doesn't. repeats is false for one that can
 // pass by itself: a full group, the rate, a worker that still runs, an error.
@@ -59,7 +47,7 @@ func managedRefusalRemedy(kind string) (remedy string, repeats bool) {
 // announceManagedRefusal sends the first refusal of each reason that stays,
 // from source to its owner (when an agent owns it) and to the operator. It
 // reports whether it sent anything.
-func announceManagedRefusal(source managedRefusalSource, kind, detail string) bool {
+func announceManagedRefusal(source core.ManagedRefusalSource, kind, detail string) bool {
 	remedy, repeats := managedRefusalRemedy(kind)
 	if !repeats {
 		return false
@@ -98,7 +86,7 @@ func latchManagedRefusal(key, kind, detail string) bool {
 // announceManagedLaunchFailure tells of the first launch that failed after its
 // checks, until one succeeds. A node that has no room, or a usage limit, passes
 // by itself.
-func announceManagedLaunchFailure(source managedRefusalSource, fail *spawnFailure) bool {
+func announceManagedLaunchFailure(source core.ManagedRefusalSource, fail *spawnFailure) bool {
 	switch fail.Kind {
 	case core.FedCodeNodeBusy, "node_capacity_unknown", "usage_limit_reached":
 		return false
@@ -120,7 +108,7 @@ func (r ownerRefusal) Error() string { return string(r) }
 
 // announceOwnerRefusal is announceManagedRefusal for err, of an automation that
 // ownerAgent owns. An owner that is retired isn't told.
-func announceOwnerRefusal(source managedRefusalSource, ownerAgent string, err error) {
+func announceOwnerRefusal(source core.ManagedRefusalSource, ownerAgent string, err error) {
 	var refusal ownerRefusal
 	if !errors.As(err, &refusal) {
 		return
@@ -133,7 +121,7 @@ func announceOwnerRefusal(source managedRefusalSource, ownerAgent string, err er
 
 // sendRefusal sends a notice to the automation's owner, when an agent owns it, and to
 // the operator.
-func sendRefusal(source managedRefusalSource, subject, body string) {
+func sendRefusal(source core.ManagedRefusalSource, subject, body string) {
 	if source.OwnerConv != "" {
 		if _, err := queueAgentMessage(&db.AgentMessage{ToConv: source.OwnerConv, Subject: subject, Body: body}); err != nil {
 			slog.Warn("managed workers: refusal notice to owner not sent", "source", source.Key, "error", err)

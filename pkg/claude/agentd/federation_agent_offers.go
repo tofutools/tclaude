@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/federation/bundletransfer"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
@@ -129,7 +130,7 @@ func handleFederationShareAgent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.Manifest.Agent.Origin != nil {
-		b.Manifest.Agent.Origin.Trigger = arrivalTrigger(caller, source, human)
+		b.Manifest.Agent.Origin.Trigger = core.ArrivalTrigger(caller, source, human)
 	}
 	mailFenceToken, mailFenceAgent := "", ""
 	mailFenceQueued := false

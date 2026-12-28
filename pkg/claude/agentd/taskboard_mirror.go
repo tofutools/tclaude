@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Mirrors onto the board (tk_8b2c86f7, docs/taskboard.md): a notify-human
@@ -106,7 +106,7 @@ func humanMessageQuestion(m *db.HumanMessage) *db.GroupTaskQuestion {
 	for i, o := range m.Options {
 		opt := db.GroupTaskQuestionOption{Key: strconv.Itoa(i + 1), Label: o}
 		if len(o) > db.GroupTaskQuestionLabelMax {
-			opt.Label, opt.Description = truncateBytes(o, db.GroupTaskQuestionLabelMax-len("…"))+"…", o
+			opt.Label, opt.Description = core.TruncateBytes(o, db.GroupTaskQuestionLabelMax-len("…"))+"…", o
 		}
 		q.Options = append(q.Options, opt)
 	}
@@ -114,17 +114,6 @@ func humanMessageQuestion(m *db.HumanMessage) *db.GroupTaskQuestion {
 		q.Recommend = strconv.Itoa(m.Recommended)
 	}
 	return q
-}
-
-// truncateBytes cuts s to at most n bytes on a rune boundary.
-func truncateBytes(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	for n > 0 && !utf8.RuneStart(s[n]) {
-		n--
-	}
-	return s[:n]
 }
 
 // mirrorHumanMessage puts notify-human message id on the board when it asks
@@ -229,7 +218,7 @@ func approvalQuestion(req *approvalRequest) *db.GroupTaskQuestion {
 			Description: "grant " + req.perm + " to this agent"})
 		if req.scopeJSON != "" && isScopedAutoGrantableSlug(req.perm) {
 			opts = append(opts, db.GroupTaskQuestionOption{Key: approvalPickAlwaysScoped, Label: "Always allow, scoped",
-				Description: truncateBytes("grant "+req.perm+" for "+req.scopeDisplay, db.GroupTaskQuestionDescMax)})
+				Description: core.TruncateBytes("grant "+req.perm+" for "+req.scopeDisplay, db.GroupTaskQuestionDescMax)})
 		}
 	}
 	opts = append(opts, db.GroupTaskQuestionOption{Key: approvalPickDeny, Label: "Deny"})
@@ -354,14 +343,14 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 			return
 		}
 		choice, _ := strconv.Atoi(key)
-		if _, fail := replyHumanMessage(r.Context(), humanMessageReply{ID: id, Body: text, Choice: choice}); fail != nil {
-			switch fail.code {
+		if _, fail := replyHumanMessage(r.Context(), core.HumanMessageReply{ID: id, Body: text, Choice: choice}); fail != nil {
+			switch fail.Code {
 			case "not_found":
 				humanMessagesEnded([]int64{id}, "Deleted in Messages", mirrorActorSystem)
 			case "decided", "dismissed":
 				syncMirroredHumanMessage(id)
 			}
-			fail.write(w)
+			fail.Write(w)
 			return
 		}
 	case strings.HasPrefix(q.Source, db.GroupTaskQuestionSourceApproval):
@@ -377,7 +366,7 @@ func answerMirroredQuestion(w http.ResponseWriter, r *http.Request, g *db.AgentG
 		}
 		sent, fail := decideApproval(req, key)
 		if fail != nil {
-			fail.write(w)
+			fail.Write(w)
 			return
 		}
 		if !sent {

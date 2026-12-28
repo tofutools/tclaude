@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // process_run_scope.go binds runtime process runs to a context: none (the
@@ -114,7 +115,7 @@ func authorizeProcessRunCreate(w http.ResponseWriter, r *http.Request, request p
 // resolveProcessRunScopeGroup resolves a group name or id. resolveGroupToken
 // reports an unknown group as an error, so a miss answers 404.
 func resolveProcessRunScopeGroup(w http.ResponseWriter, ref string) (*db.AgentGroup, bool) {
-	g, err := resolveGroupToken(ref)
+	g, err := core.ResolveGroupToken(ref)
 	if err != nil || g == nil {
 		writeError(w, http.StatusNotFound, "process_run_scope_not_found", fmt.Sprintf("no group %q", ref))
 		return nil, false
@@ -155,7 +156,7 @@ func processRunListFilter(w http.ResponseWriter, r *http.Request) (db.ProcessRun
 		// A miss and a lookup failure both answer 404: resolveGroupToken
 		// reports an unknown group as an error. A numeric id is taken as-is,
 		// so a deleted group's orphaned runs stay findable.
-		g, err := resolveGroupToken(ref)
+		g, err := core.ResolveGroupToken(ref)
 		switch id, perr := strconv.ParseInt(ref, 10, 64); {
 		case err == nil && g != nil:
 			filter.GroupID = g.ID

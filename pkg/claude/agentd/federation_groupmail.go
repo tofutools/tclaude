@@ -201,7 +201,7 @@ func (rt *fedRuntime) acceptGroupMail(peer *db.FederationPeer, env *proto.Envelo
 	}
 	var convs []string
 	for _, m := range members {
-		if gp.Role != "" && !roleLabelMatches(m.Role, gp.Role) {
+		if gp.Role != "" && !core.RoleLabelMatches(m.Role, gp.Role) {
 			continue
 		}
 		agentID, _ := db.AgentIDForConv(m.ConvID)

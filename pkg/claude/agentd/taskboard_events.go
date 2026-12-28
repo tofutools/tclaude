@@ -9,6 +9,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // The board's automatic messages (docs/taskboard.md "Board options"): each
@@ -41,7 +42,7 @@ type taskboardNotice struct {
 // (assignee, assigner, creator); pass the task as it was before the change
 // when the change clears a role (an unassign).
 func newTaskboardNotice(r *http.Request, g *db.AgentGroup, t *db.GroupTask, event string) *taskboardNotice {
-	_, o, cols, err := taskboardOptions(g.ID)
+	_, o, cols, err := core.TaskboardOptions(g.ID)
 	if err != nil {
 		slog.Warn("taskboard: board options unreadable; sending the default messages", "group", g.Name, "error", err)
 	}

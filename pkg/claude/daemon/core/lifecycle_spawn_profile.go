@@ -1,7 +1,10 @@
 package core
 
 import (
+	"strings"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // SpawnOutcome is the success result of executeSpawn.
@@ -53,3 +56,14 @@ var ErrSpawnResponseWritten = &SpawnFailure{}
 
 // SpawnUnconfirmedKind is a launch that was started but not seen to come up.
 const SpawnUnconfirmedKind = "spawn_unconfirmed"
+
+// HarnessOrDefault normalizes a (possibly blank) harness name to a canonical
+// name for equality checks: a blank name means the default harness (Claude
+// Code), so "" and "claude" compare equal.
+func HarnessOrDefault(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return harness.DefaultName
+	}
+	return name
+}

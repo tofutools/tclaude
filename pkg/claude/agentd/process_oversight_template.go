@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/strictjson"
 )
@@ -88,7 +89,7 @@ func processRunTemplateOversight(runID string) processTemplateOversight {
 func processTemplateOverseer(selector string, scope db.ProcessRunScope) (processOverseer, bool) {
 	switch {
 	case selector == model.OverseerOperator:
-		return processOverseer{Ref: processOwnerOperator, Via: processOverseerViaTemplate}, true
+		return processOverseer{Ref: core.ProcessOwnerOperator, Via: processOverseerViaTemplate}, true
 	case selector == model.OverseerStarter:
 		if o, ok := processOverseerOfRef(scope.Owner, processOverseerViaTemplate); ok {
 			return o, true

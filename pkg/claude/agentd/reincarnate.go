@@ -1481,13 +1481,3 @@ func switchTmuxClientTTYs(clients []string, oldTmux, newTmux string) int {
 	}
 	return n
 }
-
-// short8 formats a conv-id for human output. Same shape as the
-// `short` helper on the agent side; duplicated here so the daemon
-// doesn't depend on the agent CLI package.
-func short8(s string) string {
-	if len(s) <= 8 {
-		return s
-	}
-	return s[:8]
-}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // Pages saved with their group (tcl-1lth8e). A page shared in a group has a
@@ -318,8 +319,8 @@ func pageGroupNow(id string) int64 {
 
 // savedClosedPages are the closed saved pages of each group, for the group's
 // Resources list next to the live ones.
-func savedClosedPages() map[int64][]processGroupPage {
-	out := map[int64][]processGroupPage{}
+func savedClosedPages() map[int64][]core.ProcessGroupPage {
+	out := map[int64][]core.ProcessGroupPage{}
 	rows, err := db.ListGroupPages()
 	if err != nil {
 		slog.Warn("pages: saved pages unavailable", "error", err)
@@ -337,7 +338,7 @@ func savedClosedPages() map[int64][]processGroupPage {
 		if live[row.ID] {
 			continue
 		}
-		v := processGroupPage{ID: row.ID, Name: row.Name, Title: row.Title, Owner: row.Owner, Kind: row.Kind,
+		v := core.ProcessGroupPage{ID: row.ID, Name: row.Name, Title: row.Title, Owner: row.Owner, Kind: row.Kind,
 			AgentsLocked: row.AgentsLocked, State: db.GroupPageClosed, ClosedReason: row.ClosedReason}
 		if !row.ClosedAt.IsZero() {
 			v.ClosedAt = row.ClosedAt.UTC().Format(time.RFC3339)

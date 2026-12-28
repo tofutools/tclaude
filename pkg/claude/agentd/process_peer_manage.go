@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -88,7 +89,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 		// A run owned by this node whose agent steps may fall back to a
 		// spawn would spawn under this node's authority at the peer's word.
 		// A peer-owned run never spawns (planProcessPerformerSpawn).
-		if !processOwnerIsPeer(run.Scope.Owner) && processRunCanSpawn(run) {
+		if !core.ProcessOwnerIsPeer(run.Scope.Owner) && processRunCanSpawn(run) {
 			writeError(w, http.StatusConflict, "process_run_spawns", "this run may spawn performers on this node's authority; only this node's operator manages it")
 			return
 		}
@@ -137,7 +138,7 @@ func servePeerProcessRunManage(w http.ResponseWriter, r *http.Request, v *peerVi
 	req.ContentLength = int64(len(body))
 	rec := httptest.NewRecorder()
 	peerDashboardMux().ServeHTTP(rec, req)
-	writeRedacted(w, rec, func(doc map[string]any) {
+	core.WriteRedacted(w, rec, func(doc map[string]any) {
 		if view, ok := doc["run"].(map[string]any); ok {
 			redactPeerRunView(view)
 		}
@@ -163,7 +164,7 @@ func peerManageBanner(body []byte, field, author string) ([]byte, error) {
 		return nil, fmt.Errorf("%s must be a string", field)
 	}
 	if strings.TrimSpace(text) != "" {
-		banner := peerFollowUpBanner(author)
+		banner := core.PeerFollowUpBanner(author)
 		if limit := processPeerManageTextLimits[field]; limit > 0 && len(banner)+len(text) > limit {
 			return nil, fmt.Errorf("%s takes at most %d bytes from a linked node: the untrusted-content banner takes the rest", field, limit-len(banner))
 		}

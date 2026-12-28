@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/strictjson"
@@ -67,7 +68,7 @@ func notifyProcessRunFailed(runID string) {
 	if told, err := db.HasHumanMessageForProcessNode(runID, failure.NodeID); err == nil && told {
 		return
 	}
-	if overseer.operator() || view.Scope.Owner == processOwnerOperator {
+	if overseer.operator() || view.Scope.Owner == core.ProcessOwnerOperator {
 		m := &db.HumanMessage{
 			FromTitle: "Process oversight", GroupName: view.Scope.Group,
 			Subject:      fmt.Sprintf("Run %s failed at %s: %s", runID, failure.NodeID, processConcernHeadline(reason)),

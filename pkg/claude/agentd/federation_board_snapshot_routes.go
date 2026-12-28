@@ -21,6 +21,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
 	"github.com/tofutools/tclaude/pkg/federation/client"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
@@ -206,14 +207,14 @@ func (a *boardItemAccess) snapshotShare(w http.ResponseWriter, r *http.Request, 
 	if len(arch.Manifest.Agents) != 1 {
 		return &boardHTTPError{400, "archive", "a board snapshot holds exactly one agent"}
 	}
-	findings, err := privacy.ScanArchive(arch, pafContextRecordLimit())
+	findings, err := privacy.ScanArchive(arch, core.PafContextRecordLimit())
 	if err != nil {
 		return &boardHTTPError{400, "archive", err.Error()}
 	}
 	if privacy.Blocking(findings) {
 		return &boardHTTPError{422, "flagged_credentials", "suspected credentials must be removed before a snapshot goes on a board: export it, run tclaude paf redact, and share the redacted file"}
 	}
-	summary, err := privacy.SummarizeForConsent(arch, pafContextRecordLimit())
+	summary, err := privacy.SummarizeForConsent(arch, core.PafContextRecordLimit())
 	if err != nil {
 		return &boardHTTPError{400, "archive", err.Error()}
 	}
@@ -635,14 +636,14 @@ func scanReceivedSnapshot(f *os.File, size int64) (*privacy.ConsentSummary, erro
 	if len(arch.Manifest.Agents) != 1 {
 		return nil, &boardHTTPError{422, "archive", "a board snapshot holds exactly one agent"}
 	}
-	findings, err := privacy.ScanArchive(arch, pafContextRecordLimit())
+	findings, err := privacy.ScanArchive(arch, core.PafContextRecordLimit())
 	if err != nil {
 		return nil, &boardHTTPError{422, "archive", err.Error()}
 	}
 	if privacy.Blocking(findings) {
 		return nil, &boardHTTPError{422, "flagged_credentials", "the received snapshot contains suspected credentials; it was not kept"}
 	}
-	summary, err := privacy.SummarizeForConsent(arch, pafContextRecordLimit())
+	summary, err := privacy.SummarizeForConsent(arch, core.PafContextRecordLimit())
 	if err != nil {
 		return nil, &boardHTTPError{422, "archive", err.Error()}
 	}

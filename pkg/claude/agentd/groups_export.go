@@ -271,7 +271,7 @@ func groupExportPAF(exp *groupexport.Export, findings []paf.Finding, allowed boo
 	}
 	opts.EarlierLosses = map[string]*paf.Losses{}
 	for _, c := range exp.Convs {
-		if l := storedConvLosses(c.ConvID); l != nil {
+		if l := core.StoredConvLosses(c.ConvID); l != nil {
 			opts.EarlierLosses[c.ConvID] = l
 		}
 	}
@@ -302,7 +302,7 @@ func scanGroupExport(exp *groupexport.Export) ([]paf.Finding, error) {
 		if name == "" {
 			name = conv.ConvID
 		}
-		if err := c.JSONLines(bytes.NewReader(conv.Content), name+" history", agentRecordLimit()); err != nil {
+		if err := c.JSONLines(bytes.NewReader(conv.Content), name+" history", core.AgentRecordLimit()); err != nil {
 			return nil, err
 		}
 	}
@@ -332,11 +332,11 @@ func (d *decodedGroupArchive) workflows() []paf.WorkflowItem {
 	return d.Archive.Manifest.Workflows
 }
 
-func (d *decodedGroupArchive) signatures() []pwfSignatureView {
+func (d *decodedGroupArchive) signatures() []core.PwfSignatureView {
 	if d.Archive == nil {
 		return nil
 	}
-	return pwfSignatureViews(d.Archive.Signatures)
+	return core.PwfSignatureViews(d.Archive.Signatures)
 }
 
 // decodeGroupArchive reads an import archive: a group PAF, verified and
@@ -521,16 +521,16 @@ type importInspection struct {
 	// stores none of them; a workflow import of the same file reviews each.
 	CarriedWorkflows []paf.WorkflowItem `json:"carried_workflows,omitempty"`
 	// Signatures are a group PAF's checked signatures.
-	Signatures    []pwfSignatureView `json:"signatures,omitempty"`
-	FormatVersion int                `json:"format_version"`
-	SchemaVersion int                `json:"schema_version,omitempty"`
-	SourceHome    string             `json:"source_home,omitempty"`
-	SourceOS      string             `json:"source_os,omitempty"`
-	ExportedAt    string             `json:"exported_at,omitempty"`
-	AgentCount    int                `json:"agent_count"`
-	MessageCount  int                `json:"message_count"`
-	ConvCount     int                `json:"conv_count"`
-	MissingConvs  int                `json:"missing_convs"`
+	Signatures    []core.PwfSignatureView `json:"signatures,omitempty"`
+	FormatVersion int                     `json:"format_version"`
+	SchemaVersion int                     `json:"schema_version,omitempty"`
+	SourceHome    string                  `json:"source_home,omitempty"`
+	SourceOS      string                  `json:"source_os,omitempty"`
+	ExportedAt    string                  `json:"exported_at,omitempty"`
+	AgentCount    int                     `json:"agent_count"`
+	MessageCount  int                     `json:"message_count"`
+	ConvCount     int                     `json:"conv_count"`
+	MissingConvs  int                     `json:"missing_convs"`
 
 	// Target + collision analysis against THIS machine.
 	TargetName      string          `json:"target_name"`
@@ -645,7 +645,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	}
 	insp.Landings = landings
 	if decoded.Archive != nil {
-		insp.Findings, err = privacy.ScanArchive(decoded.Archive, agentRecordLimit())
+		insp.Findings, err = privacy.ScanArchive(decoded.Archive, core.AgentRecordLimit())
 	} else {
 		insp.Findings, err = scanGroupExport(exp)
 	}

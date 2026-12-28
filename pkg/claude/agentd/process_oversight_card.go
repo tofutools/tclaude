@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/engine"
 	"github.com/tofutools/tclaude/pkg/claude/process/executor"
 )
@@ -115,7 +116,7 @@ func postProcessConcernCard(c db.ProcessRunConcern, why string) (int64, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s raised a concern on run %s", processActorName(c.RaisedBy), c.RunID)
 	if view.TemplateRef != "" {
-		fmt.Fprintf(&b, " (%s)", processRunTemplateID(view.TemplateRef))
+		fmt.Fprintf(&b, " (%s)", core.ProcessRunTemplateID(view.TemplateRef))
 	}
 	if c.NodeID != "" {
 		fmt.Fprintf(&b, " at step %s", c.NodeID)
@@ -153,30 +154,30 @@ func postProcessConcernCard(c db.ProcessRunConcern, why string) (int64, error) {
 }
 
 // answerProcessConcernCard carries out the operator's pick on a concern card.
-func answerProcessConcernCard(orig *db.HumanMessage, c db.ProcessRunConcern, decision string, body humanMessageReply) (map[string]any, *humanReplyFailure) {
+func answerProcessConcernCard(orig *db.HumanMessage, c db.ProcessRunConcern, decision string, body core.HumanMessageReply) (map[string]any, *core.HumanReplyFailure) {
 	if decision == "" {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "pick one of the card's choices; a note goes with the pick")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "pick one of the card's choices; a note goes with the pick")
 	}
 	if body.AttachmentToken != "" {
-		return nil, replyFail(http.StatusBadRequest, "invalid_arg", "attachments are not supported for process decisions")
+		return nil, core.ReplyFail(http.StatusBadRequest, "invalid_arg", "attachments are not supported for process decisions")
 	}
 	if !c.Open() {
-		return nil, replyFail(http.StatusConflict, "decided", "this concern was already settled")
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this concern was already settled")
 	}
 	claimed, err := db.DecideHumanMessage(orig.ID, decision)
 	if err != nil {
-		return nil, replyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
+		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "record decision: "+err.Error())
 	}
 	if !claimed {
-		return nil, replyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
+		return nil, core.ReplyFail(http.StatusConflict, "decided", "this decision has already been answered or dismissed")
 	}
 	if err := applyProcessConcernChoice(c, decision, body.Body); err != nil {
 		if uerr := db.UndecideHumanMessage(orig.ID); uerr != nil {
 			slog.Warn("process oversight: release a failed pick", "id", orig.ID, "error", uerr)
 		}
-		return nil, replyFail(http.StatusConflict, "process_concern", err.Error())
+		return nil, core.ReplyFail(http.StatusConflict, "process_concern", err.Error())
 	}
-	resolved, err := db.ResolveProcessRunConcern(c.RunID, c.ID, processChoiceSlug(decision), body.Body, processOwnerOperator)
+	resolved, err := db.ResolveProcessRunConcern(c.RunID, c.ID, processChoiceSlug(decision), body.Body, core.ProcessOwnerOperator)
 	if err != nil {
 		// The pick was applied; a concurrent settlement only lost the record.
 		slog.Warn("process oversight: record the operator's pick", "run", c.RunID, "concern", c.ID, "error", err)
@@ -187,13 +188,13 @@ func answerProcessConcernCard(orig *db.HumanMessage, c db.ProcessRunConcern, dec
 		slog.Warn("process oversight: mark card read", "id", orig.ID, "error", err)
 	}
 	humanMessageAnswered(orig, body.Choice, body.Body)
-	tellProcessOverseerOfAnswer(resolved, processOwnerOperator)
+	tellProcessOverseerOfAnswer(resolved, core.ProcessOwnerOperator)
 	return map[string]any{"resolved": true, "run_id": c.RunID, "concern": c.ID, "decision": decision}, nil
 }
 
 // applyProcessConcernChoice carries out a pick on the run.
 func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) error {
-	actor := processOwnerOperator
+	actor := core.ProcessOwnerOperator
 	switch choice {
 	case processChoiceResume:
 		return resumeProcessRunFor(c.RunID, actor, db.ChangeBy{Operator: true})
@@ -205,7 +206,7 @@ func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) erro
 	case processChoiceSendBackPrefix + c.NodeID:
 		_, err := processRuns.submit(c.RunID, actor, processRunInput{back: &executor.SendBackInput{
 			NodeID: c.NodeID,
-			Note:   truncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
+			Note:   core.TruncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
 		}})
 		if err != nil {
 			return err
@@ -215,7 +216,7 @@ func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) erro
 		return resumeProcessRunFor(c.RunID, actor, db.ChangeBy{Operator: true})
 	case processChoiceCancel:
 		_, err := processRuns.submit(c.RunID, actor, processRunInput{cancel: &processRunCancelInput{
-			note: truncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
+			note: core.TruncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
 		}})
 		return err
 	case processChoiceSkip:
@@ -229,7 +230,7 @@ func applyProcessConcernChoice(c db.ProcessRunConcern, choice, note string) erro
 		}
 		_, err = processRuns.submit(c.RunID, actor, processRunInput{resolution: &executor.ResolutionInput{
 			NodeID: blocked.NodeID, Attempt: blocked.Attempt, Action: engine.ResolveSkip,
-			Note: truncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
+			Note: core.TruncateBytes(strings.TrimSpace("concern #"+fmt.Sprint(c.ID)+": "+note), executor.MaxResolutionNoteBytes),
 		}})
 		if err != nil {
 			return err

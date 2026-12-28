@@ -13,6 +13,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 )
@@ -333,7 +334,7 @@ func finishAgentCascade(ctx context.Context, agentID, by, verb string, keep bool
 	saveNote := fmt.Sprintf("cleared %s after it was %s", label, verb)
 	_, err = templatesPinnedTo(ctx, fs, matches, func(parsed *model.ParsedTemplate, steps []agentPinnedStep) {
 		id := parsed.Template.ID
-		if actor != "human:operator" && db.GroupResourceLocked(resourceKindProcess, id) {
+		if actor != "human:operator" && db.GroupResourceLocked(core.ResourceKindProcess, id) {
 			out.Warnings = append(out.Warnings, "template "+id+" is locked by the operator; its steps still name the agent")
 			return
 		}

@@ -16,6 +16,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -43,7 +44,7 @@ func handleGroupResume(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 		return
 	}
 	for _, member := range members {
-		online, _ := convLiveStatus(member.ConvID, alive)
+		online, _ := core.ConvLiveStatus(member.ConvID, alive)
 		if member.ConvID != "" && !online && !db.IsExternalStewardConv(member.ConvID) {
 			affected = append(affected, member.ConvID)
 			selected[member.ConvID] = true

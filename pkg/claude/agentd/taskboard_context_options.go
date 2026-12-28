@@ -3,6 +3,7 @@ package agentd
 import (
 	"github.com/tofutools/tclaude/pkg/claude/common/boardopts"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 )
 
 // taskboardContextOptions is the part of a board's options its section in
@@ -52,7 +53,7 @@ type taskboardContextLane struct {
 // live are the board's live tasks, which the limited lanes are counted
 // from.
 func taskboardContextOptionsOf(g *db.AgentGroup, globals boardopts.Globals, live []*db.GroupTask) (*taskboardContextOptions, error) {
-	row, o, cols, err := taskboardOptions(g.ID)
+	row, o, cols, err := core.TaskboardOptions(g.ID)
 	if err != nil {
 		return nil, err
 	}

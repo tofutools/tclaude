@@ -20,10 +20,10 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/conv"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/startupctx"
-	"github.com/tofutools/tclaude/pkg/federation/proto"
 )
 
 // Mutating endpoints for the dashboard. These live on the loopback
@@ -1297,7 +1297,7 @@ func dashboardReincarnateAgent(w http.ResponseWriter, r *http.Request, convID st
 		if _, ok := peerActionGate(w, r, a, PermAgentReincarnate, convID, ActionContext{}); !ok {
 			return
 		}
-		dashboardAskSelfReincarnate(w, convID, "", peerRequesterLabel(a.peer))
+		dashboardAskSelfReincarnate(w, convID, "", core.PeerRequesterLabel(a.peer))
 		return
 	}
 	switch mode {
@@ -1531,16 +1531,6 @@ func refusePeerFollowUp(w http.ResponseWriter, r *http.Request) bool {
 	}
 	r.Body, r.ContentLength = io.NopCloser(bytes.NewReader(raw)), int64(len(raw))
 	return true
-}
-
-// peerRequesterLabel names a linked node in text this node writes to one of
-// its agents.
-func peerRequesterLabel(instanceID string) string {
-	p, err := db.GetFederationPeer(instanceID)
-	if err != nil || p == nil {
-		return "a linked node"
-	}
-	return "linked node " + proto.SafeName(peerDisplay(p), false)
 }
 
 // peerForwarded reports a request a peer node relayed in, under any trust:

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/paf"
@@ -80,7 +81,7 @@ func resilienceRecover(w http.ResponseWriter, r *http.Request, op string) error 
 	if ag, ok := arch.Agent(arch.Manifest.Agents[0]); !ok || (ag.ID != "" && ag.ID != h.SourceAgent) {
 		return &boardHTTPError{422, "provenance", "the held snapshot is not of agent " + h.SourceAgent}
 	}
-	summary, err := privacy.SummarizeForConsent(arch, pafContextRecordLimit())
+	summary, err := privacy.SummarizeForConsent(arch, core.PafContextRecordLimit())
 	if err != nil {
 		return &boardHTTPError{422, "archive", err.Error()}
 	}

@@ -165,7 +165,7 @@ func checkTaskboardLimit(w http.ResponseWriter, r *http.Request, g *db.AgentGrou
 	if lane == "" {
 		return nil, true
 	}
-	_, o, cols, err := taskboardOptions(g.ID)
+	_, o, cols, err := core.TaskboardOptions(g.ID)
 	if err != nil {
 		slog.Warn("taskboard: board options unreadable; no limits", "group", g.Name, "error", err)
 		return nil, true
@@ -395,7 +395,7 @@ func taskboardQueuePositions(groupID int64, queue []*db.GroupTask) map[string]in
 		return nil
 	}
 	per := false
-	if _, o, cols, err := taskboardOptions(groupID); err == nil {
+	if _, o, cols, err := core.TaskboardOptions(groupID); err == nil {
 		per = boardopts.Resolve(o, taskboardOptionsGlobals(), cols).Limits.PerAssignee()
 	}
 	type line struct{ lane, assignee string }
@@ -439,7 +439,7 @@ func taskboardFillLanes(g *db.AgentGroup) {
 	if err != nil || len(queue) == 0 {
 		return
 	}
-	_, o, cols, err := taskboardOptions(g.ID)
+	_, o, cols, err := core.TaskboardOptions(g.ID)
 	if err != nil {
 		return
 	}
@@ -529,7 +529,7 @@ func taskboardLetIn(g *db.AgentGroup, t *db.GroupTask, lane string) bool {
 	// Started for its assignee: the brief, as a start by someone else.
 	what := "a slot freed in " + label
 	n := newTaskboardNotice(nil, g, out, boardopts.EventStarted)
-	if conv := activeGroupMember(g, out.AssigneeID); conv != "" {
+	if conv := core.ActiveGroupMember(g, out.AssigneeID); conv != "" {
 		n.mail(boardopts.RecipientAssignee, out.AssigneeID, conv, taskboardSubject(g, out, "started for you: "+what),
 			taskboardLinked(g, out, taskboardBrief(g, out, "the board ("+what+")")))
 	}
