@@ -57,3 +57,21 @@ func TestVibeSpawn_AutoApproveNeedsHumanAllowance(t *testing.T) {
 	got, _ := f.World.SpawnApproval(resp.ConvID)
 	assert.Equal(t, harness.VibeApprovalAutoApprove, got)
 }
+
+// Morphing a running Vibe agent to auto-approve is a new decision about an
+// unconfined pane, so it meets spawn's sandbox rule rather than riding the
+// morph's relaunch as a continuation. A narrower posture is not affected.
+func TestVibeMorph_AutoApproveNeedsTclaudesSandbox(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("crew")
+	resp := f.AsHuman().SpawnWith("crew", map[string]any{"name": "mistral", "harness": "vibe"})
+	require.Equalf(t, http.StatusOK, resp.Code, "body=%s", resp.Raw)
+	agentID := resp.AgentID
+
+	rec := f.AsHuman().Morph(agentID, map[string]any{"approval": "auto-approve", "dry_run": true})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "unconfined_approval")
+
+	rec = f.AsHuman().Morph(agentID, map[string]any{"approval": "ask", "dry_run": true})
+	assert.NotEqual(t, http.StatusForbidden, rec.Code, rec.Body.String())
+}

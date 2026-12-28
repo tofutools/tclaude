@@ -1121,7 +1121,8 @@ in a tmux pane. Support is at the minimum bar from
   - `auto-approve`: every tool call runs with no prompt. Vibe has no sandbox
     of its own, so this launches only inside tclaude's sandbox or with the
     human's "Allow launch with unenforced rules"; Vibe itself refuses it
-    when `enable_auto_approve` is false in its config.
+    when `enable_auto_approve` is false in its config. Switching to it on a
+    resume or a morph is a new choice and meets the same rule.
   - `accept-edits`: file writes and edits run unattended; everything else
     asks.
   - `ask`: every tool call that is not read-only asks.

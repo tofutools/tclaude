@@ -131,6 +131,19 @@ func cloneRelaunchProfile(p *db.AgentRelaunchProfile) (db.AgentRelaunchProfile, 
 	return out, err
 }
 
+// morphApprovalConfinementFailure applies spawn's rule that a confined-only
+// approval posture (Vibe auto-approve, pi auto) needs tclaude's sandbox. A
+// morph relaunches as a continuation, which session new does not re-check, so
+// the morph is where a newly chosen posture meets the rule. A morph carries no
+// "Allow launch with unenforced rules": an unconfined agent gets such a
+// posture only from a fresh spawn where the human ticks it.
+func morphApprovalConfinementFailure(h *harness.Harness, approval string, implementation sandboxpolicy.Implementation) *spawnFailure {
+	if err := session.RequireConfinementForApproval(h, approval, implementation.UsesTclaudeLayer(), false, false); err != nil {
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "unconfined_approval", Msg: err.Error()}
+	}
+	return nil
+}
+
 func crossMorphFailure(status int, kind, msg string) *spawnFailure {
 	return &spawnFailure{Status: status, Kind: kind, Msg: msg}
 }
@@ -220,6 +233,9 @@ func planCrossHarnessMorph(convID string, dst *harness.Harness, target db.AgentM
 	}
 	dstMode, fail := resolveLaunchHarnessBuiltinMode(dst, requestedMode, string(implementation))
 	if fail != nil {
+		return nil, fail
+	}
+	if fail := morphApprovalConfinementFailure(dst, *target.Approval, implementation); fail != nil {
 		return nil, fail
 	}
 	if fail := sandboxImplementationPostureFailure(dst.Name, string(implementation)); fail != nil {
