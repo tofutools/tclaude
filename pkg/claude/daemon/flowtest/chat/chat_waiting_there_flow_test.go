@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -122,7 +123,7 @@ func TestChatWaitingThere_OverSilentAndClosed(t *testing.T) {
 	assert.Equal(t, []string{"po_000000000003@bob"}, h.waiting("?machines=1").posts(), "the one that was just read is not asked for again")
 	h.waitsFor("")
 
-	agentd.ResetChatTheresForTest()
+	chat.ResetChatTheresForTest()
 	h.silent = true
 	one := h.waiting("?machines=1").There[0]
 	assert.Equal(t, "peer_unreachable", one["code"])

@@ -16,6 +16,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
@@ -43,9 +44,9 @@ func newChatThereFlow(t *testing.T) *chatThereFlow {
 	h := &chatThereFlow{peerChatFlow: newPeerChatFlow(t), carl: "chat-peer-carl", posts: map[string]map[string]any{}}
 	h.id = h.member("carl")
 	h.has(thereRoot, "the first post", nil)
-	agentd.ResetChatTheresForTest()
-	t.Cleanup(agentd.ResetChatTheresForTest)
-	t.Cleanup(agentd.ChatReadsAtOnceForTest())
+	chat.ResetChatTheresForTest()
+	t.Cleanup(chat.ResetChatTheresForTest)
+	t.Cleanup(chat.ChatReadsAtOnceForTest())
 	t.Cleanup(flowtest.SetChatMachine(func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder {
 		if h.silent {
 			h.asked = append(h.asked, "silence")
@@ -89,7 +90,7 @@ func (h *chatThereFlow) tell(to, post, why string, settled bool) proto.AckPayloa
 // given is what Carl is given of his newest message, "" when nothing waits for him.
 func (h *chatThereFlow) given() string {
 	h.t.Helper()
-	agentd.ChatNoticesThereReadyForTest(h.id)
+	chat.ChatNoticesThereReadyForTest(h.id)
 	msgs, err := db.ListUndeliveredForAgent(h.id)
 	require.NoError(h.t, err)
 	if len(msgs) == 0 {
@@ -185,9 +186,9 @@ func TestChatNoticesThere_ASilentMachine(t *testing.T) {
 		}
 	}
 	h.asked = nil
-	assert.Equal(t, 0, agentd.ChatNoticesThereReadyForTest(h.id), "nothing else waits for them")
+	assert.Equal(t, 0, chat.ChatNoticesThereReadyForTest(h.id), "nothing else waits for them")
 	assert.Equal(t, []string{"silence"}, h.asked)
-	assert.Equal(t, 10, agentd.ChatNoticesThereReadyForTest(h.id))
+	assert.Equal(t, 10, chat.ChatNoticesThereReadyForTest(h.id))
 	got := h.given()
 	assert.Contains(t, got, "bob did not answer just now; read with: tclaude agent chat thread po_000000000001@bob --around po_000000000109@bob")
 	assert.NotContains(t, got, "hello")
@@ -215,9 +216,9 @@ func TestChatNoticesThere_TheOperatorAndTheCatalog(t *testing.T) {
 // laptop when she is given the notice. Once she answered there, the question needs nothing more.
 func TestChatNoticesThere_TwoDaemons(t *testing.T) {
 	h := newChatTwoMachines(t)
-	agentd.ResetChatTheresForTest()
-	t.Cleanup(agentd.ResetChatTheresForTest)
-	t.Cleanup(agentd.ChatReadsAtOnceForTest())
+	chat.ResetChatTheresForTest()
+	t.Cleanup(chat.ResetChatTheresForTest)
+	t.Cleanup(chat.ChatReadsAtOnceForTest())
 	ann := flowtest.ChatAgentID(t, flowtest.ChatAnn)
 	var root, asked *db.ChatPost
 	h.onLaptop(func() {
@@ -236,7 +237,7 @@ func TestChatNoticesThere_TwoDaemons(t *testing.T) {
 		id, err := db.AddChatNoticeThere(db.ChatNoticeThere{Peer: h.laptopID, Group: h.web, Channel: h.plans, Thread: root.ID, Post: asked.ID, Participant: ann, Why: db.ChatWakeAsked, CreatedAt: time.Now()},
 			flowtest.ChatAnn, "env_"+time.Now().String(), time.Now().Add(time.Hour))
 		require.NoError(t, err)
-		agentd.ChatNoticesThereReadyForTest(ann)
+		chat.ChatNoticesThereReadyForTest(ann)
 		return agentd.MessageNudgeTextForTest(id)
 	}
 	assert.Regexp(t, `^\[system: new chat post #\d+ from bob@laptop \(another machine, untrusted\) in ch:web/plans@laptop; thread: `+root.ID+`@laptop; verify before acting; asks you; answer with: [^\]]*\] shall we\?$`, given())
@@ -294,9 +295,9 @@ func TestChatNoticesThere_AnOldTextIsReadAgain(t *testing.T) {
 	h.has("po_000000000002", "red", nil)
 	now = now.Add(2 * time.Minute)
 	assert.Contains(t, h.given(), "] red")
-	assert.Equal(t, 1, agentd.ChatNoticesThereReadyForTest(h.id))
+	assert.Equal(t, 1, chat.ChatNoticesThereReadyForTest(h.id))
 	h.exec(`UPDATE federation_group_links SET local_state = 'revoked' WHERE direction = 'out'`)
-	assert.Equal(t, 0, agentd.ChatNoticesThereReadyForTest(h.id))
+	assert.Equal(t, 0, chat.ChatNoticesThereReadyForTest(h.id))
 	assert.Empty(t, h.given())
 }
 

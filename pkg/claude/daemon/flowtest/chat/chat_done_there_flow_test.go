@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -50,7 +51,7 @@ func TestChatDoneThere_WhoMay(t *testing.T) {
 	machine := h.fh.Peer.Id.ID()
 	ours := h.post(h.plans, "", "of the operator here")
 	for who, as := range map[string]http.Handler{"operator": h.operator, "agent": h.agent} {
-		agentd.ResetChatPeerLimitsForTest()
+		chat.ResetChatPeerLimitsForTest()
 		for _, body := range []map[string]any{{"done": true}, {"done": true, "body": "done"}, {"done": false, "body": "no"}} {
 			body["thread"] = ours.ID
 			rec := h.set(as, body)
@@ -74,7 +75,7 @@ func TestChatDoneThere_WhoMay(t *testing.T) {
 		rec = h.set(as, map[string]any{"thread": ours.ID, "done": true, "confirm": true})
 		assert.Equal(t, http.StatusForbidden, rec.Code, "nobody confirms their own: %s", rec.Body.String())
 	}
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	asked, _, err := db.AddChatPost(db.NewChatPost{ChannelID: h.plans.ID, ReplyTo: ours.ID, Author: db.ChatOperator, AuthorName: db.ChatOperator, Body: "ann?",
 		WaitsFor: db.ChatElsewhere{Machine: machine, Agent: "agt_ann"}.String()})
 	require.NoError(t, err)

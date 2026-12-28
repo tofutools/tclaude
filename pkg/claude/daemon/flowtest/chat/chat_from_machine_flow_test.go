@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -40,7 +41,7 @@ func newChatTwoMachines(t *testing.T) *chatTwoMachines {
 	h := &chatTwoMachines{ChatFlow: flowtest.NewChatFlow(t)}
 	agentd.ResetFederationForTest()
 	t.Cleanup(agentd.ResetFederationForTest)
-	agentd.ResetChatPeerLimitsForTest()
+	chat.ResetChatPeerLimitsForTest()
 	h.here, h.there = h.F.World.HomeDir, testutil.CanonicalTempDir(t)
 	h.laptopID, h.desktopID = flowtest.LinkedMachine(t, "laptop", "bobs-box"), agentd.FederationInstanceIDForTest()
 	key := agentd.FederationPublicKeyForTest()
@@ -61,7 +62,7 @@ func newChatTwoMachines(t *testing.T) *chatTwoMachines {
 		h.plans = h.Create("", "web", "plans")
 	})
 	h.link(alpha.ID, h.laptopID, "out", h.web, "web")
-	t.Cleanup(agentd.ChatSharedUncountedForTest()) // onLaptop waits for what is in the background
+	t.Cleanup(chat.ChatSharedUncountedForTest()) // onLaptop waits for what is in the background
 	t.Cleanup(flowtest.SetChatMachine(func(peer string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
 		if peer != h.laptopID {
 			return nil

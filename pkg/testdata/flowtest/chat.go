@@ -26,6 +26,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -1678,5 +1679,5 @@ func (h *ChatFlow) MayStart(conv string) {
 
 // SetChatMachine puts answer behind every linked machine. as is nil for the operator.
 func SetChatMachine(answer func(peer string, as *proto.PeerViewAgent, r *http.Request) *httptest.ResponseRecorder) (restore func()) {
-	return agentd.SetChatMachineForTest(agentd.PeerViewPrincipalForTest, answer)
+	return chat.SetChatMachineForTest(agentd.PeerViewPrincipalForTest, answer)
 }
