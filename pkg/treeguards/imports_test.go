@@ -46,6 +46,11 @@ var importRules = []importRule{
 		why:   "it's the top of the daemon: only the programs stand above it",
 	},
 	{
+		pkg:   "pkg/claude/daemon/core",
+		users: []string{"pkg/claude/agentd", "pkg/claude/daemon/..."},
+		why:   "it's what the daemon's parts share among themselves",
+	},
+	{
 		pkg:   "pkg/claude/agentd/dashboard",
 		users: []string{"pkg/claude/daemon"},
 		why:   "every package that imports the page is compiled again after each edit of it",

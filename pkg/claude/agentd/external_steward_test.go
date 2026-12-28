@@ -9,7 +9,6 @@ import (
 	"go/token"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"os/exec"
 	"regexp"
 	"strconv"
@@ -65,14 +64,8 @@ func TestExternalSteward_OnlyClassifyReadsHumanFields(t *testing.T) {
 
 func parseAgentdSources(t *testing.T, fset *token.FileSet) map[string]*ast.File {
 	t.Helper()
-	entries, err := os.ReadDir(".")
-	require.NoError(t, err)
 	out := map[string]*ast.File{}
-	for _, entry := range entries {
-		name := entry.Name()
-		if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
-			continue
-		}
+	for _, name := range daemonSourceFiles(t) {
 		file, err := parser.ParseFile(fset, name, nil, 0)
 		require.NoError(t, err)
 		out[name] = file

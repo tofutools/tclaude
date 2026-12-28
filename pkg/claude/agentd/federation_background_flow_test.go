@@ -43,7 +43,7 @@ func requireHeldInBackground(t *testing.T, marks ...string) {
 		}
 		return false
 	})
-	require.Contains(t, held, "goBackground", "the end of a test does not wait for this goroutine")
+	require.Contains(t, held, "core.GoBackground", "the end of a test does not wait for this goroutine")
 }
 
 func TestFederation_CatalogRequestAfterEnrollmentIsBackgroundWork(t *testing.T) {
