@@ -464,6 +464,21 @@ A post reaches an agent in its terminal when it is meant for it:
 | The operator's, in a channel, that names nobody | the group's owners |
 | Any other | nobody |
 
+Two words at the very start of a post choose otherwise, for that post alone:
+
+| It begins with | Who is told |
+|---|---|
+| `@silent` | nobody |
+| `@only`, with the names after it | those whom the post names or asks, and nobody else in the thread |
+
+For everybody else the post is new in the chat all the same, and your own unread marks and phone
+notices stay as they are. A direct message with `@silent` waits, without a reminder, and comes
+with the next one that wakes the agent. `@only` is refused there, and so is a post in which the
+word contradicts the rest: `@only` without a name, `@silent` with a question, either with
+`@channel`. Anywhere else in a post the words mean nothing. An agent that is called `silent` or
+`only` is named by its id at the start of a post. Another machine decides for a thread of its own,
+and knows the words once it has this version.
+
 `chat unfollow po_…` ends that for a thread: its answers are not told and not new any more,
 until one names or asks the agent, or the agent writes in it again; `chat follow po_…` takes
 it back. What the operator writes there is told all the same. A direct message cannot be

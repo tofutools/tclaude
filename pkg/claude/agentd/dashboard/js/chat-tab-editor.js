@@ -153,7 +153,7 @@ function makeKit(cm) {
     } });
     for (const line of lines) {
       if (!words(line.from) || !/[@#_]/.test(line.raw)) continue;
-      for (const { from, to, look } of namesIn(line.raw)) {
+      for (const { from, to, look } of namesIn(line.raw, !text.slice(0, line.from).trim())) {
         if (!quiet.some(([low, high]) => line.from + from < high && line.from + to > low)) put(Decoration.mark({ class: look }), line.from + from, line.from + to);
       }
     }
@@ -166,7 +166,7 @@ function makeKit(cm) {
 // mountEditor builds a field in parent and answers something that ChatTextarea can use as it
 // uses a textarea: value, selectionStart, selectionEnd, setSelectionRange and focus; and
 // edit(text, at) and paste(text) for changes that Ctrl+Z takes back.
-//   on() gives what is wanted now: { onKeyDown, onPaste, onInput, onLook, onBlur, onSubmit(text, where it is not all that is written), sends, readOnly, attrs, namesIn }
+//   on() gives what is wanted now: { onKeyDown, onPaste, onInput, onLook, onBlur, onSubmit(text, where it is not all that is written), sends, readOnly, attrs, namesIn(line, whether it is the first) }
 export function mountEditor(parent, { doc, selection = null, placeholder = '', on }) {
   const cm = library;
   kit ||= makeKit(cm);

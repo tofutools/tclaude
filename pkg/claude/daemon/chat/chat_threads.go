@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -124,6 +125,7 @@ func chatMentions(r *http.Request, by chatseam.Caller, body string, files bool, 
 	for _, name := range out.unresolved {
 		names = append(names, strings.TrimPrefix(name, "@"))
 	}
+	_, body = agentwire.ChatWaking(body)
 	return out, checkChatSays(body, names...)
 }
 
@@ -225,6 +227,8 @@ type chatSent struct {
 	toOperator bool
 	// done: it marked its thread done.
 	done bool
+	// waking is the word that it begins with to choose whom it wakes.
+	waking string
 }
 
 // answer is what the sender learns beside the post.
@@ -250,6 +254,9 @@ func (s chatSent) answer(by chatseam.Caller) map[string]any {
 		return map[string]any{"created": s.created, "told": told}
 	}
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
+	if s.waking != "" {
+		out["waking"] = s.waking
+	}
 	if len(s.absent) > 0 {
 		out["absent"] = s.absent
 	}
@@ -410,11 +417,17 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		names[confirmer.ID] = confirmer.Name
 	}
 	if !retry && body.start == nil {
-		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID)); err != nil {
+		waking, _ := agentwire.ChatWaking(body.Body)
+		if err := checkChatWaking(waking, c, named, len(sent.unresolved)+len(sent.absent) > 0, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
-		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID); err != nil {
+		sent.waking = waking
+		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID), waking); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID, waking); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}

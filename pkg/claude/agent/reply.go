@@ -114,6 +114,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, stdout, std
 		fmt.Fprintf(stdout, "Answered in %s: #%d (%s).\n", post.where(), post.Seq, post.ID)
 		post.printNames(stdout)
 		post.printAbsent(stdout, "")
+		post.printWaking(stdout)
 		post.printOffline(stdout)
 		post.printMute(stdout)
 		post.printToldThere(stdout)

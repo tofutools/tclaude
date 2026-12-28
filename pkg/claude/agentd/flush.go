@@ -134,8 +134,21 @@ func flushAgent(agentID string) int {
 	}
 	return flushQueue(head, "agent:"+agentID,
 		func() ([]*db.AgentMessage, error) {
-			msgs, err := db.ListUndeliveredForAgent(agentID)
-			return theChat.Notices.WithoutOld(agentID, msgs, func() bool { return theChat.Notices.MayGoTo(agentID, head) }), err
+			waiting := func() ([]*db.AgentMessage, error) {
+				msgs, err := db.ListUndeliveredForAgent(agentID)
+				return theChat.Notices.WithoutOld(agentID, msgs, func() bool { return theChat.Notices.MayGoTo(agentID, head) }), err
+			}
+			msgs, err := waiting()
+			if err != nil || len(msgs) == 0 || !core.DeliverablePane(head) {
+				return msgs, err
+			}
+			// The agent is woken now, so what was sent to it without waking comes along.
+			if released, err := db.ReleaseSilentMail(agentID); err != nil {
+				slog.Warn("flush: silent mail could not be added", "error", err, "agent", agentID)
+			} else if released {
+				return waiting()
+			}
+			return msgs, nil
 		},
 		func() bool { return core.DeliverablePane(head) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })

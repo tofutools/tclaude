@@ -4,7 +4,9 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -89,6 +91,17 @@ func queueCronAgentMessage(m *db.AgentMessage, cronJobID int64) (int64, error) {
 	return id, nil
 }
 
+// withoutWaking: a message that is a direct message in the chat and begins with @silent waits for
+// the agent's next turn.
+func withoutWaking(m *db.AgentMessage) {
+	if m.Chat == nil {
+		return
+	}
+	if word, _ := agentwire.ChatWaking(m.Body); word == agentwire.ChatSilent {
+		m.NudgeCancelledAt, m.NudgeCancelReason = time.Now(), db.NudgeCancelReasonSilent
+	}
+}
+
 // queueRegularAgentMessage is the bounded entry point for human/agent
 // one-shot sends. Internal lifecycle, process, and coordination traffic keeps
 // using queueAgentMessage so queue pressure cannot break correctness. Cron has
@@ -97,6 +110,7 @@ func queueRegularAgentMessage(m *db.AgentMessage) (id int64, pending int, err er
 	if id, pending, handled, err := queueLocalHomeMail(m, nil); handled || err != nil {
 		return id, pending, err
 	}
+	withoutWaking(m)
 	id, pending, err = db.InsertAgentMessageBounded(m, core.RegularAgentMessageQueueLimit)
 	if err == nil {
 		enqueueDeliveryForConv(m.ToConv)
@@ -108,6 +122,7 @@ func queueRegularAgentMessageWithAttachments(m *db.AgentMessage, attachments []d
 	if id, pending, handled, err := queueLocalHomeMail(m, attachments); handled || err != nil {
 		return id, pending, err
 	}
+	withoutWaking(m)
 	id, pending, err = db.InsertAgentMessageWithAttachmentsBounded(m, attachments, core.RegularAgentMessageQueueLimit)
 	if err == nil {
 		enqueueDeliveryForConv(m.ToConv)

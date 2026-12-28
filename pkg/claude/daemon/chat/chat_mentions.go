@@ -484,6 +484,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		names.reads[db.ChatOperator] = chatAlong(c, in) == ""
 	}
 	everyone = sync.OnceValue(everyone)
+	_, body = agentwire.ChatWaking(body)
 	text := chatFold(agentwire.ChatWithoutCode(body))
 	prev := ' '
 	whole, elsewhere := text, (*chatNames)(nil)

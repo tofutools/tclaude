@@ -10,7 +10,7 @@ import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { askForEmojis, createSmileys, emojiChoices, emojiQuery, emojiWritten, known } from './chat-tab-emoji-text.js';
 import { loadEditor, mountEditor, readyEditor, richOnPhone } from './chat-tab-editor.js';
-import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention, bothNames } from './chat-tab-model.js';
+import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention, bothNames, wakingWord } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { refOf, refParts, RefsContext, useFound } from './chat-tab-refs.js';
 import { latelyIn } from './chat-tab-reactions.js';
@@ -21,9 +21,12 @@ import { useSteady } from './use-steady.js';
 
 const html = htm.bind(h);
 
-// namesIn is where a line names somebody or a channel, and how that looks in a post.
-function namesIn(line, people, names) {
+// namesIn is where a line names somebody or a channel, and how that looks in a post. first is the
+// line that the text begins with.
+function namesIn(line, people, names, first) {
   const found = [];
+  const word = first ? wakingWord(line) : 0;
+  if (word) found.push({ from: line.indexOf('@'), to: word, look: 'chat-mention' });
   const note = (parts, look) => {
     let at = 0;
     for (const part of parts) {
@@ -58,7 +61,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const { choices: things, late } = useFound(query?.sign === '[[' ? query.query : null, context?.find);
   const steady = useSteady(query ? `${query.sign}${query.from} ${query.query}` : null);
   const choices = !query || readOnly ? [] : query.sign === '[[' ? things : query.sign === ':' ? emojiChoices(known.value, query.query, latelyIn().all()) : query.sign === '#' ? channelChoices([...names.all.values()], names.group, query.query)
-    : mentionChoices(people, query.query, names.lately(), { group: names.group, operator: names.operator, everybody: !names.outside, steady });
+    : mentionChoices(people, query.query, names.lately(), { group: names.group, operator: names.operator, everybody: !names.outside, starts: !names.outside && !value.slice(0, query.from).trim(), direct: names.direct, steady });
   // Else a name that is typed whole, also when another one comes first.
   const whole = (textOf) => choices.findIndex((choice) => textOf(choice).toLowerCase() === query.query.toLowerCase());
   const active = marked ?? [whole(({ text }) => text.slice(1)), whole(({ name }) => name), 0].find((at) => at >= 0);
@@ -274,7 +277,7 @@ export function ChatTextarea({ id, value, onInput, people, onSubmit, label, plac
   const wants = useRef(null);
   // The command palette gives the focus back: the list of names stays.
   const onBlur = (event) => { if (event?.relatedTarget?.id !== 'palette-input') setQuery(null); };
-  wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur, onSubmit: (text = null) => { setQuery(null); instead.current = text; try { onSubmit?.(); } finally { instead.current = null; } }, sends: enterSends, readOnly, attrs, namesIn: (text) => namesIn(text, people, names) };
+  wants.current = { onKeyDown, onPaste, onInput, onLook: look, onBlur, onSubmit: (text = null) => { setQuery(null); instead.current = text; try { onSubmit?.(); } finally { instead.current = null; } }, sends: enterSends, readOnly, attrs, namesIn: (text, first) => namesIn(text, people, names, first) };
   useLayoutEffect(() => {
     const at = from.current;
     if (!drawn) {

@@ -14,7 +14,7 @@ const html = htm.bind(h);
 
 // NamesContext: all are the channels that are known, by id, and listed those that the list
 // keeps up to date; group is that of the open one;
-// operator is what the operator calls themselves, '' for nothing;
+// operator is what the operator calls themselves, '' for nothing; direct: it is a direct message;
 // load() reads the rest of the channels; lately() are the ids of who wrote or was named.
 // outside: it is a place on another machine, where nobody can name everybody at once.
 export const NO_NAMES = { all: new Map(), listed: new Map(), group: '', operator: '', load() {}, lately: () => [] };
@@ -26,10 +26,10 @@ function useById(channels) {
 }
 
 // useNames is its value. It is the same one for as long as no channel, and not the operator, has another name.
-export function useNames({ listed, channels, group = '', operator = '', load = () => {}, feeds = [] }) {
+export function useNames({ listed, channels, group = '', operator = '', direct = false, load = () => {}, feeds = [] }) {
   const all = useById(channels);
   const kept = useById(listed);
-  return useMemo(() => ({ all, listed: kept, group, operator, load, lately: () => latelyIn(feeds.flatMap((feed) => { const view = feed?.view.peek(); return view ? [view.first, ...(view.posts || [])] : []; })) }), [all, kept, group, operator, load, ...feeds]);
+  return useMemo(() => ({ all, listed: kept, group, operator, direct, load, lately: () => latelyIn(feeds.flatMap((feed) => { const view = feed?.view.peek(); return view ? [view.first, ...(view.posts || [])] : []; })) }), [all, kept, group, operator, direct, load, ...feeds]);
 }
 
 // peopleHere is whom a post in the open channel can name: its members, guests too, and

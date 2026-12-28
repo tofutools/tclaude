@@ -167,8 +167,8 @@ func chatReachesThere(id string, c *db.ChatChannel, root string) (bool, error) {
 
 // chatNoticesFor decides who on linked machines is told of a post, as chatWakes does for the
 // agents here.
-func chatNoticesFor(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask, confirm string) ([]db.ChatNotice, error) {
-	if !core.ChatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
+func chatNoticesFor(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask, confirm, waking string) ([]db.ChatNotice, error) {
+	if waking == agentwire.ChatSilent || !core.ChatMachinesOn() || c.Private || c.Kind == db.ChatDirect || c.GroupID == 0 {
 		return nil, nil
 	}
 	var out []db.ChatNotice
@@ -189,7 +189,7 @@ func chatNoticesFor(by chatseam.Caller, c *db.ChatChannel, root string, named []
 		return nil, &chatRefError{status: http.StatusConflict, code: "too_many_wakes",
 			message: fmt.Sprintf("a post reaches %d on other machines at most, and this one names more; nothing is stored, name fewer", core.FedInboundMailPerMinute)}
 	}
-	if root != "" {
+	if root != "" && waking != agentwire.ChatOnly {
 		in, err := chatElsewhereIn(c, root)
 		if err != nil {
 			return nil, err
