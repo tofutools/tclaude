@@ -54,10 +54,20 @@ func ackLaunchGate(t *testing.T) func() {
 	return func() { close(stop); <-done }
 }
 
+// standInTmux puts a tmux on PATH for the check that one is installed. It is
+// never run: every tmux call goes to the simulator.
+func standInTmux(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "tmux"), []byte("#!/bin/sh\nexit 1\n"), 0o755))
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+}
+
 // resumeFromTerminal stops conv's pane and runs `tclaude session new -d -r
 // conv` with flags as a person types them, up to the simulated tmux.
 func resumeFromTerminal(t *testing.T, f *testharness.Flow, conv string, flags ...string) {
 	t.Helper()
+	standInTmux(t)
 	for _, name := range f.World.Tmux.Sessions() {
 		f.MarkOffline(name)
 	}
