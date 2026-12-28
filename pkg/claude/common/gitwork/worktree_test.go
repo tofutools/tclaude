@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -495,36 +494,28 @@ func TestAddWorktree_honestHook(t *testing.T) {
 func TestAddWorktree_settingsWrittenMeanwhile(t *testing.T) {
 	w := newWorldWithDB(t)
 	w.write("repo/.gitattributes", "* filter=evil\n", 0o644)
-	for i := range 200 {
-		w.write(fmt.Sprintf("repo/a/%d", i), strconv.Itoa(i), 0o644)
-	}
+	w.write("repo/a/f", "f\n", 0o644)
 	w.write("repo/b/g", "g\n", 0o644)
 	w.commit()
 	w.git("sparse-checkout", "set", "a")
 	w.git("config", "--worktree", "user.name", "only here")
 	seen := filepath.Join(w.repo, ".git", "seen") // where a git of ours may write
 	evil := w.read("repo/.git/config.worktree") + "[filter \"evil\"]\n\tsmudge = touch '" + seen + "'; cat\n"
-	done, stopped := make(chan struct{}), make(chan struct{})
-	var written atomic.Int64
-	go func() {
-		defer close(stopped)
-		admin, next := filepath.Join(w.repo, ".git", "worktrees", "new"), filepath.Join(w.root, "next")
-		for {
-			select {
-			case <-done:
-				return
-			default:
-			}
-			_ = os.WriteFile(next, []byte(evil), 0o600)
-			if os.Rename(next, filepath.Join(admin, "config.worktree")) == nil { // fails until it's there
-				written.Add(1)
-			}
-		}
-	}()
+	w.write("next", evil, 0o600)
+
+	// Every git here, and every one that git starts itself, finds them there from
+	// the moment on that the worktree has a folder in the repository.
+	git, err := exec.LookPath("git")
+	require.NoError(t, err)
+	admin, written := filepath.Join(w.repo, ".git", "worktrees", "new"), filepath.Join(w.repo, ".git", "written")
+	w.write("bin/git", "#!/bin/sh\nif [ -d '"+admin+"' ]; then\n\tcp '"+filepath.Join(w.root, "next")+"' '"+admin+"/config.worktree' &&\n"+
+		"\t\tfor word; do [ \"$word\" != reset ] || echo reset > '"+written+"'; done\nfi\n"+
+		"GIT_EXEC_PATH='"+filepath.Join(w.root, "bin")+"' exec '"+git+"' \"$@\"\n", 0o755)
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", filepath.Join(w.root, "bin")+string(filepath.ListSeparator)+path)
 	added, err := AddWorktree(context.Background(), w.new("new", "main"))
-	assert.Positive(t, written.Load(), "it was there while git worked")
-	close(done)
-	<-stopped
+	t.Setenv("PATH", path)
+	assert.FileExists(t, written, "they were there before git filled the worktree")
 	require.NoError(t, err)
 	assert.NoFileExists(t, seen)
 	assert.NoDirExists(t, filepath.Join(added.Path, "b"))
