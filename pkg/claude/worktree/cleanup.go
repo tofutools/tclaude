@@ -60,8 +60,8 @@ func InspectWorktree(dir string) WorktreeStatus {
 //     the stale registration on its own gc.
 //   - root that git no longer knows as a worktree → (false, nil).
 //
-// force passes `--force`, removing the worktree even with uncommitted
-// or untracked changes — the branch and its commits are left intact,
+// force removes the worktree even with uncommitted or untracked
+// changes — the branch and its commits are left intact,
 // only the working directory goes. The main worktree is refused: a
 // non-nil error comes back rather than nuking the user's primary
 // checkout.
@@ -262,8 +262,8 @@ func removeLinkedWorktreeAt(mainPath, root, branch, expectTip string, force bool
 	return removed, deleted, brErr
 }
 
-// nothingToLose is what git asks before it removes a work tree that isn't
-// forced, without the content filters that its own look at the files runs.
+// nothingToLose refuses what git refuses to remove unforced, changes and
+// submodules, without the content filters that git's own look at the files runs.
 func nothingToLose(root string) error {
 	if _, err := os.Lstat(root); os.IsNotExist(err) {
 		return nil
@@ -282,8 +282,21 @@ func nothingToLose(root string) error {
 	if err != nil {
 		return err
 	}
+	submodules := fmt.Errorf("%s contains submodules, use --force to delete it", root)
 	if inside, err := os.ReadDir(filepath.Join(gitDir, "modules")); err == nil && len(inside) > 0 {
-		return fmt.Errorf("%s contains submodules, use --force to delete it", root)
+		return submodules
+	}
+	// Or it lies in the submodule's own folder.
+	index, err := gitIn(root, "ls-files", "--stage", "-z")
+	if err != nil {
+		return err
+	}
+	for entry := range strings.SplitSeq(index, "\x00") {
+		if about, name, _ := strings.Cut(entry, "\t"); strings.HasPrefix(about, "160000 ") {
+			if _, err := os.Lstat(filepath.Join(root, name, ".git")); err == nil {
+				return submodules
+			}
+		}
 	}
 	return nil
 }

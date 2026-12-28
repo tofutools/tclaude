@@ -344,3 +344,27 @@ func TestRemoveLinkedWorktree_RunsNoFilter(t *testing.T) {
 	require.NoError(t, err)
 	assert.NoFileExists(t, ran)
 }
+
+func TestRemoveLinkedWorktree_UnforcedKeepsASubmodule(t *testing.T) {
+	repoPath, _ := setupTestRepo(t)
+	linkedPath, err := addedPath(repoPath, "feature-submodule", "", "")
+	require.NoError(t, err)
+	// Made in place, so its repository lies in its own folder.
+	inside := filepath.Join(linkedPath, "sub")
+	require.NoError(t, os.Mkdir(inside, 0o755))
+	for _, step := range []struct {
+		dir  string
+		args []string
+	}{
+		{inside, []string{"init", "-q"}},
+		{inside, []string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one"}},
+		{linkedPath, []string{"add", "sub"}},
+		{linkedPath, []string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "sub"}},
+	} {
+		_, err := gitIn(step.dir, step.args...)
+		require.NoError(t, err)
+	}
+	_, err = RemoveLinkedWorktree(linkedPath, false)
+	require.ErrorContains(t, err, "submodules")
+	assert.DirExists(t, inside)
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -34,8 +35,10 @@ func gitRevParseDir(cwd, field string) (string, error) {
 	}
 	out, err := repogit.Ask(context.Background(), cwd, "rev-parse", "--path-format=absolute", field)
 	if err != nil {
+		// A folder that is gone or can't be entered is in no repository either.
 		var exit *exec.ExitError
-		if errors.As(err, &exit) {
+		var folder *fs.PathError
+		if errors.As(err, &exit) || errors.As(err, &folder) {
 			return "", nil
 		}
 		return "", fmt.Errorf("resolve git metadata dir for %q: %w", cwd, err)

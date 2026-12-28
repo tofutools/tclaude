@@ -345,7 +345,7 @@ func TestGHPRListArgsCannotNameARepository(t *testing.T) {
 	} {
 		t.Run(branch, func(t *testing.T) {
 			for _, rich := range []bool{true, false} {
-				args := ghPRListArgs("tofutools/tclaude", branch, rich)
+				args := ghPRListArgs("tofutools/tclaude", "", branch, rich)
 
 				// The whole argv is fixed literals except one slot. Pinning it
 				// exactly is what proves the branch is ONLY ever the value of
@@ -379,7 +379,7 @@ func TestGHPRListArgsCannotNameARepository(t *testing.T) {
 // the VALUE of --repo and nowhere else.
 func TestGHPRListArgsNamesTheRepositoryExplicitly(t *testing.T) {
 	for _, rich := range []bool{true, false} {
-		args := ghPRListArgs("tofutools/tclaude", "feature", rich)
+		args := ghPRListArgs("tofutools/tclaude", "", "feature", rich)
 		require.Len(t, args, 12, "the fixed prefix, one --json field list, and --repo <owner/repo>")
 		assert.Equal(t, []string{"pr", "list", "--head", "feature",
 			"--state", "all", "--limit", "10", "--json"}, args[:9],
@@ -454,6 +454,7 @@ func TestOwnerRepoOf(t *testing.T) {
 		"https://github.com/tofutools/tclaude.git": "tofutools/tclaude",
 		"git@github.com:tofutools/tclaude.git":     "tofutools/tclaude",
 		"https://github.com/example.com/a/b":       "", // gh would ask example.com
+		"https://github.com/name_company/tool":     "name_company/tool",
 		"https://github.com/tofutools":             "",
 		"https://github.com/-R/tclaude":            "",
 		"https://gitlab.com/tofutools/tclaude":     "",

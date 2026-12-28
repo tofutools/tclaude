@@ -90,3 +90,13 @@ func TestIsDefaultSiblingWorktree(t *testing.T) {
 		}
 	}
 }
+
+// A conversation is resumed although the folder it began in is gone.
+func TestGitDirsOfAFolderThatIsGone(t *testing.T) {
+	gone := filepath.Join(t.TempDir(), "gone")
+	for _, ask := range []func(string) (string, error){GitCommonDir, GitDir} {
+		if dir, err := ask(gone); dir != "" || err != nil {
+			t.Errorf("got %q, %v; want no repository and no error", dir, err)
+		}
+	}
+}

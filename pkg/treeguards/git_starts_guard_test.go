@@ -51,10 +51,12 @@ var gitStarts = map[string]struct {
 	"pkg/selfupdate/plan.go":            {2, "the checkout that the operator builds tclaude from"},
 	"pkg/claude/doctor/doctor.go":       {1, "only looks whether git is there"},
 
-	"pkg/claude/agentd/audit.go":            {1, "a route"},
-	"pkg/claude/harness/pi_walled_agent.go": {1, "a folder"},
-	"pkg/selfupdate/methods.go":             {1, "the tools a way to update needs"},
+	"pkg/claude/resumeprovenance/provenance.go": {1, "a kind of repository"},
+	"pkg/claude/agentd/audit.go":                {1, "a route"},
+	"pkg/claude/harness/pi_walled_agent.go":     {1, "a folder"},
+	"pkg/selfupdate/methods.go":                 {1, "the tools a way to update needs"},
 
+	"pkg/claude/proxy/github.go":        {1, "another name of a command"},
 	"pkg/claude/proxy/git.go":           {1, "runs as whoever types the command"},
 	"pkg/claude/statusbar/statusbar.go": {2, "runs in the harness's own pane"},
 	"pkg/claude/task/run.go":            {12, "runs as whoever types the command"},
@@ -108,7 +110,7 @@ func TestGitAndGHStartOnlyWhereListed(t *testing.T) {
 }
 
 // programNames counts where a file has "git" or "gh" as a program's name: given
-// to a call, in a list, or put in a variable or field.
+// to a call, in a list, or put in a variable, constant or field.
 func programNames(file *ast.File) (times int) {
 	count := func(values ...ast.Expr) {
 		for _, value := range values {
@@ -142,12 +144,8 @@ func programNames(file *ast.File) (times int) {
 			}
 		case *ast.AssignStmt:
 			count(node.Rhs...)
-		case *ast.GenDecl:
-			for _, spec := range node.Specs {
-				if spec, ok := spec.(*ast.ValueSpec); ok && node.Tok == token.VAR {
-					count(spec.Values...)
-				}
-			}
+		case *ast.ValueSpec:
+			count(node.Values...)
 		}
 		return true
 	})
@@ -156,6 +154,7 @@ func programNames(file *ast.File) (times int) {
 
 func TestProgramNames(t *testing.T) {
 	for source, want := range map[string]int{
+		`0; const program = "git"`:                     1,
 		`exec.Command("git", "status")`:                1,
 		`exec.CommandContext(ctx, "gh", args...)`:      1,
 		`helper(dir, "git")`:                           1,
