@@ -155,6 +155,7 @@ func settleLaunchedPane(in launchSettleInput) error {
 			return fmt.Errorf("activate generated Codex permission profile: %w", err)
 		}
 	}
+	recordTypedResumeFlags(in)
 	if len(in.executionBoundaryJSON) > 0 {
 		// Publish only at the same successful launch-commit boundary as the row.
 		// Until here a relaunch retains its predecessor's last-known-good record;

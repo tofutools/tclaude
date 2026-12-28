@@ -809,20 +809,6 @@ func validateFallback(fallback *PerformerFallback, path string) Diagnostics {
 	return append(out, checkInertParamRef(path+".profile", fallback.Profile)...)
 }
 
-// ValidateChoiceRouting defensively validates the persisted performer shape at
-// dispatch/reconcile time. Authoring normally catches these diagnostics first,
-// but old or manually edited run records must fail loudly rather than expose
-// actions that cannot settle an attempt.
-func ValidateChoiceRouting(performer Performer, decision bool) error {
-	collector := newTemplateDiagnosticCollector(nil)
-	validateChoiceOutcomes(performer, "performer", decision, collector)
-	diagnostics := collector.Diagnostics()
-	if len(diagnostics) == 0 {
-		return nil
-	}
-	return fmt.Errorf("%s: %s", diagnostics[0].Path, diagnostics[0].Message)
-}
-
 func validateChoiceOutcomes(performer Performer, path string, decision bool, diagnostics *templateDiagnosticCollector) bool {
 	if performer.Kind != PerformerHuman {
 		return true

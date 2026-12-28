@@ -126,11 +126,11 @@ spawns only.
 and remote-control policy, and the group or workspace sandbox-profile
 assignment, are read again on every relaunch. This holds for agents spawned
 before this table existed too. A group remote-control policy that is set
-applies on relaunch unless the spawn gave `--remote-control` explicitly; with
-no policy set, the agent keeps its last state, including a toggle made while
-it ran. The group's startup context and mission are not a launch input: a
-resume keeps the conversation that already holds them, and re-injection after
-compaction reads the group's current text.
+applies on relaunch unless the spawn or a later resume gave
+`--remote-control` explicitly; with no policy set, the agent keeps its last
+state, including a toggle made while it ran. The group's startup context and
+mission are not a launch input: a resume keeps the conversation that already
+holds them, and re-injection after compaction reads the group's current text.
 
 **Explicit values stay explicit.** A value given as a flag at spawn wins over
 every profile and stays the agent's value on every relaunch. A flag given at
@@ -357,7 +357,7 @@ dialog.
 | Field | Key | On relaunch | Spawn flag | Why |
 |---|---|---|---|---|
 | Group environment | `group_env` | re-resolved, configurable | no | Group settings are kept current, for agents spawned before this table too (operator decision). |
-| Group remote-control policy | `group_remote_control` | re-resolved, configurable | no | Group settings are kept current: a policy the group sets applies on relaunch, unless the spawn set remote control explicitly (a flag, or a dashboard checkbox the operator changed); with no group policy the agent keeps its last state, live toggles included. Still clamped to what the harness supports. |
+| Group remote-control policy | `group_remote_control` | re-resolved, configurable | no | Group settings are kept current: a policy the group sets applies on relaunch, unless the spawn or a later resume set remote control explicitly (a flag, or a dashboard checkbox the operator changed); with no group policy the agent keeps its last state, live toggles included. Still clamped to what the harness supports. |
 | Group and workspace sandbox-profile assignment | `group_sandbox_assignment` | re-resolved | no | Which profile a group or the workspace assigns is a setting, kept current. |
 
 ### Contents of referenced profiles and roles
@@ -385,8 +385,8 @@ The rules above are the specification. These rows do not follow it yet:
 
 <!-- launch-gaps:begin -->
 
-- **Model** (`model`): No resume path takes a model flag yet; only a morph changes it.
-- **Reasoning effort** (`effort`): No resume path takes an effort flag yet; only a morph changes it.
+- **Model** (`model`): Of the resume paths only `tclaude session new --resume` takes a model flag; `agent resume` and `conv resume` do not.
+- **Reasoning effort** (`effort`): Of the resume paths only `tclaude session new --resume` takes an effort flag; `agent resume` and `conv resume` do not.
 - **Model proxy** (`model_proxy`): Reincarnate and clone drop the model proxy. A re-applied spawn copy does not change it yet; the agent keeps the value from its first spawn.
 - **Group environment** (`group_env`): With agentd down, watch mode and conv resume reuse the stored group environment, and say so. A clone that joins another group takes that group's environment, unless it keeps its source's.
 - **Group remote-control policy** (`group_remote_control`): Watch mode and conv resume keep the remote-control state stored at the last launch while agentd is not running, and so does a clone that joins another group for its sandbox.
