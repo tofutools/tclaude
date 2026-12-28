@@ -1245,6 +1245,7 @@ func TestGitProxy_ProxiesFromALinkedWorktree(t *testing.T) {
 	require.NoError(t, os.MkdirAll(gitDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "gitdir"),
 		[]byte(filepath.Join(rec.repoRoot, ".git")+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(rec.repoRoot, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o600))
 	rec.gitDir, rec.gitCommonDir = gitDir, commonDir
 
 	require.NoError(t, db.GrantAgentPermission(gitProxyTestConv, agentd.PermGitPush, "test"))
@@ -1266,6 +1267,7 @@ func TestGitProxy_RefusesAForgedWorktreeRegistration(t *testing.T) {
 	require.NoError(t, os.MkdirAll(gitDir, 0o700))
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "gitdir"),
 		[]byte(filepath.Join(victim, "someone-elses-worktree", ".git")+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(rec.repoRoot, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o600))
 	rec.gitDir, rec.gitCommonDir = gitDir, commonDir
 
 	require.NoError(t, db.GrantAgentPermission(gitProxyTestConv, agentd.PermGitPush, "test"))
@@ -1284,6 +1286,7 @@ func TestGitProxy_RefusesAnUnregisteredWorktreeGitDir(t *testing.T) {
 	commonDir := filepath.Join(victim, ".git")
 	rec.gitCommonDir = commonDir
 	rec.gitDir = filepath.Join(commonDir, "worktrees", "invented")
+	require.NoError(t, os.WriteFile(filepath.Join(rec.repoRoot, ".git"), []byte("gitdir: "+rec.gitDir+"\n"), 0o600))
 
 	require.NoError(t, db.GrantAgentPermission(gitProxyTestConv, agentd.PermGitPush, "test"))
 	res := gitProxyPost(t, f, "/v1/git/push", map[string]any{"branch": "feat/thing"})

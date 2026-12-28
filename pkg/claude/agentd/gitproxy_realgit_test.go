@@ -644,7 +644,7 @@ func TestRealGit_LinkedWorktreeIsAcceptedOnlyWithAMatchingBackPointer(t *testing
 	require.NotEqual(t, linkedRoot, filepath.Dir(linkedGitDir),
 		"the fixture is only meaningful if the git dir really is outside the work tree")
 
-	fault := acceptLinkedWorktree(context.Background(), gitPath, linked, linkedRoot, linkedGitDir)
+	fault := acceptLinkedWorktree(context.Background(), gitPath, linked, linkedRoot, linkedGitDir, nil)
 	assert.Nil(t, fault, "a real linked worktree must be proxyable; got %+v", fault)
 
 	// The forgery: an ordinary directory whose .git file points at the linked
@@ -667,7 +667,7 @@ func TestRealGit_LinkedWorktreeIsAcceptedOnlyWithAMatchingBackPointer(t *testing
 		"...while the common dir, and therefore the config and remotes, is the victim's")
 
 	fault = acceptLinkedWorktree(context.Background(), gitPath,
-		forged, revParse(forged, "--show-toplevel"), revParse(forged, "--absolute-git-dir"))
+		forged, revParse(forged, "--show-toplevel"), revParse(forged, "--absolute-git-dir"), nil)
 	require.NotNil(t, fault, "a forged worktree link must be refused")
 	assert.Contains(t, fault.Msg, "different work tree",
 		"the refusal should say which check failed")
@@ -679,8 +679,110 @@ func TestRealGit_LinkedWorktreeIsAcceptedOnlyWithAMatchingBackPointer(t *testing
 	require.NoError(t, os.WriteFile(filepath.Join(plain, ".git"),
 		[]byte("gitdir: "+filepath.Join(main, ".git")+"\n"), 0o644))
 	fault = acceptLinkedWorktree(context.Background(), gitPath,
-		plain, revParse(plain, "--show-toplevel"), revParse(plain, "--absolute-git-dir"))
+		plain, revParse(plain, "--show-toplevel"), revParse(plain, "--absolute-git-dir"), nil)
 	assert.NotNil(t, fault, "a gitfile pointing at another repository must stay refused")
+}
+
+// The layouts that people work in, and what the proxy says to each.
+func TestRealGit_WhichWorkTreesTheProxyTakes(t *testing.T) {
+	gitPath := gitAvailable(t)
+	main, _ := realGitRepo(t, gitPath)
+	home, err := filepath.EvalSymlinks(filepath.Dir(main))
+	require.NoError(t, err)
+	main = filepath.Join(home, filepath.Base(main))
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command(gitPath, append([]string{"-c", "protocol.file.allow=always"}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = append(realGitEnv(home), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.invalid",
+			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@example.invalid")
+		out, err := cmd.CombinedOutput()
+		require.NoErrorf(t, err, "git %s: %s", strings.Join(args, " "), out)
+		return strings.TrimSpace(string(out))
+	}
+	linked := filepath.Join(home, "linked")
+	git(main, "worktree", "add", "-q", linked, "-b", "linked")
+
+	relative := filepath.Join(home, "relative")
+	git(main, "worktree", "add", "-q", relative, "-b", "relative")
+	admin := filepath.Join(main, ".git", "worktrees", "relative")
+	require.NoError(t, os.WriteFile(filepath.Join(admin, "gitdir"), []byte("../../../../relative/.git\n"), 0o644))
+
+	above := filepath.Join(home, "above")
+	require.NoError(t, os.Symlink(home, above))
+	through := filepath.Join(home, "through")
+	git(main, "worktree", "add", "-q", through, "-b", "through")
+	require.NoError(t, os.WriteFile(filepath.Join(main, ".git", "worktrees", "through", "gitdir"),
+		[]byte(filepath.Join(above, "through", ".git")+"\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(through, ".git"),
+		[]byte("gitdir: "+filepath.Join(above, filepath.Base(main), ".git", "worktrees", "through")+"\n"), 0o644))
+
+	shared := filepath.Join(home, "shared") // as git-new-workdir makes it
+	git(home, "init", "-q", shared)
+	for _, name := range []string{"refs", "logs/refs", "objects", "config"} {
+		path := filepath.Join(shared, ".git", name)
+		require.NoError(t, os.RemoveAll(path))
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		require.NoError(t, os.Symlink(filepath.Join(main, ".git", name), path))
+	}
+
+	super := filepath.Join(home, "super")
+	git(home, "init", "-q", super)
+	git(super, "submodule", "add", "-q", main, "part")
+
+	elsewhere := filepath.Join(home, "elsewhere")
+	git(home, "init", "-q", elsewhere)
+	require.NoError(t, os.Rename(filepath.Join(elsewhere, ".git"), filepath.Join(home, "disk")))
+	require.NoError(t, os.Symlink(filepath.Join(home, "disk"), filepath.Join(elsewhere, ".git")))
+
+	objects := filepath.Join(home, "objects")
+	git(home, "clone", "-q", main, objects)
+	require.NoError(t, os.Rename(filepath.Join(objects, ".git", "objects"), filepath.Join(home, "store")))
+	require.NoError(t, os.Symlink(filepath.Join(home, "store"), filepath.Join(objects, ".git", "objects")))
+
+	branch := filepath.Join(home, "branch")
+	git(home, "clone", "-q", main, branch)
+	require.NoError(t, os.Symlink(filepath.Join(main, ".git", "HEAD"), filepath.Join(branch, ".git", "refs", "heads", "x")))
+
+	alternates := filepath.Join(home, "alternates")
+	git(home, "clone", "-q", "--shared", main, alternates)
+
+	within := filepath.Join(home, "within")
+	git(home, "clone", "-q", main, within)
+	head := filepath.Join(within, ".git", "HEAD") // as git wrote it long ago
+	into := strings.TrimPrefix(git(within, "symbolic-ref", "HEAD"), "ref: ")
+	require.NoError(t, os.Remove(head))
+	require.NoError(t, os.Symlink(into, head))
+	require.NoError(t, os.RemoveAll(filepath.Join(within, ".git", "hooks")))
+	require.NoError(t, os.Symlink(filepath.Join(home, "hooks"), filepath.Join(within, ".git", "hooks")))
+
+	for name, tc := range map[string]struct{ dir, refusal string }{
+		"objects on another disk by a link": {objects, "use objects/info/alternates"},
+		"a branch that is a link":           {branch, "refs/heads/x is a link that leads out of the git directory"},
+		"objects from alternates":           {alternates, ""},
+		"HEAD as a link, and linked hooks":  {within, ""},
+		"ordinary":                          {main, ""},
+		"linked worktree":                   {linked, ""},
+		"linked worktree, relative paths":   {relative, ""},
+		"linked worktree, a link above it":  {through, ""},
+		"refs shared with another":          {shared, "config is a link that leads out of the git directory"},
+		"a repository with a submodule":     {super, ""},
+		"a submodule by itself":             {filepath.Join(super, "part"), "lives outside the work tree"},
+		"the git directory on another disk": {elsewhere, "a linked worktree is one whose .git is a file of its own"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, err := filepath.EvalSymlinks(tc.dir)
+			require.NoError(t, err)
+			root, fault := ownWorkTree(context.Background(), gitPath, dir, nil)
+			if tc.refusal == "" {
+				assert.Nil(t, fault, "%+v", fault)
+				assert.Equal(t, dir, root)
+				return
+			}
+			require.NotNil(t, fault)
+			assert.Contains(t, fault.Msg, tc.refusal)
+		})
+	}
 }
 
 // TestRealGit_ProxyOwnPinsDoNotTripItsOwnConfigGates is the regression for a
@@ -800,6 +902,7 @@ func TestLinkedWorktreeToleratesANonCanonicalCommonDir(t *testing.T) {
 	require.NoError(t, os.MkdirAll(root, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(gitDir, "gitdir"),
 		[]byte(filepath.Join(root, ".git")+"\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".git"), []byte("gitdir: "+gitDir+"\n"), 0o600))
 
 	// A second, symlinked spelling of the same common dir.
 	alias := filepath.Join(t.TempDir(), "alias")
@@ -811,7 +914,7 @@ func TestLinkedWorktreeToleratesANonCanonicalCommonDir(t *testing.T) {
 	})
 	defer restore()
 
-	fault := acceptLinkedWorktree(context.Background(), "/usr/bin/git", root, root, gitDir)
+	fault := acceptLinkedWorktree(context.Background(), "/usr/bin/git", root, root, gitDir, nil)
 	assert.Nil(t, fault,
 		"the same directory under two spellings must be recognised as one; got %+v", fault)
 }
