@@ -5,11 +5,12 @@ import (
 	"database/sql"
 	"net/url"
 	"os"
-	"os/exec"
 	"strings"
 	"time"
 
 	"path/filepath"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 // WorkFolder is a folder that agents or groups work in. Its files are not in
@@ -76,13 +77,11 @@ func describeFolder(ctx context.Context, folder string) WorkFolder {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	git := func(args ...string) string {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", folder}, args...)...)
-		cmd.Env = append(gitEnviron(), "GIT_OPTIONAL_LOCKS=0")
-		out, err := cmd.Output()
+		out, err := repogit.Ask(ctx, folder, args...)
 		if err != nil {
 			return ""
 		}
-		return strings.TrimSpace(string(out))
+		return strings.TrimSpace(out)
 	}
 	common := git("rev-parse", "--path-format=absolute", "--git-common-dir")
 	if common == "" {

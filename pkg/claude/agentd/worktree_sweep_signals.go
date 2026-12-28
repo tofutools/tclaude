@@ -3,10 +3,11 @@ package agentd
 import (
 	"context"
 	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 )
 
 const sweepStaleDays = 30
@@ -42,9 +43,8 @@ func addSweepSignals(roots []string, rows []sweepWorktree) {
 
 func scanSweepSignals(ctx context.Context, root string, rows []sweepWorktree) {
 	git := func(args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", root}, args...)...)
-		out, err := cmd.Output()
-		return strings.TrimRight(string(out), "\r\n"), err
+		out, err := repogit.Ask(ctx, root, args...)
+		return strings.TrimRight(out, "\r\n"), err
 	}
 	refs := map[string]sweepRef{}
 	raw, refsErr := git("for-each-ref", "--format=%(refname)%09%(objectname)%09%(committerdate:unix)%09%(upstream)", "refs/heads/", "refs/remotes/")

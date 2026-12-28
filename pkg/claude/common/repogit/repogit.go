@@ -100,6 +100,12 @@ func Ask(ctx context.Context, dir string, args ...string) (string, error) {
 	return local(ctx, dir, args...)
 }
 
+// AskAll is Ask for a command that lists on stderr what it did or would do: it
+// gives that back too, also with an error.
+func AskAll(ctx context.Context, dir string, args ...string) (out, said string, err error) {
+	return localAll(ctx, dir, nil, "", maxSaid, args...)
+}
+
 // local asks git something in dir that needs no network, and refuses it one:
 // a partial clone would otherwise fetch what it lacks.
 func local(ctx context.Context, dir string, args ...string) (string, error) {
@@ -111,6 +117,11 @@ func localWith(ctx context.Context, dir, input string, args ...string) (string, 
 }
 
 func localIn(ctx context.Context, dir string, env []string, input string, args ...string) (string, error) {
+	out, _, err := localAll(ctx, dir, env, input, 4<<10, args...)
+	return out, err
+}
+
+func localAll(ctx context.Context, dir string, env []string, input string, mostSaid int, args ...string) (answer, said string, err error) {
 	argv := []string{"--no-pager"}
 	for _, pin := range append(Pins(os.DevNull), "core.sshCommand=false", "core.untrackedCache=false") {
 		argv = append(argv, "-c", pin)
@@ -120,9 +131,9 @@ func localIn(ctx context.Context, dir string, env []string, input string, args .
 	cmd.Stdin = strings.NewReader(input)
 	cmd.Env = append(append(Env(), noTransport, newerNoFetch, "GIT_OPTIONAL_LOCKS=0"), env...)
 	cmd.WaitDelay = 2 * time.Second
-	out, problem := atMost{left: maxOutput}, atMost{left: 4 << 10}
+	out, problem := atMost{left: maxOutput}, atMost{left: mostSaid}
 	cmd.Stdout, cmd.Stderr = &out, &problem
-	err := cmd.Run()
+	err = cmd.Run()
 	if err == nil && out.more {
 		err = errors.New("too long an answer")
 	}
@@ -134,9 +145,9 @@ func localIn(ctx context.Context, dir string, env []string, input string, args .
 		if ctx.Err() != nil {
 			err = ctx.Err()
 		}
-		return "", fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(problem.text.String()))
+		return "", problem.text.String(), fmt.Errorf("git %s: %w: %s", args[0], err, strings.TrimSpace(problem.text.String()))
 	}
-	return out.text.String(), nil
+	return out.text.String(), problem.text.String(), nil
 }
 
 // noTransport goes before every protocol.<name>.allow. The one transport it
@@ -152,7 +163,10 @@ var newerNoFetch = "GIT_NO_LAZY_FETCH=1"
 // agent's session, whose git may fetch.
 func NoFetch() []string { return []string{noTransport, newerNoFetch} }
 
-const maxOutput = 256 << 20
+const (
+	maxOutput = 256 << 20
+	maxSaid   = 4 << 20
+)
 
 // atMost keeps the beginning of what is written, and whether there was more.
 type atMost struct {

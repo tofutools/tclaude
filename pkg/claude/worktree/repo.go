@@ -1,13 +1,11 @@
 package worktree
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -28,39 +26,12 @@ import (
 // directory rather than relying on os.Getwd().
 
 // gitIn runs a git command anchored at dir. dir may be any path inside
-// the repo — git walks up to the repo root itself. On failure the
-// returned error carries git's stderr so callers can surface a useful
-// message rather than a bare exit code.
+// the repo — git walks up to the repo root itself. It starts nothing that the
+// repository names, see repogit.Ask, so never ask it for a command that
+// compares the files of a work tree. On failure the error carries git's stderr.
 func gitIn(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	// Retry classification depends on Git's stable diagnostic text. The daemon
-	// may inherit any operator locale, so pin only these subprocesses rather
-	// than guessing translated variants of lock-file errors.
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
-	out, err := cmd.Output()
-	if err != nil {
-		var ee *exec.ExitError
-		if ok := asExitError(err, &ee); ok {
-			msg := strings.TrimSpace(string(ee.Stderr))
-			if msg != "" {
-				return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
-			}
-		}
-		return "", fmt.Errorf("git %s: %w", strings.Join(args, " "), err)
-	}
-	return strings.TrimSpace(string(out)), nil
-}
-
-// asExitError is errors.As specialised to *exec.ExitError, kept local
-// so gitIn doesn't need to pull errors into its import set just for
-// one type assertion.
-func asExitError(err error, target **exec.ExitError) bool {
-	if ee, ok := err.(*exec.ExitError); ok {
-		*target = ee
-		return true
-	}
-	return false
+	out, err := repogit.Ask(context.Background(), dir, args...)
+	return strings.TrimSpace(out), err
 }
 
 // RepoRootForPath returns the absolute repo root of the git repository
@@ -307,14 +278,8 @@ func runWorktreePrune(dir string, dryRun bool) (stdout, stderr string, err error
 	if dryRun {
 		args = append(args, "--dry-run", "--verbose")
 	}
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "LC_ALL=C", "LANG=C")
-	var outBuf, errBuf bytes.Buffer
-	cmd.Stdout = &outBuf
-	cmd.Stderr = &errBuf
-	err = cmd.Run()
-	return strings.TrimSpace(outBuf.String()), strings.TrimSpace(errBuf.String()), err
+	stdout, stderr, err = repogit.AskAll(context.Background(), dir, args...)
+	return strings.TrimSpace(stdout), strings.TrimSpace(stderr), err
 }
 
 func pruneCommandError(dryRun bool, stderr string, err error) error {

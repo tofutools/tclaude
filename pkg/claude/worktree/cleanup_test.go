@@ -296,3 +296,75 @@ func TestRemoveLinkedWorktreeAndBranchAt_NeverDeletesProtectedBranch(t *testing.
 	assert.False(t, branchDeleted)
 	assert.True(t, branchExistsIn(repoPath, "main"))
 }
+
+func TestRemoveLinkedWorktree_UnforcedKeepsWhatIsNotCommitted(t *testing.T) {
+	repoPath, _ := setupTestRepo(t)
+	for name, change := range map[string]func(dir string) error{
+		"untracked": func(dir string) error { return os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new\n"), 0o644) },
+		"edited":    func(dir string) error { return os.WriteFile(filepath.Join(dir, "README.md"), []byte("# edited\n"), 0o644) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			linkedPath, err := addedPath(repoPath, "feature-"+name, "", "")
+			require.NoError(t, err)
+			require.NoError(t, change(linkedPath))
+			removed, err := RemoveLinkedWorktree(linkedPath, false)
+			require.ErrorContains(t, err, "modified or untracked files")
+			assert.False(t, removed)
+			assert.DirExists(t, linkedPath)
+		})
+	}
+}
+
+func TestRemoveLinkedWorktree_KeepsALockedOne(t *testing.T) {
+	repoPath, _ := setupTestRepo(t)
+	linkedPath, err := addedPath(repoPath, "feature-locked", "", "")
+	require.NoError(t, err)
+	_, err = gitIn(repoPath, "worktree", "lock", linkedPath)
+	require.NoError(t, err)
+	for _, force := range []bool{false, true} {
+		_, err = RemoveLinkedWorktree(linkedPath, force)
+		require.ErrorContains(t, err, "locked", "force %v", force)
+		assert.DirExists(t, linkedPath)
+	}
+}
+
+func TestRemoveLinkedWorktree_RunsNoFilter(t *testing.T) {
+	repoPath, _ := setupTestRepo(t)
+	linkedPath, err := addedPath(repoPath, "feature-filter", "", "")
+	require.NoError(t, err)
+	ran := filepath.Join(t.TempDir(), "ran")
+	_, err = gitIn(repoPath, "config", "filter.x.clean", "touch '"+ran+"'; cat")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(linkedPath, ".gitattributes"), []byte("*.md filter=x\n"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(linkedPath, "README.md"), []byte("# edited\n"), 0o644))
+
+	_, err = RemoveLinkedWorktree(linkedPath, false)
+	require.ErrorContains(t, err, "modified or untracked files")
+	_, err = RemoveLinkedWorktree(linkedPath, true)
+	require.NoError(t, err)
+	assert.NoFileExists(t, ran)
+}
+
+func TestRemoveLinkedWorktree_UnforcedKeepsASubmodule(t *testing.T) {
+	repoPath, _ := setupTestRepo(t)
+	linkedPath, err := addedPath(repoPath, "feature-submodule", "", "")
+	require.NoError(t, err)
+	// Made in place, so its repository lies in its own folder.
+	inside := filepath.Join(linkedPath, "sub")
+	require.NoError(t, os.Mkdir(inside, 0o755))
+	for _, step := range []struct {
+		dir  string
+		args []string
+	}{
+		{inside, []string{"init", "-q"}},
+		{inside, []string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one"}},
+		{linkedPath, []string{"add", "sub"}},
+		{linkedPath, []string{"-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "sub"}},
+	} {
+		_, err := gitIn(step.dir, step.args...)
+		require.NoError(t, err)
+	}
+	_, err = RemoveLinkedWorktree(linkedPath, false)
+	require.ErrorContains(t, err, "submodules")
+	assert.DirExists(t, inside)
+}

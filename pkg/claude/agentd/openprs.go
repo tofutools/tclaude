@@ -385,7 +385,7 @@ func liveAuthoredOpenPRResolver() (dashboardAuthoredOpenPRs, error) {
 	fetchWindowDays := max(windowDays, 1)
 	now := time.Now()
 	withReviews := authoredOpenPRReviewsDue(now)
-	out, err := runInDirWithTimeout("", authoredOpenPRSearchTimeout, "gh", authoredPRSearchArgs(login, fetchWindowDays, now, withReviews)...)
+	out, err := runGHWithTimeout(authoredOpenPRSearchTimeout, authoredPRSearchArgs(login, fetchWindowDays, now, withReviews)...)
 	if err != nil {
 		return dashboardAuthoredOpenPRs{}, err
 	}
@@ -690,7 +690,7 @@ func liveAuthoredPRRollupPage(repo, oid, cursor string) ([]json.RawMessage, roll
 	if !ok {
 		return nil, rollupContextsPage{}, fmt.Errorf("bad repository %q", repo)
 	}
-	out, err := runInDirWithTimeout("", authoredOpenPRSearchTimeout, "gh", "api", "--hostname", "github.com", "graphql",
+	out, err := runGHWithTimeout(authoredOpenPRSearchTimeout, "api", "--hostname", "github.com", "graphql",
 		"-f", "query="+authoredPRRollupPageQuery,
 		"-f", "owner="+owner, "-f", "name="+name, "-f", "oid="+oid, "-f", "after="+cursor)
 	if err != nil {

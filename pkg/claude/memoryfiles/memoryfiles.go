@@ -9,10 +9,10 @@
 package memoryfiles
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -21,6 +21,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -274,13 +275,12 @@ func isDir(path string) bool {
 // the git repo containing targetDir, via `git worktree list`. It errors
 // when targetDir is not inside a git repo or git is unavailable.
 func gitWorktreePaths(targetDir string) ([]string, error) {
-	cmd := exec.Command("git", "-C", targetDir, "worktree", "list", "--porcelain")
-	out, err := cmd.Output()
+	out, err := repogit.Ask(context.Background(), targetDir, "worktree", "list", "--porcelain")
 	if err != nil {
 		return nil, err
 	}
 	var paths []string
-	for _, line := range strings.Split(string(out), "\n") {
+	for _, line := range strings.Split(out, "\n") {
 		// Each worktree block starts with: "worktree <abs-path>".
 		if p, ok := strings.CutPrefix(line, "worktree "); ok {
 			// git emits forward slashes on every platform; convert to the

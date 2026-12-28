@@ -73,6 +73,6 @@ func TestRunInDirWithTimeoutReportsTimeout(t *testing.T) {
 	if _, err := exec.LookPath("sleep"); err != nil {
 		t.Skip("no sleep binary")
 	}
-	_, err := runInDirWithTimeout("", 50*time.Millisecond, "sleep", "5")
+	_, err := runWithTimeout(50*time.Millisecond, "sleep", "5")
 	assert.EqualError(t, err, "timed out after 50ms")
 }

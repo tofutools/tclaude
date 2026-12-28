@@ -685,7 +685,7 @@ func livePRChecksResolver(rawURL string) (prChecksInfo, bool) {
 	if !ok {
 		return prChecksInfo{}, false
 	}
-	out := runInDir("", "gh", args...)
+	out := runGH(args...)
 	if out == "" {
 		return prChecksInfo{}, false
 	}
