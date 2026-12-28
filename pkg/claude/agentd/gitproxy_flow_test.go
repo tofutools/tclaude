@@ -20,8 +20,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
-	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -592,7 +592,9 @@ func gitProxyWorld(t *testing.T, allowed []string) (*testharness.Flow, *gitProxy
 	rec := newGitProxyRecorder(resolvedRoot)
 	t.Cleanup(agentd.SetProxyExecForTest(rec.exec))
 	t.Cleanup(agentd.SetProxyBinariesForTest("/usr/bin/git"))
-	noLFS := func(context.Context, string, string, string) ([]repogit.LFSPointer, bool, error) { return nil, true, nil }
+	noLFS := func(context.Context, string, string, string) ([]repogit.LFSPointer, bool, error) {
+		return nil, true, nil
+	}
 	t.Cleanup(agentd.SetGitProxyLFSForTest(noLFS, false, http.DefaultTransport))
 	return f, rec
 }
