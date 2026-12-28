@@ -1198,6 +1198,7 @@ func TestSpawnDirProof_TemplatePerAgentRepoSeparateGitDirIsProved(t *testing.T) 
 	require.NoError(t, os.MkdirAll(repo, 0o755))
 	for _, args := range [][]string{
 		{"init", "-q", "--separate-git-dir", meta},
+		{"config", "core.worktree", repo}, // it says whose it is
 		{"-c", "user.email=t@example.com", "-c", "user.name=t", "-c", "commit.gpgsign=false",
 			"commit", "-q", "--allow-empty", "-m", "init"},
 		{"branch", "-M", "main"},

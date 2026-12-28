@@ -263,6 +263,9 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 	t.Run("separate git dir", func(t *testing.T) {
 		gitDir := filepath.Join(testutil.CanonicalTempDir(t), "meta.git")
 		repo := newRepo(t, "--separate-git-dir", gitDir)
+		_, err := addedWorktree(repo, "member", "main", "")
+		require.ErrorContains(t, err, "config core.worktree", "nothing there says whose it is")
+		git(repo, "config", "core.worktree", repo)
 		wt, err := addedWorktree(repo, "member", "main", "")
 		require.NoError(t, err)
 		// The template challenge proves the separate common dir too (it is the

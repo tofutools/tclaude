@@ -45,6 +45,11 @@ agent spawn --worktree` and friends — see
 folder that holds its repository, so this is how an agent gets a sibling
 worktree: the daemon creates it on the agent's behalf.
 
+A repository whose git directory lies elsewhere (`git init --separate-git-dir`)
+has to name its work tree once, or tclaude makes no worktree of it:
+`git config core.worktree <path of the work tree>`. Linked worktrees and
+submodules say so by themselves.
+
 ## Restoring a worktree
 
 ```bash
