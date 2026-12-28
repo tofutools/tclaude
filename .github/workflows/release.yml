@@ -275,6 +275,11 @@ jobs:
               echo "::error::${VERSION} is another commit's tag: ${tagged}"
               exit 1
             fi
+            newest=$(git tag --list 'v*' --sort=-version:refname | sed -n 1p)
+            if [ "$newest" != "$VERSION" ]; then
+              echo "::error::${newest} is out already; ${VERSION} would become the latest release again"
+              exit 1
+            fi
             echo "${VERSION} is this commit's tag already"
             exit 0
           fi
