@@ -1,0 +1,51 @@
+{#- The first page of the docs: the search, the house in which one can point at a subject, and the
+    sections of the menu. -#}
+{% extends "main.html" %}
+
+{% block title %}tclaude docs: what do you want to do?{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ 'docs/first-page.css' | url }}">
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ 'docs/doors.js' | url }}"></script>
+{% endblock %}
+
+{% block body %}
+{{ self.panel() }}
+<main id="docs-text">
+  <section class="way-in">
+    <h1>What do you want to do?</h1>
+    <button type="button" class="ask-docs large">{{ lens() }}<span>Bring back an agent, limit what it costs…</span><kbd>/</kbd></button>
+    <div class="house"><canvas aria-hidden="true"></canvas>
+      <div class="names" role="group" aria-label="Or point at a part of the house">
+        {%- for door in config.theme.doors %}
+        <button type="button" data-door="{{ door.room }}" aria-pressed="false">{{ door.name }}</button>
+        {%- endfor %}
+      </div>
+    </div>
+    <div class="behind" aria-live="polite">
+      <section>
+        <p class="new">New here? <a href="{{ doc("install.md") | url }}">Install tclaude</a>, then <a href="{{ doc("learn/start.md") | url }}">start with one agent</a>.</p>
+      </section>
+      {%- for door in config.theme.doors %}
+      <section data-door="{{ door.room }}">
+        <h2>{{ door.name }}</h2>
+        <p>{{ door.about }}</p>
+        <ul>
+          {%- for path in door.pages %}
+          <li><a href="{{ doc(path) | url }}">{{ heading(path) }}</a></li>
+          {%- endfor %}
+        </ul>
+      </section>
+      {%- endfor %}
+    </div>
+  </section>
+  <nav class="cards" aria-label="All sections">
+    {%- for item in nav if item.is_section %}
+    <a href="{{ first_page_of(item).url | url }}" style="--room: {{ sections[item.title].colour }}">{{ tile(sections[item.title].colour) }}<b>{{ item.title }}</b><span>{{ sections[item.title].about }}</span></a>
+    {%- endfor %}
+  </nav>
+</main>
+{% endblock %}

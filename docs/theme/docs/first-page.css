@@ -1,0 +1,101 @@
+/* The first page of the docs (docs.html): one screen with the search and the house, and the sections
+   of the menu as cards. */
+
+.first-page {
+  background: linear-gradient(#070c24, #17225a 780px, var(--ground) 1200px) no-repeat var(--ground);
+}
+[data-theme="light"] .first-page {
+  background: linear-gradient(#dfe7fb, #eef1fb 780px, var(--ground) 1200px) no-repeat var(--ground);
+}
+.first-page .top { position: relative; border-color: transparent; background: none; }
+.first-page .top .ask-docs { display: none; } /* the large one is here */
+.first-page #docs-panel { display: none; } /* the cards are the menu, except on a phone */
+.first-page main { max-width: 1420px; margin: 0 auto; padding: 0 36px 100px; }
+
+.way-in {
+  display: grid;
+  grid-template: "." 1fr "title" auto "search" auto "behind" minmax(320px, 1.4fr) / minmax(380px, 5fr) 8fr;
+  column-gap: 40px;
+  min-height: min(740px, calc(100vh - var(--top) - 40px));
+}
+.way-in h1 { grid-area: title; margin: 0 0 28px; font-size: 62px; }
+.ask-docs.large { grid-area: search; width: 100%; height: 62px; padding: 0 18px; border-color: var(--edge); border-radius: 16px; font-size: 18px; }
+.ask-docs.large svg { width: 23px; height: 23px; }
+[data-theme="light"] .ask-docs.large { background: #fff; }
+
+.behind { grid-area: behind; padding-top: 26px; }
+.behind h2 { margin: 0 0 4px; color: var(--strong); font-size: 23px; letter-spacing: -.02em; }
+.behind p { margin: 0 0 8px; color: var(--soft); }
+.behind .new { font-size: 18px; }
+.behind ul { margin: 0; padding: 0; list-style: none; }
+.behind li { border-bottom: 1px solid var(--line); }
+.behind li a { display: block; padding: 9px 0; color: var(--strong); font-weight: 600; text-decoration: none; }
+.behind li a:hover { color: var(--amber); }
+.behind section:not([hidden]) { animation: in .3s ease-out; }
+@keyframes in { from { opacity: 0; transform: translateY(6px); } }
+
+.house { position: relative; grid-area: 1 / 2 / -1 / 3; min-height: 440px; }
+.house canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.names { position: absolute; inset: 0; pointer-events: none; }
+.names button {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 9px 18px;
+  border: 1px solid var(--edge);
+  border-radius: 99px;
+  color: var(--strong);
+  background: var(--raised);
+  font-size: 16.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+[data-theme="light"] .names button { background: #fff; }
+.names button:is(.lit, [aria-pressed="true"]) { border-color: #ff9a3d; color: #1b1002; background: #ff9a3d; }
+.no-js .way-in { display: block; padding-top: 40px; }
+.no-js .house { display: none; }
+
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+.cards a {
+  display: grid;
+  grid-template: "tile name" "tile about" / auto 1fr;
+  gap: 1px 18px;
+  align-items: center;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--soft);
+  background: color-mix(in srgb, var(--raised) 70%, transparent);
+  line-height: 1.4;
+  text-decoration: none;
+  transition: border-color .15s, background .15s;
+}
+.cards a:hover { border-color: var(--room); background: var(--raised); }
+.cards .tile { grid-area: tile; width: 42px; height: 42px; }
+.cards b { color: var(--strong); font-size: 19px; letter-spacing: -.012em; }
+
+@media (max-width: 1179px) {
+  .way-in { grid-template-columns: 330px 1fr; column-gap: 20px; min-height: 560px; }
+  .way-in h1 { font-size: 46px; }
+  .names button { padding: 7px 14px; font-size: 15px; }
+}
+@media (max-width: 1000px) {
+  .cards { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 820px) {
+  .first-page main { padding: 26px 18px 60px; }
+  .first-page.menu-open main { visibility: hidden; }
+  .way-in { display: flex; flex-direction: column; min-height: 0; }
+  .way-in h1 { margin-bottom: 20px; font-size: 42px; }
+  .ask-docs.large { height: 56px; font-size: 16.5px; }
+  .ask-docs.large kbd { display: none; }
+  .house { min-height: 0; margin-top: 18px; }
+  .house canvas { position: static; display: block; height: 235px; }
+  .names { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .names button { position: static; padding: 10px 6px; font-size: 15.5px; }
+  .behind { padding-top: 22px; }
+  .cards { grid-template-columns: 1fr; gap: 10px; margin-top: 30px; }
+  .cards a { padding: 14px 18px; }
+  .cards .tile { width: 34px; height: 34px; }
+}

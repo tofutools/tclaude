@@ -22,8 +22,13 @@ export const rooms = Object.fromEntries(Object.entries(ROOMS).map(([name, room])
 
 // x and y are where an agent stands, room and slot where it belongs. facing goes to 1 when it turns
 // to us, which it does until greets, a time of the clock. mark is a sign over its head: [text, colour].
-export const agents = Object.fromEntries(Object.keys(COLOURS).map((name, i) => [name,
-  { name, here: false, shown: 0, x: 0, y: 0, room: null, slot: 0, facing: 0, greets: 0, asks: false, asleep: false, mark: null, seed: i * 1.7 }]));
+// label is what it is called when that isn't its name.
+export const agents = {};
+export function addAgent(name, colour) {
+  COLOURS[name] = colour;
+  agents[name] = { name, here: false, shown: 0, x: 0, y: 0, room: null, slot: 0, facing: 0, greets: 0, asks: false, asleep: false, mark: null, seed: Object.keys(agents).length * 1.7 };
+}
+for (const [name, colour] of Object.entries(COLOURS)) addAgent(name, colour);
 
 export const seat = (room, slot) => ({ x: rooms[room].x + 1 + slot * 1.75, y: rooms[room].y + .55 });
 const STANDS = .72; // so far in front of its desk
