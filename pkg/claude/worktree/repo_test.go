@@ -164,9 +164,14 @@ func TestAddWorktreeIn(t *testing.T) {
 	_, err = addedPath(repoPath, "feature-x", "", "")
 	assert.Error(t, err)
 
-	// An empty branch name is rejected.
-	_, err = addedPath(repoPath, "", "", "")
-	assert.Error(t, err)
+	// An empty branch name is rejected, and one that is no folder's name.
+	for _, branch := range []string{"", "..", " .. "} {
+		_, err = addedPath(repoPath, branch, "", "")
+		assert.Error(t, err, "branch %q", branch)
+	}
+	wts, err = ListWorktreesIn(repoPath)
+	require.NoError(t, err)
+	assert.Len(t, wts, 2, "nothing more was made")
 }
 
 func TestAddWorktreeInExplicitPath(t *testing.T) {

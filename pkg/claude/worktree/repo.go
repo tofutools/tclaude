@@ -670,6 +670,9 @@ func addWorktreeAt(repoRoot, branch, fromBranch, path string, borrow []string, m
 		// doesn't create nested directories.
 		safeBranch := strings.ReplaceAll(branch, "/", "--")
 		safeBranch = strings.ReplaceAll(safeBranch, "\\", "--")
+		if !filepath.IsLocal(safeBranch) {
+			return Added{}, fmt.Errorf("the branch %q can't name a folder", branch)
+		}
 		worktreePath = filepath.Join(filepath.Dir(repoRoot), filepath.Base(repoRoot)+"-"+safeBranch)
 	}
 	if !filepath.IsAbs(worktreePath) {
