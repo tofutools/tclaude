@@ -33,6 +33,7 @@ import { CONTROLS, usePostClicks } from './chat-tab-post-click.js';
 import { ChatHome } from './phone-chat-home.js';
 import { keptDrafts } from './phone-chat-model.js';
 import { RefsContext, useRefs } from './chat-tab-refs.js';
+import { WakingNote } from './chat-tab-waking.js';
 import { renaming } from './chat-tab-rename.js';
 import { linkingPR } from './chat-tab-prs.js';
 import { creating, linking } from './chat-tab-tasks.js';
@@ -349,6 +350,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
       : state.page.value === CHAT_ELSEWHERE ? html`<${ElsewhereScreen} state=${state} writing=${writing} filter=${filterThere} active=${up} />`
       : null}
     ${threadFeed && html`<${ThreadScreen} key=${thread} state=${state} channel=${opened} feed=${threadFeed} writing=${{ ...writing, about: inThread.map(({ id }) => id) }} active=${up} onAbout=${about} onCard=${cardAt} onMenu=${menuAt} />`}
+    <${WakingNote} />
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message', touch: true }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
     ${['channel', 'free'].includes(making) && html`<${NewChannelDialog} snapshot=${snapshot.value} where=${making === 'free' ? NO_GROUP : ''} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}

@@ -31,6 +31,7 @@ import { useSearchKey, useSearchSwitch } from './chat-tab-search-row.js';
 import { EmojiPopover } from './chat-tab-emoji.js';
 import { MuteDialog } from './chat-tab-mute.js';
 import { RefCard, RefsContext, useRefs } from './chat-tab-refs.js';
+import { WakingNote } from './chat-tab-waking.js';
 import { LinkPRDialog } from './chat-tab-prs.js';
 import { LinkTaskDialog, NewTaskFromThread } from './chat-tab-tasks.js';
 import { asInList } from './chat-tab-direct.js';
@@ -245,6 +246,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
       onOpen=${(id) => state.show({ channel: id })} onThreads=${toThreads} onManage=${(what) => manage(what, card.of.channel || card.of.direct)} onTakeOut=${can.invite && inPanel ? (member) => actions.takeOut(opened, member) : null} />`}
     ${menu && html`<${PostMenu} key=${menu.n} ...${menu} onClose=${() => setMenu((now) => (now === menu ? null : now))} />`}
     ${picking && html`<${EmojiPopover} key=${picking.post.id} from=${picking.from} lately=${writing.reactions.lately()} onPick=${(emoji) => writing.reactions.add(picking.post, emoji)} onClose=${writing.reactions.close} />`}
+    <${WakingNote} />
     ${things.card && html`<${RefCard} card=${things.card} hold=${things.hold} onClose=${things.close} />`}
     ${state.refs && html`<${LinkTaskDialog} refs=${state.refs} find=${state.findRefs} actions=${actions} />`}
     <${LinkPRDialog} actions=${actions} />
