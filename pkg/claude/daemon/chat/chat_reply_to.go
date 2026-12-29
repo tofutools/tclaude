@@ -58,13 +58,17 @@ func (b *chatPostBody) answered(r *http.Request, by chatseam.Caller, root string
 // tells is whom an answer to one post tells when its text does not say it: the author of that
 // post, and whoever waits for this very answer. word is the one in the text (agentwire.ChatWaking),
 // which goes first, as "@channel" does. Where that author is nobody to tell, because the sender
-// wrote it too, or it is gone, or the post is a notice, the whole thread is told.
+// wrote it too, or it is gone, or its machine takes no notices, or the post is a notice, the whole
+// thread is told.
 func (b *chatPostBody) tells(by chatseam.Caller, c *db.ChatChannel, root string, to *db.ChatPost, named []chatParticipant, word string) (waking string, also []string, err error) {
 	if !b.Only || to == nil || word != "" || c.Kind == db.ChatDirect || to.Author == by.ID || to.Source != "" && to.Source != db.ChatSourceCopy ||
 		slices.ContainsFunc(named, func(p chatParticipant) bool { return p.ID == db.ChatEveryone }) {
 		return word, nil, nil
 	}
-	if _, elsewhere := db.ParseChatElsewhere(to.Author); elsewhere {
+	if there, elsewhere := db.ParseChatElsewhere(to.Author); elsewhere {
+		if !chatMachineTakesNotices(there.Machine) {
+			return word, nil, nil
+		}
 		reaches, err := chatReachesThere(to.Author, c, root)
 		if err != nil || !reaches {
 			return word, nil, err

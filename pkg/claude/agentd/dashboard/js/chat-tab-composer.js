@@ -21,7 +21,7 @@ import { peopleOrder } from './people-order.js';
 import { useSteady } from './use-steady.js';
 import { Activity } from './chat-tab-agents.js';
 import { StuckBar } from './chat-tab-stuck.js';
-import { ReplyBar, replying } from './chat-tab-reply.js';
+import { ReplyBar, replying, stopReply } from './chat-tab-reply.js';
 import { SpawnIcon } from './spawn-icon.js';
 import { Button } from './ui-components.js';
 
@@ -125,7 +125,7 @@ export function Composer({ at, place = '', focusNow = false, takeFocus = null, c
   const below = offline && html`<${OfflineLine} at=${at} channel=${channel} thread=${thread} draft=${draft} offline=${offline} online=${online} version=${version} shown=${shown} />`;
   const status = html`<div class="chat-below">${below}${about && html`<${Activity} about=${about} onMembers=${onMembers} bar=${phone} />`}</div>`;
   return html`${phone && about && html`<${StuckBar} about=${about} />`}<div ref=${root} class=${`chat-composer${oneLine ? ' chat-one-line' : ''}${intake.dragOver ? ' files-drag-over' : ''}`} onPaste=${actions.takesFiles ? intake.handlers.onPaste : null}>
-    <${ReplyBar} to=${draft.replyTo} busy=${busy} onDrop=${() => { change({ replyTo: null }); box.current?.focus(); }} />
+    <${ReplyBar} to=${draft.replyTo} busy=${busy} onDrop=${() => { change(stopReply(draft)); box.current?.focus(); }} />
     <${ChatTextarea} id=${id} boxRef=${box} value=${draft.text} readOnly=${busy} people=${people} onSubmit=${send} onSpawn=${onSpawn && spawn} onUp=${onUp && (() => !draft.files.length && onUp(sent.current))} enterSends=${!phone}
       label=${placeholder} placeholder=${placeholder} onInput=${(text) => { refusal.clear(); change({ text }); }} />
     ${refusal.hint}

@@ -199,13 +199,14 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
 // muteAction is the bell in the bar over what is open on another machine.
 const muteAction = (mute, what, of, actions) => (actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : `Mute this ${what}`, onClick: () => openMuteSheet(of, actions) }] : []);
 
-// reactMenu opens the menu of a post on another machine: its text to copy, the reactions, and in a thread to answer it.
-const reactMenu = (reading, writing, replies = false) => (row) => {
+// reactMenu opens the menu of a post on another machine: its text to copy, the reactions,
+// and Reply, for which open(id) shows its thread first.
+const reactMenu = (reading, writing, open = null) => (row) => {
   const { posts, first, channel, can } = reading.feed.peek().view.peek();
   const post = [first, ...posts].find((one) => one && one.id === row.dataset.post);
   const reactions = mayReact(can, channel) ? writing.reactions : null;
   if (post && !post.deleted_at) openPostMenu({ post, parts: menuParts(postEntries({ post: { ...post, left_out: 0 }, actions: writing.actions,
-    reply: replies && canWrite(channel) && can?.includes('reply') ? () => startReply({ post, drafts: writing.drafts, people: [{ id: post.author, name: post.author_name }] }) : null })), reactions });
+    reply: canWrite(channel) && can?.includes('reply') ? () => { open?.(post.id); startReply({ post, drafts: writing.drafts, people: [{ id: post.author, name: post.author_name }] }); } : null })), reactions });
 };
 
 // searchActions are the switch for the search of a channel on another machine, and the button for the
@@ -229,7 +230,7 @@ function ElsewhereChannelScreen({ state, writing, filter, active, covered, show 
     actions: channel ? [...searchActions(state.elsewhere.searches.value ? filter : null), ...muteAction(known?.mute, 'channel', { channel: { ...channel, mute: known?.mute } }, writing.actions)] : [],
   }, active && !covered);
   const onTap = (post) => { if (!globalThis.getSelection?.()?.toString()) show(post); };
-  return html`<${Posts} hidden=${covered} onTap=${onTap} onMenu=${reactMenu(state.elsewhere.channel, writing)} onCard=${() => {}}><${ElsewhereChannel} writing=${writing} filter=${filter} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /><//>`;
+  return html`<${Posts} hidden=${covered} onTap=${onTap} onMenu=${reactMenu(state.elsewhere.channel, writing, show)} onCard=${() => {}}><${ElsewhereChannel} writing=${writing} filter=${filter} elsewhere=${state.elsewhere} known=${known} here=${state.here} onBack=${state.leave} onThread=${show} /><//>`;
 }
 
 function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
@@ -244,7 +245,7 @@ function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
     actions: first ? [...(may?.propose ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
       : may ? [{ key: 'done', icon: may.done ? 'Reopen' : '✓ Done', label: may.done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => settleThere(state.elsewhere, writing.actions.notify).setDone(first.id, !may.done) }] : []), ...muteAction(state.list.value.mutes?.threads.find((one) => one.thread === first.id), 'thread', { thread: first.id }, writing.actions)] : [],
   }, active);
-  return html`<${Posts} onMenu=${reactMenu(state.elsewhere.thread, writing, true)} onCard=${() => {}}><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /><//>`;
+  return html`<${Posts} onMenu=${reactMenu(state.elsewhere.thread, writing)} onCard=${() => {}}><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /><//>`;
 }
 
 function ElsewhereScreen({ state, writing, filter, active }) {

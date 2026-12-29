@@ -1,6 +1,7 @@
 package db
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -43,6 +44,10 @@ func TestChatRepliedOf(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, line(one.ID).DeletedAt.IsZero())
 	assert.Empty(t, line(one.ID).Line)
+
+	for body, want := range map[string]string{"@only @ann\nTake plan B": "Take plan B", "@only @ann\n> which?\n\nplan B": "plan B", "@ann": "@ann", "@ann yes": "@ann yes", "> which?": "> which?"} {
+		assert.Equal(t, want, strings.TrimSpace(chatSaidLine(body)), body)
+	}
 
 	other := add(NewChatPost{Body: "something else"})
 	for _, in := range []NewChatPost{{ReplyTo: root.ID, InReplyTo: other.ID}, {InReplyTo: root.ID}, {ReplyTo: root.ID, InReplyTo: "po_000000000000"}} {

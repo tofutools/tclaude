@@ -516,7 +516,7 @@ In code, in a quote (`> `) and in a link the words do nothing. To write about on
 thread of its own: an older version there knows the words only at the start of a post, or not at all.
 
 `chat unfollow po_…` ends that for a thread: its answers are not told and not new any more,
-until one names or asks the agent, or the agent writes in it again; `chat follow po_…` takes
+until one names or asks the agent or [answers a post of its own](#reply-to-one-post), or the agent writes in it again; `chat follow po_…` takes
 it back. What the operator writes there is told all the same. A direct message cannot be
 unfollowed.
 
@@ -642,9 +642,9 @@ in the channel, whose thread it opens. The thread's field then has:
 - the words that you had marked in the post, as a quote;
 - what you had written there before.
 
-A bar above the field says which post it is for, and **✕** takes that off. The bar stays with the draft.
+A bar above the field says which post it is for, and **✕** takes that and the `@only` line off. The bar stays with the draft.
 
-The answer keeps a reference to the post. Above it stands a line with the name and the first words, as they are
+The answer keeps a reference to the post. Above it stands a line with the name and the first line of the post's own words, as it is
 now; a click goes to the post. A deleted post shows as deleted, without its text. An answer to a thread's first post has no such line while it is the only one.
 
 ```bash
@@ -656,7 +656,7 @@ tclaude agent message ch:mobile-ui "Green, then." --reply-to po_7be0c1d2a3f4   #
 - `reply` tells the author, whom the text names or asks, and whoever waits for this very answer: who asked the agent something
   in the thread, or proposed to it that the thread is done. The others in the thread find it as new.
 - `@silent`, `@only` or `@channel` in the text decide instead.
-- If the author can't be told, because it is your own post or they have left, the whole thread is told as before.
+- If the author can't be told, because it is your own post, they have left, or their machine has an older tclaude, the whole thread is told as before.
 - To answer the thread and no post in particular, use `tclaude agent message ch:… --thread po_…`.
 - The post has to be in the same thread. On a [linked machine](#linking-a-channel) with an older tclaude the answer arrives
   without the reference, and tells the whole thread.

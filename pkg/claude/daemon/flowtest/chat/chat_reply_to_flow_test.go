@@ -95,6 +95,30 @@ func TestChatReplyTo_WhoWaits(t *testing.T) {
 	assert.Equal(t, map[string]string{"ann": "thread", "bob": "thread"}, why)
 	_, why = h.Wakes(flowtest.ChatCat, "/v1/chat/posts", reply)
 	assert.Equal(t, map[string]string{"bob": "thread"}, why, "it has its answer")
+
+	// A question that was ended and opened again waits as before.
+	asked, _ := h.Wakes(flowtest.ChatAnn, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "and when?", "ask": "cat"})
+	h.Wakes(flowtest.ChatCat, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "@silent elsewhere"})
+	require.Equal(t, http.StatusOK, h.EndQuestion(flowtest.ChatAnn, asked.ID, map[string]any{"end": true}))
+	_, why = h.Wakes(flowtest.ChatCat, "/v1/chat/posts", reply)
+	assert.Equal(t, map[string]string{"bob": "thread"}, why, "nobody waits")
+	require.Equal(t, http.StatusOK, h.EndQuestion(flowtest.ChatAnn, asked.ID, map[string]any{"end": false}))
+	_, why = h.Wakes(flowtest.ChatCat, "/v1/chat/posts", reply)
+	assert.Equal(t, map[string]string{"ann": "thread", "bob": "thread"}, why)
+}
+
+// Scenario: Ann's machine is too old to be told of posts here, so the others in the thread are told.
+func TestChatReplyTo_AMachineThatIsNotTold(t *testing.T) {
+	for _, takes := range []bool{false, true} {
+		h := newChatNoticeFlow(t, takes)
+		h.member("dan")
+		root := h.there(map[string]any{"channel": "plans", "body": "shall we?"})
+		h.here("chat-peer-dan", map[string]any{"thread": root, "body": "@silent hm"})
+		answer := h.here(h.carl, map[string]any{"reply_to": root, "only": true, "body": "yes"})
+		stored, err := db.GetChatPost(answer.ID)
+		require.NoError(t, err)
+		assert.Equal(t, takes, stored.Waking == "only")
+	}
 }
 
 // Scenario: a post of another thread is refused, and nothing is stored. Somebody who has left leaves

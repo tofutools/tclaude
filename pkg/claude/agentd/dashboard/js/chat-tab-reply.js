@@ -44,16 +44,25 @@ export function addressed(post, people, direct = false) {
   return choice ? `@only ${choice.text}\n` : '';
 }
 
+// saidLine is the first line with the post's own words, as chatSaidLine is for the daemon: not one
+// that only names people or says whom to tell, nor a quote.
+const saidLine = (body) => postTitle(body.split('\n').filter((line) => !/^\s*>/.test(line) && !/^\s*(@\S+\s*)+$/.test(line)).join('\n')) || postTitle(body);
+
+// unaddressed is the text of a draft without what startReply began it with.
+const unaddressed = ({ text, replyTo }) => (replyTo?.begin && text.startsWith(replyTo.begin) ? text.slice(replyTo.begin.length) : text);
+
+// stopReply is for the thread again, and so not for one alone.
+export const stopReply = (draft) => ({ text: unaddressed(draft), replyTo: null });
+
 // startReply keeps what is written there already, under the name. That of an earlier press goes.
 export function startReply({ post, drafts, people, direct = false }) {
   const at = post.thread || post.id;
-  const { text, replyTo, busy } = drafts.of(at).peek();
-  if (busy) return;
+  const draft = drafts.of(at).peek();
+  if (draft.busy) return;
   const begin = addressed(post, people, direct);
-  const kept = replyTo?.begin && text.startsWith(replyTo.begin) ? text.slice(replyTo.begin.length) : text;
   drafts.change(at, {
-    text: `${begin}${quoted(markedIn(post.id))}${kept}`,
-    replyTo: { id: post.id, author: post.author, author_name: post.author_name, line: postTitle(post.body || '') || postLine(post), mentions: post.mentions, begin },
+    text: `${begin}${quoted(markedIn(post.id))}${unaddressed(draft)}`,
+    replyTo: { id: post.id, author: post.author, author_name: post.author_name, line: saidLine(post.body || '') || postLine(post), mentions: post.mentions, begin },
   });
   replying.value = '';
   replying.value = at;

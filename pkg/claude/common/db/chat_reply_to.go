@@ -1,7 +1,9 @@
 package db
 
 import (
+	"cmp"
 	"database/sql"
+	"slices"
 	"strings"
 )
 
@@ -9,12 +11,12 @@ import (
 // apart from the text (ChatPost.InReplyTo), and the other post is shown with it as it is now.
 
 // chatRepliedChars is how much of the other post is read for its line.
-const chatRepliedChars = 500
+const chatRepliedChars = 1500
 
 // ChatReplied is the post that another one answers, in one line.
 type ChatReplied struct {
 	*ChatPost
-	// Line is its first line with words, "" when it has none or is deleted.
+	// Line is its first line that says something (chatSaidLine), "" when it has none or is deleted.
 	Line string
 }
 
@@ -41,11 +43,25 @@ func ChatRepliedOf(posts []*ChatPost) (map[string]ChatReplied, error) {
 	for _, p := range list {
 		one := ChatReplied{ChatPost: p}
 		if p.DeletedAt.IsZero() {
-			one.Line = strings.TrimSpace(firstLineWithWords(p.Body))
+			one.Line = strings.TrimSpace(chatSaidLine(p.Body))
 		}
 		out[p.ID] = one
 	}
 	return out, err
+}
+
+// chatSaidLine is the first line with the post's own words: not one that only names people or says
+// whom to tell ("@only @ann"), nor a quote. A post of nothing else has its first line. The dashboard
+// has the same in saidLine (chat-tab-reply.js).
+func chatSaidLine(body string) string {
+	var own strings.Builder
+	for line := range strings.Lines(body) {
+		names := !slices.ContainsFunc(strings.Fields(line), func(word string) bool { return !strings.HasPrefix(word, "@") })
+		if !names && !strings.HasPrefix(strings.TrimSpace(line), ">") {
+			own.WriteString(line)
+		}
+	}
+	return cmp.Or(firstLineWithWords(own.String()), firstLineWithWords(body))
 }
 
 // chatReplyToTx refuses a reference to a post outside the thread that starts at root.
@@ -77,7 +93,7 @@ func ChatWhoWaitsFor(root, participant string) ([]string, error) {
 		return nil, err
 	}
 	return queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) }, `SELECT author FROM chat_posts p
-		WHERE (p.id = ?1 OR p.root_id = ?1) AND p.asks = ?2 AND p.ended = '' AND p.deleted_at IS NULL
-			AND NOT EXISTS(SELECT 1 FROM chat_posts a WHERE a.root_id = ?1 AND a.author = ?2 AND a.seq > p.seq AND a.source = '')
+		WHERE (p.id = ?1 OR p.root_id = ?1) AND p.asks = ?2 AND `+chatLiveQuestion("p")+`
+			AND NOT EXISTS(SELECT 1 FROM chat_posts a WHERE a.root_id = ?1 AND a.author = ?2 AND a.seq > max(p.seq, COALESCE(json_extract(NULLIF(p.ended, ''), '$.since'), 0)) AND a.source = '')
 		UNION SELECT p.author FROM chat_threads t JOIN chat_posts p ON p.id = t.proposed_post WHERE t.root_id = ?1 AND t.proposed_to = ?2 ORDER BY 1`, root, participant)
 }

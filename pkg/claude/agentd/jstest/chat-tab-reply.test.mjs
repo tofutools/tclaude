@@ -57,6 +57,9 @@ test('Reply on a post of the channel opens its thread and fills in the field the
   assert.equal(h.sent[0].replyTo, 'po_1');
   assert.equal(h.sent[0].thread, 'po_1');
   assert.equal(h.bar(), null, 'gone with the draft');
+  await h.reply('thread', 'po_1');
+  await h.click(getByRole(h.bar(), 'button', { name: 'Not in reply to this post' }));
+  assert.equal(h.field('thread').value, '', '✕ takes the name off too: it is for the thread again');
 });
 
 test('what is written already stays, another post takes the place of the first, and × drops it', async (t) => {
@@ -108,6 +111,10 @@ test('marked words go in as a quote that names nobody', async (t) => {
   startReply({ post: post(2, { thread: 'po_1' }), drafts, people: [] });
   assert.equal(drafts.of('po_1').peek().replyTo.id, 'po_2');
 
+  for (const [body, line] of [['@only @ann\nTake plan B', 'Take plan B'], ['@only @ann\n> which?\n\nplan B', 'plan B'], ['@ann', '@ann'], ['@ann yes', '@ann yes']]) {
+    startReply({ post: post(2, { thread: 'po_1', body }), drafts, people: [] });
+    assert.equal(drafts.of('po_1').peek().replyTo.line, line);
+  }
   assert.equal(addressed(post(1), known), '@only @ann\n');
   assert.equal(addressed(post(1), known, true), '', 'a direct message');
   assert.equal(addressed(post(1, { source: 'cron' }), known), '');
