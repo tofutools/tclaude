@@ -45,12 +45,14 @@ function go(direction) {
 
 const arrow = (id, name, keys, path) => `<button type="button" id="${id}" aria-label="${name}" title="${name} (${keys})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
 document.body.insertAdjacentHTML('beforeend', `
-  <nav class="rail" aria-label="The story">${steps.map((step) => `<a href="#${step.id}"><span>${step.dataset.name}</span><i></i></a>`).join('')}</nav>
+  <nav class="rail" aria-label="The story">${'<a><span></span><i></i></a>'.repeat(steps.length)}</nav>
   <nav class="steps-nav" aria-label="Steps of the story">${arrow('back', 'Back', '← or ↑', 'M15 5l-7 7 7 7')}${arrow('next', 'Next', '→ or ↓', 'M9 5l7 7-7 7')}</nav>`);
 
 $('#next').addEventListener('click', () => go(1));
 $('#back').addEventListener('click', () => go(-1));
 $$('.rail a').forEach((link, i) => {
+  link.href = `#${steps[i].id}`;
+  $('span', link).textContent = steps[i].dataset.name;
   link.setAttribute('aria-label', steps[i].dataset.name); // its text is there only while one points at the list
   link.addEventListener('click', (event) => { event.preventDefault(); glideTo(topOf(steps[i]) + steps[i].offsetHeight * stopsOf(i)[0], true); });
 });
