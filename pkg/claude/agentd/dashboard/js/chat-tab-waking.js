@@ -1,4 +1,4 @@
-// chat-tab-waking.js -- @silent and @only at the start of a post: words that choose whom it
+// chat-tab-waking.js -- @silent and @only in a post: words that choose whom it
 // wakes (agentwire/chat_waking.go), and nobody's name. They say what they do when the pointer
 // rests on them, and with a click, a tap or Enter.
 //
@@ -9,7 +9,7 @@ import { h } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { restsOn, useHoverCard } from './chat-tab-hover.js';
-import { wakingWord } from './chat-tab-model.js';
+import { QUOTE, wakingParts } from './chat-tab-model.js';
 import { placeFor } from './chat-tab-place.js';
 import { CONTROLS } from './chat-tab-post-click.js';
 import { PlaceContext } from './chat-tab-short.js';
@@ -27,11 +27,11 @@ export function meansOf(word, direct) {
   return direct ? 'For the next turn: it wakes nobody now.' : 'Wakes nobody. Agents find this post when they next look.';
 }
 
-// wakingIn splits the text that a post begins with: [word, rest], or null without the word.
-export function wakingIn(body, text) {
-  const length = wakingWord(body) && wakingWord(text);
-  return length ? [text.slice(0, length).trim(), text.slice(length)] : null;
-}
+const inQuotes = (body) => body.split('\n').some((line) => QUOTE.test(line) && wakingParts(line).some((part) => part.waking));
+
+// wakingIn splits a text of the post at the word that chose whom it woke. In an older post, or in
+// a quote, such a word chose nothing. The author's own line right under a quote is drawn in it.
+export const wakingIn = (post, text, quoted) => (['silent', 'only'].includes(post.waking) && !(quoted && inQuotes(post.body)) ? wakingParts(text, post.waking) : [text]);
 
 export function WakingWord({ word, post }) {
   const { direct } = useContext(PlaceContext);

@@ -192,6 +192,8 @@ type chatPostJSON struct {
 	EditedAt  string `json:"edited_at,omitempty"`
 	DeletedAt string `json:"deleted_at,omitempty"`
 	Version   int64  `json:"version"`
+	// Waking is the word in Body that chose whom it woke: "silent", "only" or "".
+	Waking string `json:"waking,omitempty"`
 	// Mentions are the participants it names, as they were called then, with
 	// the id "channel" for everybody.
 	Mentions []chatParticipant                       `json:"mentions,omitempty"`
@@ -393,7 +395,7 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 		if !chatStillAsks(view) {
 			view.Folded = folded[p.ID]
 		}
-		view.WillExplain = p.EndsToExplain()
+		view.WillExplain, view.Waking = p.EndsToExplain(), p.Waking
 		if p.Pick != nil {
 			view.Pick = &chatPickJSON{ChatPick: *p.Pick, Words: p.Pick.Words}
 		}

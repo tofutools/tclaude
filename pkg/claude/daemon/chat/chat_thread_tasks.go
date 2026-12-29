@@ -121,6 +121,7 @@ type chatThreadPosted struct {
 	Address string `json:"address"`
 	Channel string `json:"channel_name"`
 	Kind    string `json:"kind"`
+	Waking  string `json:"waking,omitempty"`
 }
 
 // writeChatThreadPosted answers with the state, and with the post that changed it, nil for none.

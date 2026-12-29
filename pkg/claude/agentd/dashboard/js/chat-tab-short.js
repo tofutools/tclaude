@@ -214,7 +214,8 @@ export function flowOf(nodes) {
     if (node.tag === 'img' || node.tag === 'remote-image') return [node.attrs?.alt || ''];
     return [{ ...node, children: inline(node.children || []) }];
   });
-  const add = (what) => parts.at(-1).push(...what);
+  let quotes = 0; // in so many
+  const add = (what) => parts.at(-1).push(...(quotes ? [{ tag: 'span', attrs: {}, quoted: true, children: what }] : what));
   const walk = (list) => {
     for (const node of list) {
       if (left <= 0) return;
@@ -226,7 +227,12 @@ export function flowOf(nodes) {
       else if (node.tag === 'ol') {
         const from = Number(node.attrs?.start ?? 1);
         node.children.filter((item) => item.tag === 'li').forEach((item, at) => { parts.push([`${from + at}. `]); walk(item.children.flatMap((one, first) => (!first && one.tag === 'p' ? one.children : [one]))); });
-      } else walk(node.children || []);
+      } else {
+        const quote = node.tag === 'blockquote' ? 1 : 0;
+        quotes += quote;
+        walk(node.children || []);
+        quotes -= quote;
+      }
       parts.push([]);
     }
   };

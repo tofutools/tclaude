@@ -742,7 +742,7 @@ func chatDoneThere(w http.ResponseWriter, r *http.Request, by chatseam.Caller, b
 	var posted *chatThreadPosted
 	if p := got.Posted; ok && p != nil {
 		ok = db.IsChatPostID(p.ID) && (p.Kind == db.ChatMain || p.Kind == db.ChatTopic)
-		posted = &chatThreadPosted{ID: view.at(p.ID), Seq: p.Seq, Channel: view.channelName(p.Channel), Kind: p.Kind, Address: there.written}
+		posted = &chatThreadPosted{ID: view.at(p.ID), Seq: p.Seq, Channel: view.channelName(p.Channel), Kind: p.Kind, Address: there.written, Waking: chatOutsideWord(p.Waking)}
 		if name, isName := strings.CutPrefix(p.Address, "ch:"+g.name+"/"); isName {
 			if address := view.address("", p.Kind, g.name, name); address != view.at("") {
 				posted.Address = address

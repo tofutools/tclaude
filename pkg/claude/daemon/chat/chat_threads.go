@@ -436,7 +436,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		names[confirmer.ID] = confirmer.Name
 	}
 	if !retry && body.start == nil {
-		waking, _ := agentwire.ChatWaking(body.Body)
+		var waking string
+		if body.ends == "" { // else the text is ours, with somebody's reason in it
+			waking, _ = agentwire.ChatWaking(body.Body)
+		}
 		if err := checkChatWaking(waking, c, named, len(sent.unresolved)+len(sent.absent) > 0, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false
@@ -477,7 +480,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 	}
 	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, EndExplains: body.endExplains, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
-		Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
+		Waking: sent.waking, Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
 		Files: files.stored, HasFiles: files.any(), Crossed: crossed}
 	sent.channel, sent.done = c, body.Done
 	if mail != nil {

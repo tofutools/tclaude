@@ -187,7 +187,7 @@ func chatNameIn(postID, id string) error {
 		return err
 	}
 	why := db.ChatWakeNamed
-	if waking, _ := agentwire.ChatWaking(p.Body); waking == agentwire.ChatSilent {
+	if waking, _ := agentwire.ChatWaking(p.Body); waking == agentwire.ChatSilent && p.Waking == waking {
 		why = ""
 	}
 	added, err := db.NameInChatPost(p.ID, who.Name, db.ChatWake{AgentID: id, Conv: conv, Why: why})

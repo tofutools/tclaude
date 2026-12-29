@@ -82,10 +82,6 @@ func handleMessageTakeBack(w http.ResponseWriter, r *http.Request, idStr string)
 		}
 	default:
 		state = core.MailReplaced
-		if bad := core.CheckMailText(m, *req.Body); bad != nil {
-			writeError(w, http.StatusBadRequest, "invalid_arg", bad.Error())
-			return
-		}
 		var post *db.ChatPost
 		if post, err = db.ChatPostOfMessage(id); err != nil {
 			break
@@ -93,6 +89,10 @@ func handleMessageTakeBack(w http.ResponseWriter, r *http.Request, idStr string)
 		if post == nil || !post.DeletedAt.IsZero() {
 			err = db.ReplaceMail(id, *req.Body)
 			break
+		}
+		if bad := core.CheckMailText(m, *req.Body); bad != nil {
+			writeError(w, http.StatusBadRequest, "invalid_arg", bad.Error())
+			return
 		}
 		var done bool
 		if done, err = theChat.Posts.Replace(w, r, myID, m, post, *req.Body); !done && err == nil {

@@ -361,6 +361,7 @@ func chatCopyWords(r *http.Request, by chatseam.Caller, c *db.ChatChannel, text 
 	if into.Wakes, err = chatWakes(by, c, "", names.named, "", waking); err != nil {
 		return nil, err
 	}
+	into.Waking = waking
 	into.Notices, err = chatNoticesFor(by, c, "", names.named, "", "", waking)
 	return names.unresolved, err
 }

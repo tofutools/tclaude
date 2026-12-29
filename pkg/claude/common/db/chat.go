@@ -153,6 +153,8 @@ type ChatPost struct {
 	// an answer; nil for none.
 	Choices *ChatChoices
 	Pick    *ChatPick
+	// Waking is the word in Body that chose whom the post woke (agentwire.ChatWaking), "" for none.
+	Waking string
 	// Ended is on a question that was ended without an answer (chat_question_end.go).
 	Ended *ChatQuestionEnd
 	// FileLinks are the files on this machine that Body names and that its author can read.
@@ -817,7 +819,7 @@ func deleteChatPostTx(tx *sql.Tx, now time.Time, id, by string) (*ChatPost, erro
 	if err != nil {
 		return nil, err
 	}
-	if _, err := tx.Exec(`UPDATE chat_posts SET body = '', file_links = '', title = '', choices = '', pick = '', ended = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
+	if _, err := tx.Exec(`UPDATE chat_posts SET body = '', waking = '', file_links = '', title = '', choices = '', pick = '', ended = '', deleted_at = ?, version = ? WHERE id = ?`, dbTime(now), version, id); err != nil {
 		return nil, err
 	}
 	if err := forgetChatWakesTx(tx, id); err != nil {
@@ -941,14 +943,14 @@ func chatGroupDeletedTx(tx *sql.Tx, groupID int64, name string) error {
 	return err
 }
 
-const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.ended, p.file_links, p.sent,
+const chatPostSelect = `SELECT p.id, p.channel_id, p.seq, COALESCE(p.root_id, ''), p.author, p.author_name, p.body, p.title, p.mail, p.source, p.asks, p.choices, p.pick, p.ended, p.waking, p.file_links, p.sent,
 	p.version, p.created_at, p.edited_at, p.deleted_at, COALESCE(` + chatCopiedSQL + `, '') FROM chat_posts p`
 
 func scanChatPost(s rowScanner) (*ChatPost, error) {
 	var p ChatPost
 	var mail, choices, pick, ended, fileLinks, copied string
 	var created, edited, deleted dbTimestamp
-	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &ended, &fileLinks, &p.sent,
+	if err := s.Scan(&p.ID, &p.ChannelID, &p.Seq, &p.RootID, &p.Author, &p.AuthorName, &p.Body, &p.Title, &mail, &p.Source, &p.Asks, &choices, &pick, &ended, &p.Waking, &fileLinks, &p.sent,
 		&p.Version, &created, &edited, &deleted, &copied); err != nil {
 		return nil, err
 	}
@@ -1084,6 +1086,8 @@ type NewChatPost struct {
 	// Wakes are the agents that the post wakes, and Notices those on linked machines whom it is for.
 	Wakes   []ChatWake
 	Notices []ChatNotice
+	// Waking is the word in Body that chose them, "" for none.
+	Waking string
 	// Title and Mail are for a message between agents.
 	Title string
 	Mail  ChatMail
@@ -1301,9 +1305,9 @@ func addChatPostTx(tx *sql.Tx, now time.Time, in NewChatPost) (post *ChatPost, c
 		return post, created, err
 	}
 	id := newChatID("po_")
-	if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, title, mail, source, asks, choices, pick, sent, client_key, version, created_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
-		in.Body, in.Title, in.Mail.stored(), in.Source, in.WaitsFor, in.Choices.stored(), in.Pick.stored(), in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
+	if _, err := tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, body, title, mail, source, asks, choices, pick, waking, sent, client_key, version, created_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), ?, ?)`, id, c.ID, c.LastSeq+1, root, in.Author, in.AuthorName,
+		in.Body, in.Title, in.Mail.stored(), in.Source, in.WaitsFor, in.Choices.stored(), in.Pick.stored(), in.Waking, in.sent(root), in.Key, c.Version+1, dbTime(now)); err != nil {
 		return post, created, err
 	}
 	if in.copied != nil {

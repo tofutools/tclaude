@@ -24,7 +24,10 @@ func TestChatWaking_Thread(t *testing.T) {
 		"@silent thanks":            {},
 		"@silent @ann well done":    {},
 		"@only @ann your turn":      {"ann": "named"},
-		"@ann what does @only do":   {"ann": "named", "bob": "thread"},
+		"@ann your turn @only":      {"ann": "named"},
+		"well done, all @silent":    {},
+		"@ann what does `@only` do": {"ann": "named", "bob": "thread"},
+		"> @silent thanks\n\nwhat?": {"ann": "thread", "bob": "thread"},
 		"`@silent` is a new word":   {"ann": "thread", "bob": "thread"},
 		"@only @nobody-here really": {},
 	} {
@@ -35,9 +38,9 @@ func TestChatWaking_Thread(t *testing.T) {
 	}
 	out, _, rc := h.Cli(flowtest.ChatBob, "unread")
 	assert.Zero(t, rc)
-	assert.Contains(t, out, "8 new", "all of them are new for whoever was not woken")
+	assert.Contains(t, out, "11 new", "all of them are new for whoever was not woken")
 
-	out, _, rc = h.Cli(flowtest.ChatCat, "message", "ch:alpha", "--force", "--thread", root.ID, "@silent bye")
+	out, _, rc = h.Cli(flowtest.ChatCat, "message", "ch:alpha", "--force", "--thread", root.ID, "well, bye @silent")
 	assert.Zero(t, rc)
 	assert.Contains(t, out, "It wakes nobody")
 	assert.NotContains(t, out, "@silent names nobody")
@@ -54,6 +57,10 @@ func TestChatWaking_Refused(t *testing.T) {
 		{"thread": root.ID, "body": "@silent why?", "ask": "ann"},
 		{"thread": root.ID, "body": "@silent"},
 		{"channel": "dm:ann", "body": "@only @ann psst"},
+		{"channel": "dm:ann", "body": "for you @only"},
+		{"thread": root.ID, "body": "go on, all @only"},
+		{"thread": root.ID, "body": "why? @silent", "ask": "ann"},
+		{"thread": root.ID, "body": "@only @ann thanks @silent"},
 	} {
 		assert.Equal(t, http.StatusBadRequest, h.SendCode(flowtest.ChatBob, body), "%v", body)
 	}
@@ -61,6 +68,7 @@ func TestChatWaking_Refused(t *testing.T) {
 	_, errs, rc := h.Cli(flowtest.ChatBob, "message", "ch:alpha", "--thread", root.ID, "--dry-run", "@only go on")
 	assert.NotZero(t, rc)
 	assert.Contains(t, errs, "names nobody")
+	assert.Contains(t, errs, "put it in backticks")
 	_, why := h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "@only why?", "ask": "ann"})
 	assert.Equal(t, map[string]string{"ann": "asked"}, why)
 	posts, err := db.ListChatReplies(root.ID, db.ChatPostPage{Limit: 10})
@@ -81,8 +89,9 @@ func TestChatWaking_DirectMessage(t *testing.T) {
 	}
 	h.MustPost("", "dm:ann", "@silent for your next turn")
 	h.MustPost(flowtest.ChatBob, "dm:ann", "@silent thanks")
-	h.SentMail(h.Mail(flowtest.ChatBob, map[string]any{"to": flowtest.ChatAnn, "body": "@silent and a message"}))
+	h.SentMail(h.Mail(flowtest.ChatBob, map[string]any{"to": flowtest.ChatAnn, "body": "and a message, @silent"}))
 	assert.Equal(t, http.StatusBadRequest, h.Mail(flowtest.ChatBob, map[string]any{"to": flowtest.ChatAnn, "body": "@only @ann you"}).Code)
+	assert.Equal(t, http.StatusBadRequest, h.Mail(flowtest.ChatBob, map[string]any{"to": flowtest.ChatAnn, "body": "you @only"}).Code)
 	flush()
 	silent := flowtest.InboxOf(t, flowtest.ChatAnn)
 	require.Len(t, silent, 3)
@@ -117,4 +126,54 @@ func agentOfConv(t *testing.T, conv string) string {
 	id, err := db.AgentIDForConv(conv)
 	require.NoError(t, err)
 	return id
+}
+
+// Scenario: a post says which word chose whom it woke, wherever that stands. An edit doesn't
+// change it, and a post that had none before doesn't get one.
+func TestChatWaking_IsKept(t *testing.T) {
+	h := flowtest.NewChatFlowWithCat(t)
+	for body, want := range map[string]string{"thanks @silent": "silent", "go @only @ann": "only", "`@silent` is a word": "", "hello": ""} {
+		p, _ := h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": body})
+		got, err := db.GetChatPost(p.ID)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Waking, body)
+		got, err = db.EditChatPost(p.ID, "now @only @ann", nil, nil)
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Waking, body)
+	}
+	out, _, rc := h.Cli(flowtest.ChatCat, "history", "ch:alpha", "--json")
+	assert.Zero(t, rc)
+	assert.Contains(t, out, `"waking": "silent"`)
+}
+
+// Scenario: the operator's reason for dismissing a question has such a word in it. The post around
+// it is not theirs, so the word does nothing: whoever asked is told.
+func TestChatWaking_NotInAReason(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	for _, why := range []string{"that is what @silent is for", "use @only there"} {
+		q := h.Send(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha", "body": "May I?", "ask": "operator"})
+		before := len(flowtest.InboxOf(t, flowtest.ChatAnn))
+		require.Equal(t, http.StatusOK, h.EndQuestion("", q.ID, map[string]any{"end": true, "why": why}), why)
+		assert.Greater(t, len(flowtest.InboxOf(t, flowtest.ChatAnn)), before, why)
+	}
+}
+
+// Scenario: whoever marks a thread done hears what the word in their text did.
+func TestChatWaking_Done(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root := h.Send(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha", "body": "paint it"})
+	out, errs, rc := h.Cli(flowtest.ChatAnn, "done", root.ID, "All painted, @silent")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "It wakes nobody")
+}
+
+// Scenario: an agent corrects a message that nobody read yet. The word in it is no new one.
+func TestChatWaking_StaysInAnEdit(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	p := h.Send(flowtest.ChatAnn, map[string]any{"channel": "dm:bob", "body": "I am dnoe, @silent"})
+	edit := func(body string) int {
+		return h.Call(flowtest.ChatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.ID, "body": body}).Code
+	}
+	assert.Equal(t, http.StatusOK, edit("I am done, @silent"))
+	assert.Equal(t, http.StatusBadRequest, edit("I am done, @only"))
 }

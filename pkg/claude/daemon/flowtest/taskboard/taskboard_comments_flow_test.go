@@ -337,3 +337,23 @@ func TestTaskboard_CommentSaysWhoGotIt(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Empty(t, sentTo("", "off"))
 }
+
+// A word that chooses whom a post wakes is only text in a task's comment.
+func TestTaskboardComment_WakingWordsAreText(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	created := h.task(h.call(h.peer, http.MethodPost, "/v1/groups/crew/taskboard/tasks",
+		map[string]any{"title": "wire the lanes"}), http.StatusCreated)
+	code, body := h.post(h.lead, created.ID, "assign", map[string]any{"to": h.worker})
+	require.Equal(t, http.StatusOK, code, body)
+	before := len(tbInboxSubjects(t, h.worker))
+	for i, text := range []string{"say what @silent does", "tell @only the owner"} {
+		code, _ := h.comment("", created.ID, map[string]any{"body": text})
+		require.Equal(t, http.StatusCreated, code, text)
+		require.Len(t, tbInboxSubjects(t, h.worker), before+i+1)
+	}
+	msgs, err := db.ListInboxForActor(h.worker, tbAgentID(t, h.worker), 50)
+	require.NoError(t, err)
+	for _, m := range msgs {
+		assert.Empty(t, m.NudgeCancelReason, m.Body)
+	}
+}

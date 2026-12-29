@@ -22,7 +22,7 @@ const listed = (names) => (names.length > SHOWN + 1 ? `${names.slice(0, SHOWN).j
 
 // offlineText is the line at the field, "" for none.
 // absent are those whom the text names and who are not in the channel, and waking is the
-// word that it begins with to choose whom it wakes. refused: with it the post can't be sent.
+// word in it that chooses whom it wakes. refused: with it the post can't be sent.
 export function offlineText(wakes, written, absent = [], waking = '', refused = '') {
   if (!wakes) return '';
   if (refused) return `${refused}.`;

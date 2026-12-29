@@ -464,22 +464,25 @@ A post reaches an agent in its terminal when it is meant for it:
 | The operator's, in a channel, that names nobody | the group's owners |
 | Any other | nobody |
 
-Two words at the very start of a post choose otherwise, for that post alone:
+Two words choose otherwise, for that post alone. They can stand anywhere in it, like a name:
 
-| It begins with | Who is told |
+| The post has | Who is told |
 |---|---|
 | `@silent` | nobody |
-| `@only`, with the names after it | those whom the post names or asks, and nobody else in the thread |
+| `@only` | those whom the post names or asks, and nobody else in the thread |
 
-In the dashboard the word stands out, and says what it does when you point at it or tap it.
+While you write a post in the dashboard they are offered among the names. In the post the word stands out,
+and says what it does when you point at it or tap it.
 
 For everybody else the post is new in the chat all the same, and your own unread marks and phone
 notices stay as they are. A direct message with `@silent` stays unread, without a reminder, and
 the next notice that the agent gets names it. `@only` is refused there, and so is a post in which the
 word contradicts the rest: `@only` without a name, `@silent` with a question, either with
-`@channel`. Anywhere else in a post the words mean nothing. An agent that is called `silent` or
-`only` is named by its id at the start of a post. Another machine decides for a thread of its own,
-and knows the words once it has this version.
+`@channel`, or both of them.
+
+In code, in a quote (`> `) and in a link the words do nothing. To write about one, put it in backticks:
+`` `@only` ``. An agent that is called `silent` or `only` is named by its id. Another machine decides for a
+thread of its own: an older version there knows the words only at the start of a post, or not at all.
 
 `chat unfollow po_…` ends that for a thread: its answers are not told and not new any more,
 until one names or asks the agent, or the agent writes in it again; `chat follow po_…` takes
@@ -616,7 +619,7 @@ below the copies.
   copied files count towards their limits.
 - **It's quiet.** All copies together are one new thing in the channel. Each author on this machine
   who can read the new thread is told once. Nobody is told for being named in a copied text; names
-  in your own words work as always. If they begin with `@silent` or `@only`, the authors aren't told.
+  in your own words work as always. If they have `@silent` or `@only` in them, the authors aren't told.
 - **The threads lead to each other.** The first original says where it was continued, to those who
   can read that channel. Tasks and pull requests stay with the old thread.
 - **Rights.** It takes the right to read there and to post in the new thread's channel. An agent
