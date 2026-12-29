@@ -23,6 +23,7 @@ const (
 	TriggerSourceCISucceeded        = "ci.succeeded"
 	TriggerSourceAgentIdle          = "agent.idle"
 	TriggerSourceAgentAwaitingInput = "agent.awaiting_input"
+	TriggerSourceUsageReset         = "usage.reset"
 
 	TriggerDraftInclude = "include"
 	TriggerDraftExclude = "exclude"
@@ -53,7 +54,7 @@ var (
 func IsTriggerSource(source string) bool {
 	return slices.Contains([]string{TriggerSourcePROpened, TriggerSourcePRUpdated, TriggerSourcePRMerged,
 		TriggerSourceCIFailed, TriggerSourceCISucceeded, TriggerSourceAgentIdle,
-		TriggerSourceAgentAwaitingInput}, strings.TrimSpace(source))
+		TriggerSourceAgentAwaitingInput, TriggerSourceUsageReset}, strings.TrimSpace(source))
 }
 
 func IsTriggerStateSource(source string) bool {
@@ -76,7 +77,11 @@ type TriggerSpawnAction struct {
 }
 
 type TriggerMessageAction struct {
-	Target          string `json:"target,omitempty"` // pr.author_agent or group
+	Target string `json:"target,omitempty"` // pr.author_agent, agent or group
+	// Agent is whom target "agent" means on a usage.reset rule, which is about no agent itself.
+	// AgentName is filled in on reads only.
+	Agent           string `json:"agent,omitempty"`
+	AgentName       string `json:"agent_name,omitempty"`
 	SubjectTemplate string `json:"subject_template,omitempty"`
 	BodyTemplate    string `json:"body_template"`
 	// WheelID, when set, draws the message from a wheel of context: the drawn
@@ -99,15 +104,19 @@ type TriggerRule struct {
 	// MadeBy names the linked machine that set the rule up here (schema v391).
 	MadeBy PeerMark `json:"-"`
 	// By is who asks for the insert or the update; it isn't stored.
-	By              ChangeBy        `json:"-"`
-	ScopeKind       string          `json:"scope"`
-	GroupID         int64           `json:"group_id,omitempty"`
-	Source          string          `json:"source"`
-	AuthorIsAgent   *bool           `json:"author_is_agent,omitempty"`
-	DraftFilter     string          `json:"draft_filter"`
-	DebounceSeconds int64           `json:"debounce_seconds,omitempty"`
-	CooldownSeconds int64           `json:"cooldown_seconds,omitempty"`
-	ForSeconds      int64           `json:"for_seconds,omitempty"`
+	By              ChangeBy `json:"-"`
+	ScopeKind       string   `json:"scope"`
+	GroupID         int64    `json:"group_id,omitempty"`
+	Source          string   `json:"source"`
+	AuthorIsAgent   *bool    `json:"author_is_agent,omitempty"`
+	DraftFilter     string   `json:"draft_filter"`
+	DebounceSeconds int64    `json:"debounce_seconds,omitempty"`
+	CooldownSeconds int64    `json:"cooldown_seconds,omitempty"`
+	ForSeconds      int64    `json:"for_seconds,omitempty"`
+	// UsageWindow is the limit a usage.reset rule is for ("anthropic:five_hour"), "" for any, and
+	// UsageMinPercent how much of it must have been used, 0 for any reset.
+	UsageWindow     string          `json:"usage_window,omitempty"`
+	UsageMinPercent int64           `json:"usage_min_percent,omitempty"`
 	Actions         []TriggerAction `json:"actions"`
 	CreatedAt       time.Time       `json:"created_at"`
 	UpdatedAt       time.Time       `json:"updated_at"`
@@ -151,6 +160,9 @@ func (r *TriggerRule) Validate() error {
 	if !IsTriggerStateSource(r.Source) && r.ForSeconds != 0 {
 		return fmt.Errorf("%w: for_seconds is only valid for agent state sources", ErrTriggerInvalid)
 	}
+	if err := r.validateUsage(); err != nil {
+		return err
+	}
 	if len(r.Actions) == 0 || len(r.Actions) > TriggerMaxActions {
 		return fmt.Errorf("%w: actions must contain 1-%d entries", ErrTriggerInvalid, TriggerMaxActions)
 	}
@@ -162,6 +174,48 @@ func (r *TriggerRule) Validate() error {
 		if err := r.Actions[i].validate(); err != nil {
 			return fmt.Errorf("%w: action %d: %v", ErrTriggerInvalid, i, err)
 		}
+		if err := r.validateActionTarget(&r.Actions[i]); err != nil {
+			return fmt.Errorf("%w: action %d: %v", ErrTriggerInvalid, i, err)
+		}
+	}
+	return nil
+}
+
+func (r *TriggerRule) validateUsage() error {
+	r.UsageWindow = strings.TrimSpace(r.UsageWindow)
+	if r.Source != TriggerSourceUsageReset {
+		if r.UsageWindow != "" || r.UsageMinPercent != 0 {
+			return fmt.Errorf("%w: usage_window and usage_min_percent are only valid for %s", ErrTriggerInvalid, TriggerSourceUsageReset)
+		}
+		return nil
+	}
+	if _, _, ok := splitUsageWindow(r.UsageWindow); r.UsageWindow != "" && !ok {
+		return fmt.Errorf("%w: usage_window must look like anthropic:five_hour", ErrTriggerInvalid)
+	}
+	if r.UsageMinPercent < 0 || r.UsageMinPercent > 100 {
+		return fmt.Errorf("%w: usage_min_percent must be between 0 and 100", ErrTriggerInvalid)
+	}
+	return nil
+}
+
+// validateActionTarget: a reset is about no agent and no group, so the rule must name whom it is for.
+func (r *TriggerRule) validateActionTarget(a *TriggerAction) error {
+	usage := r.Source == TriggerSourceUsageReset
+	if m := a.Message; m != nil {
+		m.Agent, m.AgentName = strings.TrimSpace(m.Agent), ""
+		switch {
+		case !usage:
+			m.Agent = ""
+			return nil
+		case m.Target == "agent" && m.Agent != "":
+			return nil
+		case m.Target != "group":
+			return fmt.Errorf("a message on %s needs an agent or the group as its target", TriggerSourceUsageReset)
+		}
+		m.Agent = ""
+	}
+	if usage && r.ScopeKind != TriggerScopeGroup {
+		return fmt.Errorf("on %s this needs a group: set the rule's scope to one", TriggerSourceUsageReset)
 	}
 	return nil
 }
@@ -227,6 +281,9 @@ type TriggerPREvent struct {
 	FactResult     string    `json:"fact_result,omitempty"`
 	FactObservedAt time.Time `json:"fact_observed_at,omitempty"`
 	DwellStartedAt time.Time `json:"dwell_started_at,omitempty"`
+	UsageWindow    string    `json:"usage_window,omitempty"`
+	UsagePercent   float64   `json:"usage_percent,omitempty"`
+	UsageResetsAt  time.Time `json:"usage_resets_at,omitzero"`
 	Draft          bool      `json:"draft"`
 	GroupIDs       []int64   `json:"group_ids"`
 	PreviousState  string    `json:"previous_state,omitempty"`
@@ -265,6 +322,9 @@ type TriggerFiring struct {
 	FactResult     string                 `json:"fact_result,omitempty"`
 	FactObservedAt time.Time              `json:"fact_observed_at,omitempty"`
 	DwellStartedAt time.Time              `json:"dwell_started_at,omitempty"`
+	UsageWindow    string                 `json:"usage_window,omitempty"`
+	UsagePercent   float64                `json:"usage_percent,omitempty"`
+	UsageResetsAt  time.Time              `json:"usage_resets_at,omitzero"`
 	Outcome        string                 `json:"outcome"`
 	Detail         string                 `json:"detail,omitempty"`
 	StartedAt      time.Time              `json:"started_at"`
@@ -328,11 +388,11 @@ func InsertTriggerRule(r *TriggerRule) (int64, error) {
 	mark := r.By.made()
 	res, err := tx.Exec(`INSERT INTO trigger_rules
 		(name, enabled, owner_agent, operator_authored, scope_kind, group_id, source,
-		 author_is_agent, draft_filter, debounce_seconds, cooldown_seconds, for_seconds, actions_json, made_by_peer, made_by_act, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 author_is_agent, draft_filter, debounce_seconds, cooldown_seconds, for_seconds, usage_window, usage_min_percent, actions_json, made_by_peer, made_by_act, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.Name, r.Enabled, r.OwnerAgent, r.OperatorAuthored, r.ScopeKind, group, r.Source,
 		boolPtrToNull(r.AuthorIsAgent), r.DraftFilter, r.DebounceSeconds, r.CooldownSeconds, r.ForSeconds,
-		string(actions), mark.Peer, mark.Act, dbTime(now), dbTime(now))
+		r.UsageWindow, r.UsageMinPercent, string(actions), mark.Peer, mark.Act, dbTime(now), dbTime(now))
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return 0, ErrTriggerNameTaken
@@ -349,7 +409,8 @@ func InsertTriggerRule(r *TriggerRule) (int64, error) {
 // triggerDoesSame: a and b do the same for the same agents. When they do it is no part of that.
 func triggerDoesSame(a, b *TriggerRule) bool {
 	return a.ScopeKind == b.ScopeKind && a.GroupID == b.GroupID && a.Source == b.Source &&
-		reflect.DeepEqual(a.AuthorIsAgent, b.AuthorIsAgent) && a.DraftFilter == b.DraftFilter && triggerActionsJSON(a) == triggerActionsJSON(b)
+		reflect.DeepEqual(a.AuthorIsAgent, b.AuthorIsAgent) && a.DraftFilter == b.DraftFilter &&
+		a.UsageWindow == b.UsageWindow && a.UsageMinPercent == b.UsageMinPercent && triggerActionsJSON(a) == triggerActionsJSON(b)
 }
 
 // triggerActionsJSON is what is stored of the actions: an empty list is the same as none.
@@ -398,10 +459,10 @@ func UpdateTriggerRule(id, rowVersion int64, r *TriggerRule) error {
 	mark := previous.MadeBy.after(r.By, !triggerDoesSame(previous, r), r.Enabled && !previous.Enabled)
 	res, err := tx.Exec(`UPDATE trigger_rules SET name=?, enabled=?, owner_agent=?, operator_authored=?,
 		scope_kind=?, group_id=?, source=?, author_is_agent=?, draft_filter=?, debounce_seconds=?,
-		cooldown_seconds=?, for_seconds=?, actions_json=?, disabled_reason=?, made_by_peer=?, made_by_act=?, row_version=row_version+1, revision=revision+1, updated_at=?
+		cooldown_seconds=?, for_seconds=?, usage_window=?, usage_min_percent=?, actions_json=?, disabled_reason=?, made_by_peer=?, made_by_act=?, row_version=row_version+1, revision=revision+1, updated_at=?
 		WHERE id=? AND row_version=?`, r.Name, r.Enabled, r.OwnerAgent, r.OperatorAuthored,
 		r.ScopeKind, group, r.Source, boolPtrToNull(r.AuthorIsAgent), r.DraftFilter,
-		r.DebounceSeconds, r.CooldownSeconds, r.ForSeconds, string(actions), reason, mark.Peer, mark.Act, dbTime(time.Now().UTC()), id, rowVersion)
+		r.DebounceSeconds, r.CooldownSeconds, r.ForSeconds, r.UsageWindow, r.UsageMinPercent, string(actions), reason, mark.Peer, mark.Act, dbTime(time.Now().UTC()), id, rowVersion)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return ErrTriggerNameTaken
@@ -517,7 +578,7 @@ func HasEnabledTriggerSource(source string) (bool, error) {
 
 const triggerRuleSelect = `SELECT id, name, row_version, revision, enabled, owner_agent,
 	operator_authored, scope_kind, COALESCE(group_id,0), source, author_is_agent,
-	draft_filter, debounce_seconds, cooldown_seconds, for_seconds, actions_json, disabled_reason, made_by_peer, made_by_act, created_at, updated_at FROM trigger_rules`
+	draft_filter, debounce_seconds, cooldown_seconds, for_seconds, usage_window, usage_min_percent, actions_json, disabled_reason, made_by_peer, made_by_act, created_at, updated_at FROM trigger_rules`
 
 func scanTriggerRule(s rowScanner) (*TriggerRule, error) {
 	var r TriggerRule
@@ -526,7 +587,7 @@ func scanTriggerRule(s rowScanner) (*TriggerRule, error) {
 	var created, updated dbTimestamp
 	err := s.Scan(&r.ID, &r.Name, &r.RowVersion, &r.Revision, &r.Enabled, &r.OwnerAgent, &r.OperatorAuthored,
 		&r.ScopeKind, &r.GroupID, &r.Source, &author, &r.DraftFilter, &r.DebounceSeconds, &r.CooldownSeconds,
-		&r.ForSeconds, &actions, &r.DisabledReason, &r.MadeBy.Peer, &r.MadeBy.Act, &created, &updated)
+		&r.ForSeconds, &r.UsageWindow, &r.UsageMinPercent, &actions, &r.DisabledReason, &r.MadeBy.Peer, &r.MadeBy.Act, &created, &updated)
 	if err != nil {
 		return nil, err
 	}
@@ -936,9 +997,9 @@ func ListPendingTriggerPREvents(limit int) ([]TriggerPREvent, error) {
 		var agentPRID, originRuleID sql.NullInt64
 		var groups string
 		var occurred, updated dbTimestamp
-		var observed, dwell, processed sql.NullInt64
+		var observed, dwell, resets, processed sql.NullInt64
 		if err := rows.Scan(&e.ID, &agentPRID, &originRuleID, &e.Source, &e.EventRef, &e.PRURL, &e.PRNumber, &e.PRBranch, &e.PRAuthorAgent,
-			&e.AgentID, &e.AgentHarness, &e.FactResult, &observed, &dwell, &e.Draft, &groups,
+			&e.AgentID, &e.AgentHarness, &e.FactResult, &observed, &dwell, &e.UsageWindow, &e.UsagePercent, &resets, &e.Draft, &groups,
 			&e.PreviousState, &e.CurrentState, &occurred, &updated, &e.Status, &processed); err != nil {
 			return TriggerPREvent{}, err
 		}
@@ -957,6 +1018,9 @@ func ListPendingTriggerPREvents(limit int) ([]TriggerPREvent, error) {
 		if dwell.Valid {
 			e.DwellStartedAt = time.Unix(0, dwell.Int64).UTC()
 		}
+		if resets.Valid {
+			e.UsageResetsAt = time.Unix(0, resets.Int64).UTC()
+		}
 		if e.PRNumber == 0 {
 			e.PRNumber = derivePRNumber(e.PRURL)
 		}
@@ -965,7 +1029,7 @@ func ListPendingTriggerPREvents(limit int) ([]TriggerPREvent, error) {
 		}
 		return e, nil
 	}, `SELECT id,agent_pr_id,origin_rule_id,source,event_ref,pr_url,pr_number,pr_branch,pr_author_agent,
-		agent_id,agent_harness,fact_result,fact_observed_at,dwell_started_at,draft,
+		agent_id,agent_harness,fact_result,fact_observed_at,dwell_started_at,usage_window,usage_percent,usage_resets_at,draft,
 		group_ids_json,previous_state,current_state,occurred_at,updated_at,status,processed_at FROM trigger_pr_events
 		WHERE status IN ('pending','interrupted') AND processed_at IS NULL ORDER BY occurred_at,id LIMIT ?`, limit)
 }
@@ -1108,9 +1172,10 @@ func ListTriggerFirings(ruleID int64, limit int) ([]TriggerFiring, error) {
 	return queryRows(d, func(rows rowScanner) (TriggerFiring, error) {
 		var f TriggerFiring
 		var st dbTimestamp
-		var observed, dwell, fin sql.NullInt64
+		var observed, dwell, resets, fin sql.NullInt64
 		if err := rows.Scan(&f.ID, &f.RuleID, &f.RuleRevision, &f.EventID, &f.EventRef, &f.Source,
 			&f.PreviousState, &f.CurrentState, &f.AgentID, &f.AgentHarness, &f.FactResult, &observed, &dwell,
+			&f.UsageWindow, &f.UsagePercent, &resets,
 			&f.Outcome, &f.Detail, &st, &fin); err != nil {
 			return TriggerFiring{}, err
 		}
@@ -1119,6 +1184,9 @@ func ListTriggerFirings(ruleID int64, limit int) ([]TriggerFiring, error) {
 		}
 		if dwell.Valid {
 			f.DwellStartedAt = time.Unix(0, dwell.Int64).UTC()
+		}
+		if resets.Valid {
+			f.UsageResetsAt = time.Unix(0, resets.Int64).UTC()
 		}
 		f.StartedAt = st.Time()
 		if fin.Valid {
@@ -1133,6 +1201,7 @@ func ListTriggerFirings(ruleID int64, limit int) ([]TriggerFiring, error) {
 	}, `SELECT f.id,COALESCE(f.rule_id,0),f.rule_revision,f.event_id,f.event_ref,
 		COALESCE(e.source,''),COALESCE(e.previous_state,''),COALESCE(e.current_state,''),
 		COALESCE(e.agent_id,''),COALESCE(e.agent_harness,''),COALESCE(e.fact_result,''),e.fact_observed_at,e.dwell_started_at,
+		COALESCE(e.usage_window,''),COALESCE(e.usage_percent,0),e.usage_resets_at,
 		f.outcome,f.detail,f.started_at,f.finished_at FROM trigger_firings f
 		LEFT JOIN trigger_pr_events e ON e.id=f.event_id
 		WHERE (?=0 OR f.rule_id=?) ORDER BY f.started_at DESC,f.id DESC LIMIT ?`, ruleID, ruleID, limit)

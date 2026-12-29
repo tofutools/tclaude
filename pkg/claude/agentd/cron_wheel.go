@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
@@ -419,15 +420,15 @@ func checkTriggerWheels(rule *db.TriggerRule) error {
 	return nil
 }
 
-// withTriggerWheelNames returns the rule with each message action's wheel
-// name filled in for a read. The stored rule is not touched.
+// withTriggerWheelNames returns the rule with the name of each message action's wheel
+// and agent filled in for a read. The stored rule is not touched.
 func withTriggerWheelNames(rule *db.TriggerRule) *db.TriggerRule {
 	if rule == nil {
 		return nil
 	}
 	var out *db.TriggerRule
 	for i, a := range rule.Actions {
-		if a.Message == nil || a.Message.WheelID == "" {
+		if a.Message == nil || (a.Message.WheelID == "" && a.Message.Agent == "") {
 			continue
 		}
 		if out == nil {
@@ -436,7 +437,14 @@ func withTriggerWheelNames(rule *db.TriggerRule) *db.TriggerRule {
 			out = &c
 		}
 		m := *a.Message
-		m.WheelName = wheelName(m.WheelID)
+		if m.WheelID != "" {
+			m.WheelName = wheelName(m.WheelID)
+		}
+		if m.Agent != "" {
+			if conv, _ := db.CurrentConvForAgent(m.Agent); conv != "" {
+				m.AgentName = agentwire.TitleFor(conv)
+			}
+		}
 		out.Actions[i].Message = &m
 	}
 	if out == nil {

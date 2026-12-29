@@ -37,6 +37,7 @@ func TestMigrateV212toV213PreservesRuleEventAndFiringLedger(t *testing.T) {
 	require.NoError(t, migrateV214toV215(d))
 	require.NoError(t, migrateV215toV216(d))
 	require.NoError(t, migrateV390toV391(d))
+	require.NoError(t, migrateV408toV409(d))
 
 	rule, err := GetTriggerRule(ruleID)
 	require.NoError(t, err)
