@@ -172,7 +172,7 @@ jobs:
           name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
           path: dist/*
 
-  # Every macOS check of a merge, in three jobs: the darwin build followed by
+  # The macOS checks, in three jobs: the darwin build followed by
   # the Sandbox v2 Seatbelt smoke (`macos`, shared with manual-release.yml in
   # reusable-macos-release-build.yml), the agentd shard
   # (`macos-agentd`) and the rest-all shard (`macos-rest`). PR CI runs no
@@ -201,11 +201,37 @@ jobs:
     with:
       version: ${{ needs.version.outputs.new_version }}
 
-  macos-agentd:
-    name: macOS (test, agentd)
+  # The two test jobs write tens of GB to the Mac's SSD each time, so they do not run in
+  # every release: scripts/ci/mac-tests-due.py decides, and says why in this job's summary.
+  mac-tests-due:
+    name: macOS tests due?
+    if: ${{ inputs.homebrew_only != true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
-    if: ${{ inputs.homebrew_only != true }}
+      actions: read # the earlier runs and their jobs
+    outputs:
+      due: ${{ steps.decide.outputs.due }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        timeout-minutes: 5
+        with:
+          fetch-depth: 0
+
+      - name: Decide
+        id: decide
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/mac-tests-due.py >> "$GITHUB_OUTPUT"
+
+  macos-agentd:
+    name: macOS (test, agentd)
+    needs: [mac-tests-due]
+    permissions:
+      contents: read
+    if: ${{ needs.mac-tests-due.outputs.due == 'true' }}
     runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
@@ -221,9 +247,10 @@ jobs:
 
   macos-rest:
     name: macOS (test, rest-all)
+    needs: [mac-tests-due]
     permissions:
       contents: read
-    if: ${{ inputs.homebrew_only != true }}
+    if: ${{ needs.mac-tests-due.outputs.due == 'true' }}
     runs-on: ${{ vars.MACOS_RUNNER || (github.repository == 'tofutools/tclaude' && fromJSON('["self-hosted", "macOS", "ARM64"]')) || 'macos-latest' }}
     timeout-minutes: 45
     steps:
@@ -240,14 +267,27 @@ jobs:
   # Publishing gate: only runs once tests, lint, builds, and both real sandbox
   # smokes have all succeeded. This is where the side effects happen — pushing
   # the release tag and creating the GitHub release — so neither can occur
-  # before every enforcement boundary is green.
+  # before every enforcement boundary is green. The two macOS test jobs may be
+  # skipped, but only when mac-tests-due said so; a failed one still holds it.
   release:
     name: Release
-    if: ${{ inputs.homebrew_only != true }}
+    if: >-
+      ${{ !cancelled() && inputs.homebrew_only != true
+      && needs.test.result == 'success'
+      && needs.lint.result == 'success'
+      && needs.version.result == 'success'
+      && needs.build.result == 'success'
+      && needs.sandbox-v2-smoke.result == 'success'
+      && needs.filtered-proxy-smoke.result == 'success'
+      && needs.proxy-posture-e2e.result == 'success'
+      && needs.macos.result == 'success'
+      && needs.mac-tests-due.result == 'success'
+      && (needs.macos-agentd.result == 'success' || (needs.macos-agentd.result == 'skipped' && needs.mac-tests-due.outputs.due == 'false'))
+      && (needs.macos-rest.result == 'success' || (needs.macos-rest.result == 'skipped' && needs.mac-tests-due.outputs.due == 'false')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     needs:
-      [test, macos, macos-agentd, macos-rest, lint, version, build, sandbox-v2-smoke,
+      [test, macos, mac-tests-due, macos-agentd, macos-rest, lint, version, build, sandbox-v2-smoke,
        filtered-proxy-smoke, proxy-posture-e2e]
     permissions:
       contents: write
@@ -358,11 +398,12 @@ jobs:
     name: Update Homebrew tap
     # Runs after a normal release, OR standalone when homebrew_only is set
     # (in which case test/version/build/smoke/release jobs are skipped, so this
-    # gates on !cancelled() rather than success of those jobs).
-    if: ${{ !cancelled() && (inputs.homebrew_only == true || (needs.version.result == 'success' && needs.release.result == 'success' && needs['sandbox-v2-smoke'].result == 'success' && needs.macos.result == 'success' && needs['macos-agentd'].result == 'success' && needs['macos-rest'].result == 'success')) }}
+    # gates on !cancelled() rather than success of those jobs). The release job
+    # itself has waited for every check.
+    if: ${{ !cancelled() && (inputs.homebrew_only == true || (needs.version.result == 'success' && needs.release.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [version, release, sandbox-v2-smoke, macos, macos-agentd, macos-rest]
+    needs: [version, release]
     permissions:
       contents: read
     steps:

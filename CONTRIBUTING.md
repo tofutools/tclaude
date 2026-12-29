@@ -55,7 +55,7 @@ comment line (or a `docs/dir/` prefix) — in a Go test file or a `.test.mjs`
 suite, which counts for the Go package that runs it — and nothing at all
 otherwise. A PR
 that changes only docs skips the Go jobs entirely. Release and
-manual-release always run every shard in full, so the merge commit is measured
+manual-release always run every Linux shard in full, so the merge commit is measured
 without selection before anything ships.
 
 Before any of that, the `Changes` job decides which whole jobs run at all
@@ -76,15 +76,19 @@ so a job the change cannot need never claims a runner:
   `mise.toml`, an unknown path or an empty diff — everything runs.
 
 PR CI runs on Linux only unless the PR opts into macOS; see [macOS CI](#macos-ci). `CI complete` checks every
-job against that verdict, and release.yml runs every job, including the macOS
-one, on every merge to main.
+job against that verdict, and release.yml runs every job on every merge to main, but for the
+macOS tests, which run [when they are due](#macos-ci).
 
 ### macOS CI
 
 macOS on PRs is opt-in by design, not a gap to close. GitHub's hosted macOS
 capacity is too small for this repository, and there is one self-hosted
-runner. Darwin coverage relies on the macOS jobs that run on every merge to
-main.
+runner. Darwin coverage relies on the macOS jobs that run on main.
+
+**A run of the macOS tests costs the Mac's SSD tens of GB of writes** (measured in
+December 2026: `agentd` about 28 GB, `rest-all` about 13 GB, the build about 9 GB), and that disk
+is to last for years. So they run as seldom as they can: on main as said below, and
+on a PR only when it is about macOS, once, at its final head.
 
 Hosted macOS runners are concurrency-capped, and PR CI and Release share them.
 When none is free, a job fails with "The job was not acquired by Runner of type
@@ -96,19 +100,25 @@ anything having been tested. So:
   `copilot-lab.yml`, `group-route-feasibility.yml` and `macos-pf-probe.yml`
   run on macOS only when started by hand (`workflow_dispatch`). Lint's
   `GOOS=darwin` vet still catches darwin compile breaks on every PR.
-- **Every merge to main runs three macOS jobs**, in `release.yml`
-  (and `manual-release.yml`):
+- **On main there are three macOS jobs**, in `release.yml`
+  (and `manual-release.yml`, which always runs all three):
   - `macos` runs the darwin goreleaser build, then the Sandbox v2 Seatbelt
-    smoke (`.github/actions/seatbelt-smoke`);
+    smoke (`.github/actions/seatbelt-smoke`), in every release;
   - `macos-agentd` runs the `agentd` test shard;
   - `macos-rest` runs the `rest-all` shard.
+
+  The two test jobs run at most every 12 hours. Besides that they run when what changed
+  since their last green run is about macOS, and after a red run, in each release until they are
+  green. `scripts/ci/mac-tests-due.py` has the rules, unit-tested by `test_mac_tests_due.py`; the job
+  "macOS tests due?" says in its summary what it decided and why. A release goes out
+  without them when they are not due, and not when they failed.
 
   The two test jobs run on the self-hosted runner (below), one after the
   other: agentd about 3.5 minutes, rest-all about 1.5. The build job runs on
   hosted `macos-latest`, about 6 minutes. macOS skips the
   `jstest` shard, which runs browser JS under Node and LinkeDOM and does not vary by OS. A darwin-only
-  break therefore shows up as a red Release after the merge, and blocks
-  publishing until it is fixed on main.
+  break can therefore show up as a red Release some hours after the merge, and
+  then blocks publishing until it is fixed on main.
 
   These used to be one job run in sequence, so a merge asked the capped pool
   for a single slot. That job took about 23 minutes and was the critical path
@@ -143,13 +153,14 @@ Sandbox v2 Seatbelt smoke) when either of these holds:
   works the same way.
 
 `CI complete` then requires the macOS jobs to pass, exactly as it requires the
-Linux ones. A starved macOS job blocks the PR again, so opt in only when the
-coverage is worth it. Do opt in before merging changes that mostly matter on
+Linux ones. Each run costs the Mac's SSD tens of GB (above), and a starved macOS job
+blocks the PR, so opt in once, on the final head, and not on each push; the label does it on
+each push, so prefer the trailer. Do opt in before merging changes that mostly matter on
 darwin and that Linux CI cannot exercise: `_darwin.go` / `_unix.go` files or
 `//go:build darwin` code, cgo, Seatbelt profiles and the macOS sandbox
 launcher, macOS paths (`/var/folders` vs `/private/var/folders`, `~/Library`),
-and the `scripts/seatbelt-smoke` driver. Everything else gets darwin coverage
-on main after the merge. Fork PRs can use the trailer too (a label needs
+and the `scripts/seatbelt-smoke` driver. Nothing else opts in: it gets darwin
+coverage on main. Fork PRs can use the trailer too (a label needs
 triage rights), but their macOS jobs run on hosted runners; see below.
 
 #### Running macOS on every PR again
