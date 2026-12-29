@@ -83,7 +83,10 @@ type GroupInspection struct {
 	TargetNameValid bool   `json:"target_name_valid"`
 	TargetNameError string `json:"target_name_error"`
 	GroupNameTaken  bool   `json:"group_name_taken"`
-	ConvCollisions  []struct {
+	// WriteProofDirs are where the caller has to show that it can write.
+	WriteProofDirs []string `json:"write_proof_dirs,omitempty"`
+	TargetDirError string   `json:"target_dir_error,omitempty"`
+	ConvCollisions []struct {
 		ConvID string `json:"conv_id"`
 		Title  string `json:"title"`
 	} `json:"conv_collisions"`
@@ -117,6 +120,8 @@ func (insp *GroupInspection) refused() string {
 		return "invalid group name: " + Shown(insp.TargetNameError)
 	case insp.GroupNameTaken:
 		return fmt.Sprintf("a group named %q already exists", insp.TargetName)
+	case insp.TargetDirError != "":
+		return Shown(insp.TargetDirError)
 	}
 	return ""
 }
@@ -203,6 +208,12 @@ func RenderGroupInspection(out io.Writer, insp *GroupInspection) {
 		fmt.Fprintf(out, "  REFUSED: a group named %q already exists — pass --as to import under a free name\n", insp.TargetName)
 	default:
 		fmt.Fprintf(out, "  OK: the name is free\n")
+	}
+	if insp.TargetDirError != "" {
+		fmt.Fprintf(out, "  REFUSED: %s\n", Shown(insp.TargetDirError))
+	}
+	if len(insp.WriteProofDirs) > 0 {
+		fmt.Fprintf(out, "  First the agent has to show that it can write in %s\n", shownAll(insp.WriteProofDirs))
 	}
 
 	if len(insp.ConvCollisions) > 0 {

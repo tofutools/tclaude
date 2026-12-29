@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
@@ -141,9 +142,13 @@ func TestGroupImportPopupShowsTheReview(t *testing.T) {
 	assert.Contains(t, preview.Body, "[archive omitted]")
 	assert.NotContains(t, preview.Body, confirmSecret)
 
-	rec = askHumanAs(f, "caller", "/v1/groups/import?as=landed&into="+url.QueryEscape(testutil.CanonicalTempDir(t)), "application/gzip", file)
+	into := testutil.CanonicalTempDir(t)
+	rec = importWithProof(t, func(token string) *httptest.ResponseRecorder {
+		return askHumanWithProof(f, "caller", "/v1/groups/import?as=landed&into="+url.QueryEscape(into), "application/gzip", file, token)
+	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	require.Len(t, *popups, 2)
+	require.Len(t, *popups, 2, "the proof doesn't ask the operator anew")
+	assert.Contains(t, (*popups)[1].Body, "has to show that it can write in "+into)
 	assert.Contains(t, (*popups)[1].Body, "Approving imports this group here")
 	assert.Contains(t, (*popups)[1].Body, "landing as landed")
 	g, err := db.GetAgentGroupByName("landed")

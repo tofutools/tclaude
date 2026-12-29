@@ -208,7 +208,8 @@ func groupsImportCmd() *cobra.Command {
 			"fresh id and an agent title suffixed '-i-N' so the copy is " +
 			"distinguishable; non-colliding conv-ids are preserved. If the " +
 			"group name is already taken, the import is refused — pass --as to " +
-			"choose a different name.\n\n" +
+			"choose a different name. An agent in a sandbox can import only into a folder that is " +
+			"there and that it can write to, as it can start agents only there.\n\n" +
 			"--dry-run inspects the archive and prints what WOULD be imported — " +
 			"the manifest summary plus the group-name and conv-id collisions — " +
 			"without writing anything; the dashboard's import preview uses the " +
@@ -274,7 +275,7 @@ func runGroupsImport(p *groupsImportParams, stdout, stderr io.Writer) int {
 		Landings       []agentwire.GroupLanding `json:"landings,omitempty"`
 		agentwire.ImportOutcome
 	}
-	if err := DaemonPostRaw(path, "application/zip", archive, &resp); err != nil {
+	if err := DaemonPostRawWithWriteProof(path, "application/zip", archive, &resp); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
 	}

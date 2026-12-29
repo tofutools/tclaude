@@ -24,6 +24,9 @@ const (
 	ReadProofRequiredCode = "read_proof_required"
 	// ReadProofHeader has the token, and then the sum for each folder.
 	ReadProofHeader = "X-Tclaude-Read-Proof"
+	// WriteProofHeader has the token of a write-proof for a request whose body is a file. In
+	// JSON it is write_proof_token.
+	WriteProofHeader = "X-Tclaude-Write-Proof"
 
 	// maxReadProofs is how often one request is answered: a chain of repositories
 	// is asked for link by link, and once more when somebody worked in one.

@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -22,9 +23,14 @@ import (
 const overRestoreBound = 3 << 20 // past maxApprovalRestoreBody
 
 func askHumanAs(f *testharness.Flow, conv, path, contentType string, body []byte) *httptest.ResponseRecorder {
+	return askHumanWithProof(f, conv, path, contentType, body, "")
+}
+
+func askHumanWithProof(f *testharness.Flow, conv, path, contentType string, body []byte, token string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
 	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("X-Tclaude-Ask-Human", "30s")
+	req.Header.Set(agentwire.WriteProofHeader, token)
 	return testharness.Serve(f.Mux, agentd.AsAgentPeer(req, conv))
 }
 

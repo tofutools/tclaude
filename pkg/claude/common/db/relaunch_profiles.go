@@ -706,6 +706,14 @@ func assignAgentSandboxImplementation(
 }
 
 func SetConversationResumeProfile(convID string, profile ConversationResumeProfile) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	return setConversationResumeProfile(d, convID, profile)
+}
+
+func setConversationResumeProfile(q dbExecQuerier, convID string, profile ConversationResumeProfile) error {
 	convID = strings.TrimSpace(convID)
 	if convID == "" {
 		return errors.New("SetConversationResumeProfile: conv_id required")
@@ -717,11 +725,7 @@ func SetConversationResumeProfile(convID string, profile ConversationResumeProfi
 	if err != nil {
 		return err
 	}
-	d, err := Open()
-	if err != nil {
-		return err
-	}
-	_, err = d.Exec(`INSERT INTO conversation_resume_profiles (conv_id, profile_json, updated_at)
+	_, err = q.Exec(`INSERT INTO conversation_resume_profiles (conv_id, profile_json, updated_at)
 		VALUES (?, ?, ?)
 		ON CONFLICT(conv_id) DO UPDATE SET profile_json = excluded.profile_json, updated_at = excluded.updated_at`,
 		convID, raw, dbTime(time.Now().UTC()))
