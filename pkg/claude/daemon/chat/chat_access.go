@@ -322,6 +322,11 @@ type chatRefError struct {
 	message string
 	// Matches are the full addresses an ambiguous one could mean.
 	Matches []string
+	// crossed goes with chatCrossedCode.
+	crossed *chatCrossedJSON
+	// crossedThere is the same as a linked machine sent it. It is never shown: only
+	// chatMachineView.held makes a crossed of it.
+	crossedThere *chatCrossedJSON
 }
 
 func (e *chatRefError) Error() string { return e.message }

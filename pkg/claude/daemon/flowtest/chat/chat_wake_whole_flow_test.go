@@ -112,3 +112,29 @@ func TestChatWake_WhoCannotReadTheChatGetsEachPostOnce(t *testing.T) {
 	assert.Contains(t, texts[1], "] @bob and tell me")
 	assert.NotContains(t, texts[1], "run it")
 }
+
+// Scenario: whether he can run tclaude depends on his own settings, so he gets the posts whole and
+// the command to answer. It says that he read up to the post only when nothing was left out.
+func TestChatWake_WhoPerhapsReadsTheChatSaysWhatHeWasGiven(t *testing.T) {
+	h, got := newMuteFlow(t)
+	sess, err := db.FindSessionByConvID(flowtest.ChatBob)
+	require.NoError(t, err)
+	sess.Harness, sess.HarnessBuiltinMode, sess.ApprovalPolicy = "claude", "", "dontAsk"
+	require.NoError(t, db.SaveSession(sess))
+	for _, long := range []int{1, 2000} {
+		root, _ := h.Mutes(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha", "body": "the plan"})
+		for range 8 {
+			h.Mutes(flowtest.ChatAnn, map[string]any{"thread": root, "body": "a part " + strings.Repeat("long ", long)})
+		}
+		named, _ := h.Mutes(flowtest.ChatAnn, map[string]any{"thread": root, "body": "@bob ready?"})
+		texts := got()
+		text := texts[len(texts)-1]
+		assert.Contains(t, text, "answer with: tclaude agent reply ")
+		if long == 1 {
+			assert.Contains(t, text, " --seen "+seqOf(t, named)+" \"…\"")
+		} else {
+			assert.Contains(t, text, "left out):")
+			assert.NotContains(t, text, "--seen")
+		}
+	}
+}

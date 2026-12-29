@@ -302,8 +302,10 @@ type PostFiles interface {
 // Answer is an answer by mail to a message that the chat sent.
 type Answer struct {
 	Body, Title string
-	// Crossed is as in a post's request.
+	// Crossed, Seen and Later are as in a post's request.
 	Crossed string
+	Seen    int64
+	Later   bool
 	Files   PostFiles
 }
 
@@ -315,7 +317,7 @@ type Posts struct {
 	OfferLinks func(sender string, posts ...*db.ChatPost) *core.FileLinkOffer
 	// Answer and AnswerThere take an answer, to a post here or on a linked machine.
 	Answer      func(w http.ResponseWriter, r *http.Request, conv string, messageID int64, a Answer) bool
-	AnswerThere func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, later bool, files PostFiles) bool
+	AnswerThere func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, a Answer) bool
 	// Replace gives the message and the post that it is another text. An error is one that says
 	// that it can't be changed any more; any other it answers itself, and is not done.
 	Replace func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, post *db.ChatPost, body string) (done bool, err error)
@@ -326,6 +328,9 @@ type Wake interface {
 	Posts() []db.ChatWokenBy
 	Why() string
 	Closed() bool
+	// Seen is up to which number whoever reads the message has read the thread then, 0 when
+	// that can't be said.
+	Seen() int64
 	Nudge(messageID int64) (text string, whole bool)
 }
 
@@ -338,6 +343,8 @@ type ThereNotice interface {
 	AuthorName() string
 	FromName() string
 	Ended() bool
+	// Seen is as in Wake.
+	Seen() int64
 	Nudge(messageID int64) (text string, whole bool)
 }
 

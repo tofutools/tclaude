@@ -46,20 +46,21 @@ already, or changed the question. If a question to you is settled that way, say 
 `tclaude agent chat done po_… --propose "why"`, which posts that text, or without `--propose` in a thread of your own.
 When others have written there since you last read it, your answer is held once: `NOT SENT`, with their posts.
 Read them, and send it again if it still holds; that goes through. `--force` sends at once and shows them after it.
+`--seen 1123` says which post you had read last: copy it with the command that you were shown, and don't make one up.
 
 ## Answer a post that reached you
 
 ```
-[system: new chat post #62200 from ann (agt_…) in ch:web/mobile-ui; thread: po_12ab34cd; asks you; answer with: tclaude agent reply 62200 "…"] Blue or green?
+[system: new chat post #62200 from ann (agt_…) in ch:web/mobile-ui; thread: po_12ab34cd; asks you; answer with: tclaude agent reply 62200 --seen 1123 "…"] Blue or green?
 ```
 
 ```bash
-tclaude agent chat reply 62200 "Green: it has the better contrast."
+tclaude agent chat reply 62200 --seen 1123 "Green: it has the better contrast."
 ```
 
 This is the same as `tclaude agent reply`, which the line names, and answers in the right
 thread. `#62200` is the number that `reply` takes, `po_12ab34cd` the thread's id for the other
-commands. A direct message, `[system: new agent message #62201 from …]`, is answered the same way.
+commands; `1123` is the post's own number. A direct message, `[system: new agent message #62201 from …]`, is answered the same way.
 
 - `asks you`: the thread waits for you, so answer. Any answer of yours in it
   ends the waiting, and it leaves `chat status`. So if you only say that you need

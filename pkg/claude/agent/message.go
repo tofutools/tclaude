@@ -46,6 +46,7 @@ type messageParams struct {
 	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
 	Recommend int      `long:"recommend" optional:"true" help:"With --option: the number of the one you recommend, from 1"`
 	Pick      string   `long:"pick" optional:"true" help:"With --thread, when its question asks you and gives options: the number of the one you pick, from 1 (several with commas if it allows that). A text besides is optional"`
+	Seen      int64    `long:"seen" optional:"true" help:"With --thread: the number of the newest post there that you have read. The answer is held if others have written after it. The printed commands have it filled in"`
 	Force     bool     `long:"force" help:"With --thread: send at once, also when others have written there since you last read it. Without it the answer is held once and you see theirs"`
 	DryRun    bool     `long:"dry-run" help:"With a chat channel: post nothing, and say whom it would tell"`
 	JSON      bool     `long:"json" help:"With a chat channel: print the answer as JSON, with the post's id and its link in the dashboard"`
@@ -128,7 +129,7 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		return rcInvalidArg
 	}
 	if !isChatTarget(p.Target) {
-		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--ask": p.Ask != "", "--done": p.Done, "--dry-run": p.DryRun, "--json": p.JSON,
+		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--seen": p.Seen != 0, "--ask": p.Ask != "", "--done": p.Done, "--dry-run": p.DryRun, "--json": p.JSON,
 			"--option": len(p.Option) > 0, "--multi": p.Multi, "--recommend": p.Recommend != 0, "--pick": p.Pick != "", "--absent": p.Absent != ""} {
 			if set {
 				fmt.Fprintf(stderr, "Error: %s is only valid with a chat channel (ch:name)\n", flag)

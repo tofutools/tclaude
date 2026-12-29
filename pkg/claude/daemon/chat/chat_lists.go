@@ -40,10 +40,10 @@ func ForAgentd() chatseam.Chat {
 			},
 			CheckRoom: checkMessageFileQuota, OfferLinks: offerChatFileLinks,
 			Answer: func(w http.ResponseWriter, r *http.Request, conv string, messageID int64, a chatseam.Answer) bool {
-				return answerChatMessage(w, r, conv, messageID, chatPostBody{Body: a.Body, title: a.Title, Crossed: a.Crossed}, a.Files.(*chatPostFiles))
+				return answerChatMessage(w, r, conv, messageID, chatPostBody{Body: a.Body, title: a.Title, Crossed: a.Crossed, ReadUpTo: a.Seen}, a.Files.(*chatPostFiles))
 			},
-			AnswerThere: func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, later bool, files chatseam.PostFiles) bool {
-				return answerChatThere(w, r, conv, m, body, later, files.(*chatPostFiles))
+			AnswerThere: func(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, a chatseam.Answer) bool {
+				return answerChatThere(w, r, conv, m, a)
 			},
 			Replace: replaceChatMail,
 		},

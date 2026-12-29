@@ -320,6 +320,8 @@ type chatWakeMessage struct {
 	closed bool
 	// silent: the agent cannot post in the channel.
 	silent bool
+	// direct: it is a direct conversation. read: the agent has read the message.
+	direct, read bool
 }
 
 // chatCannotAnswerThere stands in place of how to answer, for an agent that cannot post there.
@@ -335,7 +337,8 @@ func chatWakeOf(msg *db.AgentMessage) (*chatWakeMessage, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c), silent: !chatCanPost(msg.ToAgent, c)}
+	m := &chatWakeMessage{agent: msg.ToAgent, address: chatAddress(c), thread: posts[0].Post.Thread(), posts: posts, closed: !chatCanRead(msg.ToAgent, c), silent: !chatCanPost(msg.ToAgent, c),
+		direct: c.Kind == db.ChatDirect, read: !msg.ReadAt.IsZero()}
 	for _, p := range posts {
 		// A question ends a proposal and the other way round, so the later one counts.
 		if p.Why == db.ChatWakeAsked || p.Why == db.ChatWakeProposed || p.Why == db.ChatWakeNamed && (m.why == "" || m.why == db.ChatWakeCopied) || p.Why == db.ChatWakeCopied && m.why == "" {
@@ -376,6 +379,40 @@ func (m *chatWakeMessage) unseenElsewhere() db.ChatUnseen {
 		}
 	}
 	return unseen
+}
+
+// Seen is the number of the newest post that the message tells of. 0 if older ones of the thread
+// are new to the agent too, as it would say then that it knows them; and in a direct
+// conversation, where no answer is held.
+func (m *chatWakeMessage) Seen() int64 {
+	if m.closed || m.silent || m.direct {
+		return 0
+	}
+	newest := int64(0)
+	for _, p := range m.posts {
+		newest = max(newest, p.Post.Seq)
+	}
+	unseen, err := db.ChatUnseenIn(m.agent, m.posts[0].Post.ChannelID, m.thread, newest)
+	if err != nil {
+		slog.Warn("chat: the unseen posts of a thread could not be counted", "thread", m.thread, "error", err)
+		return 0
+	}
+	if !m.read { // else its posts are not counted
+		for _, p := range m.posts {
+			if p.Post.Seq > unseen.After && p.Post.Seq < newest && p.Post.DeletedAt.IsZero() && p.Post.Author != m.agent {
+				unseen.Posts--
+			}
+		}
+	}
+	if unseen.Posts > 0 || unseen.Whole > 0 {
+		return 0
+	}
+	return newest
+}
+
+// chatAnswerWith is the end of what the agent is told, with the command to answer.
+func chatAnswerWith(messageID, seen int64) string {
+	return fmt.Sprintf("; answer with: tclaude agent reply %d%s \"…\"", messageID, agentwire.ChatSeenFlag(seen))
 }
 
 func threadNeverIn(whole int) string {
@@ -492,7 +529,7 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 		}
 		return fmt.Sprintf("%s; %s in this thread since you last read it, read them%s: tclaude agent chat thread %s --after %d%s]", head, posts, first, m.thread, more.After, then), false
 	}
-	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
+	answer := chatAnswerWith(messageID, m.Seen()) + "]"
 	if m.silent {
 		answer = chatCannotAnswerThere + "]"
 	} else if m.why == db.ChatWakeProposed {

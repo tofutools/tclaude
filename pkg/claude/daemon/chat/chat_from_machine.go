@@ -263,13 +263,17 @@ func (c chatMachineCall) answer(reply core.FedPeerViewReply, err error, out any)
 		return nil
 	}
 	var refusal struct {
-		Code  string `json:"code"`
-		Error string `json:"error"`
+		Code    string           `json:"code"`
+		Error   string           `json:"error"`
+		Crossed *chatCrossedJSON `json:"crossed"`
 	}
 	_ = json.Unmarshal(reply.Body, &refusal)
 	words := core.ChatOutsideLine(refusal.Error, 400)
 	if reply.Status == http.StatusNotFound && words == "object not found" || reply.Status == http.StatusForbidden && refusal.Code != "auth" {
 		return fail(http.StatusNotFound, "not_found", "nothing is open to you there: the chat of "+c.ref+" is off, its side of the link is closed, or its tclaude is too old for this")
+	}
+	if refusal.Code == chatCrossedCode && refusal.Crossed != nil {
+		return &chatRefError{status: chatMachineFailed, code: "peer_refused", message: c.ref + " refuses it: " + words, crossedThere: refusal.Crossed}
 	}
 	status, known := chatMachineCodes[refusal.Code]
 	if !known {
@@ -587,6 +591,9 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatseam.Cal
 		return true
 	}
 	send["ask"] = ask
+	if body.ReadUpTo != 0 && body.Crossed != chatCrossedShow {
+		send["seen"] = body.ReadUpTo
+	}
 	send["body"] = chatNamesThere(body.Body, ref)
 	groups, err := there.groups(r, by, core.PermChatPost)
 	if err != nil {
@@ -640,6 +647,12 @@ func postChatThere(ctx context.Context, by chatseam.Caller, g chatGroupThere, bo
 	defer cancel()
 	var posted chatPostedFromThere
 	err := g.ask(ctx, by, http.MethodPost, "posts", nil, send, &posted)
+	if _, says := send["seen"]; says && err != nil && strings.Contains(err.Error(), `unknown field "seen"`) {
+		// The tclaude there is older, and holds no answer.
+		delete(send, "seen")
+		err = g.ask(ctx, by, http.MethodPost, "posts", nil, send, &posted)
+	}
+	err = newChatMachineView(g, by).held(err)
 	if err == nil {
 		var out map[string]any
 		if out, err = newChatMachineView(g, by).posted(posted); err == nil {

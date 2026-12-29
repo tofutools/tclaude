@@ -266,13 +266,15 @@ func handlePeerChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Call
 		Body    string `json:"body"`
 		Key     string `json:"key"`
 		Ask     string `json:"ask"`
+		// Seen is ReadUpTo of the post.
+		Seen int64 `json:"seen"`
 		// Files came before the post (chat_peer_files_taken.go).
 		Files []chatFileOffer `json:"files"`
 	}
 	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
 		return
 	}
-	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask}
+	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask, ReadUpTo: body.Seen}
 	c, ok := chatPeerPostChannel(w, r, by, g, body.Channel, body.Thread)
 	if !ok {
 		return

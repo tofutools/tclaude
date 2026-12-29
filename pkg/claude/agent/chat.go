@@ -268,11 +268,13 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if p.Thread != "" || strings.HasPrefix(p.Target, "dm:") {
 		payload["crossed"] = crossedWord(p.Force)
 	}
+	if p.Seen != 0 {
+		payload["seen"] = p.Seen
+	}
 	var raw json.RawMessage
 	if len(p.Attach) == 0 {
 		err = agentwire.DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, agentwire.DaemonOpts{})
-		if crossedUnknown(err) {
-			delete(payload, "crossed")
+		for crossedUnknown(err, payload) {
 			err = agentwire.DaemonRequest(http.MethodPost, "/v1/chat/posts", payload, &raw, agentwire.DaemonOpts{})
 		}
 	} else {
@@ -282,8 +284,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 			return rc, true
 		}
 		err = DaemonPostUpload("/v1/chat/posts", upload, &raw, agentwire.DaemonOpts{})
-		if crossedUnknown(err) {
-			delete(payload, "crossed")
+		for crossedUnknown(err, payload) {
 			if upload, rc = chatPostWithFiles(payload, p.Attach, stderr); rc != rcOK {
 				return rc, true
 			}

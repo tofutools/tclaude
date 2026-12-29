@@ -286,7 +286,7 @@ func TestChatParity_SkillCommandsWork(t *testing.T) {
 		if i%2 == 0 || !isBash {
 			continue
 		}
-		commands = strings.NewReplacer("\\\n", " ", "po_12ab34cd", asked.ID, "po_56ef78ab", reported.ID, "62200", number).Replace(commands)
+		commands = strings.NewReplacer("\\\n", " ", "po_12ab34cd", asked.ID, "po_56ef78ab", reported.ID, "62200", number, "1123", seqOf(t, asked.ID)).Replace(commands)
 		for line := range strings.Lines(commands) {
 			args := skillWords(line)
 			if len(args) == 0 {

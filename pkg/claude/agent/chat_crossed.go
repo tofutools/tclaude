@@ -27,9 +27,27 @@ func crossedWord(force bool) string {
 }
 
 // crossedUnknown: the running daemon is older than this command, and takes a post only without it.
-func crossedUnknown(err error) bool {
+// It takes out of the payload what the daemon doesn't know.
+func crossedUnknown(err error, payload map[string]any) bool {
 	var de *agentwire.DaemonError
-	return errors.As(err, &de) && de.Status == http.StatusBadRequest && strings.Contains(de.Msg, `unknown field "crossed"`)
+	if !errors.As(err, &de) || de.Status != http.StatusBadRequest {
+		return false
+	}
+	for _, field := range []string{"seen", "crossed"} {
+		if _, sent := payload[field]; sent && strings.Contains(de.Msg, `unknown field "`+field+`"`) {
+			delete(payload, field)
+			return true
+		}
+	}
+	return false
+}
+
+// seq is the number of the newest of them.
+func (c *chatCrossed) seq() (newest int64) {
+	for _, p := range c.Posts {
+		newest = max(newest, p.Seq)
+	}
+	return newest
 }
 
 func (c *chatCrossed) print(stdout io.Writer) {
@@ -84,6 +102,6 @@ func chatHeldBack(err error, asJSON bool, stdout io.Writer) (rc int, held bool) 
 	}
 	fmt.Fprintf(stdout, "NOT SENT: %s since you last read it.\n", out.Crossed.newPosts())
 	out.Crossed.print(stdout)
-	fmt.Fprintln(stdout, "NOT SENT. If your answer still holds, send it again and it goes through (--force sends at once).")
+	fmt.Fprintf(stdout, "NOT SENT. If your answer still holds, send it again with%s and it goes through, unless somebody has written once more (--force sends at once).\n", agentwire.ChatSeenFlag(out.Crossed.seq()))
 	return rcIOFailure, true
 }
