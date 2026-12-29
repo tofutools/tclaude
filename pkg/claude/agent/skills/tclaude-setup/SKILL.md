@@ -14,10 +14,12 @@ so every setup follows the same loop:
 1. **Inspect** what exists (read commands below). Never guess at names, dirs
    or profiles that already exist.
 2. **Ask** only what you cannot infer: which repos, where they live, which
-   harness/model they want by default. Offer a sensible default for each.
+   harness/model they want by default. Offer a sensible default for each. What
+   the operator has already decided or allowed, don't ask again.
 3. **Plan**: write the plan as numbered steps, each one exact command, and the
    permission slugs those commands need (table below).
-4. **Request** the slugs once, for the whole plan, bounded in time:
+4. **Request** the slugs that you don't have yet (`tclaude agent permissions ls`)
+   once, for the whole plan, bounded in time. If none is missing, go on to 5:
    ```bash
    tclaude agent sudo request groups.create groups.settings.default-dir \
      --duration 30m --reason "Set up your repos:

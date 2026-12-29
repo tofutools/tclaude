@@ -353,8 +353,7 @@ only by hand and use the same runner, but they change the machine:
 time, so each further job makes other PRs and the release wait for a runner.
 `maxPRJobs` in `pkg/treeguards/ci_jobs_guard_test.go` is the limit, and the test
 there fails above it. Instead of a new job, add a step to an existing one or make
-a slow test faster; if it has to be a job, join two others or drop one. When you
-take jobs away, lower the limit with them.
+a slow test faster; if it has to be a job, join two others or drop one.
 
 A test that reads a file outside its own package directory without importing
 that package is invisible to the graph. Keep such reads inside the package, or
