@@ -19,8 +19,8 @@ Agents live in **groups**. A group is a team that works in the same folder.
 
     > **“Read this project and tell me in three sentences what it does.”**
 
-4. Under **Harness**, pick the coding CLI that you have; it says Claude Code at first. Leave the
-   rest as it is, and click **Spawn**.
+4. Under **Harness** is a coding CLI that you have installed. Pick another if you like, leave
+   the rest as it is, and click **Spawn**.
 
 ![The spawn dialog, joining group hello. Name is alice, the initial message asks for a three-sentence summary of the project, and Harness and Model are left at their defaults.](../assets/learn-dashboard-spawn.png)
 
