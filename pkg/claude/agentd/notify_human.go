@@ -1665,11 +1665,7 @@ func replyHumanMessage(ctx context.Context, body core.HumanMessageReply) (map[st
 		}
 		return nil, core.ReplyFail(http.StatusInternalServerError, "io", "queue reply: "+err.Error())
 	}
-	if body.AttachmentToken != "" {
-		_ = removeDaemonStagedAttachmentBatch(
-			filepath.Join(spawnAttachmentsBaseDir(), body.AttachmentToken),
-		)
-	}
+	dropOperatorAttachmentBatch(body.AttachmentToken)
 	// Replying means the operator has handled this notification — mark the
 	// original read (idempotent). Merely opening the reader deliberately does
 	// NOT mark read, so for a replied-to notification this is usually the write

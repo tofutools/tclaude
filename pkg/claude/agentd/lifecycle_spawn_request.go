@@ -1465,14 +1465,14 @@ func (req *spawnRequest) proveLaunchDirs(w http.ResponseWriter, r *http.Request)
 		dirs = appendUniqueDirs(dirs, worktreePath)
 		dirs = appendUniqueDirs(dirs, gitWorktreeWriteDirs...)
 		var resolved map[string]string
+		var token string
 		var ok bool
-		token := strings.TrimSpace(body.WriteProofToken)
 		if queued := spawnQueueReplayFrom(r); queued != nil && len(queued.ProofDirs) > 0 {
 			// Proved when the spawn was queued; the launch carries a fresh
 			// daemon-minted proof over exactly those canonical directories.
 			resolved, token, ok = queueDirWriteProof(w, queued, dirs)
 		} else {
-			resolved, ok = requireDirWriteProof(w, r, spawnerConvID, body.WriteProofToken, dirs)
+			resolved, token, ok = requireDirWriteProof(w, r, spawnerConvID, body.WriteProofToken, dirs)
 		}
 		if !ok {
 			return core.ErrSpawnResponseWritten

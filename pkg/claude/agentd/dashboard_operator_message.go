@@ -120,11 +120,7 @@ func handleDashboardOperatorMessage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
-	if req.AttachmentToken != "" {
-		_ = removeDaemonStagedAttachmentBatch(
-			filepath.Join(spawnAttachmentsBaseDir(), req.AttachmentToken),
-		)
-	}
+	dropOperatorAttachmentBatch(req.AttachmentToken)
 	setAuditTargetLabel(r, agentwire.TitleFor(target.ConvID))
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"id": id, "queued": true, "pending": pending,
@@ -196,6 +192,13 @@ func handleDashboardLiveAnnouncement(w http.ResponseWriter, r *http.Request, sub
 	})
 }
 
+// dropOperatorAttachmentBatch removes the staging files of a sent message.
+func dropOperatorAttachmentBatch(token string) {
+	if core.ValidAttachmentToken(token) {
+		_ = removeDaemonStagedAttachmentBatch(filepath.Join(spawnAttachmentsBaseDir(), token))
+	}
+}
+
 // consumeOperatorAttachmentBatch copies browser staging files into durable,
 // daemon-private storage. Only an opaque daemon-issued batch token is trusted;
 // paths supplied by the browser never cross this boundary.
@@ -203,8 +206,7 @@ func consumeOperatorAttachmentBatch(token string) ([]db.AgentMessageAttachment, 
 	if token == "" {
 		return nil, "", nil
 	}
-	// The second check is in the first already, for CodeQL to see.
-	if !core.ValidAttachmentToken(token) || strings.Contains(token, "..") {
+	if !core.ValidAttachmentToken(token) {
 		return nil, "", fmt.Errorf("invalid attachment token")
 	}
 	sourceDir := filepath.Join(spawnAttachmentsBaseDir(), token)

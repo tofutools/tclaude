@@ -1990,12 +1990,12 @@ func (co *cloneOrchestration) resolveCwdAuthority(w http.ResponseWriter) bool {
 	if !isHumanCloneCaller(co.caller) && co.cwdOverride != "" {
 		dirs := appendUniqueDirs([]string{co.cwd}, co.gitWriteDirs...)
 		if len(dirs) > 0 {
-			proofed, ok := requireDirWriteProof(w, co.r, co.caller, co.body.WriteProofToken, dirs)
+			proofed, verifiedToken, ok := requireDirWriteProof(w, co.r, co.caller, co.body.WriteProofToken, dirs)
 			if !ok {
 				return false
 			}
 			if proofed != nil {
-				co.proofToken = strings.TrimSpace(co.body.WriteProofToken)
+				co.proofToken = verifiedToken
 				if v := proofed[co.cwd]; v != "" {
 					co.cwd = v
 				}

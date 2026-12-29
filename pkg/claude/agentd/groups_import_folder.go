@@ -75,7 +75,7 @@ type importProof struct {
 
 func (p *importProof) require(folder string, landings []*groupMemberLanding) error {
 	dirs := importWriteDirs(folder, landings)
-	resolved, token, ok := requireDirWriteProofToken(p.w, p.r, p.convID, p.r.Header.Get(agentwire.WriteProofHeader), dirs)
+	resolved, token, ok := requireDirWriteProof(p.w, p.r, p.convID, p.r.Header.Get(agentwire.WriteProofHeader), dirs)
 	if !ok {
 		return errImportAnswered
 	}
