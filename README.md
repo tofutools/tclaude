@@ -1,10 +1,9 @@
 # tclaude
 
 [![CI Status](https://github.com/tofutools/tclaude/actions/workflows/ci.yml/badge.svg)](https://github.com/tofutools/tclaude/actions/workflows/ci.yml)
-[![Go Report Card](https://goreportcard.com/badge/github.com/tofutools/tclaude)](https://goreportcard.com/report/github.com/tofutools/tclaude)
 [![Docs](https://img.shields.io/badge/docs-tofutools.github.io%2Ftclaude-blue)](https://tofutools.github.io/tclaude/)
 
-**From one agent to an organization, and back again.**
+## From one agent to an organization, and back again
 
 Other tools are a place to code in. tclaude is a place to run teams. Begin with
 one agent and one task. When the work grows, add a team, then teams within
@@ -33,7 +32,7 @@ each other's work, and tell you when they need you.
   that spends too much.
 - **Sandboxing and network filtering**: one profile, enforced through
   bubblewrap, Seatbelt or the harness's own sandbox.
-- **Nothing gets lost**: agents keep running when you look away. Resume any
+- **Lasting sessions and history**: agents keep running when you look away. Resume any
   session, and search every conversation across all harnesses.
 - **Automation**: schedules, triggers on PRs and CI, multi-step workflows,
   credential proxies, and shell-native `tclaude ask`.

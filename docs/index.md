@@ -1,6 +1,6 @@
 # tclaude
 
-**From one agent to an organization, and back again.**
+## From one agent to an organization, and back again
 
 Other tools are a place to code in. tclaude is a place to run teams. Begin with
 one agent and one task. When the work grows, add a team, then teams within
