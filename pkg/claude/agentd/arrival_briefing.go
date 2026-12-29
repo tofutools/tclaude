@@ -84,10 +84,14 @@ func arrivalOrigin(conv, cwd, model string) *agentbundle.Origin {
 	defer cancel()
 	o := &agentbundle.Origin{Instance: arrivalNode(), Model: model, Trigger: "unknown"}
 	o.Agent, _ = db.AgentIDForConv(conv)
-	if commit, ok := arrivalGit(ctx, cwd, "rev-parse", "HEAD"); ok {
+	root, _, ok := arrivalRepository(ctx, cwd)
+	if !ok {
+		return o
+	}
+	if commit, ok := arrivalGit(ctx, root, "rev-parse", "HEAD"); ok {
 		o.Commit = commit
 	}
-	if dirty, err := repogit.HasChanges(ctx, cwd); err == nil {
+	if dirty, err := repogit.HasChanges(ctx, root); err == nil {
 		o.Dirty = &dirty
 	}
 	return o
@@ -107,6 +111,37 @@ func arrivalQuote(s string) string {
 }
 
 var arrivalCommitRE = regexp.MustCompile(`^[0-9a-fA-F]{40,64}$`)
+
+// arrivalRepository is the root of the work tree around cwd, and the common git
+// directory of its repository. ok is false when what stands there isn't all its
+// own: then nothing of it is passed on.
+func arrivalRepository(ctx context.Context, cwd string) (root, common string, ok bool) {
+	root, err := repogit.Root(cwd)
+	if err != nil {
+		return "", "", false
+	}
+	common, gitDir, fault := refuseOthersFiles(ctx, root)
+	if fault != nil {
+		return "", "", false
+	}
+	// Git looks for itself, and has to find the one that was checked.
+	found, ok := arrivalGit(ctx, root, "rev-parse", "--absolute-git-dir")
+	return root, common, ok && canonicalProxyPath(found) == gitDir
+}
+
+// originHint is where the repository around cwd comes from, or "" when that isn't
+// known or isn't to be passed on.
+func originHint(ctx context.Context, cwd string) string {
+	_, common, ok := arrivalRepository(ctx, cwd)
+	if !ok {
+		return ""
+	}
+	address, err := repogit.Origin(ctx, common)
+	if err != nil {
+		return ""
+	}
+	return jobrepo.OriginHint(address)
+}
 
 // These are local read-only Git probes, sharing one short deadline.
 func arrivalGit(ctx context.Context, cwd string, args ...string) (string, bool) {
@@ -184,11 +219,11 @@ func buildArrivalBriefing(a arrivalContext, agentID, cwd, group, h, model string
 	var b strings.Builder
 	fmt.Fprintf(&b, "Arrival briefing — %s\n%s %s/%s → %s; trigger (source-reported): %s. Identity: %s; inbox: tclaude agent inbox; group: %s. %s.\n", a.Operation, sourceLabel, arrivalQuote(sourceNode), arrivalQuote(sourceAgent), arrivalQuote(arrivalNode()), arrivalQuote(trigger), arrivalQuote(agentID), arrivalQuote(group), permissions)
 	fmt.Fprintf(&b, "Cwd: %s (%s); source cwd %s exists here: %s. Harness/model: %s/%s (source-reported: %s/%s).\n", arrivalQuote(cwd), arrivalQuote(reason), arrivalQuote(a.Source.Paths.Cwd), exists, arrivalQuote(h), arrivalQuote(model), arrivalQuote(a.Source.Harness), arrivalQuote(sourceModel))
-	root, repo := arrivalGit(ctx, cwd, "rev-parse", "--show-toplevel")
+	root, _, repo := arrivalRepository(ctx, cwd)
 	if !repo {
 		b.WriteString("Git: no repository verified at landing.\n")
 	} else {
-		branch, ok, detached := arrivalGitProbe(ctx, cwd, "symbolic-ref", "--quiet", "--short", "HEAD")
+		branch, ok, detached := arrivalGitProbe(ctx, root, "symbolic-ref", "--quiet", "--short", "HEAD")
 		if !ok {
 			branch = "unknown"
 			if detached {
@@ -196,7 +231,7 @@ func buildArrivalBriefing(a arrivalContext, agentID, cwd, group, h, model string
 			}
 		}
 		dirty := "unknown"
-		if changed, err := repogit.HasChanges(ctx, cwd); err == nil {
+		if changed, err := repogit.HasChanges(ctx, root); err == nil {
 			dirty = "clean"
 			if changed {
 				dirty = "dirty"
@@ -204,7 +239,7 @@ func buildArrivalBriefing(a arrivalContext, agentID, cwd, group, h, model string
 		}
 		branchHere := "unknown"
 		if a.Source.Paths.Branch != "" {
-			if _, ok, missing := arrivalGitProbe(ctx, cwd, "show-ref", "--quiet", "--verify", "--", "refs/heads/"+a.Source.Paths.Branch); ok {
+			if _, ok, missing := arrivalGitProbe(ctx, root, "show-ref", "--quiet", "--verify", "--", "refs/heads/"+a.Source.Paths.Branch); ok {
 				branchHere = "yes"
 			} else if missing {
 				branchHere = "no"
@@ -212,13 +247,13 @@ func buildArrivalBriefing(a arrivalContext, agentID, cwd, group, h, model string
 		}
 		commitHere := "unknown"
 		if arrivalCommitRE.MatchString(sourceCommit) {
-			if _, ok, missing := arrivalGitProbe(ctx, cwd, "rev-parse", "--quiet", "--verify", sourceCommit+"^{commit}"); ok {
+			if _, ok, missing := arrivalGitProbe(ctx, root, "rev-parse", "--quiet", "--verify", sourceCommit+"^{commit}"); ok {
 				commitHere = "yes"
 			} else if missing {
 				commitHere = "no"
 			}
 		}
-		fmt.Fprintf(&b, "Git: %s; remote %s; branch %s; %s. Source branch %s present: %s; source commit %s present: %s.\n", arrivalQuote(root), arrivalQuote(jobrepo.OriginHint(ctx, cwd)), arrivalQuote(branch), dirty, arrivalQuote(a.Source.Paths.Branch), branchHere, arrivalQuote(sourceCommit), commitHere)
+		fmt.Fprintf(&b, "Git: %s; remote %s; branch %s; %s. Source branch %s present: %s; source commit %s present: %s.\n", arrivalQuote(root), arrivalQuote(originHint(ctx, cwd)), arrivalQuote(branch), dirty, arrivalQuote(a.Source.Paths.Branch), branchHere, arrivalQuote(sourceCommit), commitHere)
 	}
 	if a.LocalClone {
 		fmt.Fprintf(&b, "Source worktree %s; %s. Files stay on this node; no files, credentials, sidecars or mail were copied into a new directory.\n", arrivalQuote(a.Source.Paths.Worktree), sourceDirty)

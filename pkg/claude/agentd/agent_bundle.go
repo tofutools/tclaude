@@ -33,7 +33,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/common/buildversion"
-	"github.com/tofutools/tclaude/pkg/federation/jobrepo"
 	"github.com/tofutools/tclaude/pkg/paf"
 	"github.com/tofutools/tclaude/pkg/paf/legacy"
 	"github.com/tofutools/tclaude/pkg/paf/privacy"
@@ -197,7 +196,7 @@ func collectAgentBundle(convID string, withHistory bool) (*agentbundle.Bundle, e
 	d.Origin = arrivalOrigin(convID, d.Paths.Cwd, seed.Model)
 	if filepath.IsAbs(d.Paths.Cwd) {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		d.Paths.RepoURL = jobrepo.OriginHint(ctx, d.Paths.Cwd)
+		d.Paths.RepoURL = originHint(ctx, d.Paths.Cwd)
 		cancel()
 	}
 	groups, err := db.ListGroupsForConv(convID)

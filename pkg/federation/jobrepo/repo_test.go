@@ -252,8 +252,7 @@ func TestReceiverHeadAndSafeOriginHint(t *testing.T) {
 		{"file:///source/private/checkout", ""},
 		{"ext::unsafe helper", ""},
 	} {
-		runGit(t, d.Clone, "config", "remote.origin.url", tc.raw)
-		if got := OriginHint(context.Background(), d.Clone); got != tc.want {
+		if got := OriginHint(tc.raw); got != tc.want {
 			t.Errorf("hint %q: got %q", tc.raw, got)
 		}
 	}
