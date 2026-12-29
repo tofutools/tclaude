@@ -133,14 +133,13 @@ func storeQueuedSpawnAttachments(id int64, draft string) (string, func(), error)
 			name = filepath.Base(entry.Staged)
 		}
 		name = core.UniqueAttachmentName(core.SanitizeAttachmentFilename(name), used)
-		dest := filepath.Join(dir, name)
-		size, werr := writeSpawnAttachmentPart(dest, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxFileBytes)
+		size, werr := writeSpawnAttachmentPart(dir, name, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxFileBytes)
 		_ = source.Close()
 		if werr != nil {
 			rollback()
 			return "", nil, fmt.Errorf("attachment %d: %s", i, werr.msg)
 		}
-		created = append(created, dest)
+		created = append(created, filepath.Join(dir, name))
 		used[name] = true
 		kept[name] = true
 		entries[i] = queuedSpawnAttachment{Name: name, Size: size}
@@ -245,8 +244,7 @@ func handleQueuedSpawnStageAttachments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		staged := core.UniqueAttachmentName(name, used)
-		dest := filepath.Join(batch, staged)
-		size, werr := writeSpawnAttachmentPart(dest, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxFileBytes)
+		size, werr := writeSpawnAttachmentPart(batch, staged, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxFileBytes)
 		_ = source.Close()
 		if werr != nil {
 			_ = os.RemoveAll(batch)
@@ -254,7 +252,7 @@ func handleQueuedSpawnStageAttachments(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		used[staged] = true
-		files = append(files, spawnAttachmentFile{Name: staged, Path: dest, Size: size})
+		files = append(files, spawnAttachmentFile{Name: staged, Path: filepath.Join(batch, staged), Size: size})
 	}
 	for _, file := range files {
 		registerDaemonStagedAttachment(file.Path)

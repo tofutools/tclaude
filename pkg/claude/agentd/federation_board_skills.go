@@ -64,7 +64,7 @@ func boardSkillPublish(in boardItemInput) ([]byte, error) {
 		if in.SkillRoot != "" && root.ID != in.SkillRoot {
 			continue
 		}
-		if _, e := os.Lstat(filepath.Join(root.Path, name)); os.IsNotExist(e) {
+		if _, e := lstatIn(root.Path, name); os.IsNotExist(e) {
 			continue
 		}
 		b, e := skillbundle.Export(root.Path, name)
@@ -112,8 +112,18 @@ type boardSkillFile struct {
 
 var boardSkillImportMu sync.Mutex
 
+// lstatIn looks at what has a name in a folder, and nowhere else.
+func lstatIn(folder, name string) (os.FileInfo, error) {
+	dir, e := os.OpenRoot(folder)
+	if e != nil {
+		return nil, e
+	}
+	defer func() { _ = dir.Close() }()
+	return dir.Lstat(name)
+}
+
 func skillTargetSnapshot(root, name string) (string, bool, error) {
-	info, e := os.Lstat(filepath.Join(root, name))
+	info, e := lstatIn(root, name)
 	if os.IsNotExist(e) {
 		return "missing", false, nil
 	}

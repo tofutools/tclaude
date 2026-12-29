@@ -440,14 +440,21 @@ func (a *boardItemAccess) snapshotList(w http.ResponseWriter, board, cursor stri
 	}
 	self := a.opts.Identity.ID()
 	rows := []map[string]any{}
+	fetched := func(boardItemRef) bool { return false } // without a spool nothing was
+	if spool, err := os.OpenRoot(boardSnapshotSpoolDir()); err == nil {
+		defer func() { _ = spool.Close() }()
+		fetched = func(ref boardItemRef) bool {
+			_, err := spool.Stat(boardSnapshotSpoolName(ref))
+			return err == nil
+		}
+	}
 	for _, v := range page.Snapshots {
 		m, err := a.snapshotManifest(v)
 		if err != nil {
 			rows = append(rows, map[string]any{"item": v.Item, "version": v.Version, "invalid": true, "error": "snapshot metadata could not be verified"})
 			continue
 		}
-		_, statErr := os.Stat(boardSnapshotSpoolPath(boardItemRef{v.Board, v.Item, v.Version}))
-		rows = append(rows, map[string]any{"item": v.Item, "version": v.Version, "name": m.Name, "kind": m.Kind, "publisher": m.Publisher, "recipients": m.Recipients, "for_me": slices.Contains(m.Recipients, self), "expires_at": m.ExpiresAt, "bytes": m.PayloadBytes, "fetched": statErr == nil})
+		rows = append(rows, map[string]any{"item": v.Item, "version": v.Version, "name": m.Name, "kind": m.Kind, "publisher": m.Publisher, "recipients": m.Recipients, "for_me": slices.Contains(m.Recipients, self), "expires_at": m.ExpiresAt, "bytes": m.PayloadBytes, "fetched": fetched(boardItemRef{v.Board, v.Item, v.Version})})
 	}
 	writeJSON(w, 200, map[string]any{"snapshots": rows, "next_cursor": page.Cursor})
 	return nil
@@ -462,7 +469,11 @@ func boardSnapshotSpoolDir() string {
 // ids, so a version id alone is not unique). The ids are validated hex,
 // so the name cannot escape the spool.
 func boardSnapshotSpoolPath(ref boardItemRef) string {
-	return filepath.Join(boardSnapshotSpoolDir(), ref.Board+"-"+ref.Item+"-"+ref.Version+".paf")
+	return filepath.Join(boardSnapshotSpoolDir(), boardSnapshotSpoolName(ref))
+}
+
+func boardSnapshotSpoolName(ref boardItemRef) string {
+	return ref.Board + "-" + ref.Item + "-" + ref.Version + ".paf"
 }
 
 // boardSnapshotSpoolRecord binds a spooled snapshot to the receipt it was
