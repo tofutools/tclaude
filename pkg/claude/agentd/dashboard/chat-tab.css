@@ -974,7 +974,7 @@ button.chat-post-mute:focus-visible { outline: 2px solid var(--ui-focus); outlin
 .chat-post-mutedline :is(.chat-folded-author, .chat-folded-text) { text-decoration: none; }
 .chat-thread-muted > .chat-avatar, .chat-thread-muted .chat-thread-line > :not(.chat-post-mute, .ui-tag) { opacity: .55; }
 .chat-thread-row .chat-post-mute { margin: 0; padding: 0; }
-.chat-return { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--chat-muted-mark); border-radius: 6px; background: var(--ui-bg); }
+.chat-return { display: block; margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--chat-muted-mark); border-radius: 6px; background: var(--ui-bg); }
 .chat-return-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .chat-return ul { margin: 6px 0 0; padding: 0; list-style: none; }
 .chat-return li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--chat-line); }
