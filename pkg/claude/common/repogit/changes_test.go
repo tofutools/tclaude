@@ -115,6 +115,25 @@ func TestHasChanges(t *testing.T) {
 	}
 }
 
+func TestChanges(t *testing.T) {
+	dir := repo(t)
+	files, err := Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Empty(t, files)
+
+	write(t, filepath.Join(dir, "a.log"), "ignored")
+	write(t, filepath.Join(dir, "new", "x"), "x")
+	write(t, filepath.Join(dir, "new", "y"), "y")
+	write(t, filepath.Join(dir, "in", "f ü"), "f2\n")
+	write(t, filepath.Join(dir, "sub", "p"), "p2\n")
+	write(t, filepath.Join(dir, "sub", "q"), "q")
+	write(t, filepath.Join(dir, "run"), "r2\n")
+	git(t, dir, "add", "run")
+	files, err = Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"in/f ü", "new/x", "new/y", "run", "sub/p", "sub/q"}, files)
+}
+
 func TestHasChanges_ofAFreshAndACopiedWorktree(t *testing.T) {
 	dir := repo(t)
 	fresh := filepath.Join(filepath.Dir(dir), "fresh")

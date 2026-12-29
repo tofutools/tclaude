@@ -33,6 +33,8 @@ import (
 //	5  refused: a permission denial, or any 403 whose code is not one of
 //	   the above (a 403 "route_group" mismatch stays 3). Before tcl-cezwhu
 //	   a permission denial exited 4
+//	6  nothing was done, as an agent's worktree has unsaved changes; see
+//	   retire --discard-changes
 const (
 	rcOK         = 0
 	rcNotFound   = 1
@@ -40,6 +42,7 @@ const (
 	rcInvalidArg = 3
 	rcIOFailure  = 4
 	rcAuth       = 5
+	rcUnsaved    = 6 // nothing was done: unsaved changes would be lost
 )
 
 // findClaudePID is the parent-process walker used to detect whether the

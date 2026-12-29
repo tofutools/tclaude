@@ -364,6 +364,8 @@ func MapDaemonErrorToRC(err error) int {
 		return rcInvalidArg
 	case "auth", "permission":
 		return rcAuth
+	case "unsaved_changes":
+		return rcUnsaved
 	default:
 		// Every 403 is a refusal, whatever its code: the daemon understood the
 		// request and will not do it for this caller. It is not an I/O

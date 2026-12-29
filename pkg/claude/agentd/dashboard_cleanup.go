@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -84,7 +86,7 @@ type cleanupResponse struct {
 	Warnings        []string `json:"warnings,omitempty"`
 }
 
-// handleDashboardCleanup dispatches the /api/cleanup/{group,agents}
+// handleDashboardCleanup dispatches the /api/cleanup/{group,agents,unsaved}
 // sub-paths. Registered from registerDashboardEditRoutes.
 func handleDashboardCleanup(w http.ResponseWriter, r *http.Request) {
 	if !checkDashboardAuth(w, r) {
@@ -99,8 +101,10 @@ func handleDashboardCleanup(w http.ResponseWriter, r *http.Request) {
 		dashboardCleanupGroup(w, r)
 	case "agents":
 		dashboardCleanupAgents(w, r)
+	case "unsaved":
+		dashboardUnsavedWorktrees(w, r)
 	default:
-		http.Error(w, "expected POST /api/cleanup/group or /api/cleanup/agents", http.StatusNotFound)
+		http.Error(w, "expected POST /api/cleanup/group, /api/cleanup/agents or /api/cleanup/unsaved", http.StatusNotFound)
 	}
 }
 
@@ -298,7 +302,10 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 		IncludeOwners   bool     `json:"include_owners"`
 		IncludeOnline   bool     `json:"include_online"`
 		DeleteWorktrees bool     `json:"delete_worktrees"`
-		Shutdown        *bool    `json:"shutdown"` // (retire) nil → default ON
+		// DiscardChanges are the agents whose worktrees may go with the unsaved
+		// changes that were shown. Any other with changes stays.
+		DiscardChanges []string `json:"discard_changes"`
+		Shutdown       *bool    `json:"shutdown"` // (retire) nil → default ON
 		// KeepDependents keeps what refers to each agent instead of removing
 		// or repairing it (retire and delete); false, the default, cascades.
 		KeepDependents bool `json:"keep_dependents"`
@@ -370,6 +377,11 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 				retireWorktrees[tg.convID] = wt
 			}
 		}
+	}
+	discard := resolvedConvs(body.DiscardChanges)
+	mayDiscard := func(convID string) bool { return discard[convID] }
+	if len(retireWorktrees) > 0 {
+		lookForUnsaved(retireWorktrees, slices.Collect(maps.Keys(retireWorktrees)), mayDiscard)
 	}
 
 	// retireShutdown (retire tier only): whether a successfully-retired
@@ -483,6 +495,10 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 			// wipes the session rows the resolution reads from.
 			wt := claimSnapshot.resolve(tg.convID, willDelete)
 			wt.OfMany = true
+			if body.DeleteWorktrees && wt.Removable() {
+				wt = wt.withUnsaved()
+				wt.Discard = mayDiscard(tg.convID)
+			}
 			// Capture owned groups before the purge so the warning
 			// sweep can tell which ones lose their last owner.
 			ownedBefore, _ := db.ListGroupsOwnedBy(tg.convID)

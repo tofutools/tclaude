@@ -117,10 +117,14 @@ type agentWorktreeView struct {
 	OutOfReach bool `json:"-"`
 	// Why another worktree than the one made for the agent is offered, "" for that one.
 	Why string `json:"-"`
-	// Unsaved: it had changes that aren't committed when it was looked at.
-	Unsaved bool `json:"-"`
-	// Clean: it was shown without any. If some came since, it stays.
-	Clean bool `json:"-"`
+	// Unsaved: it had changes that aren't committed when it was looked at: these
+	// files, or with Unknown it couldn't be told.
+	Unsaved bool     `json:"-"`
+	Changes []string `json:"-"`
+	Unknown bool     `json:"-"`
+	// Discard: the caller knew of those and said that they may go. Without it, and
+	// for any that came since, the worktree stays; see keptForUnsaved.
+	Discard bool `json:"-"`
 	// Unsure: it was shown without any, so none are removed either.
 	Unsure bool `json:"-"`
 	// Others are those that the operator picked beside it.
@@ -614,6 +618,9 @@ func applyOneWorktreeCleanup(wt agentWorktreeView) string {
 	case wt.Shared:
 		return sharedKeptNote(wt.SharedNote)
 	}
+	if kept := keptAsShown(wt); kept != "" {
+		return kept
+	}
 	if _, err := os.Lstat(wt.Path); err == nil || wt.RepoRoot != "" {
 		if kept := worktreeNotAsSeen(wt); kept != "" {
 			return kept
@@ -893,10 +900,8 @@ func worktreeNotAsSeen(wt agentWorktreeView) string {
 		return "worktree kept — " + wt.Path + " moved to branch " +
 			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
 			retireBranchLabel(wt.Branch) + ")"
-	case wt.Clean && worktreeDirtyFn(wt.Path):
-		return "worktree kept — " + wt.Path + " has unsaved changes that came after it was shown"
 	}
-	return ""
+	return keptForUnsaved(wt)
 }
 
 func worktreeOfOthers(wt agentWorktreeView) string {
@@ -973,6 +978,9 @@ func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownReq
 		return retireWorktreePlan{Action: "kept", Detail: sharedKeptNote(wt.SharedNote)}
 	case wt.OutOfReach:
 		return retireWorktreePlan{Action: "kept", Detail: outOfReachNote(wt)}
+	}
+	if kept := keptAsShown(wt); kept != "" {
+		return retireWorktreePlan{Action: "kept", Detail: kept}
 	}
 
 	// Already offline → safe to remove right now, inline. The outcome

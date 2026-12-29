@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -50,59 +52,112 @@ func HasChanges(ctx context.Context, dir string) (bool, error) {
 	return hasChanges(ctx, dir, 0, &left)
 }
 
+// Changes are the files that HasChanges goes by, sorted, by their paths in the
+// working tree.
+func Changes(ctx context.Context, dir string) ([]string, error) {
+	left := int64(maxCompared)
+	all := changed{all: true, paths: map[string]bool{}}
+	err := all.look(ctx, dir, "", 0, &left)
+	return slices.Sorted(maps.Keys(all.paths)), err
+}
+
 func hasChanges(ctx context.Context, dir string, depth int, left *int64) (bool, error) {
+	one := changed{paths: map[string]bool{}}
+	err := one.look(ctx, dir, "", depth, left)
+	return err == nil && len(one.paths) > 0, err
+}
+
+// changed collects them: all, or only until there is one.
+type changed struct {
+	all   bool
+	paths map[string]bool
+}
+
+// add says whether that's enough.
+func (c *changed) add(paths ...string) bool {
+	for _, path := range paths {
+		c.paths[path] = true
+	}
+	return !c.all && len(c.paths) > 0
+}
+
+func (c *changed) look(ctx context.Context, dir, prefix string, depth int, left *int64) error {
 	if depth > maxSubmoduleDepth {
-		return false, errors.New("submodules are nested too deeply")
+		return errors.New("submodules are nested too deeply")
 	}
 	top, err := local(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return false, err
+		return err
 	}
 	top = strings.TrimSuffix(top, "\n")
 	// core.worktree can name any other folder.
 	if inside, err := isInside(dir, top); err != nil || !inside {
-		return false, errors.Join(errElsewhere, err)
+		return errors.Join(errElsewhere, err)
 	}
 	here, err := local(ctx, dir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
-		return false, err
+		return err
 	}
 	if there, err := local(ctx, top, "rev-parse", "--absolute-git-dir"); err != nil || there != here {
-		return false, errors.Join(errElsewhere, err)
+		return errors.Join(errElsewhere, err)
 	}
-	if untracked, err := local(ctx, top, "ls-files", "--others", "--exclude-standard",
-		"--directory", "--no-empty-directory", "-z"); err != nil || untracked != "" {
-		return untracked != "", err
+	args := []string{"ls-files", "--others", "--exclude-standard", "-z"}
+	if !c.all {
+		args = append(args, "--directory", "--no-empty-directory")
+	}
+	untracked, err := local(ctx, top, args...)
+	if err != nil {
+		return err
+	}
+	if c.add(names(prefix, untracked)...) {
+		return nil
 	}
 	// Before the index is read: were it written again meanwhile, its files
 	// would seem older than it is.
 	written, err := indexWritten(ctx, top)
 	if err != nil {
-		return false, err
+		return err
 	}
 	list, err := local(ctx, top, "ls-files", "--stage", "--debug", "-z")
 	if err != nil {
-		return false, err
+		return err
 	}
 	files, err := parseIndex(list)
 	if err != nil {
-		return false, err
+		return err
 	}
 	// Without a commit yet, all that is in the index is staged.
 	if _, err := local(ctx, top, "rev-parse", "--quiet", "--verify", "HEAD^{commit}"); err != nil {
 		if ctx.Err() != nil {
-			return false, err
+			return err
 		}
 		if _, err := local(ctx, top, "symbolic-ref", "--quiet", "HEAD"); err != nil {
-			return false, err
+			return err
 		}
-		return len(files) > 0, nil
+		for _, file := range files {
+			if c.add(prefix + file.path) {
+				break
+			}
+		}
+		return nil
 	}
-	if staged, err := local(ctx, top, "diff-index", "--cached", "--no-ext-diff", "--no-textconv",
-		"--no-renames", "--ignore-submodules=dirty", "--name-only", "-z", "HEAD", "--"); err != nil || staged != "" {
-		return staged != "", err
+	staged, err := local(ctx, top, "diff-index", "--cached", "--no-ext-diff", "--no-textconv",
+		"--no-renames", "--ignore-submodules=dirty", "--name-only", "-z", "HEAD", "--")
+	if err != nil || c.add(names(prefix, staged)...) {
+		return err
 	}
-	return filesChanged(ctx, top, files, written, depth, left)
+	return c.files(ctx, top, prefix, files, written, depth, left)
+}
+
+// names are those in an answer of git's with -z.
+func names(prefix, answer string) []string {
+	var list []string
+	for name := range strings.SplitSeq(answer, "\x00") {
+		if name != "" {
+			list = append(list, prefix+name)
+		}
+	}
+	return list
 }
 
 func isInside(dir, top string) (bool, error) {
@@ -143,22 +198,22 @@ func gitPath(ctx context.Context, top, name string) (string, error) {
 	return path, err
 }
 
-func filesChanged(ctx context.Context, top string, files []indexFile, written time.Time, depth int, left *int64) (bool, error) {
+func (c *changed) files(ctx context.Context, top, prefix string, files []indexFile, written time.Time, depth int, left *int64) error {
 	mode, err := local(ctx, top, "config", "--type=bool", "--default=true", "--get", "core.filemode")
 	if err != nil {
-		return false, err
+		return err
 	}
 	// A Root follows no link out of the working tree.
 	root, err := os.OpenRoot(top)
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer func() { _ = root.Close() }()
 	folders := map[string]bool{".": true}
 	var others []indexFile // with other content than the one stored
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
-			return false, err
+			return err
 		}
 		if file.flags&(assumeUnchanged|skipWorktree) != 0 {
 			continue
@@ -168,7 +223,14 @@ func filesChanged(ctx context.Context, top string, files []indexFile, written ti
 			changed = true // gone, or behind a link
 		}
 		if !changed && file.mode == "160000" {
-			changed, err = submoduleChanged(ctx, root, top, file, depth, left)
+			var within []string
+			changed, within, err = c.submodule(ctx, root, top, file, depth, left)
+			for i := range within {
+				within[i] = prefix + file.path + "/" + within[i]
+			}
+			if err == nil && c.add(within...) {
+				return nil
+			}
 		} else if !changed {
 			var other bool
 			changed, other, err = fileChanged(ctx, root, file, written, strings.TrimSpace(mode) == "true", left)
@@ -176,11 +238,24 @@ func filesChanged(ctx context.Context, top string, files []indexFile, written ti
 				others = append(others, file)
 			}
 		}
-		if changed || err != nil {
-			return changed, err
+		if err != nil || changed && c.add(prefix+file.path) {
+			return err
 		}
 	}
-	return convertedChanged(ctx, root, top, others, left)
+	if is, err := convertedChanged(ctx, root, top, others, left); err != nil || !is {
+		return err
+	} else if !c.all || len(others) == 1 {
+		c.add(prefix + others[0].path)
+		return nil
+	}
+	for _, file := range others {
+		if is, err := convertedChanged(ctx, root, top, []indexFile{file}, left); err != nil {
+			return err
+		} else if is {
+			c.add(prefix + file.path)
+		}
+	}
+	return nil
 }
 
 // isFolder: path and all above it are folders and no links. known has those
@@ -197,31 +272,34 @@ func isFolder(root *os.Root, path string, known map[string]bool) bool {
 	return is
 }
 
-// submoduleChanged: another commit is checked out than the one recorded, or
-// the submodule has changes itself. One that isn't checked out has none.
-func submoduleChanged(ctx context.Context, root *os.Root, top string, file indexFile, depth int, left *int64) (bool, error) {
+// submodule: another commit is checked out than the one recorded, or there are
+// changes in the submodule itself, which are within. One that isn't checked out
+// has none.
+func (c *changed) submodule(ctx context.Context, root *os.Root, top string, file indexFile, depth int, left *int64) (other bool, within []string, err error) {
 	info, err := root.Lstat(file.path)
 	if err != nil {
-		return true, nil //nolint:nilerr // gone
+		return true, nil, nil //nolint:nilerr // gone
 	}
 	if !info.IsDir() {
-		return true, nil
+		return true, nil, nil
 	}
 	// Without a .git of its own, git would answer for the repository around it.
 	if _, err := root.Lstat(filepath.Join(file.path, ".git")); errors.Is(err, os.ErrNotExist) {
-		return false, nil
+		return false, nil, nil
 	} else if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	dir := filepath.Join(top, file.path)
 	head, err := local(ctx, dir, "rev-parse", "--verify", "HEAD^{commit}")
 	if err != nil {
-		return false, err
+		return false, nil, err
 	}
 	if strings.TrimSpace(head) != file.id {
-		return true, nil
+		return true, nil, nil
 	}
-	return hasChanges(ctx, dir, depth+1, left)
+	in := changed{all: c.all, paths: map[string]bool{}}
+	err = in.look(ctx, dir, "", depth+1, left)
+	return false, slices.Collect(maps.Keys(in.paths)), err
 }
 
 // fileChanged: other says that only the content differs from what is stored,

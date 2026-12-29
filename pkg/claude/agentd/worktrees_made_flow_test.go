@@ -147,3 +147,105 @@ func TestWorktreesWithAnAgent(t *testing.T) {
 	assert.Contains(t, rec.Body.String(), "worktree removed")
 	assert.NoDirExists(t, filepath.Join(parent, "repo-last"))
 }
+
+// Unsaved changes are deleted with an agent only when the caller knew of them.
+func TestRetireAsksAboutUnsavedChanges(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	bridgeAgentClientToMux(t, f.Mux)
+	mux := agentd.BuildDashboardHandlerForTest()
+	repo, parent := initRepoOnMain(t)
+	spawn := func(name string, dirty bool) (conv, dir string) {
+		t.Helper()
+		stderr := new(bytes.Buffer)
+		resp, rc := agent.RunSpawn(&agent.SpawnParams{Group: "alpha", Name: name, Cwd: repo, Worktree: name},
+			new(bytes.Buffer), stderr, new(bytes.Buffer))
+		require.Zero(t, rc, stderr.String())
+		sess, err := db.FindSessionByConvID(resp.ConvID)
+		require.NoError(t, err)
+		require.NotNil(t, sess)
+		f.MarkOffline(sess.TmuxSession)
+		dir = filepath.Join(parent, "repo-"+name)
+		if dirty {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "new-"+name), nil, 0o600))
+		}
+		return resp.ConvID, dir
+	}
+	live := func(conv string) bool {
+		t.Helper()
+		is, err := db.IsLiveAgentConv(conv)
+		require.NoError(t, err)
+		return is
+	}
+	post := func(h http.Handler, path string, body any) (int, string) {
+		rec := testharness.Serve(h, testharness.JSONRequest(t, http.MethodPost, path, body))
+		return rec.Code, rec.Body.String()
+	}
+
+	// One agent.
+	one, oneDir := spawn("one", true)
+	path := "/v1/agent/" + one + "/retire?shutdown=1&delete_worktree=1"
+	code, body := post(f.Mux, path, nil)
+	assert.Equal(t, http.StatusConflict, code, body)
+	for _, says := range []string{`"code":"unsaved_changes"`, oneDir, `"count":1`, "new-one"} {
+		assert.Contains(t, body, says)
+	}
+	assert.True(t, live(one))
+	assert.DirExists(t, oneDir)
+	code, body = post(f.Mux, path+"&discard_changes=1", nil)
+	require.Equal(t, http.StatusOK, code, body)
+	assert.False(t, live(one))
+	assert.NoDirExists(t, oneDir)
+
+	// Deleting for good asks too.
+	gone, goneDir := spawn("gone", true)
+	del := func(query string) int {
+		return testharness.Serve(mux, testharness.JSONRequest(t, http.MethodDelete, "/api/agents/"+gone+"?delete_worktree=1"+query, nil)).Code
+	}
+	assert.Equal(t, http.StatusConflict, del(""))
+	assert.True(t, live(gone))
+	assert.DirExists(t, goneDir)
+	assert.Equal(t, http.StatusOK, del("&discard_changes=1"))
+	assert.NoDirExists(t, goneDir)
+
+	// A group: one answer for all, before anything starts.
+	clean, cleanDir := spawn("clean", false)
+	two, twoDir := spawn("two", true)
+	three, threeDir := spawn("three", true)
+	for _, verb := range []string{"retire", "stand-down"} {
+		code, body = post(f.Mux, "/v1/groups/alpha/"+verb+"?shutdown=1&delete_worktree=1", nil)
+		assert.Equal(t, http.StatusConflict, code, body)
+		assert.Contains(t, body, twoDir)
+		assert.Contains(t, body, threeDir)
+		assert.NotContains(t, body, cleanDir)
+		assert.True(t, live(clean) && live(two) && live(three))
+	}
+
+	// The dashboard lists them, and only what was ticked goes.
+	code, body = post(mux, "/api/cleanup/unsaved", map[string]any{"agents": []string{clean, two, three}, "mode": "retire"})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, twoDir)
+	assert.Contains(t, body, threeDir)
+	assert.NotContains(t, body, cleanDir)
+	code, body = post(mux, "/api/groups/alpha/retire", map[string]any{"convs": []string{clean, two, three},
+		"delete_worktree": true, "discard_changes": []string{two}})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.False(t, live(clean) || live(two) || live(three))
+	assert.NoDirExists(t, cleanDir)
+	assert.NoDirExists(t, twoDir)
+	assert.DirExists(t, threeDir)
+	assert.Contains(t, body, threeDir+" has unsaved changes")
+
+	// The same in the cleanup of any agents.
+	for _, mode := range []string{"retire", "delete"} {
+		kept, keptDir := spawn("kept-"+mode, true)
+		ticked, tickedDir := spawn("ticked-"+mode, true)
+		code, body = post(mux, "/api/cleanup/agents", map[string]any{"agents": []string{kept, ticked}, "mode": mode,
+			"include_online": true, "delete_worktrees": true, "discard_changes": []string{ticked}})
+		require.Equal(t, http.StatusOK, code, body)
+		assert.DirExists(t, keptDir)
+		assert.NoDirExists(t, tickedDir)
+		assert.Contains(t, body, keptDir+" has unsaved changes")
+	}
+}

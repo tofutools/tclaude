@@ -209,7 +209,11 @@ Share these when the operator asks how to manage their fleet:
 - **Ask about taste, decide mechanics.** Decisions with options and mocks
   for direction; everything else is the agents' job.
 - **Retire what is done.** Stand down task forces, retire idle agents, and
-  keep the brief short.
+  keep the brief short. If `tclaude agent retire` exits with 6, nothing was
+  done: the agent's worktree has unsaved changes, and the answer names them.
+  Have the agent commit what matters, or keep the worktree with
+  `--no-delete-worktree`. Use `--discard-changes` only when you know that those
+  files aren't needed.
 - **Watch the meters.** Context pressure and cost show up in `tclaude
   usage` and the dashboard. Reincarnate or compact long-running Claude Code
   agents before they degrade.

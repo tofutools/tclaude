@@ -323,14 +323,33 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	assert.Equal(t, late, is.Path)
 
 	// It was shown without unsaved changes, and some came before its removal.
-	is, ok = is.asShown(url.Values{"expected_unsaved": {"0"}})
-	require.True(t, ok)
+	is, changed, ask := is.askedUnsaved("late", url.Values{"expected_unsaved": {"0"}})
+	require.False(t, changed)
+	require.Nil(t, ask)
 	require.NoError(t, os.WriteFile(filepath.Join(late, "unsaved"), nil, 0o600))
 	assert.Contains(t, worktreeNotAsSeen(is), "has unsaved changes")
-	_, ok = is.asShown(url.Values{"expected_unsaved": {"0"}})
-	assert.False(t, ok)
-	_, ok = is.asShown(nil)
-	assert.True(t, ok, "who doesn't say it asks for the removal as it is")
+	_, changed, _ = is.askedUnsaved("late", url.Values{"expected_unsaved": {"0"}})
+	assert.True(t, changed)
+	_, changed, ask = is.askedUnsaved("late", nil)
+	assert.False(t, changed)
+	require.NotNil(t, ask, "who doesn't say it is asked")
+	assert.Equal(t, []string{"unsaved"}, ask.Worktrees[0].Files)
+
+	// Those that were known may go; one that came later keeps the worktree.
+	is, _, ask = is.askedUnsaved("late", url.Values{"discard_changes": {"1"}})
+	require.Nil(t, ask)
+	assert.Empty(t, worktreeNotAsSeen(is))
+	require.NoError(t, os.WriteFile(filepath.Join(late, "later"), nil, 0o600))
+	assert.Contains(t, worktreeNotAsSeen(is), "that weren't there when it was asked: 1 file (later)")
+
+	// Not to be able to tell counts as changes, also when it's only so at the end.
+	restore := worktreeChangesFn
+	worktreeChangesFn = func(string) ([]string, error) { return nil, errors.New("can't tell") }
+	assert.Contains(t, worktreeNotAsSeen(is), "can't be told")
+	_, _, ask = is.askedUnsaved("late", nil)
+	require.NotNil(t, ask)
+	assert.True(t, ask.Worktrees[0].Unknown)
+	worktreeChangesFn = restore
 
 	// Picking up an AWB issue has it made in the daemon itself.
 	var picked agentwire.WorktreePrepareResponse

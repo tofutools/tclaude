@@ -710,6 +710,18 @@ only when it is merged: a branch with commits that main or master (locally
 or on origin) does not reach is kept, and the outcome says how many. `--reason` is
 recorded.
 
+When the worktree that would go has changes that aren't committed, or new files,
+`retire` does nothing at all: the agent stays and isn't stopped. The answer names
+the worktree, how many files it is about and a few of them, and the command exits
+with 6 (the API answers 409 with the code `unsaved_changes`). Call it again with
+`--discard-changes` to delete them too, or with `--no-delete-worktree` to keep the
+worktree. The dashboard's dialogs for many agents list those with unsaved changes;
+without a tick their worktrees stay, and the agents are retired. tclaude looks once
+more just before it deletes: changes that weren't there when it was asked keep the
+worktree, and the outcome says so. So do any changes when nobody can be asked, as
+when an agent is retired because its issue was closed. When it can't be told whether
+there are changes, that counts as changes.
+
 For an agent in a sandbox, the worktree is deleted with no more access than the
 agent had: only when the agent could write in it, and by a program that can write
 in that one folder and nowhere else. If something in it can't be deleted, the

@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -59,8 +60,11 @@ func handleGroupStandDown(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 	// worktree cleanup all behave exactly as a `groups retire` would.
 	out, err := bulkRetireGroupMembers(g, caller,
 		standDownReason(r), retireShouldShutdown(r), retireShouldDeleteWorktree(r), agentDependentsKeep(r), nil, nil,
-		auditRequestEventID(r))
-	if err != nil {
+		auditRequestEventID(r), askUnsaved(r))
+	if ask := (*unsavedError)(nil); errors.As(err, &ask) {
+		writeUnsaved(w, ask)
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}

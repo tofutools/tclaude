@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -173,8 +174,11 @@ func handleGroupRetire(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 	out, err := bulkRetireGroupMembers(g, caller,
 		strings.TrimSpace(r.URL.Query().Get("reason")),
 		retireShouldShutdown(r), retireShouldDeleteWorktree(r), agentDependentsKeep(r), nil, selected,
-		auditRequestEventID(r))
-	if err != nil {
+		auditRequestEventID(r), askUnsaved(r))
+	if ask := (*unsavedError)(nil); errors.As(err, &ask) {
+		writeUnsaved(w, ask)
+		return
+	} else if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
@@ -251,7 +255,7 @@ const bulkRetireGroupConcurrency = 8
 // every worker has settled — checked once at the end so a bulk retire
 // that demotes a member-owner warns about the now-ownerless group,
 // matching the single-agent cleanup path.
-func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, deleteWorktree, keepDependents bool, filter retireStatusFilter, selected map[string]struct{}, relatedEventID string) (groupRetireResp, error) {
+func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, deleteWorktree, keepDependents bool, filter retireStatusFilter, selected map[string]struct{}, relatedEventID string, unsaved unsavedChoice) (groupRetireResp, error) {
 	members, err := db.ListAgentGroupMembers(g.ID)
 	if err != nil {
 		return groupRetireResp{}, err
@@ -290,6 +294,19 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 		alive, _ = session.LiveTmuxSessions()
 	}
 
+	// isPicked goes by the explicit selection, or else by the filter.
+	isPicked := func(convID string) bool {
+		if selected != nil {
+			_, ok := selected[convID]
+			return ok
+		}
+		if filter == nil {
+			return true
+		}
+		online, status := core.ConvLiveStatus(convID, alive)
+		return filter.matchesConv(convID, online, status)
+	}
+
 	// Snapshot every member's worktree view before any worker demotes or stops
 	// anyone. The workers run concurrently; resolving inside a worker would
 	// make a co-shared worktree's safety decision depend on whether its sibling
@@ -304,6 +321,19 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 				wt.AskedBy, wt.OfMany = caller, true
 				retireWorktrees[m.ConvID] = wt
 			}
+		}
+		var leaving []string
+		for _, m := range members {
+			if m.ConvID == "" || caller != "" && sameActor(m.ConvID, caller) || !isPicked(m.ConvID) {
+				continue
+			}
+			// One that goes on running keeps its worktree anyway.
+			if shutdown || pickAliveSession(m.ConvID) == nil {
+				leaving = append(leaving, m.ConvID)
+			}
+		}
+		if ask := lookForUnsaved(retireWorktrees, leaving, unsaved.discard); unsaved.ask && len(ask) > 0 {
+			return groupRetireResp{}, &unsavedError{ask}
 		}
 	}
 
@@ -323,16 +353,8 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 			res.Action = "skipped:self"
 			res.Detail = "the caller never retires itself"
 		default:
-			switch {
-			case selected != nil:
-				if _, ok := selected[m.ConvID]; !ok {
-					return // not in the explicit selection — omit
-				}
-			case filter != nil:
-				online, status := core.ConvLiveStatus(m.ConvID, alive)
-				if !filter.matchesConv(m.ConvID, online, status) {
-					return // filtered out — omit from the response
-				}
+			if !isPicked(m.ConvID) {
+				return // omit it from the response
 			}
 			res, ownerGroupsPer[i] = retireGroupMember(
 				m.ConvID, by, reason, shutdown, deleteWorktree, keepDependents, retireWorktrees[m.ConvID], res, relatedEventID)
@@ -356,6 +378,20 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 	}
 	out.Warnings = append(warnOwnerlessGroups(ownerless), warnNotMadeForThem(details)...)
 	return out, nil
+}
+
+// unsavedChoice is what the caller of a retire of many says of unsaved changes in
+// their worktrees: whose may go, and whether they want to be asked about any others
+// before something happens. If not, those worktrees stay.
+type unsavedChoice struct {
+	ask     bool
+	discard func(convID string) bool
+}
+
+// askUnsaved is for a caller who gets the question as an answer.
+func askUnsaved(r *http.Request) unsavedChoice {
+	may := mayDiscard(r.URL.Query())
+	return unsavedChoice{ask: true, discard: func(string) bool { return may }}
 }
 
 // retireGroupMember retires one member as part of the bulk retire. It

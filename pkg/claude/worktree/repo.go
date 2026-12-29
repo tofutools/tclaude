@@ -365,6 +365,17 @@ func IsDirtyIn(dir string) bool {
 	return changed || err != nil
 }
 
+// ChangesIn are the files for which IsDirtyIn says yes. An error means that they
+// can't all be told.
+func ChangesIn(dir string) ([]string, error) {
+	if _, err := os.Stat(dir); os.IsNotExist(err) {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), dirtyTimeout)
+	defer cancel()
+	return repogit.Changes(ctx, dir)
+}
+
 const dirtyTimeout = 10 * time.Second
 
 // BranchesIn returns the deduplicated short branch names (local +
