@@ -1,22 +1,15 @@
 ---
 name: process-runs
 description: >-
-  Start, watch and steer daemon-owned process runs via `tclaude process`:
-  run (start a saved template, scoped to a group or agent), runs ls, show,
-  events, pause/resume, decide, assign, resolve-blocked, skip-wait, check-now, block, cancel, send-back, amend, reconcile, reissue,
-  record-outcome; oversee a run and raise or answer its concerns (concern,
-  answer-concern, concerns, oversee); report a node you were dispatched; and read event triggers
-  via `tclaude agent triggers ls|show|explain`. Covers the
-  process.runs.read/start/manage and self.process permissions (group ownership
-  confers read and group- or member-scoped start, never manage). Use when asked to run, kick off,
-  monitor, unblock, approve or cancel a process/workflow, when a process node
-  arrives in your inbox, or to see which trigger rule would fire on a PR/CI or
-  agent-state event. Not for authoring or editing templates (that is
-  process-templates), and not for `tclaude agent process`, a group's advisory
-  phase checklist.
+  Start, watch and steer process runs via `tclaude process`, and read event triggers. Use when
+  asked to run, monitor, unblock, approve or cancel a process or workflow, when a process node
+  arrives in your inbox, or to see which trigger rule would fire. For editing templates use
+  process-templates.
 ---
 
 # Process runs
+
+(`tclaude agent process` is something else: a group's advisory checklist of phases.)
 
 A run is a daemon-owned execution of a saved process template. Starting one
 pins the exact template head and parameters; later template edits never

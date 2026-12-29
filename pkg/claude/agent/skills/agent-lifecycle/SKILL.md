@@ -1,17 +1,10 @@
 ---
 name: agent-lifecycle
 description: >-
-  Manage your own context window via `tclaude agent context-info`, `compact`,
-  `reincarnate`, and `clone`. Use when you need context pressure details, a
-  /compact injection, a fresh successor that inherits identity, or a sibling
-  agent that keeps the original running. `reincarnate` requires a follow-up so
-  the new pane is not idle. Reincarnation for context pressure is intended for
-  Claude Code; Codex agents should normally run to full context and use native
-  automatic compaction instead. Claude Code thresholds and cadence are
-  project/operator policy. Manager pattern: every verb accepts `--target
-  <peer>` to act on another agent (requires global `agent.<verb>`, or the
-  matching `groups.members.<verb>` covering every current active group that
-  contains the target; ownership contributes the latter for owned groups).
+  Manage an agent's context window via `tclaude agent context-info`, `compact`, `reincarnate`
+  and `clone`, your own or with `--target` another's. Use for context pressure, a fresh
+  successor, or a copy that works beside you. Codex agents normally rely on their own
+  compaction.
 ---
 
 # Self-lifecycle: keep yourself fresh on long tasks

@@ -494,6 +494,26 @@ router's route list. The tour fails until the `full` fixture
 (`pkg/claude/agentd/sandbox_serve_test.go`) seeds it, or until the tour's
 `ALLOW` list says why it stays empty.
 
+### Mock a question of taste first
+
+When it's open which control or layout is right, don't try the alternatives in the
+real frontend. Write them side by side in one HTML file, about in the dashboard's
+colours, and render it with the host's Chrome:
+
+```bash
+google-chrome --headless=new --no-sandbox --screenshot=out.png \
+  --window-size=1200,800 --hide-scrollbars file:///path/to/mock.html
+```
+
+In an agent's sandbox, first point `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and
+`XDG_DATA_HOME` at a folder that is writable and can go: Chrome aborts when
+`~/.config` isn't writable, whatever `--user-data-dir` says.
+
+Send the operator the picture with your recommendation:
+`tclaude agent notify-human -a out.png "..."`, or through your lead when you may
+not. Between agents, `tclaude agent send <peer> --attach out.png "..."` does the
+same. Build only what was picked.
+
 ### Docs drift
 
 `.claude/skills/docs-drift` compares what `docs/` says with what the dashboard
@@ -921,6 +941,13 @@ func TestSpawn_RenamesAndResumes(t *testing.T) {
 to override further can shadow with another assignment after
 `NewFlow` returns; the original cleanup still runs and restores the
 production singletons.
+
+Two more boundaries are swapped only where a test needs them:
+
+- `agentd.runPluginShell` runs a plugin's shell commands.
+- `session.SetCodexEffectiveConfigProbeForTest` stands in for the `codex app-server` that tells
+  which provider a filtered Codex launch uses. `agentd`'s `TestMain` sets a default for all its
+  tests; only one that needs a certain provider sets its own.
 
 When adding a new scenario:
 

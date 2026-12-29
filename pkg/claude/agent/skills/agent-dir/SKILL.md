@@ -1,16 +1,9 @@
 ---
 name: agent-dir
 description: >-
-  Report, recover, or open a terminal in the directory an agent is working in,
-  via `tclaude agent dir`. A tool-using agent cannot read tclaude's "where am I
-  building" state, recreate a deleted sandbox root, or spawn a terminal window
-  from a tool; tclaude agentd tracks the immutable startup dir and the
-  most-recent dir you've edited files in. Use when the user asks "what
-  directory are you working in / building in", "where are you", "recover your
-  deleted directory", "open a terminal here / in the repo", or "/agent-dir".
-  Manager pattern:
-  `tclaude agent dir <peer>` reports another agent's dir. `--open` on a peer is
-  human-only.
+  Tell, restore, or open a terminal in the directory that an agent works in, via `tclaude
+  agent dir`. Use when asked "where are you working", "recover your deleted directory", "open
+  a terminal here", or "/agent-dir".
 ---
 
 # Reporting where you're working

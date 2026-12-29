@@ -1,14 +1,9 @@
 ---
 name: agent-coord
 description: >-
-  Coordinate with other tclaude-managed agent conversations, whatever their
-  harness (Claude Code, Codex CLI, OpenCode, Copilot CLI, Gemini CLI or pi),
-  via `tclaude agent`. Routes through a `tclaude agentd` daemon (the human
-  starts it; you don't). Use when you've been put in a group with peer agents
-  and need to look them up, send them messages, or read messages they sent you.
-  Also use when spawning a one-shot agent with `agent spawn --non-interactive`.
-  Triggered by a `[system: new agent message #...]` line appearing in your
-  conversation, or when the user explicitly asks you to talk to another agent.
+  Find, message and spawn other tclaude agents, whatever their harness, via `tclaude agent`.
+  Use when a `[system: new agent message #…]` line appears, when asked to talk to another
+  agent, or to start one, also for a single task (`agent spawn --non-interactive`).
 ---
 
 # Coordinating with other agents

@@ -1,20 +1,9 @@
 ---
 name: agent-page
 description: >-
-  Show the operator a live web page in the tclaude dashboard via
-  `tclaude agent show <target>` (short for `tclaude agent page show`), list,
-  close or delete your pages with `tclaude agent page ls|close|rm`. When the operator draws
-  on a page and sends it (`[page <name>] marks` in your inbox), read the marks
-  with `page marks`, render the page with them with `page snapshot`, and read
-  its DOM with `page dom`. Try a change live, without a source change, with
-  `page css`, `page dom --set-*` and `page eval`; manage those with `page
-  patches`. The target is your own
-  dev server (`:5173/path` or `http://localhost:5173/path`) or a static
-  directory or HTML file in the directory you were started in. The operator sees it live and
-  interactive in a sandboxed frame. Use when you want the operator to look at a
-  UI you are building (instead of rendering a mock to a PNG), or when they ask
-  to "show me", "let me see it", or "put it in the dashboard". Needs
-  `self.page` (default-granted).
+  Show the operator a live web page in the tclaude dashboard via `tclaude agent show
+  <target>`: your dev server, a folder or an HTML file. Use when they should look at a UI you
+  are building, when they say "show me", or when `[page <name>] marks` arrives in your inbox.
 ---
 
 # Live pages
@@ -36,7 +25,7 @@ tclaude agent show ./mock.html                 # one HTML file
 ```
 
 The command prints the source, the page's origin (token masked) and the rules. The page opens
-as a tab in the operator's dashboard.
+as a tab in the operator's dashboard. It needs `self.page`, which agents have by default.
 
 - **Targets:** only your own port, or a directory or `.html` file inside the
   directory you were started in (your startup worktree). No host names or IPs, no other agent's port,

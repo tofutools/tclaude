@@ -1,16 +1,9 @@
 ---
 name: agent-rename
 description: >-
-  Rename your own tclaude-managed conversation via `tclaude agent rename
-  "<title>"`. tclaude agentd applies the harness-specific rename path on your
-  behalf (an in-pane `/rename` or `/name` where the harness has one, its
-  title store or server API otherwise), gated on the `self.rename` permission. Use when the user asks you to
-  rename the conversation/session/agent, or when you decide to give yourself a
-  clearer name (e.g. after taking on a new role in a group). Manager pattern:
-  `tclaude agent rename "<title>" --target <peer>` renames ANOTHER agent
-  (requires global `agent.rename`, or `groups.members.rename` covering every
-  current active group containing the target; ownership contributes the latter
-  for owned groups).
+  Rename your own conversation, or with `--target` another agent's, via `tclaude agent rename
+  "<title>"`. Use when asked to rename a session or agent, or when a clearer name would help,
+  e.g. in a new role.
 ---
 
 # Renaming yourself

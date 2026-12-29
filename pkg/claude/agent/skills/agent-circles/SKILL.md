@@ -1,15 +1,8 @@
 ---
 name: agent-circles
 description: >-
-  Author and edit tclaude group templates (a.k.a. summoning circles / task
-  forces) by talking to a scribe agent, via `tclaude agent templates`. Covers
-  the template JSON wire shape, the safe show-json → edit → edit-file → show
-  round-trip, which permission slugs a scribe needs (templates.manage, and
-  roles.manage / profiles.manage only when touching the shared registries), and
-  the wizard-mode vocabulary (circle/party/rite/quest/drumbeats) a human may
-  speak. Use when asked to create, edit, inspect, rename, delete, snapshot,
-  export/import, or reason about a group template / summoning circle — or when a
-  human describes a team blueprint in wizard words.
+  Create and edit tclaude group templates (also called summoning circles or task forces) via `tclaude agent templates`. Use when asked to make, change, export, import or
+  explain a team blueprint, also in wizard words.
 ---
 
 # Editing summoning circles (group templates)

@@ -1,14 +1,9 @@
 ---
 name: human-notify
 description: >-
-  Reach the human via `tclaude agent notify-human "<message>"` — the message
-  lands in the agentd dashboard's Messages tab and may carry an agent-published
-  downloadable file. Permission-gated on the `human.notify` slug (group owners
-  also pass); the human grants the slug to a trusted coordinating agent (e.g.
-  the PO), so an agent with neither the slug nor group ownership cannot post to
-  the channel. Use to send the human status updates or questions that need a
-  human decision. NOT for agent-to-agent messaging — that is the `agent-coord`
-  skill.
+  Send the human a message, a question or a file in the dashboard's Messages tab, via `tclaude
+  agent notify-human`. Use for status updates and decisions that need them. Needs the
+  `human.notify` permission; group owners have it. For agents use agent-coord.
 ---
 
 # Notifying the human
