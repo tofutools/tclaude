@@ -64,12 +64,13 @@ runs:
     # key: a self-hosted runner keeps its own build cache, and preparing a
     # snapshot would delete every entry the job did not use from it.
     - name: Restore shard build cache
-      if: runner.environment != 'self-hosted' && (inputs.shard == 'agentd' || inputs.shard == 'flowtest' || inputs.shard == 'sandbox')
+      if: runner.environment != 'self-hosted' && contains(fromJSON('["agentd", "flowtest", "rest", "sandbox"]'), inputs.shard)
       id: build-cache
       uses: ./.github/actions/test-build-cache
       with:
-        # flowtest needs what agentd's tests need, and saves nothing itself.
-        shard: ${{ inputs.shard == 'flowtest' && 'agentd' || inputs.shard }}
+        # flowtest and rest compile much of what agentd's tests need, and save
+        # nothing themselves.
+        shard: ${{ inputs.shard == 'sandbox' && 'sandbox' || 'agentd' }}
         race: ${{ inputs.race }}
 
     # The start of this shard's use of the build cache. On a main release
@@ -284,7 +285,7 @@ runs:
     # shard/platform and then prunes its predecessor; the module cache stays
     # under setup-go's existing policy. Reserve room before any parallel saves.
     - name: Check build cache budget
-      if: success() && inputs.save-build-cache == 'true' && inputs.shard != 'flowtest' && github.ref == 'refs/heads/main' && steps.build-cache.outputs.key != '' && steps.build-cache.outputs.cache-hit != 'true'
+      if: success() && inputs.save-build-cache == 'true' && (inputs.shard == 'agentd' || inputs.shard == 'sandbox') && github.ref == 'refs/heads/main' && steps.build-cache.outputs.key != '' && steps.build-cache.outputs.cache-hit != 'true'
       id: cache-budget
       shell: bash
       env:
