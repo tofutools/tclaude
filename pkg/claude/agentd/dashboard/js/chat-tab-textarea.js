@@ -26,7 +26,7 @@ const html = htm.bind(h);
 function namesIn(line, people, names, first) {
   const found = [];
   const word = first ? wakingWord(line) : 0;
-  if (word) found.push({ from: line.indexOf('@'), to: word, look: 'chat-mention' });
+  if (word) found.push({ from: line.indexOf('@'), to: word, look: 'chat-waking' });
   const note = (parts, look) => {
     let at = 0;
     for (const part of parts) {

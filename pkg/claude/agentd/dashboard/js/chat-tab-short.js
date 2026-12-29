@@ -85,7 +85,7 @@ export function createShort(prefs) {
 }
 
 export const ShortContext = createContext(null);
-// PlaceContext is the list that a post is in: { place, reading, readTo, words }, the channel or
+// PlaceContext is the list that a post is in: { place, direct, reading, readTo, words }, the channel or
 // thread, what useReading keeps, and whether words are searched for in it. newest() is its newest
 // post's number.
 export const PlaceContext = createContext({ place: '', reading: null, readTo: null, words: false, newest: () => 0 });

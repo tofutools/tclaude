@@ -24,12 +24,12 @@ const PLAIN = new Set(['a', 'code', 'pre']);
 // component rather than for the DOM.
 //
 // `decorate` may turn a piece of plain text into vnodes. It is not asked about
-// code or the text of a link. `CodeBlock` is a component around each block of code, which
-// gets its text.
+// code or the text of a link, and is told whether the document begins with that piece.
+// `CodeBlock` is a component around each block of code, which gets its text.
 // `thing(id, words)` draws a link to a thing of tclaude; words is null for a bare address.
-function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing = null) {
+function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing = null, begins = true) {
   return nodes.map((node, index) => {
-    if (typeof node === 'string') return decorate ? decorate(node) : node;
+    if (typeof node === 'string') return decorate ? decorate(node, begins && index === 0) : node;
     if (node.tag === REMOTE_IMAGE) {
       return h(RemoteImage, {
         ...node.attrs,
@@ -42,7 +42,7 @@ function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing =
     }
     if (node.tag === THING) return h(Fragment, { key: index }, thing(node.attrs.id, node.attrs.bare ? null : nodesToVNodes(node.children, remote)));
     const props = { ...node.attrs, key: index };
-    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock, thing);
+    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock, thing, begins && index === 0);
     if (CodeBlock && node.tag === 'pre') return h(CodeBlock, { key: index, text: node.children[0].children.join('') }, h(node.tag, node.attrs, children));
     return children.length ? h(node.tag, props, children) : h(node.tag, props);
   });

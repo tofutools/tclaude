@@ -479,22 +479,22 @@ func TestGitProxyEnv_ConstructsRatherThanFilters(t *testing.T) {
 // TestGitProxySSHCommand pins BatchMode, which is what turns "the key needs a
 // passphrase" into a fast failure instead of a hung daemon goroutine.
 func TestGitProxySSHCommand(t *testing.T) {
-	assert.Equal(t, "ssh -o BatchMode=yes", gitProxySSHCommand(config.GitProxyConfig{}))
-	assert.Equal(t, "ssh -o BatchMode=yes -i '/keys/id_ed25519' -o IdentitiesOnly=yes",
+	assert.Equal(t, "ssh -o BatchMode=yes -o ForwardAgent=no", gitProxySSHCommand(config.GitProxyConfig{}))
+	assert.Equal(t, "ssh -o BatchMode=yes -o ForwardAgent=no -i '/keys/id_ed25519' -o IdentitiesOnly=yes",
 		gitProxySSHCommand(config.GitProxyConfig{SSHKey: "/keys/id_ed25519"}))
 
 	// "~/.ssh/id_ed25519" is how an operator writes a key path in a JSON config
 	// file. `ssh -i` does not expand it, so the daemon must — otherwise the key
 	// is silently not used and the push fails on authentication instead.
 	t.Setenv("HOME", "/home/operator")
-	assert.Equal(t, "ssh -o BatchMode=yes -i '/home/operator/.ssh/id_ed25519' -o IdentitiesOnly=yes",
+	assert.Equal(t, "ssh -o BatchMode=yes -o ForwardAgent=no -i '/home/operator/.ssh/id_ed25519' -o IdentitiesOnly=yes",
 		gitProxySSHCommand(config.GitProxyConfig{SSHKey: "~/.ssh/id_ed25519"}))
 
 	// core.sshCommand is shell-parsed, so a path with a space must survive as
 	// ONE argument rather than splitting into two.
-	assert.Equal(t, "ssh -o BatchMode=yes -i '/home/operator/my keys/id' -o IdentitiesOnly=yes",
+	assert.Equal(t, "ssh -o BatchMode=yes -o ForwardAgent=no -i '/home/operator/my keys/id' -o IdentitiesOnly=yes",
 		gitProxySSHCommand(config.GitProxyConfig{SSHKey: "~/my keys/id"}))
-	assert.Equal(t, `ssh -o BatchMode=yes -i '/keys/it'\''s' -o IdentitiesOnly=yes`,
+	assert.Equal(t, `ssh -o BatchMode=yes -o ForwardAgent=no -i '/keys/it'\''s' -o IdentitiesOnly=yes`,
 		gitProxySSHCommand(config.GitProxyConfig{SSHKey: "/keys/it's"}))
 }
 
@@ -529,4 +529,19 @@ func TestResolvedGitProxy_Defaults(t *testing.T) {
 	}}}
 	require.NotNil(t, off.ResolvedGitProxy().ProtectedRefs)
 	assert.Empty(t, *off.ResolvedGitProxy().ProtectedRefs)
+}
+
+// An address that git, ssh or curl could read in another way isn't a remote.
+func TestParseRemoteURL_OneReading(t *testing.T) {
+	for _, address := range []string{
+		"~/x@github.com:some/repo", "~x@github.com:some/repo", "x/y@github.com:some/repo", "./x@github.com:some/repo",
+		"[localhost]@github.com:some/repo", "x@[localhost]@github.com:some/repo", "a@localhost@github.com:some/repo", "-oX@github.com:some/repo",
+		"ssh://localhost%2Fx@github.com/some/repo", "ssh://x%40%5Blocalhost%5D@github.com/some/repo", "ssh://a%3Ab@github.com/some/repo",
+		"ssh://a@localhost@github.com/some/repo", "ssh://-oX@github.com/some/repo", "ssh://github.com/some/repo?/../../other/repo",
+		"ssh://git@github.com/some/repo%3F/../x", "https://a@localhost@github.com/some/repo", "https://localhost%2Fx@github.com/some/repo",
+		`https://localhost\@github.com/some/repo`, `https://github.com/some\repo/x`, "https://github.com/some/%2e%2e/x/y",
+	} {
+		_, err := parseRemoteURLFor(address, config.GitProxyConfig{})
+		assert.Error(t, err, address)
+	}
 }

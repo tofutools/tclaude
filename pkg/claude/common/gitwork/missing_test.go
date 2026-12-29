@@ -140,6 +140,9 @@ func TestAddWorktree_LFS(t *testing.T) {
 // has in the end.
 func TestAddWorktree_mayFetch(t *testing.T) {
 	w := newWorldWithDB(t)
+	if _, err := os.Stat(filepath.Join(w.git("--exec-path"), "git-remote-https")); err != nil {
+		t.Skip("this git was made without https")
+	}
 	w.write("repo/f", "f\n", 0o644)
 	w.commit()
 	server := w.server()
@@ -267,4 +270,35 @@ func TestLoginInAddress(t *testing.T) {
 	} {
 		assert.Equal(t, want, loginInAddress.ReplaceAllString(said, "://"))
 	}
+}
+
+// A folder of this machine is no remote for an agent, whatever is allowed.
+func TestAddWorktree_mayFetchFromServers(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write("repo/f", "f\n", 0o644)
+	w.commit()
+	other := filepath.Join(w.root, "other")
+	w.git("init", "-q", other)
+	w.write("other/s", "s\n", 0o644)
+	w.git("-C", other, "add", "s")
+	w.git("-C", other, "commit", "-qm", "s")
+	w.git("-C", other, "config", "uploadpack.allowAnySHA1InWant", "true")
+	w.git("update-index", "--add", "--cacheinfo", "100644,"+w.git("-C", other, "rev-parse", "HEAD:s")+",lacking")
+	w.git("branch", "some", w.git("commit-tree", w.git("write-tree", "--missing-ok"), "-m", "some"))
+	w.git("reset", "-q", "--hard")
+	w.git("config", "remote.other.promisor", "true")
+	w.git("config", "remote.other.partialclonefilter", "blob:none")
+
+	for name, address := range map[string]string{"path": other, "file": "file://" + other, "relative": "../other"} {
+		w.git("config", "remote.other.url", address)
+		agents := w.new(name, "some")
+		agents.Borrow, agents.MayFetch = []string{}, func(string) error { return nil }
+		_, err := AddWorktree(context.Background(), agents)
+		assert.Error(t, err, name)
+		assert.NoFileExists(t, filepath.Join(w.root, name, "lacking"))
+	}
+	w.git("config", "remote.other.url", other)
+	_, err := AddWorktree(context.Background(), w.new("operators", "some"))
+	require.NoError(t, err)
+	assert.Equal(t, "s\n", w.read("operators/lacking"))
 }

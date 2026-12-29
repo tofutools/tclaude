@@ -6,7 +6,7 @@
 import { Component, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf, writerOf } from './chat-tab-model.js';
+import { isDirect, isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf, writerOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -39,6 +39,7 @@ import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { PRMarks } from './chat-tab-prs.js';
 import { TaskLines } from './chat-tab-tasks.js';
+import { WakingWord, wakingIn } from './chat-tab-waking.js';
 import { Button } from './ui-components.js';
 
 const html = htm.bind(h);
@@ -68,8 +69,12 @@ export function PostText({ post, cut = false }) {
   const steward = stewardNamed();
   return useMemo(() => {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
-    const mark = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
+    const named = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? mentionText(part) : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
+    const mark = (text, begins) => {
+      const waking = begins && wakingIn(post.body, text);
+      return waking ? [html`<${WakingWord} key="waking" word=${waking[0]} post=${post} />`, ...named(waking[1])] : named(text);
+    };
     return html`<${MarkdownDocument} source=${post.body} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
   }, [post, you, steward, cut]);
 }
@@ -386,7 +391,8 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   noteReadTo(reading, { fresh, posts, windowed });
   const filter = useContext(FilterContext);
   const words = !!(filter?.words ?? readFilter(filter?.item).q) && !!onThread;
-  const inPlace = useMemo(() => ({ place: of, reading, readTo: reading.readTo, words, newest: () => newestOf(feed) }), [of, reading, reading.readTo, words, feed]);
+  const direct = isDirect(feed.view.value.channel);
+  const inPlace = useMemo(() => ({ place: of, direct, reading, readTo: reading.readTo, words, newest: () => newestOf(feed) }), [of, direct, reading, reading.readTo, words, feed]);
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);

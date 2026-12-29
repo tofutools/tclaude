@@ -805,7 +805,7 @@ func TestGitProxy_PushArgvIsHardened(t *testing.T) {
 	assert.Contains(t, joined, "-c core.hooksPath=",
 		"hooks MUST be redirected — .git/hooks/pre-push is agent-writable")
 	assert.Contains(t, joined, "-c protocol.allow=never")
-	assert.Contains(t, joined, "-c core.sshCommand=ssh -o BatchMode=yes")
+	assert.Contains(t, joined, "-c core.sshCommand=ssh -o BatchMode=yes -o ForwardAgent=no")
 
 	// receivepack names a program git runs for the transfer. It must arrive as
 	// the FLAG, not as a `-c remote.origin.receivepack=` pin: git reads that
