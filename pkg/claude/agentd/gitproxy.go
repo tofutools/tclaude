@@ -1445,7 +1445,19 @@ func resolveProxyRepoAt(ctx context.Context, gitPath, convID, requestedDir strin
 		return "", faultf(409, "repo_unresolved",
 			"the recorded launch directory %s is not reachable: %v", launchDir, err)
 	}
-	return ownWorkTree(ctx, gitPath, resolved, nil)
+	root, fault := ownWorkTree(ctx, gitPath, resolved, nil)
+	if fault != nil {
+		return "", fault
+	}
+	gitDir, fault := gitDirFrom(ctx, gitPath, root, nil)
+	if fault != nil {
+		return "", fault
+	}
+	common, fault := gitFolderFrom(ctx, gitPath, root, nil, "--path-format=absolute", "--git-common-dir")
+	if fault != nil {
+		return "", fault
+	}
+	return root, requireOwnSettings(ctx, convID, root, gitDir, common)
 }
 
 // ownWorkTree is the root of the work tree that resolved, a path without links,
@@ -1530,10 +1542,14 @@ func ownWorkTree(ctx context.Context, gitPath, resolved string, options []string
 
 // gitDirFrom is the git directory, without links, that git uses in dir.
 func gitDirFrom(ctx context.Context, gitPath, dir string, options []string) (string, *proxyFault) {
+	return gitFolderFrom(ctx, gitPath, dir, options, "--absolute-git-dir")
+}
+
+func gitFolderFrom(ctx context.Context, gitPath, dir string, options []string, which ...string) (string, *proxyFault) {
 	res, err := proxyExec(ctx, ProxyCommand{
 		Tool: "git",
 		Path: gitPath,
-		Args: append(slices.Clone(options), "-C", dir, "rev-parse", "--absolute-git-dir"),
+		Args: slices.Concat(options, []string{"-C", dir, "rev-parse"}, which),
 		Dir:  dir,
 		Env:  gitProxyEnv(),
 	})
@@ -1666,8 +1682,24 @@ func acceptLinkedWorktree(ctx context.Context, gitPath, dir, root, gitDir string
 // such links itself. What they lead to can't be told from somebody else's
 // repository.
 func refuseLinksOut(ctx context.Context, gitDir string) *proxyFault {
-	for _, name := range []string{"HEAD", "config", "config.worktree", "packed-refs", "shallow", "refs", "reftable", "logs", "objects"} {
+	return refuseLinksOutOf(ctx, gitDir, "HEAD", "config", "config.worktree", "packed-refs", "shallow", "refs", "reftable", "logs", "objects")
+}
+
+func linkedOut(path string) *proxyFault {
+	return faultf(http.StatusConflict, "git_dir_redirected",
+		"%s is a link that leads out of the git directory or to a folder, and the proxy only operates on a repository "+
+			"whose own metadata it can attribute to you. For a second work tree use `git worktree add`; "+
+			"for objects on another disk use objects/info/alternates, or keep the whole repository there", path)
+}
+
+func refuseLinksOutOf(ctx context.Context, gitDir string, names ...string) *proxyFault {
+	for _, name := range names {
 		top := filepath.Join(gitDir, name)
+		if strings.Contains(name, "/") { // the folder that it's in may be a link too
+			if to, err := filepath.EvalSymlinks(filepath.Dir(top)); err == nil && !sandboxpolicy.PathContainsOrEqual(gitDir, to) {
+				return linkedOut(filepath.Dir(top))
+			}
+		}
 		err := filepath.WalkDir(top, func(path string, entry fs.DirEntry, err error) error {
 			switch {
 			case ctx.Err() != nil:
@@ -1691,10 +1723,7 @@ func refuseLinksOut(ctx context.Context, gitDir string) *proxyFault {
 		})
 		var out *linkOutError
 		if errors.As(err, &out) {
-			return faultf(http.StatusConflict, "git_dir_redirected",
-				"%s is a link that leads out of the git directory or to a folder, and the proxy only operates on a repository "+
-					"whose own metadata it can attribute to you. For a second work tree use `git worktree add`; "+
-					"for objects on another disk use objects/info/alternates, or keep the whole repository there", out.path)
+			return linkedOut(out.path)
 		}
 		if err != nil {
 			return faultf(http.StatusConflict, "repo_unresolved", "could not look through the git directory: %v", err)
@@ -1873,7 +1902,7 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 	if strings.HasPrefix(lower, "https://") || strings.HasPrefix(lower, "ssh://") {
 		u, err := url.Parse(s)
 		if err != nil {
-			return remoteRef{}, fmt.Errorf("the remote URL could not be parsed: %w", err)
+			return remoteRef{}, errors.New("the remote URL could not be parsed") // why would show a login in it
 		}
 		if u.User != nil {
 			if _, hasPassword := u.User.Password(); hasPassword {
@@ -1892,10 +1921,10 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 			// would mean silently authorizing a destination the operator
 			// never wrote down. The exception is a port the operator DID write
 			// down, as part of a GitLab instance's base: see parseRemoteURLFor.
-			return remoteRef{}, fmt.Errorf(
-				"refusing a remote URL with an explicit port (%q): the allow-list matches host/owner/repo only; "+
-					"an https remote may name a port only when its scheme, host and port are exactly a GitLab "+
-					"instance's base in agent.git_proxy.gitlab_hosts", port)
+			return remoteRef{}, errors.New(
+				"refusing a remote URL with an explicit port: the allow-list matches host/owner/repo only; " +
+					"an https remote may name a port only when its scheme, host and port are exactly a GitLab " +
+					"instance's base in agent.git_proxy.gitlab_hosts")
 		}
 		scheme := "https"
 		if strings.EqualFold(u.Scheme, "ssh") {
@@ -1976,7 +2005,7 @@ func validRemoteHost(host string) bool {
 func buildRemoteRef(scheme, host, path string) (remoteRef, error) {
 	host = strings.ToLower(host)
 	if !validRemoteHost(host) {
-		return remoteRef{}, fmt.Errorf("refusing a remote whose host %q is not a plain DNS name", host)
+		return remoteRef{}, errors.New("refusing a remote whose host is not a plain DNS name")
 	}
 	path = strings.Trim(path, "/")
 	path = strings.TrimSuffix(path, ".git")
@@ -1986,7 +2015,7 @@ func buildRemoteRef(scheme, host, path string) (remoteRef, error) {
 	var segs []string
 	for _, seg := range strings.Split(path, "/") {
 		if seg == "" || seg == "." || seg == ".." || seg != strings.TrimSpace(seg) {
-			return remoteRef{}, fmt.Errorf("refusing a remote path containing %q", seg)
+			return remoteRef{}, errors.New("refusing a remote path with an empty name, \".\", \"..\" or a space at a name's edge")
 		}
 		// The list doesn't tell capitals from small letters, and a server may.
 		if strings.ContainsFunc(seg, func(r rune) bool { return r > unicode.MaxASCII && unicode.ToLower(r) <= unicode.MaxASCII }) {

@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -307,17 +308,32 @@ func describeProxyRemote(ctx context.Context, s *gitProxySession, name, convID s
 	if len(pushURLs) == 0 {
 		pushURLs = fetchURLs
 	}
-	view.FetchURL = strings.Join(fetchURLs, ", ")
-	view.PushURL = strings.Join(pushURLs, ", ")
+	// Only what is an address is shown, and without a login: git gives anything
+	// that stands in its place.
+	refs := map[string]remoteRef{}
+	shown := func(addresses []string) (string, error) {
+		out := make([]string, len(addresses))
+		for i, address := range addresses {
+			ref, err := parseRemoteURLFor(address, s.policy)
+			if err != nil {
+				return "", err
+			}
+			refs[address], out[i] = ref, withoutLogin(address)
+		}
+		return strings.Join(out, ", "), nil
+	}
+	fetch, err := shown(fetchURLs)
+	push, pushErr := shown(pushURLs)
+	if err = cmp.Or(err, pushErr); err != nil {
+		view.RefusedFor = "not an address that the proxy can use: " + err.Error()
+		return view
+	}
+	view.FetchURL, view.PushURL = fetch, push
 
 	// Every configured URL must pass, not just the first — that asymmetry is
 	// exactly what a second, unlisted url line would exploit.
 	for _, raw := range append(append([]string{}, fetchURLs...), pushURLs...) {
-		ref, err := parseRemoteURLFor(raw, s.policy)
-		if err != nil {
-			view.RefusedFor = err.Error()
-			return view
-		}
+		ref := refs[raw]
 		if len(s.policy.AllowedRemotes) > 0 && !remoteAllowed(ref, s.policy.AllowedRemotes) {
 			view.RefusedFor = fmt.Sprintf(
 				"%s is not on the operator's allow-list (allowed: %s)",

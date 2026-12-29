@@ -15,6 +15,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
@@ -293,6 +294,17 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	// caller must still pass the spawn's own write-proof to use — but it
 	// is a capability, not nothing, so keep the failure messages to what
 	// a caller needs to fix its own request.
+	if caller != "" {
+		common, err := repogit.Find(r.Context(), root)
+		if err != nil {
+			writeError(w, http.StatusConflict, "repo_unresolved", err.Error())
+			return
+		}
+		if fault := requireOwnWorktrees(r.Context(), caller, common); fault != nil {
+			writeProxyFault(w, fault)
+			return
+		}
+	}
 	wts, err := worktree.ListWorktreesIn(root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "worktree",
