@@ -36,6 +36,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -109,6 +110,7 @@ func TestSandboxServe(t *testing.T) {
 	}
 	// Wait steps get their deadlines and end on time, as under serve.
 	processes.StartProcessWaitLoopForTest(t)
+	sandboxMutesEnd(t)
 	if os.Getenv("TCLAUDE_SANDBOX_SWIPE_TUI") != "" {
 		sandboxSwipeTUI(t)
 	} else if os.Getenv("TCLAUDE_SANDBOX_LIVE_SHELL") != "" {
@@ -162,6 +164,24 @@ func sandboxBackups(t *testing.T) {
 		agentd.FleetBackupLoopForTest(ctx, tick.C)
 	}()
 	t.Cleanup(func() { tick.Stop(); cancel(); <-done })
+}
+
+// sandboxMutesEnd ends the chat's mutes on time. Under serve the push sender does it; a sandbox
+// sends no pushes.
+func sandboxMutesEnd(t *testing.T) {
+	tick, stop, done := time.NewTicker(time.Second), make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			case now := <-tick.C:
+				core.EndChatMutes(now)
+			}
+		}
+	}()
+	t.Cleanup(func() { tick.Stop(); close(stop); <-done })
 }
 
 // sandboxAgentConv is the conversation of the seeded agent titled who (the

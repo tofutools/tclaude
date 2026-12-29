@@ -1944,20 +1944,42 @@ test('a muted channel says until when, a muted group mutes all its channels, and
     await expect(form).toHaveCount(0);
   };
   await open(page, 'webshop');
-  await mute('releases', 'Until tomorrow 08:00');
+  await mute('releases', /^Tomorrow/);
   await expect(bell('releases')).toHaveAttribute('title', /^Muted until tomorrow /);
   await expect(bell('webshop')).toHaveCount(0);
   await channel(page, 'releases').click({ button: 'right' });
   await page.locator('.chat-card').getByText('Unmute', { exact: true }).click();
   await expect(bell('releases')).toHaveCount(0);
 
-  await mute('webshop', 'Until I unmute it', 'All of webshop');
+  await mute('webshop', 'For good', 'All of webshop');
   for (const name of ['webshop', 'releases']) await expect(bell(name)).toHaveAttribute('title', 'Muted with webshop until you unmute it');
   await page.reload();
   await expect(bell('releases')).toHaveCount(1);
   await channel(page, 'webshop').click({ button: 'right' });
   await page.locator('.chat-card').getByText('Unmute webshop', { exact: true }).click();
   await expect(page.locator('.chat-muted-bell')).toHaveCount(0);
+});
+
+test('a thread that is muted until later folds to a line, and when the time is over a message says that it is back', async ({ page }) => {
+  needsAgent();
+  const { id } = await says('releases', 'Which day is best for the next one?');
+  const mute = (until) => page.evaluate((body) => fetch('/v1/chat/mutes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then((r) => r.status), { thread: id, until: new Date(Date.now() + until).toISOString() });
+  await open(page, 'releases');
+  const post = page.locator(`[data-post="${id}"]`);
+  expect(await mute(3600_000)).toBe(200);
+  await post.locator('.chat-post-mute').click();
+  await expect(post.locator('.chat-folded-muted')).toBeVisible();
+  await page.reload();
+  await post.locator('.chat-folded-line').click();
+  await expect(post.locator('.chat-post-mute')).toBeVisible();
+
+  expect(await mute(1500)).toBe(200);
+  await page.locator('.chat-list').getByText('Waiting for you', { exact: true }).click();
+  const back = page.locator('.chat-return');
+  await expect(back).toContainText('Which day is best for the next one?', { timeout: 15_000 });
+  await expect(back).toBeVisible();
+  await back.getByRole('button', { name: 'Got it' }).click();
+  await expect(back).toHaveCount(0);
 });
 
 test('the top of a channel and of a thread beside it takes more rows, and no button leaves its pane', async ({ page }) => {

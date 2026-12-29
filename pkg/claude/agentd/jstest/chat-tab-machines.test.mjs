@@ -488,7 +488,7 @@ test('an answer that was under way takes nothing back', async (t) => {
 test('a channel there, a thread and the whole machine can be muted, and say so', async (t) => {
   for (const phone of [false, true]) {
     const { harness, root, state, actions, there, row, words, press, settle, notes, phonePage, unmount } = await setup(t, { phone });
-    const button = (text) => [...harness.document.querySelectorAll('button')].filter((one) => words(one) === text).at(-1);
+    const button = (text) => [...harness.document.querySelectorAll('button')].filter((one) => words(one) === text || (text === 'For 3 hours' && words(one).startsWith(text))).at(-1);
     // The bell is in the bar on the phone, whose sheet is a host of its own.
     const bell = async () => {
       if (!phone) { await press(root.querySelector('.chat-elsewhere .chat-thread-mute')); return true; }
@@ -499,19 +499,19 @@ test('a channel there, a thread and the whole machine can be muted, and say so',
       assert.equal(await bell(), 'Mute this channel');
       await harness.act(() => phonePage.value.actions.find(({ key }) => key === 'mute').onClick());
       await press(button('All of laptop'));
-      await press(button('4 hours'));
-      assert.deepEqual(there.muting, [{ machine: 'laptop', for: '4h' }]);
+      await press(button('For 3 hours'));
+      assert.deepEqual(there.muting, [{ machine: 'laptop', for: '3h' }]);
     }
     else {
       await bell();
       const dialog = harness.document.querySelector('#chat-mute');
       assert.match(words(dialog), /This channel.*All of laptop.*The other machine isn’t told/);
-      await press(button('4 hours'));
-      assert.deepEqual(there.muting, [{ channel: plans.id, for: '4h' }]);
+      await press(button('For 3 hours'));
+      assert.deepEqual(there.muting, [{ channel: plans.id, for: '3h' }]);
       assert.equal(there.asked, 2, 'they are asked at once');
       await bell();
       await press(button('All of laptop'));
-      await press(button('Until I unmute it'));
+      await press(button('For good'));
       assert.deepEqual(there.muting.at(-1), { machine: 'laptop' });
       assert.equal(notes.at(-1), 'All of laptop is muted.');
     }
@@ -538,7 +538,7 @@ test('a channel there, a thread and the whole machine can be muted, and say so',
       assert.deepEqual(there.muting.at(-1), { off: { thread: T } });
       await press(root.querySelector('.chat-channel-pane .chat-thread-mute'));
       await press(button('This channel'));
-      await press(button('Until I unmute it'));
+      await press(button('For good'));
       const own = root.querySelector('.chat-machine');
       await harness.act(() => own.dispatchEvent(new harness.window.Event('contextmenu', { bubbles: true, cancelable: true })));
       assert.match(words(harness.document.querySelector('#chat-mute')), /Mute laptop.*Muted until you unmute it/);

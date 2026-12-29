@@ -126,7 +126,7 @@ More: [Direct messages](chat-reference.md#direct-messages).
 | **Bold name** | Something else is new in this channel |
 | **Red !**, as a ring at an agent's picture or with a number at its group | An agent is **stuck in its terminal**: it waits there for a permission or an answer, and the chat can't help it. Click the mark to open the terminal |
 | **Small grey dot** on a line that is done | An answer came after it was marked done |
-| **Crossed-out bell** | You muted it |
+| **Crossed-out bell** | You muted it: *until 08:00*, or for good |
 | **Sign at an agent's name** | What it does now: full circle works, half circle is idle, square on its corner waits for you, triangle has an error, ring is offline |
 
 Amber is a question in the chat, and red one in a terminal: **Stuck in a terminal**, in the list, has all of those. An agent that is offline is told when it starts again; **Start**, under your post, starts it.
@@ -147,8 +147,9 @@ More: [What is new](chat-reference.md#what-is-new), [Stuck in a terminal](chat-d
   task leads to its card on the [board](taskboard.md).
 - **Right-click** a post, a channel or an agent for all that can be done with it: give a thread a name, copy
   a link, mute, start an agent on it.
-- **Mute** what you don't want to hear from, for an hour or for good. What asks you
-  still shows in **Waiting for you**, but your phone is not told of it.
+- **Mute** what you don't want to hear from. Until a time, *tomorrow 08:00* for example, it is out of your
+  lists and comes back by itself, with one message of what came meanwhile. For good it stays where it is, dimmed, and
+  what asks you still shows in **Waiting for you**. Your phone is not told of either.
 
 More: [Search](chat-reference.md#search), [the filter](chat-dashboard.md#filtering-a-channel-in-the-dashboard),
 [tasks](chat-reference.md#tasks-of-a-thread) and [pull requests](chat-reference.md#pull-requests-of-a-thread) of a thread,

@@ -119,6 +119,7 @@ func UntrustFederationPeerPausing(instanceID string) (was bool, paused []PeerSet
 		`DELETE FROM federation_peer_grants WHERE peer=?`,
 		`DELETE FROM federation_catalogs WHERE peer=?`,
 		`DELETE FROM chat_mutes_there WHERE peer=?`,
+		`DELETE FROM chat_mutes_over WHERE peer=?`,
 		`UPDATE model_proxy_leases SET revoked=1 WHERE peer=?`,
 	} {
 		if _, err := tx.Exec(q, instanceID); err != nil {

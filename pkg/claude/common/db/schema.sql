@@ -3375,3 +3375,23 @@ CREATE TABLE worktrees_made (
 		) STRICT;
 
 CREATE INDEX idx_worktrees_made_agent ON worktrees_made(agent_id);
+
+CREATE TABLE chat_mutes_over (
+			id         INTEGER PRIMARY KEY AUTOINCREMENT,
+			channel_id TEXT REFERENCES chat_channels(id) ON DELETE CASCADE,
+			root_id    TEXT NOT NULL DEFAULT '',
+			group_id   INTEGER REFERENCES agent_groups(id) ON DELETE CASCADE,
+			-- On a linked machine, as in chat_mutes_there.
+			peer       TEXT,
+			channel    TEXT NOT NULL DEFAULT '',
+			thread     TEXT NOT NULL DEFAULT '',
+			address    TEXT NOT NULL DEFAULT '',
+			muted_at   INTEGER NOT NULL,
+			ended_at   INTEGER NOT NULL,
+			-- The push was made.
+			told       INTEGER NOT NULL DEFAULT 0,
+			CHECK ((channel_id IS NOT NULL) + (group_id IS NOT NULL) + (peer IS NOT NULL) = 1),
+			UNIQUE (channel_id, root_id),
+			UNIQUE (group_id),
+			UNIQUE (peer, channel, thread)
+		) STRICT;

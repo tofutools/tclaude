@@ -339,6 +339,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	post.printMute(stdout)
 	post.printToldThere(stdout)
 	post.Operator.print(stdout)
+	post.printMuted(stdout)
 	offerChatFiles(post.FileLinks, stdout, stderr)
 	post.printLink(stdout)
 	printChatHint(stdout, post.Hint)

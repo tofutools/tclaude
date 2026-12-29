@@ -143,7 +143,8 @@ they next look. So if you want something from somebody, name them:
   one of another group; it tells nobody. When you read, its address stands beside it:
   `#plans (ch:web/plans)`.
 - `--ask ann` or `--ask operator` asks a question. The thread waits for them until
-  they answer in it.
+  they answer in it. If the command says that the operator muted this until a time, they
+  see the question only then: go on with something else, and don't ask it a second time.
 
 If you name an agent that is not in the channel, the post is sent and that agent is not
 told. The command says so and prints what you can do: add it, invite it, or write to it

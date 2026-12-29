@@ -3,6 +3,7 @@ package chat
 import (
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -84,7 +85,7 @@ func ForAgentd() chatseam.Chat {
 		},
 		Upkeep: chatseam.Upkeep{
 			TidyFiles: tidyChatFilesThere, TellOfLinks: tellOfLinkChannelsNow, RunLinksNotice: runLinkChannelsNotice,
-			SettleUntold: settleChatUntold, PassProposals: passChatProposals, Push: chatPushes.release,
+			SettleUntold: settleChatUntold, PassProposals: passChatProposals, Push: func(now time.Time) { tellChatBack(); chatPushes.release(now) },
 			SendNotices: flushChatNotices, NoticeCurrent: chatNoticeRowCurrent, AcceptNotice: acceptChatNotice,
 		},
 		Missing: func() []string { return chatseam.Missing(need) },

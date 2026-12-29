@@ -97,6 +97,7 @@ var auditExceptions = map[string][]string{
 	"the chat keeps it itself": {
 		"PATCH chat/questions",
 		"POST chat/direct",
+		"POST chat/mutes/seen",
 		"POST chat/waiting/drop",
 		"POST chat/wakes",
 	},

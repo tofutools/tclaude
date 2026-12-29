@@ -242,6 +242,7 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
   let pairs = PAIRS_FIRST;
   const isPair = (channel) => channel.along === 'direct';
   const without = (rows, has) => rows.filter(({ id }) => !has.some((one) => one.id === id));
+  const laterIn = (mutes) => (mutes?.threads || []).filter(({ until }) => until).map(({ thread }) => thread).join(' ');
   const readList = async () => {
     try {
       let mutes = NO_MUTES;
@@ -256,6 +257,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       pairs = Math.max(PAIRS_FIRST, kept.length);
       kept = [...kept.map((row) => opened.find(({ id }) => id === row.id) || row), ...without(opened, kept)];
       const channels = along.peek() ? [...read.filter((channel) => !isPair(channel)), ...kept] : ownChannels(read);
+      const mutedNow = laterIn(mutes);
+      const changed = mutedNow !== laterIn(list.peek().mutes);
       list.value = { phase: 'ready', error: null, channels, mutes, along: along.peek(), totals };
       stale = false;
       newAfter ??= channels.find((entry) => entry.id === idOf(open.peek().channel))?.read_seq ?? null;
@@ -264,6 +267,8 @@ export function createChatState({ api, live, timers = globalThis, remember = { g
       if (shown.peek()) settle();
       noteOpened();
       noteLeft();
+      // No post changed by it: the filter that hides them is applied again.
+      if (changed && readFilter(filter.peek()).later) void channelFeed.peek()?.reread();
       void tellRead();
     } catch (error) {
       list.value = { ...list.peek(), error, phase: list.peek().phase === 'ready' ? 'ready' : 'error' };

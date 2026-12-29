@@ -7,11 +7,13 @@ import htm from 'htm';
 import { Choices } from './chat-tab-choices.js';
 import { Ended } from './chat-tab-question.js';
 import { useConfirms } from './chat-tab-confirms.js';
+import { BackMessage, LaterLine } from './chat-tab-back.js';
 import { Proposed } from './chat-tab-propose.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { WaitingThere } from './chat-tab-there.js';
 import { Avatar, TaskFor } from './chat-tab-posts.js';
 import { asYou, canPickIn, CHAT_WAITING, OPERATOR, postTitle, shownLine, waitedFor, threadStatus, untoldText, waitsForYou, calledHere, shortAuthor } from './chat-tab-model.js';
+import { untilText } from './chat-tab-mute.js';
 import { NodePill } from './cell-parts.js';
 import { actionsThere, MachineFilter, MachineLines, MoreThere, placeOf, timeOf } from './chat-tab-waiting-far.js';
 import { Button } from './ui-components.js';
@@ -28,7 +30,7 @@ function WaitingRow({ row, picks, onOpen, node = null, asOf = '', open = false }
   const post = row.question || row.first;
   const yours = waitsForYou(row);
   const title = asYou(post.title || postTitle(post.body), post.mentions) || post.files?.map((file) => file.filename).join(', ') || 'A question';
-  const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : calledHere(post.author, post.author_name), waitedFor(row.updated_at)].filter(Boolean).join(' · ');
+  const facts = [placeOf(row.channel), row.name, post.author === OPERATOR ? 'you' : calledHere(post.author, post.author_name), waitedFor(row.updated_at), row.muted_until && `muted ${untilText({ until: row.muted_until })}`].filter(Boolean).join(' · ');
   return html`<li class=${`chat-waiting-row${yours ? ' chat-waiting-yours' : ''}${open ? ' chat-waiting-beside' : ''}`} aria-current=${open ? 'true' : null}>
     <${Avatar} post=${post} />
     <div class="chat-waiting-text"><div class="chat-waiting-title">${title}</div><${TaskFor} start=${row.first?.task_for && (row.start || row.first.task_for)} /><${Facts} node=${node} asOf=${asOf}>${facts}<//>
@@ -45,7 +47,7 @@ const ALONE = { tick: () => null, note: () => '', going: null };
 // ConfirmRow is a thread that somebody thinks is done: what it was, and what was done.
 function ConfirmRow({ row, actions, several = ALONE, onOpen, node = null, asOf = '', open = false }) {
   const title = shownLine({ ...row.first, state: row });
-  const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at)].filter(Boolean).join(' · ');
+  const facts = [`${row.proposed.by.name} thinks it is done`, placeOf(row.channel), waitedFor(row.proposed.at), row.muted_until && `muted ${untilText({ until: row.muted_until })}`].filter(Boolean).join(' · ');
   const note = several.note(row);
   const going = !!several.going?.has(row.thread);
   return html`<li class=${`chat-waiting-row chat-waiting-confirm${going ? ' chat-confirm-going' : ''}${open ? ' chat-waiting-beside' : ''}`} aria-current=${open ? 'true' : null}>
@@ -61,8 +63,13 @@ function ConfirmRow({ row, actions, several = ALONE, onOpen, node = null, asOf =
   </li>`;
 }
 
-export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, there = null, onShow = null, onOpen, onBack, onRetry, onClick = null, merged = null, farPicks = null, phone = false }) {
-  const { phase, error, rows, confirm = [], more, moreConfirm } = waiting;
+export function WaitingPane({ waiting, picks = null, confirms = null, actions = null, there = null, onShow = null, onOpen, onBack, onRetry, onClick = null, merged = null, farPicks = null, phone = false, onMute = null }) {
+  const { phase, error, rows: all, confirm: allConfirm = [], more, moreConfirm, back } = waiting;
+  // What is muted until later waits in one line.
+  const isLater = (row) => !!row.muted_until;
+  const rows = all.filter((row) => !isLater(row));
+  const confirm = allConfirm.filter((row) => !isLater(row));
+  const later = { rows: all.filter((row) => isLater(row) && !row.channel.along), confirm: allConfirm.filter(isLater) };
   const several = useConfirms(confirms, confirm, { more: moreConfirm });
   const [picked, setPicked] = useState('');
   const together = !!merged?.on.value;
@@ -70,7 +77,12 @@ export function WaitingPane({ waiting, picks = null, confirms = null, actions = 
   // One that went from the list is not looked at alone any more.
   const only = together && [self?.id, ...merged.nodes.value.map(({ id }) => id)].includes(picked) ? picked : '';
   const seen = (id) => !only || only === id;
-  const elsewhere = seen(self?.id) && !!there && (together ? merged.once(there.view.value.rows) : there.view.value.rows).length > 0;
+  const onceThere = (some) => (together ? merged.once(some) : some);
+  const nowThere = (some) => onceThere(some).filter((row) => !isLater(row));
+  const laterThere = (some) => onceThere(some).filter(isLater);
+  const thereRows = there?.view.value.rows || [];
+  const elsewhere = seen(self?.id) && !!there && (nowThere(thereRows).length > 0 || there.view.value.more > 0);
+  const untils = seen(self?.id) ? [...later.rows, ...later.confirm, ...laterThere(thereRows)].map((row) => row.muted_until) : [];
   const list = (some) => html`<ul class="chat-waiting-list">${some.map(({ row, ...of }) => html`<${WaitingRow} key=${row.thread} row=${row} picks=${picks} onOpen=${onOpen} ...${of} />`)}</ul>`;
   // farOf are the rows of the other machines, each with what it needs to be one of the list.
   const farOf = (part, of) => (together ? merged.shownNodes.value : []).filter(({ node }) => seen(node.id)).flatMap(({ node, rows: has, closed, at }) => has[part].map((row) => ({
@@ -95,7 +107,8 @@ export function WaitingPane({ waiting, picks = null, confirms = null, actions = 
     ${phase === 'ready' && html`<div class="chat-waiting">
       ${together && phone && self && html`<${MachineFilter} self=${self} own=${mine.length + confirm.length} merged=${merged} only=${only} onOnly=${setPicked} />`}
       ${together && html`<${MachineLines} merged=${merged} phone=${phone} />`}
-      ${yours.length ? list(yours) : !toConfirm.length && !elsewhere && !(together && merged.shownNodes.value.some(({ closed, at }) => !closed && !at)) && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
+      <${BackMessage} back=${back} onSeen=${actions?.backSeen} onMute=${onMute} onOpen=${(where) => (onShow || (({ channel, thread }) => onOpen(channel, thread)))(where)} />
+      ${yours.length ? list(yours) : !toConfirm.length && !elsewhere && !back?.rows.length && !(together && merged.shownNodes.value.some(({ closed, at }) => !closed && !at)) && html`<p class="ui-empty chat-none">Nothing waits for you.</p>`}
       ${together && html`<${MoreThere} merged=${merged} part="questions" only=${only} />`}
       ${!confirm.length && several.bar}
       ${toConfirm.length > 0 && html`<h3 class=${`ui-eyebrow${yours.length ? ' chat-waiting-heading' : ' chat-waiting-first'}`}>To confirm</h3>
@@ -103,7 +116,11 @@ export function WaitingPane({ waiting, picks = null, confirms = null, actions = 
         <ul class="chat-waiting-list">${toConfirm.map(({ row, ...of }) => html`<${ConfirmRow} key=${row.thread} row=${row} onOpen=${onOpen} ...${of} />`)}</ul>
         ${together && html`<${MoreThere} merged=${merged} part="confirm" only=${only} />`}
         ${moreConfirm && html`<p class="chat-waiting-more">There are more to confirm. They show when these are.</p>`}`}
-      ${elsewhere && html`<${WaitingThere} there=${there} onOpen=${onShow} notify=${actions.notify} once=${together ? merged.once : undefined} first=${!yours.length && !toConfirm.length} />`}
+      ${elsewhere && html`<${WaitingThere} there=${there} onOpen=${onShow} notify=${actions.notify} once=${nowThere} first=${!yours.length && !toConfirm.length} />`}
+      <${LaterLine} untils=${untils}>
+        ${later.rows.length > 0 && list(later.rows.map((row) => ({ row, node: self })))}
+        ${later.confirm.length > 0 && html`<ul class="chat-waiting-list">${later.confirm.map((row) => html`<${ConfirmRow} key=${row.thread} row=${row} node=${self} actions=${actions} onOpen=${onOpen} />`)}</ul>`}
+        ${there && html`<${WaitingThere} plain there=${there} onOpen=${onShow} notify=${actions?.notify} once=${laterThere} />`}<//>
       ${seen(self?.id) && others.length > 0 && html`<h3 class="ui-eyebrow chat-waiting-heading">Waiting for somebody else</h3>${list(others.map((row) => ({ row, node: self })))}`}
       ${more && html`<p class="chat-waiting-more">There are more. They show when these are answered.</p>`}
     </div>`}

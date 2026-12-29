@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -56,7 +57,7 @@ func chatMuteThereOf(r *http.Request, by chatseam.Caller, channel, thread, machi
 }
 
 // toMute asks the machine which channel or thread it is. When it is silent, an id is enough for a
-// channel, and for a thread that it told the operator of.
+// channel, and for a thread that it told the operator of or that was muted before.
 func (t *chatThere) toMute(r *http.Request, by chatseam.Caller, thread bool) (*db.ChatMuteThere, error) {
 	groups, err := t.groups(r, by, core.PermChatRead)
 	if err != nil {
@@ -103,6 +104,16 @@ func (t *chatThere) toMute(r *http.Request, by chatseam.Caller, thread bool) (*d
 			return &db.ChatMuteThere{Peer: n.Peer, Channel: n.Channel, Thread: n.Thread, Address: n.Channel}, nil
 		}
 	}
+	// Or one whose mute is over, to be muted again.
+	over, _, overErr := db.ListChatMutesOver(-1)
+	if overErr != nil {
+		return nil, overErr
+	}
+	for _, m := range over {
+		if thread && m.There.Peer == t.peer.InstanceID && m.There.Thread == t.thing {
+			return &m.There, nil
+		}
+	}
 	return nil, err
 }
 
@@ -145,6 +156,24 @@ func (c chatMutesThere) covers(n db.ChatNoticeThere) bool {
 		}
 	}
 	return false
+}
+
+// until is when what the notice tells of comes back, zero when it is not muted or for good. A
+// thread's own mute decides, as here (db.ChatLater).
+func (c chatMutesThere) until(n db.ChatNoticeThere) time.Time {
+	var best *db.ChatMuteThere
+	for _, m := range c.mutes {
+		if !m.Covers(n.Peer, n.Channel, n.Thread) {
+			continue
+		}
+		if best == nil || (m.Thread == "") == (best.Thread == "") && m.Longer(*best) || m.Thread != "" && best.Thread == "" {
+			best = &m
+		}
+	}
+	if best == nil {
+		return time.Time{}
+	}
+	return best.Until
 }
 
 // show puts at each channel the mute that covers it whole, the one that lasts longest.

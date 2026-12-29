@@ -174,6 +174,7 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     },
     setMute,
     mute: true,
+    backSeen: (what) => orToast(async () => { await api.muteSeen(what); await state.refresh(); }),
     mutes: () => state.list.peek().mutes,
     unmute: (target) => orToast(() => setMute(target, null)),
     async edit(post, body) {

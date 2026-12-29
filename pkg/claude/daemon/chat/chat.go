@@ -64,6 +64,7 @@ var chatRoutes = []struct {
 	{"GET /v1/chat/mutes", handleChatMutes},
 	{"POST /v1/chat/mutes", handleChatMute},
 	{"DELETE /v1/chat/mutes", handleChatUnmute},
+	{"POST /v1/chat/mutes/seen", handleChatBackSeen},
 	{"POST /v1/chat/direct", handleChatDirectList},
 	{"GET /v1/chat/unread", handleChatUnread},
 	{"POST /v1/chat/wakes", handleChatWakes},

@@ -329,6 +329,12 @@ chat_notices_there.thread
 chat_notices_there.why
 chat_mutes.channel_id
 chat_mutes.root_id
+chat_mutes_over.address
+chat_mutes_over.channel
+chat_mutes_over.channel_id
+chat_mutes_over.peer
+chat_mutes_over.root_id
+chat_mutes_over.thread
 chat_mutes_there.address
 chat_mutes_there.channel
 chat_mutes_there.peer

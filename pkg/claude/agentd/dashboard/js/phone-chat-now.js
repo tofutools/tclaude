@@ -22,7 +22,7 @@ export function ChatQuestions({ chat, navigate, source = api }) {
     if (!count) { setRows([]); return undefined; }
     let live = true;
     // What fails leaves the button below, which leads to all of them.
-    source.waiting().then((answer) => { if (live) setRows(answer.rows.filter(waitsForYou)); }, () => {});
+    source.waiting().then((answer) => { if (live) setRows(answer.rows.filter((row) => waitsForYou(row) && !row.muted_until)); }, () => {});
     return () => { live = false; };
   }, [count, chat?.unread?.posts, chat?.unread?.named]);
   if (!count) return null;

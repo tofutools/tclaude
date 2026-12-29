@@ -61,6 +61,7 @@ var FederationIdentityColumns = []IdentityColumn{
 	{"chat_threads_there", "peer", IdentityRebind},
 	{"chat_notices_there", "peer", IdentityRebind},
 	{"chat_mutes_there", "peer", IdentityRebind},
+	{"chat_mutes_over", "peer", IdentityRebind},
 	{"sandbox_profile_peer_owners", "peer", IdentityRebind},
 	{"federation_peer_access_requests", "peer", IdentityRebind},
 	{"federation_auto_workers", "peer", IdentityRebind},

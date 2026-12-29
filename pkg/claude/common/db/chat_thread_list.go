@@ -33,6 +33,8 @@ type ChatThreadPage struct {
 	Done     bool
 	// Proposed are only those of the open ones that are proposed as done.
 	Proposed bool
+	// NotLater leaves out those that the operator muted until a time, NotMuted those for good.
+	NotLater, NotMuted bool
 	// Before is ListedThread.Mark of the last one on the page before, "" for the first page.
 	Before string
 	Limit  int
@@ -56,8 +58,12 @@ var chatThreadMark = regexp.MustCompile(`^([0-9]{1,18}|[0-8][0-9]{18})\.(po_[0-9
 // without an answer is none.
 const chatIsThread = `(t.state = 'done' OR t.replies > 0 OR t.waits_for <> '' OR t.proposed_to <> '')`
 
+// chatMutedItself goes on with NULL) for a thread t that is muted for good, and with NOT NULL) for
+// one that is until a time.
+const chatMutedItself = `EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = t.channel_id AND q.root_id = t.root_id AND q.ends_at IS`
+
 const chatThreadListQuery = `SELECT t.root_id FROM json_each(?1) c CROSS JOIN chat_threads t ON t.channel_id = c.value AND t.state = ?2
-	WHERE (?6 = 0 OR t.proposed_to <> '') AND ` + chatIsThread + ` AND t.listed_at > 0 AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
+	WHERE (?6 = 0 OR t.proposed_to <> '') AND ` + chatIsThread + ` AND t.listed_at > 0 AND NOT (?7 AND ` + chatMutedItself + ` NOT NULL)) AND NOT (?8 AND ` + chatMutedItself + ` NULL)) AND (t.listed_at, t.root_id) < (?3, ?4) ORDER BY t.listed_at DESC, t.root_id DESC LIMIT ?5`
 
 // ListChatThreads returns a page of threads, and whether there are more.
 func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err error) {
@@ -88,7 +94,7 @@ func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err erro
 		return nil, false, err
 	}
 	roots, err := queryRows(d, func(s rowScanner) (id string, err error) { return id, s.Scan(&id) },
-		chatThreadListQuery, string(channels), state, at, root, in.Limit+1, in.Proposed)
+		chatThreadListQuery, string(channels), state, at, root, in.Limit+1, in.Proposed, in.NotLater, in.NotMuted)
 	if err != nil {
 		return nil, false, err
 	}
@@ -127,6 +133,23 @@ func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err erro
 		}
 	}
 	return out, more, nil
+}
+
+// ChatMutedThreads counts the open threads of the page that the operator muted themselves: until a
+// time, and for good.
+func ChatMutedThreads(in ChatThreadPage) (later, forGood int, err error) {
+	channels, err := json.Marshal(in.Channels)
+	if err != nil {
+		return 0, 0, err
+	}
+	d, err := Open()
+	if err != nil {
+		return 0, 0, err
+	}
+	err = d.QueryRow(`SELECT COUNT(q.ends_at), COUNT(*) - COUNT(q.ends_at) FROM chat_mutes q CROSS JOIN chat_threads t ON t.root_id = q.root_id
+		WHERE q.root_id <> '' AND q.channel_id IN (SELECT value FROM json_each(?1)) AND t.state = 'open' AND (?2 = 0 OR t.proposed_to <> '')
+		AND `+chatIsThread+` AND t.listed_at > 0`, string(channels), in.Proposed).Scan(&later, &forGood)
+	return later, forGood, err
 }
 
 // ChatOpenThreads counts the channels' open threads, those that ListChatThreads lists. A channel

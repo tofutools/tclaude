@@ -21,6 +21,8 @@ type chatThreadsParams struct {
 	Limit   int    `long:"limit" short:"n" optional:"true" default:"20" help:"Threads per page, 100 at most"`
 	Before  string `long:"before" optional:"true" help:"The page after another one: that one says with what"`
 	Along   bool   `long:"along" help:"For the operator: also in what you are not in: direct messages between agents, private channels, channels you left"`
+	Muted   bool   `long:"muted" help:"For the operator: also the threads that you muted until a time"`
+	NoMuted bool   `long:"not-muted" help:"For the operator: without those that you muted for good either"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
 }
 
@@ -63,6 +65,14 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 		q.Set("along", "1")
 		again += " --along"
 	}
+	if p.Muted {
+		q.Set("muted_until", "1")
+		again += " --muted"
+	}
+	if p.NoMuted {
+		q.Set("muted_for_good", "0")
+		again += " --not-muted"
+	}
 	if p.Before != "" {
 		q.Set("before", p.Before)
 	}
@@ -73,7 +83,11 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 			At            string      `json:"at"`
 			Channel       chatChannel `json:"channel"`
 			First         chatPost    `json:"first"`
-			Last          *struct {
+			Mute          *struct {
+				Until string `json:"until,omitempty"`
+				From  string `json:"from"`
+			} `json:"mute,omitempty"`
+			Last *struct {
 				ID         string   `json:"id"`
 				Author     string   `json:"author"`
 				AuthorName string   `json:"author_name,omitempty"`
@@ -86,12 +100,25 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 		} `json:"threads"`
 		More bool   `json:"more"`
 		Next string `json:"next,omitempty"`
+		// Muted is how many of the open ones the operator muted.
+		Muted *struct {
+			Until   int `json:"until"`
+			ForGood int `json:"for_good"`
+		} `json:"muted,omitempty"`
 	}
 	if err := DaemonGet("/v1/chat/threads?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
 		return printJSON(stdout, out)
+	}
+	if m := out.Muted; m != nil {
+		if m.Until > 0 && !p.Muted {
+			defer fmt.Fprintf(stdout, "Muted until later, not listed: %d. With them: %s --muted\n", m.Until, again)
+		}
+		if m.ForGood > 0 && p.NoMuted {
+			defer fmt.Fprintf(stdout, "Muted for good, not listed: %d\n", m.ForGood)
+		}
 	}
 	if len(out.Threads) == 0 {
 		fmt.Fprintln(stdout, "No threads.")
@@ -101,6 +128,9 @@ func runChatThreads(p *chatThreadsParams, stdout, stderr io.Writer) int {
 		line := fmt.Sprintf("%s  %s  %s%s", t.Thread, agentwire.ChatTime(t.At), chatArg(t.Channel.Address), t.String())
 		if t.UpdatedByName != "" {
 			line += ", marked by " + agentwire.ChatLine(t.UpdatedByName)
+		}
+		if t.Mute != nil {
+			line += ", muted " + chatMutedUntil(t.Mute.Until)
 		}
 		fmt.Fprintln(stdout, line)
 		if t.First.TaskFor != nil && t.First.DeletedAt == "" {

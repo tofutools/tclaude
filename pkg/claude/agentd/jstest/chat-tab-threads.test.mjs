@@ -21,8 +21,8 @@ async function setup(t) {
 test('the address says which threads, and what is asked for follows it', async (t) => {
   const { calls, threads, threadsItem, readThreads } = await setup(t);
   assert.equal(threadsItem({}), '');
-  assert.deepEqual(readThreads(threadsItem({ done: true, in: 'ch_ui' })), { done: true, confirm: false, in: 'ch_ui' });
-  assert.deepEqual(readThreads(threadsItem({ confirm: true })), { done: false, confirm: true, in: '' });
+  assert.deepEqual(readThreads(threadsItem({ done: true, in: 'ch_ui' })), { done: true, confirm: false, later: false, noGood: false, in: 'ch_ui' });
+  assert.deepEqual(readThreads(threadsItem({ confirm: true })), { done: false, confirm: true, later: false, noGood: false, in: '' });
   threads.open('');
   threads.open('done=1&in=ch_ui');
   assert.deepEqual(calls.map(({ params }) => [params.state, params.channel]), [['open', ''], ['done', 'ch_ui']]);

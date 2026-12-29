@@ -27,7 +27,7 @@ export function createChatAPI({ fetchImpl } = {}) {
     // The operator's own are asked for by themselves: a page holds only so many.
     waiting: async () => {
       const [mine, all] = await Promise.all([get('waiting', { on: 'me' }), get('waiting')]);
-      return { confirm: mine.confirm || [], rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more), moreConfirm: !!mine.confirm_more, there: rowsThere(mine) };
+      return { confirm: mine.confirm || [], rows: [...(mine.waiting || []), ...(all.waiting || []).filter((row) => row.waits_for?.id !== OPERATOR)], more: !!(mine.more || all.more), moreConfirm: !!mine.confirm_more, there: rowsThere(mine), back: { rows: mine.back || [], more: mine.back_more || 0, last: mine.back_last || 0 } };
     },
     // waitingThere is what waits on linked machines, read there now, in pages: after is the
     // `next` of the page before. dropThere takes a post out of it, on this machine alone, and
@@ -36,9 +36,11 @@ export function createChatAPI({ fetchImpl } = {}) {
     dropThere: (post) => send('POST', 'waiting/drop', { post }),
     seenThere: (posts) => send('POST', 'read', { posts }),
     // threads are the open or the done ones, in pages: before is the `next` of the page before.
-    threads: async ({ state, channel, along, before }) => {
-      const answer = await get('threads', { state, limit: PAGE, ...(channel ? { channel } : {}), ...(along ? { along: 1 } : {}), ...(before ? { before } : {}) });
-      return { rows: answer.threads || [], more: !!answer.more, next: answer.next || '' };
+    // later has those too that are muted until a time, and noGood leaves out those muted for good;
+    // muted is how many there are of both, { until, for_good }.
+    threads: async ({ state, channel, along, before, later, noGood }) => {
+      const answer = await get('threads', { state, limit: PAGE, ...(channel ? { channel } : {}), ...(along ? { along: 1 } : {}), ...(before ? { before } : {}), ...(later ? { muted_until: 1 } : {}), ...(noGood ? { muted_for_good: 0 } : {}) });
+      return { rows: answer.threads || [], more: !!answer.more, next: answer.next || '', muted: answer.muted || null };
     },
     // read tells what was read: a channel up to a number, { channel, seq }, or a
     // thread up to an answer, { post }. It answers the channel as it is then.
@@ -87,6 +89,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     findRefs: async (words, kind = '') => (await get('refs', { find: words, ...(kind ? { kind, limit: 20 } : { limit: 8 }) })).things || [],
     // mute takes { channel }, { thread } or { group }, with { for } or { until }, or neither.
     mute: (what) => send('POST', 'mutes', what),
+    // muteSeen takes { id } of what is back, or { up_to } for all up to it.
+    muteSeen: (what) => send('POST', 'mutes/seen', what),
     unmute: (what) => requestJSON(url('mutes', what), { method: 'DELETE', fetchImpl }),
     // closeDirect takes a direct message out of the list, up to a post, and openDirect notes
     // that it was opened, which has it back.

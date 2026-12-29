@@ -121,7 +121,7 @@ func TestChatMute_EndsByItself(t *testing.T) {
 	p.Advance(2 * time.Minute)
 	agentd.DrainPushForTest()
 	assert.Empty(t, p.Svc.Pushes(), "no push, though it names them")
-	assert.Equal(t, "0 1", h.Unread(main))
+	assert.Empty(t, h.Unread(main), "until a time nothing counts, not even that")
 
 	_, address := chatLiveServer(t)
 	ws, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(address, "http")+"/api/chat/live", nil)
@@ -142,7 +142,7 @@ func TestChatMute_EndsByItself(t *testing.T) {
 	h.MustPost(flowtest.ChatAnn, main, "@operator and now")
 	p.Advance(2 * time.Minute)
 	agentd.DrainPushForTest()
-	assert.Len(t, p.Svc.Pushes(), 1)
+	assert.Len(t, p.Svc.Pushes(), 2, "that it is back, and the post")
 }
 
 func TestChatMute_RefusedAndTheCommand(t *testing.T) {

@@ -12,6 +12,7 @@ import { signal } from '@preact/signals';
 import { itemThere } from './chat-tab-elsewhere.js';
 import { CHAT_ELSEWHERE, postTitle, waitedFor } from './chat-tab-model.js';
 import { MoreButton } from './chat-tab-more.js';
+import { untilText } from './chat-tab-mute.js';
 import { Avatar } from './chat-tab-posts.js';
 import { Button } from './ui-components.js';
 
@@ -100,7 +101,7 @@ function ThereRow({ row, onOpen, onRemove }) {
   const title = postTitle(body) || (confirm ? 'A thread that may be done' : why === 'asked' ? 'A question for you' : 'A post for you');
   // Before its machine gave the post, the channel is known by its id alone.
   const place = channel.startsWith('ch:') ? `# ${channel.slice(3, channel.lastIndexOf('@'))} on ${machine}` : `on ${machine}`;
-  const facts = [author ? `${author} ${confirm ? 'thinks it is done: you confirm' : WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), row.muted && 'muted', problem].filter(Boolean).join(' · ');
+  const facts = [author ? `${author} ${confirm ? 'thinks it is done: you confirm' : WHY[why] || WHY.named}` : '', place, waitedFor(row.created_at), row.muted_until ? `muted ${untilText({ until: row.muted_until })}` : row.muted && 'muted', problem].filter(Boolean).join(' · ');
   const remove = async () => { setBusy(true); try { await onRemove(row); } finally { setBusy(false); } };
   return html`<li class=${`chat-waiting-row chat-waiting-there${why === 'asked' ? ' chat-waiting-yours' : ''}`}>
     <${Avatar} post=${{ author: `peer:${machine}/${author || ''}`, author_name: author || machine }} />
@@ -110,15 +111,15 @@ function ThereRow({ row, onOpen, onRemove }) {
   </li>`;
 }
 
-// once leaves out what the list has already.
-export function WaitingThere({ there, onOpen, notify, first = false, once = (rows) => rows }) {
+// once leaves out what the list has already. plain: without the heading and what is not there yet.
+export function WaitingThere({ there, onOpen, notify, first = false, once = (rows) => rows, plain = false }) {
   const [busy, setBusy] = useState(false);
   const { rows: all, more } = there.view.value;
   const rows = once(all);
-  if (!rows.length) return null;
+  if (!rows.length && (plain || !more)) return null;
   const tell = (work) => async (...args) => { try { await work(...args); } catch (error) { notify(error.message, true); } };
   const showMore = async () => { setBusy(true); await tell(there.more)(); setBusy(false); };
-  return html`<h3 class=${`ui-eyebrow ${first ? 'chat-waiting-first' : 'chat-waiting-heading'}`}>On other machines</h3>
+  return html`${!plain && html`<h3 class=${`ui-eyebrow ${first ? 'chat-waiting-first' : 'chat-waiting-heading'}`}>On other machines</h3>`}
     <ul class="chat-waiting-list">${rows.map((row) => html`<${ThereRow} key=${row.post} row=${row} onOpen=${onOpen} onRemove=${tell(there.remove)} />`)}</ul>
-    <${MoreButton} left=${more} busy=${busy} onMore=${showMore} />`;
+    ${!plain && html`<${MoreButton} left=${more} busy=${busy} onMore=${showMore} />`}`;
 }

@@ -77,9 +77,12 @@ func (q *chatPushQueue) take(now time.Time) []chatPush {
 func (q *chatPushQueue) release(now time.Time) {
 	var there []db.ChatNoticeThere
 	for _, p := range q.take(now) {
+		came := p.due.Add(-chatPushDelay)
 		if p.there != nil {
-			there = append(there, *p.there)
-		} else if err := pushChatPost(p.post); err != nil {
+			if !chatCameMutedThere(*p.there, came) {
+				there = append(there, *p.there)
+			}
+		} else if err := pushChatPost(p.post, came); err != nil {
 			slog.Warn("push: a post of the chat", "post", p.post, "err", err)
 		}
 	}
@@ -89,7 +92,7 @@ func (q *chatPushQueue) release(now time.Time) {
 	}
 }
 
-func pushChatPost(id string) error {
+func pushChatPost(id string, came time.Time) error {
 	if cfg, err := config.Load(); err != nil || !cfg.ChatEnabled() {
 		return err
 	}
@@ -100,7 +103,7 @@ func pushChatPost(id string) error {
 	if wants, err := db.ChatPostWaitsUnseen(db.ChatOperator, p); err != nil || !wants {
 		return err
 	}
-	if muted, err := db.ChatPostMuted(p); err != nil || muted {
+	if muted, err := db.ChatPostMuted(p, came); err != nil || muted {
 		return err
 	}
 	conv, err := db.CurrentConvForAgent(p.Author)

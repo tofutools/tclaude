@@ -120,7 +120,7 @@ export function postMenu({ row, state, opened, threadView, channelPosts, writing
   };
   if (row.matches('.chat-thread-row')) {
     const listed = state.threads.view.peek().rows.find((one) => one.thread === row.dataset.thread);
-    const post = threadPost(listed);
+    const post = threadPost(listed?.moved === 'gone' && mutes?.threads.some((one) => one.thread === listed.thread) ? { ...listed, moved: '' } : listed);
     const channel = post && channels.find((one) => one.id === post.channel_id);
     // What can be seen only there is done there.
     return entries(post, channel, canWrite(channel), { react: null, unread: listed?.last ? { ...listed.last, thread: listed.thread, seq: listed.last_seq } : post, onThread: (thread) => { state.threads.last = thread; open({ channel: post.channel_id, thread }); } });

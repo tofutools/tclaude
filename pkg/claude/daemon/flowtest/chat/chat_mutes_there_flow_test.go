@@ -161,7 +161,7 @@ func TestChatMuteThere_PushAndTheEnd(t *testing.T) {
 	p.Advance(4 * time.Hour)
 	agentd.DrainPushForTest()
 	assert.Empty(t, h.allMuted())
-	assert.Equal(t, 1, pushed("po_000000000004"))
+	assert.Equal(t, 2, pushed("po_000000000004"), "that the machine is back, and the question")
 }
 
 // The list of channels says of each on another machine whether it is muted, and has the threads

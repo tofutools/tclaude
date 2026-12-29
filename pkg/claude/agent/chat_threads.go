@@ -131,6 +131,8 @@ type chatPosted struct {
 	ToldThere []chatToldThere `json:"told_there,omitempty"`
 	// Operator is there for a question or a direct message to the operator who has a status.
 	Operator *operatorNow `json:"operator,omitempty"`
+	// MutedUntil is when the operator, who is asked, hears of this thread again.
+	MutedUntil string `json:"muted_until,omitempty"`
 	// Machine is the linked machine that the post is on, and Told whom it reaches there.
 	Machine string      `json:"machine,omitempty"`
 	Told    []chatNamed `json:"told,omitempty"`
@@ -154,6 +156,13 @@ func (p chatPosted) printToldThere(stdout io.Writer) {
 		if t.Untold != "" {
 			fmt.Fprintf(stdout, "%s is not told of this: %s.\n", agentwire.ChatLine(t.Name), agentwire.ChatLine(t.Untold))
 		}
+	}
+}
+
+// printMuted says that the answer will take its time.
+func (p chatPosted) printMuted(stdout io.Writer) {
+	if p.MutedUntil != "" {
+		fmt.Fprintf(stdout, "The operator muted this until %s: the question waits for them, and they see it then. Go on with something else meanwhile.\n", agentwire.ChatTime(p.MutedUntil))
 	}
 }
 
@@ -381,6 +390,7 @@ type chatWaitingParams struct {
 	Channel string `long:"in" optional:"true" help:"Only threads in this channel"`
 	JSON    bool   `long:"json" help:"Print as JSON"`
 	All     bool   `long:"all" help:"Print all of them, not only the first 50 of each kind"`
+	Muted   bool   `long:"muted" help:"For the operator: also what they muted until a time"`
 }
 
 type chatUnreadParams struct {
@@ -478,25 +488,38 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 			Channel chatChannel `json:"channel"`
 			First   chatPost    `json:"first"`
 			// Question is an answer in the thread that asks.
-			Question *chatPost `json:"question,omitempty"`
+			Question   *chatPost `json:"question,omitempty"`
+			MutedUntil string    `json:"muted_until,omitempty"`
 		} `json:"waiting"`
 		More    bool `json:"more"`
 		Confirm []struct {
 			chatThread
-			Channel  chatChannel `json:"channel"`
-			First    chatPost    `json:"first"`
-			Proposal *chatPost   `json:"proposal,omitempty"`
+			Channel    chatChannel `json:"channel"`
+			First      chatPost    `json:"first"`
+			Proposal   *chatPost   `json:"proposal,omitempty"`
+			MutedUntil string      `json:"muted_until,omitempty"`
 		} `json:"confirm"`
 		ConfirmMore bool `json:"confirm_more"`
 		// There is what is for the operator on linked machines.
 		There     []chatWaitsThere `json:"there,omitempty"`
 		ThereMore int              `json:"there_more,omitempty"`
+		// Back is what the operator had muted until a time that is over.
+		Back     []chatBack `json:"back,omitempty"`
+		BackMore int        `json:"back_more,omitempty"`
 	}
 	if err := DaemonGet("/v1/chat/waiting?"+q.Encode(), &out); err != nil {
 		return chatFail(stderr, err)
 	}
 	if p.JSON {
 		return printJSON(stdout, out)
+	}
+	printChatBack(stdout, out.Back, out.BackMore)
+	if !p.Muted {
+		var later chatLaterCount
+		out.Waiting = chatWithoutLater(&later, out.Waiting, func(i int) string { return out.Waiting[i].MutedUntil })
+		out.Confirm = chatWithoutLater(&later, out.Confirm, func(i int) string { return out.Confirm[i].MutedUntil })
+		out.There = chatWithoutLater(&later, out.There, func(i int) string { return out.There[i].MutedUntil })
+		defer later.print(stdout)
 	}
 	if len(out.Waiting)+len(out.Confirm)+len(out.There) == 0 {
 		fmt.Fprintln(stdout, "No thread waits for an answer.")
@@ -527,7 +550,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 		if t.First.TaskFor != nil {
 			waits += " (" + cmp.Or(t.Start, t.First.TaskFor).String() + ")"
 		}
-		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, agentwire.ChatTime(t.UpdatedAt), string(text))
+		fmt.Fprintf(stdout, "%s  %s  waits for %s since %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), waits, agentwire.ChatTime(t.UpdatedAt), chatLaterText(t.MutedUntil), string(text))
 	}
 	if moreAsked > 0 {
 		fmt.Fprintf(stdout, "… and %d more: --all\n", moreAsked)
@@ -537,7 +560,7 @@ func runChatWaiting(p *chatWaitingParams, stdout, stderr io.Writer) int {
 	}
 	toConfirm, moreToConfirm := chatFirst(out.Confirm, p.All)
 	for _, t := range toConfirm {
-		fmt.Fprintf(stdout, "%s  %s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatOnePost(chatAuthorMarked(t.First.AuthorName, t.First.Author, t.First.Outside), t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
+		fmt.Fprintf(stdout, "%s  %s%s%s\n  %s\n", t.Thread, chatArg(t.Channel.Address), t.String(), chatLaterText(t.MutedUntil), chatOnePost(chatAuthorMarked(t.First.AuthorName, t.First.Author, t.First.Outside), t.First.Body, t.First.DeletedAt != "", len(t.First.Files)))
 		if p := t.Proposal; p != nil {
 			fmt.Fprintln(stdout, "  "+chatOnePost(chatAuthorMarked(p.AuthorName, p.Author, p.Outside), p.Body, p.DeletedAt != "", len(p.Files)))
 		}
@@ -564,6 +587,7 @@ type chatWaitsThere struct {
 	Post       string `json:"post"`
 	CreatedAt  string `json:"created_at"`
 	Muted      bool   `json:"muted"`
+	MutedUntil string `json:"muted_until,omitempty"`
 	AuthorName string `json:"author_name,omitempty"`
 	Body       string `json:"body,omitempty"`
 	Problem    string `json:"problem,omitempty"`
@@ -581,7 +605,9 @@ func printChatWaitsThere(stdout io.Writer, there []chatWaitsThere, more int) {
 		if t.Confirm {
 			why = "thinks the thread is done: you confirm"
 		}
-		if t.Muted {
+		if t.MutedUntil != "" {
+			why += chatLaterText(t.MutedUntil)
+		} else if t.Muted {
 			why += ", muted"
 		}
 		fmt.Fprintf(stdout, "%s  %s  %s, %s\n", agentwire.ChatLine(t.Post), chatArg(t.Channel), cmp.Or(why, agentwire.ChatLine(t.Why)), agentwire.ChatTime(t.CreatedAt))

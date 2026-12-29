@@ -261,7 +261,9 @@ func (s chatSent) answer(by chatseam.Caller) map[string]any {
 		if why != "" {
 			told = append(told, map[string]string{"id": db.ChatOperator, "name": core.OperatorCalled(), "why": why})
 		}
-		return map[string]any{"created": s.created, "told": told}
+		out := map[string]any{"created": s.created, "told": told}
+		s.addMuted(out)
+		return out
 	}
 	out := map[string]any{"created": s.created, "wakes": chatWakeViews(s.wakes, s.post)}
 	if s.waking != "" {
@@ -281,6 +283,9 @@ func (s chatSent) answer(by chatseam.Caller) map[string]any {
 			out["operator"] = map[string]any{"name": core.OperatorCalled(), "status": status}
 		}
 	}
+	if !by.Operator() {
+		s.addMuted(out)
+	}
 	if s.created && by.Agent() && s.post.RootID == "" && s.post.Source == "" && s.channel.Kind != db.ChatDirect && !s.done {
 		out["hint"] = chatNewThreadHint(s.post.ID)
 	}
@@ -290,6 +295,20 @@ func (s chatSent) answer(by chatseam.Caller) map[string]any {
 		}
 	}
 	return out
+}
+
+// addMuted says until when the operator muted the place in which they are asked: whoever asks
+// can go on with something else. A mute for good is not told.
+func (s chatSent) addMuted(out map[string]any) {
+	if s.post.Asks != db.ChatOperator {
+		return
+	}
+	later, err := db.ReadChatLater()
+	if err != nil {
+		slog.Warn("chat: whether a question's thread is muted could not be read", "post", s.post.ID, "error", err)
+	} else if at := later.Until(s.channel.ID, s.post.Thread()); !at.IsZero() {
+		out["muted_until"] = core.Rfc3339(at)
+	}
 }
 
 // sendChatPost checks and stores a post, or answers with a refusal.
@@ -1177,7 +1196,8 @@ func renameChatThread(w http.ResponseWriter, r *http.Request, by chatseam.Caller
 // somebody is to confirm as done, in the
 // channels that the caller can read: ?on= a participant, ?channel= one
 // channel. Read-only channels are left out, since nobody can answer there. For the operator, there
-// has what is for them on linked machines, with ?machines=1 read there now, and =only alone.
+// has what is for them on linked machines, with ?machines=1 read there now, and =only alone, and
+// back what they had muted until a time that is over.
 func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Caller) {
 	q := r.URL.Query()
 	machines := q.Get("machines")
@@ -1205,8 +1225,12 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 		on = db.ChatOperator
 	}
 	var in db.ChatPlaces
+	var later db.ChatLater
 	if by.Operator() {
-		if in, err = db.ChatPlacesOf(by.ID); err != nil {
+		if in, err = db.ChatPlacesOf(by.ID); err == nil {
+			later, err = db.ReadChatLater()
+		}
+		if err != nil {
 			writeChatError(w, err)
 			return
 		}
@@ -1223,6 +1247,8 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 		Proposal *chatPostJSON `json:"proposal,omitempty"`
 		// Last is the newest answer, when it came after the proposal.
 		Last *chatPostJSON `json:"last,omitempty"`
+		// MutedUntil is for the operator, who is asked in what they muted until then.
+		MutedUntil string `json:"muted_until,omitempty"`
 	}
 	list := func(threads []db.ChatThread, whom func(db.ChatThread) string, second func(db.ChatThread) (*db.ChatPost, error)) (out []waiting, more bool, err error) {
 		out = []waiting{}
@@ -1302,6 +1328,9 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 					row.Question = &views[1]
 				}
 			}
+			if by.Operator() && who == by.ID {
+				row.MutedUntil = core.Rfc3339(later.Until(t.ChannelID, t.RootID))
+			}
 			if len(views) > 2 {
 				row.Last = &views[2]
 			}
@@ -1330,7 +1359,14 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 		return
 	}
 	answer := map[string]any{"waiting": out, "more": more, "confirm": confirm, "confirm_more": moreConfirm}
-	if by.Operator() && only == nil && (on == "" || on == "me" || on == db.ChatOperator) && core.ChatMachinesOn() {
+	whole := by.Operator() && only == nil && (on == "" || on == "me" || on == db.ChatOperator)
+	if whole {
+		if err := addChatBack(by, answer); err != nil {
+			writeChatError(w, err)
+			return
+		}
+	}
+	if whole && core.ChatMachinesOn() {
 		if err := addChatWaitingThere(r, answer, machines == "1"); err != nil {
 			writeChatError(w, err)
 			return
