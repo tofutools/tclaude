@@ -141,7 +141,7 @@ func writeLegacySession(t *testing.T, home string) {
 // rebuilds most tables with foreign keys off.
 func writeOldDatabase(t *testing.T, path string) {
 	t.Helper()
-	raw, err := os.ReadFile(fixtureTemplate(t, "setup-v180", migratedTo(t, 180)))
+	raw, err := os.ReadFile(fixtureFileAt(t, 180))
 	require.NoError(t, err)
 	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 	require.NoError(t, os.WriteFile(path, raw, 0o600))

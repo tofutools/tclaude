@@ -1,14 +1,19 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/testhome"
+	"modernc.org/sqlite"
 )
 
 // Migrated fixture databases are expensive to build: a fresh database at the
@@ -26,7 +31,21 @@ var (
 	fixtureTemplatePath = map[string]string{}
 )
 
+// doNotWaitForTheDisk keeps SQLite from flushing every commit in the many databases that
+// tests open directly, as openSQLite does for all others in a test. Each of the some 400
+// migration steps is a commit. A test whose address names synchronous has what it asks for.
+func doNotWaitForTheDisk() {
+	sqlite.RegisterConnectionHook(func(conn sqlite.ExecQuerierContext, dsn string) error {
+		if strings.Contains(dsn, "synchronous") {
+			return nil
+		}
+		_, err := conn.ExecContext(context.Background(), "PRAGMA synchronous = OFF", nil)
+		return err
+	})
+}
+
 func TestMain(m *testing.M) {
+	doNotWaitForTheDisk()
 	code := testhome.Run(m.Run)
 	if fixtureTemplateDir != "" {
 		_ = os.RemoveAll(fixtureTemplateDir)
@@ -40,21 +59,36 @@ func TestMain(m *testing.M) {
 // connection opened like the callers' own.
 func templatedFixtureDB(t *testing.T, name string, build func(d *sql.DB)) *sql.DB {
 	t.Helper()
-	src := fixtureTemplate(t, name, build)
-	raw, err := os.ReadFile(src)
-	require.NoError(t, err)
-	path := filepath.Join(t.TempDir(), name+".sqlite")
-	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	return copiedFixtureDB(t, fixtureTemplate(t, name, "", build))
+}
+
+// fixtureDBAt opens a private copy of an empty database at schema version upTo.
+func fixtureDBAt(t *testing.T, upTo int) *sql.DB {
+	t.Helper()
+	return copiedFixtureDB(t, fixtureFileAt(t, upTo))
+}
+
+func copiedFixtureDB(t *testing.T, src string) *sql.DB {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), filepath.Base(src))
+	copyFixture(t, src, path)
 	d, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = d.Close() })
 	return d
 }
 
+func copyFixture(t *testing.T, from, to string) {
+	t.Helper()
+	raw, err := os.ReadFile(from)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(to, raw, 0o600))
+}
+
 // fixtureTemplate returns the captured file of the fixture named name,
-// building it first if no test has yet. The lock is released by defer so a
+// building it first if no test has yet, on a copy of the file base if there is one. The lock is released by defer so a
 // failing build (require stops the test) cannot wedge later callers.
-func fixtureTemplate(t *testing.T, name string, build func(d *sql.DB)) string {
+func fixtureTemplate(t *testing.T, name, base string, build func(d *sql.DB)) string {
 	t.Helper()
 	fixtureTemplateMu.Lock()
 	defer fixtureTemplateMu.Unlock()
@@ -80,6 +114,9 @@ func fixtureTemplate(t *testing.T, name string, build func(d *sql.DB)) string {
 	// change cannot leak into another test.
 	restoreHome := isolatedHome(t)
 	defer restoreHome()
+	if base != "" {
+		copyFixture(t, base, src)
+	}
 	d, err := sql.Open("sqlite", src+"?_pragma=foreign_keys(1)")
 	require.NoError(t, err)
 	d.SetMaxOpenConns(1)
@@ -117,16 +154,31 @@ func isolatedHome(t *testing.T) func() {
 	}
 }
 
-// migratedTo builds a fixture at schema version upTo: the base schema plus
-// every migration step up to and including it.
-func migratedTo(t *testing.T, upTo int) func(d *sql.DB) {
-	return func(d *sql.DB) {
-		require.NoError(t, createSchema(d))
-		for _, step := range migrationSteps {
-			if step.version > upTo {
-				break
-			}
-			require.NoErrorf(t, step.apply(d), "migration v%d", step.version)
-		}
+// fixtureVersions are the old schema versions that tests start from, in order. Each
+// continues from the one before it, so that the migrations up to the last run once
+// for all of them.
+var fixtureVersions = []int{136, 180, 183, 336}
+
+// fixtureFileAt is the file of an empty database at schema version upTo, one of
+// fixtureVersions: the base schema plus every migration step up to and including it.
+func fixtureFileAt(t *testing.T, upTo int) string {
+	t.Helper()
+	at := slices.Index(fixtureVersions, upTo)
+	require.GreaterOrEqual(t, at, 0, "add %d to fixtureVersions", upTo)
+	base, from := "", 0
+	if at > 0 {
+		from = fixtureVersions[at-1]
+		base = fixtureFileAt(t, from)
 	}
+	return fixtureTemplate(t, fmt.Sprintf("v%d", upTo), base, func(d *sql.DB) {
+		if base == "" {
+			require.NoError(t, createSchema(d))
+		}
+		for _, step := range migrationSteps {
+			if step.version > from && step.version <= upTo {
+				require.NoErrorf(t, step.apply(d), "migration v%d", step.version)
+			}
+		}
+		require.Equal(t, upTo, schemaVersion(d))
+	})
 }

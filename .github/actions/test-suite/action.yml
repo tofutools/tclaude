@@ -159,7 +159,11 @@ runs:
             # slowest (file-timings-reporter.mjs).
             export TCLAUDE_JS_TEST_TIMINGS="$RUNNER_TEMP/jstest-file-timings.tsv"
             ;;
-          process) pkgs="./pkg/claude/process/..." ;;
+          process)
+            # With common/db, whose tests take about as long as those of all
+            # packages in rest together: here they fill up a short job.
+            pkgs="./pkg/claude/process/... ./pkg/claude/common/db"
+            ;;
           sandbox)
             pkgs="./pkg/claude/session/... ./pkg/claude/common/sandboxpolicy/... ./pkg/claude/sandboxassumptions/..."
             ;;
@@ -170,7 +174,7 @@ runs:
             # definitions, and a removed/renamed shard target fails here
             # loudly instead of silently dropping packages.
             all_pkgs="$(go list ./...)"
-            sharded_pkgs="$(go list ./pkg/claude/agentd ./pkg/claude/daemon/flowtest/... ./pkg/claude/agentd/jstest ./pkg/claude/process/... ./pkg/claude/session/... ./pkg/claude/common/sandboxpolicy/... ./pkg/claude/sandboxassumptions/...)"
+            sharded_pkgs="$(go list ./pkg/claude/agentd ./pkg/claude/daemon/flowtest/... ./pkg/claude/agentd/jstest ./pkg/claude/process/... ./pkg/claude/common/db ./pkg/claude/session/... ./pkg/claude/common/sandboxpolicy/... ./pkg/claude/sandboxassumptions/...)"
             pkgs="$(comm -23 \
               <(printf '%s\n' "$all_pkgs" | sort) \
               <(printf '%s\n' "$sharded_pkgs" | sort))"
