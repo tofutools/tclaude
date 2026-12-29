@@ -153,7 +153,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
         const message = acceptProbeMessage(event, frameRef.current?.contentWindow, s.nonce);
         if (!message) return;
         switch (message.kind) {
-          case 'ready': hello(); break;
+          case 'ready': contentRef?.current?.fresh(); hello(); break;
           case 'hello': s.acked = true; setConnected(true); void sync(); break;
           case 'scroll': {
             const content = contentRef?.current;
@@ -161,7 +161,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
             break;
           }
           case 'go': if (contentRef?.current?.mode === 'whole') contentRef.current.go(message.href); break;
-          case 'blocked': if (contentRef?.current?.mode === 'whole') contentRef.current.blocked(message.url, message.fetched); break;
+          case 'blocked': contentRef?.current?.blocked(message.url, message.fetched); break;
           case 'result': {
             const p = s.pending.get(message.id);
             if (!p) break;

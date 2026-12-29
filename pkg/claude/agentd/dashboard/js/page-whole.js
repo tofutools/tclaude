@@ -94,6 +94,14 @@ export function wholePageNote(left, max = 4) {
   return said.join(' ');
 }
 
+// refusedNote says what the policy of a page at its own address refused.
+export function refusedNote(refused, max = 4) {
+  const names = (refused || []).map((f) => f.path);
+  if (!names.length) return '';
+  const said = names.slice(0, max).join(', ') + (names.length > max ? `, and ${names.length - max} more` : '');
+  return `The page tried to load ${said}, and that was blocked. A live page gets only what its agent serves with it, nothing from other addresses. Ask the agent to serve that along with the page.`;
+}
+
 export const WHOLE_RULE = 'Sent in one piece, because something in front of the dashboard asks for a login: what its scripts ask for later does not load.';
 
 // usePageContent says what the frame shows:
@@ -103,14 +111,16 @@ export const WHOLE_RULE = 'Sent in one piece, because something in front of the 
 //                                             hash where to scroll, said a link that failed
 //   { mode: 'dev' } | { mode: 'error', message }
 // When reloads changes the page loads again, from its start, as it does at its
-// address. go(href) follows a link of a page in one piece, blocked(url) notes an
-// address its policy refused.
+// address. go(href) follows a link of a page in one piece, blocked(url) notes
+// in refused what the page's policy refused, and fresh() begins that list anew
+// for a new document.
 export function usePageContent(page, reloads, { fetchImpl = (...args) => globalThis.fetch(...args) } = {}) {
   const src = pageFrameSrc(page);
   const remote = !!src && !page?.origin;
   const id = page?.id || '';
   const kind = page?.kind || '';
   const [state, setState] = useState({ src: '', mode: 'wait' });
+  const [refused, setRefused] = useState([]); // what the policy of the document in the frame refused
   const known = useRef({ src: '', direct: false });
   const loads = useRef(0);
   const running = useRef(null); // the load under way: a later one ends it
@@ -160,11 +170,13 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
       if (!signal.aborted) setState((s) => (s.mode === 'whole' ? { ...s, said: `${to.path}: ${String(cause?.message || cause).replace(/\.$/, '')}.` } : s));
     }
   }, [src, id, at]);
-  const blocked = useCallback((url, fetched) => setState((s) => {
+  const blocked = useCallback((url, fetched) => setRefused((list) => {
     const name = blockedName(url);
-    if (s.mode !== 'whole' || s.left.length >= 60 || s.left.some((f) => f.path === name)) return s;
-    return { ...s, left: [...s.left, { path: name, why: fetched ? 'fetched' : 'asked' }] };
+    if (list.length >= 10 || list.some((f) => f.path === name)) return list;
+    return [...list, { path: name, why: fetched ? 'fetched' : 'asked' }];
   }), []);
-  if (!remote) return { mode: 'src', src, go, blocked };
-  return state.src === src ? { ...state, src, go, blocked } : { mode: 'wait', src, go, blocked };
+  const fresh = useCallback(() => setRefused((list) => (list.length ? [] : list)), []);
+  const more = { src, refused, go, blocked, fresh };
+  if (!remote) return { mode: 'src', ...more };
+  return state.src === src ? { ...state, ...more } : { mode: 'wait', ...more };
 }

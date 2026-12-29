@@ -488,7 +488,9 @@ never runs with the dashboard's origin, cookies or API.
   servers need them), and connections to the page's own origin only
   (`connect-src`). Only the dashboard may frame the page (`frame-ancestors`),
   and `sandbox` keeps the document sandboxed even outside the frame. Other hosts
-  are not allowed: a page has to serve its own fonts, scripts and images.
+  are not allowed: a page has to serve its own fonts, scripts and images. When a
+  page asks for something else, a line under it names what was blocked, why, and
+  what helps.
 - **Its own frame only.** A request whose `Origin` is neither `null` (the
   sandboxed frame) nor the page's own origin is refused, so another site that
   learned a token cannot drive the dev server.
