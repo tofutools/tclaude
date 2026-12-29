@@ -9299,6 +9299,8 @@ body.wizard .directory-picker-action-modal .modal-buttons { border-top-color: rg
   min-width: 0; overflow: visible; white-space: normal;
   text-overflow: clip; overflow-wrap: anywhere;
 }
+.cleanup-row:has(> .cleanup-why) { flex-wrap: wrap; row-gap: 2px; }
+.cleanup-row .cleanup-why { flex: 1 0 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .cleanup-row .seen { color: var(--ui-muted-text); font-size: 11px; flex: 0 0 auto; }
 .cleanup-badge { flex: 0 0 auto; }
 .cleanup-badge.owner { color: #d29922; border-color: #4d3c12; }
@@ -9403,6 +9405,16 @@ body.wizard .directory-picker-action-modal .modal-buttons { border-top-color: rg
 .delete-agent-wt .wt-unsaved { display: block; color: #f0883e; font-size: 11px; }
 .delete-agent-wt.wt-other .wt-note, #retire-modal .delete-agent-wt.wt-other .wt-note { display: block; margin-left: 0; overflow-wrap: anywhere; }
 .delete-agent-wt.wt-kept { padding-left: 22px; }
+/* Unsaved changes in the worktrees of many agents, under the tick for the worktrees. */
+.unsaved-choice { margin: 6px 0 0 22px; font-size: 12px; color: var(--ui-body-text); }
+.unsaved-choice p { margin: 0; }
+.unsaved-choice .wt-unsaved { color: #f0883e; }
+.unsaved-choice ul { margin: 4px 0 0; padding-left: 16px; }
+.unsaved-choice li { margin-top: 3px; overflow-wrap: anywhere; }
+.unsaved-choice .wt-note { display: block; color: var(--ui-muted-text); font-size: 11px; }
+.unsaved-choice details { margin-top: 4px; }
+.unsaved-choice summary { cursor: pointer; color: var(--ui-muted-text); }
+.unsaved-choice .delete-agent-wt { margin-top: 8px; }
 #worktree-cleanup-modal .delete-agent-wt .wt-note { margin-left: 6px; }
 /* The retire/delete dialogs' "also remove what refers to it" row: the
    items it would remove or repair, folded. */

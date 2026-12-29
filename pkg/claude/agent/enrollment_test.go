@@ -165,3 +165,27 @@ func TestRunRetire_EmptySelectorRejected(t *testing.T) {
 	assert.Equal(t, rcInvalidArg, rc)
 	assert.Contains(t, strings.ToLower(stderr.String()), "selector is required")
 }
+
+// Unsaved changes: nothing was done, and the two ways to go on are named.
+func TestRunRetire_AsksAboutUnsavedChanges(t *testing.T) {
+	prevAvail, prevReq := DaemonAvailableImpl, agentwire.DaemonRequestImpl
+	t.Cleanup(func() { DaemonAvailableImpl, agentwire.DaemonRequestImpl = prevAvail, prevReq })
+	DaemonAvailableImpl = func() bool { return true }
+	var asked string
+	agentwire.DaemonRequestImpl = func(_, path string, _, _ any, _ agentwire.DaemonOpts) error {
+		asked = path
+		return &agentwire.DaemonError{Status: 409, Code: "unsaved_changes", Msg: "worker, /w: 1 changed or new file: a.txt"}
+	}
+	var stdout, stderr bytes.Buffer
+	assert.Equal(t, rcUnsaved, runRetire(&retireParams{Selector: "worker"}, &stdout, &stderr))
+	assert.Empty(t, queryOf(t, asked).Get("discard_changes"))
+	for _, says := range []string{"a.txt", "--discard-changes", "--no-delete-worktree"} {
+		assert.Contains(t, stderr.String(), says)
+	}
+
+	_ = runRetire(&retireParams{Selector: "worker", DiscardChanges: true}, &stdout, &stderr)
+	assert.Equal(t, "1", queryOf(t, asked).Get("discard_changes"))
+	asked = ""
+	assert.Equal(t, rcInvalidArg, runRetire(&retireParams{Selector: "worker", DiscardChanges: true, NoDeleteWorktree: true}, &stdout, &stderr))
+	assert.Empty(t, asked)
+}

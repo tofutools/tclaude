@@ -213,7 +213,7 @@ func remoteMemberVerbBody(r *http.Request, verb string) (body []byte, note, refu
 		return nil, "", ""
 	case "retire":
 		for k := range q {
-			if k != "shutdown" && k != "delete_worktree" && k != "reason" {
+			if k != "shutdown" && k != "delete_worktree" && k != "discard_changes" && k != "reason" {
 				return nil, "", "remote retire does not take " + k
 			}
 		}

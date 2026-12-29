@@ -115,6 +115,71 @@ func TestHasChanges(t *testing.T) {
 	}
 }
 
+func TestChanges(t *testing.T) {
+	dir := repo(t)
+	files, err := Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Empty(t, files)
+
+	write(t, filepath.Join(dir, "a.log"), "ignored")
+	write(t, filepath.Join(dir, "new", "x"), "x")
+	write(t, filepath.Join(dir, "new", "y"), "y")
+	write(t, filepath.Join(dir, "in", "f ü"), "f2\n")
+	write(t, filepath.Join(dir, "sub", "p"), "p2\n")
+	write(t, filepath.Join(dir, "sub", "q"), "q")
+	write(t, filepath.Join(dir, "run"), "r2\n")
+	git(t, dir, "add", "run")
+	files, err = Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"in/f ü", "new/x", "new/y", "run", "sub/p", "sub/q"}, files)
+
+	// Also what is in a submodule at another commit, and in a repository that
+	// git only names.
+	git(t, filepath.Join(dir, "sub"), "commit", "-q", "--allow-empty", "-m", "x")
+	git(t, dir, "init", "-q", "nest")
+	write(t, filepath.Join(dir, "nest", "n"), "n")
+	files, err = Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"in/f ü", "nest/", "nest/n", "new/x", "new/y", "run", "sub", "sub/p", "sub/q"}, files)
+}
+
+// Of files that Git LFS keeps too, also beside one that was stored whole.
+func TestChanges_ofFilesInLFS(t *testing.T) {
+	dir := repo(t)
+	content := func(name string) string { return "content of " + name + "\n" }
+	for _, name := range []string{"a.x", "c.x", "d.x"} {
+		write(t, filepath.Join(dir, name), fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n",
+			sha256.Sum256([]byte(content(name))), len(content(name))))
+	}
+	write(t, filepath.Join(dir, "b.x"), strings.Repeat("whole\n", maxNote))
+	git(t, dir, "add", ".")
+	write(t, filepath.Join(dir, ".gitattributes"), "*.x filter=lfs -text\n")
+	git(t, dir, "add", ".gitattributes")
+	git(t, dir, "commit", "-qm", "x")
+	write(t, filepath.Join(dir, "a.x"), content("a.x"))
+	write(t, filepath.Join(dir, "b.x"), "other\n")
+	write(t, filepath.Join(dir, "c.x"), "other\n")
+	write(t, filepath.Join(dir, "d.x"), content("d.x"))
+	files, err := Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b.x", "c.x"}, files)
+}
+
+// Of files that git converts, only those that changed.
+func TestChanges_ofConvertedFiles(t *testing.T) {
+	dir := repo(t)
+	write(t, filepath.Join(dir, ".gitattributes"), "*.txt text eol=crlf\n")
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, filepath.Join(dir, name), "one\r\ntwo\r\n")
+	}
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "converted")
+	write(t, filepath.Join(dir, "b.txt"), "other\r\n")
+	files, err := Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b.txt"}, files)
+}
+
 func TestHasChanges_ofAFreshAndACopiedWorktree(t *testing.T) {
 	dir := repo(t)
 	fresh := filepath.Join(filepath.Dir(dir), "fresh")

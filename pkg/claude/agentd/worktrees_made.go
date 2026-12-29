@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -259,31 +258,10 @@ func otherAgentWorktrees(convID string, own agentWorktreeView) []agentWorktreeVi
 	return others
 }
 
-// withUnsaved looks for changes that removing wt would lose.
-func (v agentWorktreeView) withUnsaved() agentWorktreeView {
-	if v.Kind == "linked" && worktreeOfOthers(v) == "" {
-		v.Unsaved = worktreeDirtyFn(v.Path)
-	}
-	// Nothing unsaved is lost that wasn't said.
-	v.Unsure = v.Why != "" && !v.Unsaved
-	v.Clean = v.Unsure
-	return v
-}
-
-// asShown is v when the operator was shown it without unsaved changes, as
-// expected_unsaved=0 says. ok is false when there are some now.
-func (v agentWorktreeView) asShown(query url.Values) (_ agentWorktreeView, ok bool) {
-	if query.Get("expected_unsaved") != "0" {
-		return v, true
-	}
-	v.Clean = true
-	return v, !v.withUnsaved().Unsaved
-}
-
 // id tells what was shown of a worktree from anything else, also when only its
 // branch changed, or something unsaved came since.
 func (v agentWorktreeView) id() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %s %t", v.Path, v.Branch, v.Identity, v.Unsaved))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %s %t %t %q", v.Path, v.Branch, v.Identity, v.Unsaved, v.Unknown, v.Changes))
 	return hex.EncodeToString(sum[:12])
 }
 
@@ -300,6 +278,7 @@ func chosenOthers(convID string, excluding map[string]bool, claims agentWorktree
 			return nil, false
 		}
 		if !slices.ContainsFunc(chosen, func(wt agentWorktreeView) bool { return wt.Path == others[i].Path }) {
+			others[i].Discard = others[i].Unsaved // which was shown
 			chosen = append(chosen, others[i])
 		}
 	}

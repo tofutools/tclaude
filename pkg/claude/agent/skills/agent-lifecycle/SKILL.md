@@ -472,3 +472,7 @@ Notes vs. self variants:
   `for w in worker-1 worker-2 worker-3; do tclaude agent compact --target $w "keep going"; done`.
   Each call is independent and idempotent-ish (if the worker is
   already mid-compact it's harmless).
+- Retiring a worker (`tclaude agent retire <selector>`) also deletes the worktree
+  that was created for it. With unsaved changes in it, nothing is done and the
+  command exits with 6; then either `--discard-changes` deletes them too, or
+  `--no-delete-worktree` keeps the worktree.

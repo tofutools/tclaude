@@ -554,9 +554,13 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 		if !delWorktree {
 			wt = agentWorktreeView{Kind: "none"}
 		}
-		var asShown bool
-		if wt, asShown = wt.asShown(query); !asShown {
+		var changed bool
+		var ask *unsavedError
+		if wt, changed, ask = wt.askedUnsaved(convID, query); changed {
 			http.Error(w, otherWorktreeChanged, http.StatusConflict)
+			return
+		} else if ask != nil {
+			writeUnsaved(w, ask)
 			return
 		}
 		if others, ok := chosenOthers(convID, excluding, claims, otherIDs); !ok {
@@ -1056,6 +1060,9 @@ func dashboardGroupRetire(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 		// (the preview modal's checkbox). A POINTER so an absent key keeps
 		// the query fallback / the OFF failsafe; present wins.
 		DeleteWorktree *bool `json:"delete_worktree"`
+		// DiscardChanges are the ids of the unsaved changes that were shown and may
+		// go; see dashboardUnsavedWorktrees. A worktree with any others stays.
+		DiscardChanges []string `json:"discard_changes"`
 		// KeepDependents keeps what refers to each retired member (its cron
 		// jobs, standing orders, trigger rules, runs and pinned template
 		// steps) instead of removing or repairing it, the default.
@@ -1127,7 +1134,8 @@ func dashboardGroupRetire(w http.ResponseWriter, r *http.Request, g *db.AgentGro
 	if body.KeepDependents != nil {
 		keep = *body.KeepDependents
 	}
-	out, err := bulkRetireGroupMembers(g, "", reason, shutdown, deleteWorktree, keep, filter, selected, auditRequestEventID(r))
+	out, err := bulkRetireGroupMembers(g, "", reason, shutdown, deleteWorktree, keep, filter, selected, auditRequestEventID(r),
+		unsavedChoice{discard: asShown(body.DiscardChanges)})
 	if err != nil {
 		http.Error(w, "retire: "+err.Error(), http.StatusInternalServerError)
 		return

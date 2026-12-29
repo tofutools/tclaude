@@ -93,6 +93,7 @@ type retireParams struct {
 	Reason           string `long:"reason" short:"r" optional:"true" help:"Why the agent is being retired (recorded in the audit trail)"`
 	NoShutdown       bool   `long:"no-shutdown" help:"Leave the agent's running session alive. By default retire also soft-exits the running tmux session (sends /exit); pass this to keep the process running."`
 	NoDeleteWorktree bool   `long:"no-delete-worktree" help:"Keep the agent's git worktree + branch. By default retire also removes the worktree that was created for the agent (never one that a live agent works in) and deletes its branch if it is merged (a branch with unmerged commits is kept); pass this to leave the worktree untouched."`
+	DiscardChanges   bool   `long:"discard-changes" help:"Delete the worktree also with its unsaved changes. Without it, retire does nothing when there are any and says which files; changes that come after that keep the worktree."`
 	KeepDependents   bool   `long:"keep-dependents" help:"Keep what refers to the agent. By default retire also removes its own cron jobs, standing orders and automations and the cron jobs and standing orders addressed to it, cancels the process runs scoped to it, and clears template steps pinned to it (they go back to their role, or to nobody yet). Kept, the cron jobs and standing orders it owns are disabled instead."`
 	AskHuman         string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
 }
@@ -124,6 +125,12 @@ func retireCmd() *cobra.Command {
 			"cwd IS the worktree, removal waits until its pane exits; with " +
 			"--no-shutdown a still-running agent keeps its worktree. Pass " +
 			"--no-delete-worktree to leave the worktree and branch untouched. " +
+			"\n\n" +
+			"When that worktree has changes that aren't committed, or new files " +
+			"(those that git ignores don't count), retire does nothing, says " +
+			"which files, and exits with 6. Call it again with --discard-changes " +
+			"to delete them too, or with --no-delete-worktree to keep the " +
+			"worktree. " +
 			"\n\n" +
 			"By default retire also takes what exists only for the agent: its " +
 			"own cron jobs, standing orders and automations, and the cron jobs " +
@@ -157,6 +164,10 @@ func runRetire(p *retireParams, stdout, stderr io.Writer) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
+	if p.DiscardChanges && p.NoDeleteWorktree {
+		fmt.Fprintln(stderr, "Error: --discard-changes and --no-delete-worktree exclude each other")
+		return rcInvalidArg
+	}
 	ask, rc := parseAskHumanFlag(p.AskHuman, stdout, stderr)
 	if rc != rcOK {
 		return rc
@@ -174,6 +185,9 @@ func runRetire(p *retireParams, stdout, stderr io.Writer) int {
 		q.Set("shutdown", "0")
 	} else {
 		q.Set("shutdown", "1")
+	}
+	if p.DiscardChanges {
+		q.Set("discard_changes", "1")
 	}
 	if p.NoDeleteWorktree {
 		q.Set("delete_worktree", "0")
@@ -218,6 +232,13 @@ func runRetire(p *retireParams, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "Retire can't demote a missing conversation. To remove the dangling entry, run:")
 			fmt.Fprintf(stderr, "  tclaude agent delete %s\n", selector)
 			return rcNotFound
+		}
+		if rc := MapDaemonErrorToRC(err); rc == rcUnsaved {
+			fmt.Fprintln(stderr, err)
+			fmt.Fprintln(stderr, "Save them first, or call it again with one of these:")
+			fmt.Fprintln(stderr, "  --discard-changes      delete these changes with the worktree")
+			fmt.Fprintln(stderr, "  --no-delete-worktree   keep the worktree")
+			return rc
 		}
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)

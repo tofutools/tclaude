@@ -59,7 +59,7 @@ func TestDashboardTransactionUngroupedRetireExclusiveOwnership(t *testing.T) {
 		t.Error("transaction controller is missing the ungrouped-retire launcher")
 	}
 	for _, required := range []string{
-		"async retireAgentsPreview({ agents, shutdown, deleteWorktrees, keepDependents })",
+		"async retireAgentsPreview({ agents, shutdown, deleteWorktrees, keepDependents, discardChanges })",
 		"'/api/cleanup/agents'",
 		"mode: 'retire', include_online: true",
 		"delete_worktrees: !!deleteWorktrees",

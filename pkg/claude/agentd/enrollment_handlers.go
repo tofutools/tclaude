@@ -404,9 +404,17 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 		}
 	}
 
-	if wt, ok = wt.asShown(query); !ok {
-		writeError(w, http.StatusConflict, "conflict", otherWorktreeChanged)
-		return
+	// Without a shutdown a running agent keeps its worktree, so there's nothing to ask.
+	if shutdown || pickAliveSession(convID) == nil {
+		var changed bool
+		var ask *unsavedError
+		if wt, changed, ask = wt.askedUnsaved(convID, query); changed {
+			writeError(w, http.StatusConflict, "conflict", otherWorktreeChanged)
+			return
+		} else if ask != nil {
+			writeUnsaved(w, ask)
+			return
+		}
 	}
 	if len(otherIDs) > 0 {
 		others, ok := chosenOthers(convID, retireExcluding(convID), captureAgentWorktreeClaims(), otherIDs)

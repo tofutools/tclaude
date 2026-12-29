@@ -117,10 +117,14 @@ type agentWorktreeView struct {
 	OutOfReach bool `json:"-"`
 	// Why another worktree than the one made for the agent is offered, "" for that one.
 	Why string `json:"-"`
-	// Unsaved: it had changes that aren't committed when it was looked at.
-	Unsaved bool `json:"-"`
-	// Clean: it was shown without any. If some came since, it stays.
-	Clean bool `json:"-"`
+	// Unsaved: it had changes that aren't committed when it was looked at: these
+	// files, or with Unknown it couldn't be told.
+	Unsaved bool     `json:"-"`
+	Changes []string `json:"-"`
+	Unknown bool     `json:"-"`
+	// Discard: the caller knew of those and said that they may go. Without it, and
+	// for any that came since, the worktree stays; see keptForUnsaved.
+	Discard bool `json:"-"`
 	// Unsure: it was shown without any, so none are removed either.
 	Unsure bool `json:"-"`
 	// Others are those that the operator picked beside it.
@@ -569,13 +573,14 @@ func dashboardAgentWorktree(w http.ResponseWriter, r *http.Request, convSelector
 		others = append(others, offered{o.id(), o.Path, o.Branch, o.Why, o.Shared, o.Unsaved, o.Removable()})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"kind":      wt.Kind,
-		"path":      wt.Path,
-		"branch":    wt.Branch,
-		"shared":    wt.Shared,
-		"removable": wt.Removable(),
-		"unsaved":   wt.Unsaved,
-		"others":    others,
+		"kind":       wt.Kind,
+		"path":       wt.Path,
+		"branch":     wt.Branch,
+		"shared":     wt.Shared,
+		"removable":  wt.Removable(),
+		"unsaved":    wt.Unsaved,
+		"unsaved_id": wt.id(), // for expected_unsaved
+		"others":     others,
 	})
 }
 
@@ -614,6 +619,9 @@ func applyOneWorktreeCleanup(wt agentWorktreeView) string {
 	case wt.Shared:
 		return sharedKeptNote(wt.SharedNote)
 	}
+	if kept := keptAsShown(wt); kept != "" {
+		return kept
+	}
 	if _, err := os.Lstat(wt.Path); err == nil || wt.RepoRoot != "" {
 		if kept := worktreeNotAsSeen(wt); kept != "" {
 			return kept
@@ -636,6 +644,10 @@ func applyOneWorktreeCleanup(wt agentWorktreeView) string {
 			note = strongerSharedNote(note, claimant)
 		}
 		return sharedKeptNote(note)
+	}
+	// Last, as anything may still write there.
+	if kept := keptForUnsaved(wt); kept != "" {
+		return kept
 	}
 	if kept := wt.deleteFolder(); kept != "" {
 		return kept
@@ -712,6 +724,10 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 		}
 	}
 	checked, hadFolder := wt.Branch, wt.RepoRoot == ""
+	// Last, as anything may still write there.
+	if kept := keptForUnsaved(wt); kept != "" {
+		return kept, false
+	}
 	if kept := wt.deleteFolder(); kept != "" {
 		return kept, false
 	}
@@ -893,8 +909,6 @@ func worktreeNotAsSeen(wt agentWorktreeView) string {
 		return "worktree kept — " + wt.Path + " moved to branch " +
 			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
 			retireBranchLabel(wt.Branch) + ")"
-	case wt.Clean && worktreeDirtyFn(wt.Path):
-		return "worktree kept — " + wt.Path + " has unsaved changes that came after it was shown"
 	}
 	return ""
 }
@@ -974,6 +988,9 @@ func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownReq
 	case wt.OutOfReach:
 		return retireWorktreePlan{Action: "kept", Detail: outOfReachNote(wt)}
 	}
+	if kept := keptAsShown(wt); kept != "" {
+		return retireWorktreePlan{Action: "kept", Detail: kept}
+	}
 
 	// Already offline → safe to remove right now, inline. The outcome
 	// (success or failure) rides back in the HTTP response and toast, so
@@ -1031,6 +1048,8 @@ func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownReq
 			note, ok := applyRetireWorktreeCleanup(wt, true)
 			slog.Info("retire: worktree cleanup after exit", "conv", convID, "detail", note, "ok", ok)
 			switch {
+			case !ok && strings.HasPrefix(note, "worktree kept"):
+				postRetireWorktreeNotice(title, "Retire worktree kept", note)
 			case !ok:
 				postRetireWorktreeNotice(title, "Retire worktree cleanup failed", note)
 			case strings.HasPrefix(note, retireBranchKeptPrefix) && strings.Contains(note, " kept: "):

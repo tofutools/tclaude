@@ -58,7 +58,7 @@ func TestDashboardTransactionGroupRetireExclusiveOwnership(t *testing.T) {
 		}
 	}
 	for _, required := range []string{
-		"async retireGroupPreview({ group, convs, shutdown, deleteWorktree, keepDependents })",
+		"async retireGroupPreview({ group, convs, shutdown, deleteWorktree, keepDependents, discardChanges })",
 		"`/api/groups/${encodeURIComponent(group)}/retire`",
 		"convs, shutdown: !!shutdown, delete_worktree: !!deleteWorktree,",
 		"...(keepDependents === true ? { keep_dependents: true } : {}),",

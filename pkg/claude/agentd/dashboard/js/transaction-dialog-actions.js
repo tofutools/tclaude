@@ -14,10 +14,10 @@ function responseError(response, payload) {
   return error;
 }
 
-// Whether unsaved changes were shown: with none, the daemon removes nothing when there are some by
-// then. An older linked machine doesn't say.
-function setUnsaved(params, unsaved) {
-  if (typeof unsaved === 'boolean') params.set('expected_unsaved', unsaved ? '1' : '0');
+// What was shown of unsaved changes, by its id, or 0 for none: when it is something else by then, the
+// daemon removes nothing. A linked machine that is older has no id, or doesn't say at all.
+function setUnsaved(params, { unsaved, id } = {}) {
+  if (typeof unsaved === 'boolean') params.set('expected_unsaved', unsaved ? id || '1' : '0');
 }
 
 function retireNotice(label, choice, response) {
@@ -265,7 +265,20 @@ export function createTransactionDialogActions({
       return finishSuccess(result, notice);
     },
 
-    async retireGroupPreview({ group, convs, shutdown, deleteWorktree, keepDependents }) {
+    // loadUnsavedChanges says which of these agents' worktrees would lose changes with them.
+    async loadUnsavedChanges(agents, mode, { signal } = {}) {
+      const response = await fetchImpl('/api/cleanup/unsaved', {
+        method: 'POST', credentials: 'same-origin', signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agents, mode }),
+      });
+      const payload = await responsePayload(response);
+      if (!response.ok) throw responseError(response, payload);
+      if (!Array.isArray(payload?.unsaved)) throw new Error('no answer about unsaved changes');
+      return payload.unsaved;
+    },
+
+    async retireGroupPreview({ group, convs, shutdown, deleteWorktree, keepDependents, discardChanges }) {
       const response = await fetchImpl(
         `/api/groups/${encodeURIComponent(group)}/retire`,
         {
@@ -275,6 +288,7 @@ export function createTransactionDialogActions({
           body: JSON.stringify({
             convs, shutdown: !!shutdown, delete_worktree: !!deleteWorktree,
             ...(keepDependents === true ? { keep_dependents: true } : {}),
+            ...(discardChanges?.length ? { discard_changes: discardChanges } : {}),
           }),
         },
       );
@@ -283,7 +297,7 @@ export function createTransactionDialogActions({
       return payload;
     },
 
-    async retireAgentsPreview({ agents, shutdown, deleteWorktrees, keepDependents }) {
+    async retireAgentsPreview({ agents, shutdown, deleteWorktrees, keepDependents, discardChanges }) {
       const response = await fetchImpl(
         '/api/cleanup/agents',
         {
@@ -294,6 +308,7 @@ export function createTransactionDialogActions({
             agents, mode: 'retire', include_online: true,
             shutdown: !!shutdown, delete_worktrees: !!deleteWorktrees,
             ...(keepDependents === true ? { keep_dependents: true } : {}),
+            ...(discardChanges?.length ? { discard_changes: discardChanges } : {}),
           }),
         },
       );
@@ -302,7 +317,7 @@ export function createTransactionDialogActions({
       return payload;
     },
 
-    async deleteRetiredPreview({ agents, deleteWorktrees, keepDependents }) {
+    async deleteRetiredPreview({ agents, deleteWorktrees, keepDependents, discardChanges }) {
       const response = await fetchImpl(
         '/api/cleanup/agents',
         {
@@ -312,6 +327,7 @@ export function createTransactionDialogActions({
           body: JSON.stringify({
             agents, mode: 'delete', delete_worktrees: !!deleteWorktrees,
             ...(keepDependents === true ? { keep_dependents: true } : {}),
+            ...(discardChanges?.length ? { discard_changes: discardChanges } : {}),
           }),
         },
       );
@@ -335,6 +351,7 @@ export function createTransactionDialogActions({
         delete_worktrees: !!request.deleteWorktrees,
         shutdown: !!request.shutdown,
         ...(request.keepDependents === true ? { keep_dependents: true } : {}),
+        ...(request.discardChanges?.length ? { discard_changes: request.discardChanges } : {}),
       };
       let response;
       try {

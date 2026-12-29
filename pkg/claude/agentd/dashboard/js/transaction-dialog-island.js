@@ -8,6 +8,7 @@ import { relTime } from './helpers.js';
 import { LockReason, trustLock } from './lock-reason.js';
 import { registerTransactionDialogController } from './transaction-dialog-controller.js';
 import { DependentsChoice, useAgentDependents } from './agent-dependents-choice.js';
+import { UnsavedChoice, useUnsavedChanges } from './agent-unsaved-choice.js';
 
 const html = htm.bind(h);
 
@@ -357,6 +358,13 @@ function cleanupGroupSearchText(candidate) {
   return candidate.groups.length ? candidate.groups.join(' ') : 'ungrouped unbound';
 }
 
+// Detail is what became of one agent, cut to the row, or whole on lines of its own when it says why
+// a worktree is still there.
+const STILL_THERE = /worktree (?:kept|removal failed)/;
+function Detail({ text = '', whole = STILL_THERE.test(text) }) {
+  return html`<span class=${whole ? 'meta cleanup-why' : 'meta'} title=${whole || !text ? null : text}>${text}</span>`;
+}
+
 function CleanupResult({ response }) {
   const outcomes = response?.outcomes || [];
   return html`<div class="cleanup-list" id="cleanup-list">
@@ -365,7 +373,7 @@ function CleanupResult({ response }) {
         <span class=${`ui-tag cleanup-badge ${outcome.result || ''}`}>${outcome.result || 'unknown'}</span>
         <span class="title">${outcome.title || String(outcome.conv_id || '').slice(0, 8)}</span>
         <span class="id">${String(outcome.conv_id || '').slice(0, 8)}</span>
-        <span class="meta">${outcome.detail || ''}</span>
+        <${Detail} text=${outcome.detail} />
       </div>
     `) : html`<div class="ui-empty-block">Nothing to do.</div>`}
   </div>`;
@@ -468,6 +476,9 @@ function CleanupDialog({ descriptor, actions, confirmDiscard }) {
     }
   };
 
+  const changes = useUnsavedChanges(actions, selectedCandidates.map((candidate) => candidate.agent_id || candidate.conv_id), 'delete',
+    !groupMode && effectiveTier === 'delete' && deleteWorktrees && !result);
+
   const submit = async () => {
     if (busy || selectedCandidates.length === 0) return;
     const request = submittedRequest || Object.freeze({
@@ -484,6 +495,7 @@ function CleanupDialog({ descriptor, actions, confirmDiscard }) {
       shutdown: !groupMode && effectiveTier === 'retire' && shutdown,
       ...(!groupMode && (effectiveTier === 'retire' || effectiveTier === 'delete') && !alsoDependents
         ? { keepDependents: true } : {}),
+      ...(changes.discard.length ? { discardChanges: changes.discard } : {}),
     });
     if (!submittedRequest) setSubmittedRequest(request);
     setError('');
@@ -695,6 +707,7 @@ function CleanupDialog({ descriptor, actions, confirmDiscard }) {
           disabled=${controlsDisabled || effectiveTier !== 'delete'}
           onChange=${(event) => setDeleteWorktrees(event.currentTarget.checked)}
         /> Delete associated git worktrees <span class="opt-note">— removes the worktree directory; the branch and its commits are kept. The main repo and worktrees shared with another agent are always skipped.</span></label>
+        <${UnsavedChoice} id="cleanup-opt-unsaved" mode="delete" ...${changes} disabled=${controlsDisabled} />
         <label id="cleanup-opt-dependents-row" class=${effectiveTier === 'retire' || effectiveTier === 'delete' ? '' : 'disabled'}><input
           type="checkbox" id="cleanup-opt-dependents" checked=${alsoDependents}
           disabled=${controlsDisabled || (effectiveTier !== 'retire' && effectiveTier !== 'delete')}
@@ -892,10 +905,10 @@ function BulkRetireResult({ descriptor, response }) {
         <span class=${`ui-tag cleanup-badge ${status || ''}`}>${status || 'unknown'}</span>
         <span class="title">${row.title || row.conv_id || '(untitled)'}</span>
         <span class="id">${String(row.conv_id || '').slice(0, 8)}</span>
-        <span class="meta">${row.detail || ''}</span>
+        <${Detail} text=${row.detail} />
         ${worktree ? html`<span class=${`ui-tag cleanup-badge ${worktree.action || ''}`}>
           worktree ${worktree.action || 'unknown'}
-        </span><span class="meta">${worktree.detail || ''}</span>` : null}
+        </span><${Detail} text=${worktree.detail} />` : null}
       </div>`;
     }) : html`<div class="ui-empty-block">Nothing to do.</div>`}
   </div>`;
@@ -955,9 +968,11 @@ function BulkRetireDialog({ descriptor, actions, confirmDiscard }) {
   const visibleCandidates = candidates.filter(matchesFilter);
   const selectedCandidates = candidates.filter((candidate) => selected.has(candidate.conv_id));
   const locked = !!submittedRequest || !!result;
+  const changes = useUnsavedChanges(actions, selectedCandidates.map((candidate) => candidate.agent_id || candidate.conv_id), 'retire',
+    shutdown && deleteWorktrees && !result);
   const dirty = !result && (
     query !== '' || selected.size !== candidates.length
-    || !shutdown || !deleteWorktrees || !alsoDependents || !!submittedRequest
+    || !shutdown || !deleteWorktrees || !alsoDependents || changes.checked || !!submittedRequest
   );
   const regularTitle = descriptor.kind === 'retire-group-preview'
     ? `Retire ${descriptor.status} agents in "${descriptor.group}"`
@@ -1026,6 +1041,7 @@ function BulkRetireDialog({ descriptor, actions, confirmDiscard }) {
       return;
     }
     if (selectedCandidates.length === 0) return;
+    const discarding = changes.discard.length ? { discardChanges: changes.discard } : {};
     const request = submittedRequest || (descriptor.kind === 'retire-group-preview'
       ? Object.freeze({
         group: descriptor.group,
@@ -1033,12 +1049,14 @@ function BulkRetireDialog({ descriptor, actions, confirmDiscard }) {
         shutdown,
         deleteWorktree: shutdown && deleteWorktrees,
         ...(alsoDependents ? {} : { keepDependents: true }),
+        ...discarding,
       })
       : Object.freeze({
         agents: Object.freeze(selectedCandidates.map((candidate) => candidate.agent_id || candidate.conv_id)),
         shutdown,
         deleteWorktrees: shutdown && deleteWorktrees,
         ...(alsoDependents ? {} : { keepDependents: true }),
+        ...discarding,
       }));
     if (!submittedRequest) setSubmittedRequest(request);
     setError('');
@@ -1156,7 +1174,7 @@ function BulkRetireDialog({ descriptor, actions, confirmDiscard }) {
           disabled=${busy || locked}
           onChange=${changeShutdown}
         />
-        <span><${Words} plain="Also shut down running sessions" wizard="Also slumber running heroes" />
+        <span><${Words} plain="Also shut down running sessions" wizard="Also slumber running heroes" />${' '}
           <span class="wt-note">soft-exits each tmux pane (/exit) — conversations are kept either way</span>
         </span>
       </label>
@@ -1170,10 +1188,11 @@ function BulkRetireDialog({ descriptor, actions, confirmDiscard }) {
             if (!busy && !locked && shutdown) setDeleteWorktrees(event.currentTarget.checked);
           }}
         />
-        <span><${Words} plain="Also delete each agent’s git worktree + branch" wizard="Also dissolve each hero’s git worktree + branch" />
+        <span><${Words} plain="Also delete each agent’s git worktree + branch" wizard="Also dissolve each hero’s git worktree + branch" />${' '}
           <span class="wt-note">The main worktree is never removed; a worktree shared with a surviving agent is kept. Removal happens only after its agent exits and requires shutdown; a branch is deleted with its worktree only if it is merged, so unmerged commits are kept.</span>
         </span>
       </label>
+      <${UnsavedChoice} id="retire-preview-unsaved" mode="retire" ...${changes} disabled=${busy || locked} />
       <${DependentsChoice}
         id="retire-preview-dependents"
         loading=${dependents.loading}
@@ -1203,7 +1222,7 @@ function DeleteRetiredResult({ response }) {
         <span class=${`ui-tag cleanup-badge ${outcome.result || ''}`}>${outcome.result || 'unknown'}</span>
         <span class="title">${outcome.title || String(outcome.conv_id || '').slice(0, 8)}</span>
         <span class="id">${String(outcome.conv_id || '').slice(0, 8)}</span>
-        <span class="meta">${outcome.detail || ''}</span>
+        <${Detail} text=${outcome.detail} />
       </div>
     `) : html`<div class="ui-empty-block">Nothing to do.</div>`}
   </div>`;
@@ -1249,9 +1268,11 @@ function DeleteRetiredDialog({ descriptor, actions, confirmDiscard }) {
     (candidate) => selected.has(candidate.conv_id),
   );
   const dependents = useAgentDependents(actions, visibleSelected.map((candidate) => candidate.conv_id));
+  const changes = useUnsavedChanges(actions, visibleSelected.map((candidate) => candidate.agent_id || candidate.conv_id), 'delete',
+    deleteWorktrees && !result);
   const dirty = !result && (
     query !== '' || minAge !== '0' || selected.size !== candidates.length
-    || deleteWorktrees || !alsoDependents || failedAttempt
+    || deleteWorktrees || !alsoDependents || changes.checked || failedAttempt
   );
 
   const updateVisible = (checked) => {
@@ -1305,6 +1326,7 @@ function DeleteRetiredDialog({ descriptor, actions, confirmDiscard }) {
       )),
       deleteWorktrees,
       ...(alsoDependents ? {} : { keepDependents: true }),
+      ...(changes.discard.length ? { discardChanges: changes.discard } : {}),
     });
     setError('');
     setBusy(true);
@@ -1408,10 +1430,11 @@ function DeleteRetiredDialog({ descriptor, actions, confirmDiscard }) {
           disabled=${busy}
           onChange=${(event) => setDeleteWorktrees(event.currentTarget.checked)}
         />
-        <span>Also delete each agent's git worktree
+        <span>Also delete each agent's git worktree${' '}
           <span class="wt-note">removes the worktree directory; the branch and its commits are kept — the main repo and worktrees shared with a surviving agent are always kept</span>
         </span>
       </label>
+      <${UnsavedChoice} id="delete-retired-unsaved" mode="delete" ...${changes} disabled=${busy} />
       <${DependentsChoice}
         id="delete-retired-dependents"
         loading=${dependents.loading}
@@ -1608,7 +1631,7 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(deleting ? {
         expectedWorktree: worktree.path,
         expectedBranch: worktree.branch || '',
-        expectedUnsaved: worktree.unsaved,
+        expectedUnsaved: { unsaved: worktree.unsaved, id: worktree.unsaved_id },
       } : {}),
       ...(shutdown && ticked.length ? { otherWorktrees: ticked } : {}),
     });
@@ -1857,7 +1880,7 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(alsoDependents ? {} : { keepDependents: true }),
       deleteWorktree: worktree?.removable === true && deleteWorktree === true,
       ...(worktree?.removable === true && deleteWorktree === true
-        ? { expectedWorktree: worktree.path, expectedUnsaved: worktree.unsaved } : {}),
+        ? { expectedWorktree: worktree.path, expectedUnsaved: { unsaved: worktree.unsaved, id: worktree.unsaved_id } } : {}),
       ...(ticked.length ? { otherWorktrees: ticked } : {}),
     });
     if (!submittedRequest) {

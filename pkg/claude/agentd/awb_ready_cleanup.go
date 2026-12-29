@@ -109,6 +109,8 @@ func (w awbReadyWorker) cleanupAfterClose(ctx context.Context, dispatch *db.AWBR
 	if w.config.Worktree {
 		wt = resolveRetireWorktree(convID)
 		if wt.Removable() {
+			// Nobody is there to be asked: with unsaved changes it stays.
+			wt = wt.withUnsaved()
 			tip, why := w.branchMergedAt(ctx, wt.Branch, pr)
 			// The tip travels with the verdict rather than being re-read at the
 			// removal: it is what licenses the delete, so the delete is

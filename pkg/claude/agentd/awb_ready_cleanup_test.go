@@ -88,12 +88,17 @@ func TestAWBReadyCleanupKeepsUnmergedBranch(t *testing.T) {
 		"an unproven branch keeps its commits; only the working directory goes")
 }
 
+// Nobody is there to be asked.
+func TestAWBReadyCleanupKeepsAWorktreeWithUnsavedChanges(t *testing.T) {
+	assert.Empty(t, testAWBReadyWorktreeCleanup(t, true, "new.txt"))
+}
+
 type awbReadyRemovedWorktree struct{ root, branch, expectTip string }
 
 // testAWBReadyWorktreeCleanup drives one worktree-mode pickup through its
 // automatic closure and reports what the retire-time git seam was asked to
 // remove.
-func testAWBReadyWorktreeCleanup(t *testing.T, merged bool) []awbReadyRemovedWorktree {
+func testAWBReadyWorktreeCleanup(t *testing.T, merged bool, unsaved ...string) []awbReadyRemovedWorktree {
 	t.Helper()
 	setupTestDB(t)
 	t.Setenv("AWB_PASSWORD", "hunter2")
@@ -120,6 +125,7 @@ func testAWBReadyWorktreeCleanup(t *testing.T, merged bool) []awbReadyRemovedWor
 		},
 		func(string, bool) (bool, error) { return true, nil },
 	))
+	worktreeChangesFn = func(string) ([]string, error) { return unsaved, nil } // put back by SetWorktreeFnsForTest
 	var seen []awbReadyRemovedWorktree
 	t.Cleanup(SetRetireWorktreeFnForTest(func(root, branch string, _ bool) (bool, bool, error) {
 		seen = append(seen, awbReadyRemovedWorktree{root: root, branch: branch})
