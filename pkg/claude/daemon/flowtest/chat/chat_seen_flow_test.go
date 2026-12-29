@@ -17,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/chat"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -241,6 +242,7 @@ func TestAnswerSaysWhatWasRead_AtOnce(t *testing.T) {
 // written since. Neither his reading nor hers is asked for.
 func TestAnswerSaysWhatWasRead_LinkedMachine(t *testing.T) {
 	h := newChatTwoMachines(t)
+	t.Cleanup(chat.SetChatSendingRunForTest(func(run func()) { run() })) // files: the machines take turns with HOME
 	var root string
 	h.onLaptop(func() {
 		p, _ := h.Wakes(chatBobThere, "/v1/chat/posts", map[string]any{"channel": h.plans, "body": "which plan?"})
@@ -317,6 +319,7 @@ func TestAnswerSaysWhatWasRead_OlderMachine(t *testing.T) {
 // what it sends is shown, as no post was sent.
 func TestAnswerSaysWhatWasRead_MachineHoldsNoFile(t *testing.T) {
 	h := newChatTwoMachines(t)
+	t.Cleanup(chat.SetChatSendingRunForTest(func(run func()) { run() })) // files: the machines take turns with HOME
 	var root string
 	h.onLaptop(func() {
 		p, _ := h.Wakes(chatBobThere, "/v1/chat/posts", map[string]any{"channel": h.plans, "body": "which plan?"})
