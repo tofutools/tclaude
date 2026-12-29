@@ -1,0 +1,119 @@
+# How much they may do
+
+You give an agent as much freedom as you like, and take it back when you like. There are four
+questions, and each has a place of its own:
+
+| Question | Where you set it |
+|---|---|
+| What may it do with the other agents and teams? | [Rights](#what-may-it-do-in-tclaude) |
+| What may it touch on your machine and on the internet? | [Sandbox](#what-may-it-touch) |
+| Before what does it stop and ask? | [Permission mode](#before-what-does-it-ask) |
+| What may it cost? | [Limits](#what-may-it-cost) |
+
+You can begin without setting any of them. This page tells what holds from the start, and goes
+on with the webshop team from [Your organization changes](changing-organization.md) for
+the rest.
+
+## What may it do in tclaude?
+
+**From the start,** an agent looks after itself: it writes in its group's chat, works on its
+tasks on the board, and frees its own memory when that is full. It can't start others in its
+team, retire them, or change another team.
+
+**You want `ada` to lead.** An owner of a group starts and retires agents in it, and changes its
+settings, in that group only. Use **make owner** in `ada`'s **⚙** menu, or:
+
+> **You, to the Steward:**
+> **“Make ada an owner of webshop.”**
+
+**An agent needs more, once.** `ada` wants a new group for the summer sale, and may not make
+one. It asks, and a card appears in the dashboard with what it wants to do, **Approve** and
+**Deny**. If you do nothing, the answer is no.
+
+**An agent needs more, for a while.** **+ sudo** in its **⚙** menu gives it what you pick, for
+some minutes and at most an hour. Then it ends by itself.
+
+**An agent needs more, for good.** **Permissions…** in the same menu lists what it may do and
+where each permission comes from. Add one, or deny one: a deny also wins over what its
+groups give.
+
+When an agent gives rights to others, it can only give what it has itself.
+
+[Permissions and audit](permissions-and-audit.md) has all of it.
+
+## What may it touch?
+
+**From the start,** on a new installation, an agent works in tclaude's own sandbox. It can read
+the files on your machine and use the internet, but change little outside its own checkout.
+tclaude's own data is closed to it.
+
+**You want it tighter, or wider.** Make a sandbox profile, and give it to one agent, to a group,
+or to all.
+
+> **You, to the Steward:**
+> **“cleo only reviews. Make a sandbox profile for it that sees the webshop's folder, but
+> nothing else in my home folder, and reaches only GitHub and its model.”**
+
+The Steward shows you the profile before it saves it, and asks for the right to do so. By hand:
+**🛡 sandbox profiles…** in the menu of the Groups tab, then **Sandbox profile** in the spawn dialog.
+
+An agent keeps the sandbox that it started with, until it's started anew. The lock **🔒** on its
+row tells you what holds. Your agents can work with GitHub without having your login: see
+[Credential proxies](proxies.md).
+
+[Sandboxing](sandboxing.md) and [Network filtering](network-filtering.md) have all of it.
+
+## Before what does it ask?
+
+Each coding CLI has its own rules for when it stops and asks, for example before it runs a
+command. That's **Permission mode** or **Approval policy** in the spawn dialog. You find those that
+wait under **Stuck in a terminal** in the chat's list.
+
+With a sandbox around it you may want to be asked less: it limits what a wrong command can
+reach. In a project that's delicate, you may want to be asked more. Save what you like as a
+[spawn profile](learn/team-setup.md#2-save-a-spawn-profile), one for each kind of work.
+
+## What may it cost?
+
+**From the start,** there's no limit. **Usage** shows what each agent, group and model has used.
+
+> **You, to the Steward:**
+> **“Tell me when the webshop has used 80 dollars in a week. At 100, ask them to finish what
+> they're doing, and start nobody new.”**
+
+By hand: open **Usage**, and click **Set a limit…** under **Limits**. **＋ Monthly spend cap** and the
+others beside it are a start that you change to your own numbers.
+
+![The dialog for a new limit, with its amount and the steps: tell the operator at 50 percent, ask the agents to wrap up at 100, and stop them at 120](assets/usage-limit.png)
+
+A limit counts for everything together, or for one group. With a **usage profile** each agent
+has a budget of its own. If you have a subscription, the amount is an estimate, and you can
+set a limit on its quota instead.
+
+[Usage limits and budgets](usage-and-costs.md#usage-limits-and-budgets) has all of it.
+
+## What did they do?
+
+**Diagnostics › Audit** lists who did what, when, and what was refused.
+
+## And if you change your mind
+
+- **Stop one:** the dot on its row. **Stop a team:** the red button on the group's **Agents**
+  line. The conversations are kept, and you can start them again.
+- **Take a right away:** **Remove** or **Deny** under **Permissions…**. It holds at once.
+- **Take the lead away:** **revoke owner** in `ada`'s **⚙** menu.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups grant-owner webshop ada
+tclaude agent permissions ls ada
+tclaude agent permissions grant ada groups.create
+tclaude agent permissions deny ben self.clone
+tclaude agent sandbox-profiles ls
+tclaude usage limit add --scope group --group webshop --name weekly --period week \
+  --budget 100 --step 80:notify:operator --step 100:wrap-up --step 100:block-spawn
+```
+
+</details>
