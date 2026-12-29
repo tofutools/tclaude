@@ -151,6 +151,18 @@ func TestVibeMorph_AgentCallerCannotChangeAnUnconfinedAgentsApproval(t *testing.
 	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "may not change the approval of a")
 
+	// Not even an unsandboxed caller: Vibe takes part in no sandbox lineage
+	// until it runs under tclaude's sandbox.
+	loose := spawnMorphWorker(t, f, "crew", "loose", map[string]any{"approval": "auto", "sandbox": "off"})
+	require.NoError(t, db.AddAgentGroupOwner(g.ID, loose.ConvID, "<test>"))
+	row, err := db.LoadSession(loose.Label)
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	require.Equal(t, harness.ClaudeSandboxOff, row.HarnessBuiltinMode, "the caller really is unsandboxed")
+	rec = f.AsAgent(loose.ConvID).Morph(vibe.AgentID, map[string]any{"approval": "smart-approve", "dry_run": true})
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "may not change the approval of a")
+
 	rec = f.AsHuman().Morph(vibe.AgentID, map[string]any{"approval": "smart-approve", "dry_run": true})
 	assert.Equal(t, http.StatusOK, rec.Code, "the operator still may: %s", rec.Body.String())
 }
