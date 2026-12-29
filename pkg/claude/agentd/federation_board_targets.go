@@ -15,13 +15,14 @@ import (
 // without following links; path spelling and root identity both enter preview.
 func boardCustomRoot(path string) (boardSkillRoot, error) {
 	target := boardSkillRoot{ID: "custom", Label: "Custom directory", Kind: "custom"}
-	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
-		return target, errors.New("custom_dir must be an absolute existing directory")
-	}
 	for _, part := range strings.Split(path, string(filepath.Separator)) {
 		if part == ".." {
 			return target, errors.New("custom_dir cannot contain '..'")
 		}
+	}
+	path = chosenFolder(path)
+	if !filepath.IsAbs(path) || strings.ContainsRune(path, 0) {
+		return target, errors.New("custom_dir must be an absolute existing directory")
 	}
 	target.Path = filepath.Clean(path)
 	fd, e := unix.Open("/", unix.O_RDONLY|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)

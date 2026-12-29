@@ -281,7 +281,7 @@ func handleDashboardDeleteDirAPI(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, os.ErrPermission) {
 			status = http.StatusForbidden
 		}
-		writeJSON(w, status, directoryMutationResp{Error: "delete directory: " + err.Error()})
+		writeJSON(w, status, directoryMutationResp{Error: "delete directory: " + err.Error() + "; some of what is in it may be deleted already"})
 		return
 	}
 	writeJSON(w, http.StatusOK, directoryMutationResp{Path: path})

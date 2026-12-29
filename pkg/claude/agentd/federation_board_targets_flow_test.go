@@ -92,7 +92,7 @@ func TestDashboardBoardTargetsArchiveAndCatalog(t *testing.T) {
 	require.NoError(t, e)
 	opts["preview_token"] = preview["preview_token"]
 	require.Equal(t, 409, call("POST", base+"/import", opts).Code)
-	for _, bad := range []string{"relative", filepath.Join(custom, "missing"), custom + "/../" + filepath.Base(custom)} {
+	for _, bad := range []string{"~/../other", "relative", filepath.Join(custom, "missing"), custom + "/../" + filepath.Base(custom)} {
 		r := call("POST", base+"/preview", map[string]any{"skill_targets": []string{"custom"}, "custom_dir": bad})
 		require.Equal(t, 400, r.Code, r.Body.String())
 		require.Contains(t, r.Body.String(), "custom_dir")

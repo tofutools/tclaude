@@ -228,9 +228,12 @@ func hypotheticalSandboxProfilePlan(body sandboxProfilePlanRequest) (sandboxProf
 		// the reason the operator reads should be about the posture they chose.
 		planReason = fmt.Sprintf("%s has no outer mount plan", target.implementation)
 	}
+	// Whoever may manage sandbox profiles decides what agents can reach, so they may
+	// look at any folder here.
+	cwd := chosenFolder(strings.TrimSpace(body.Cwd))
 	response := sandboxProfilePlanResponse{
 		Source: "hypothetical",
-		Cwd:    strings.TrimSpace(body.Cwd),
+		Cwd:    cwd,
 		Target: sandboxProfilePlanTarget{
 			Implementation: string(target.implementation),
 			Harness:        target.harness.Name,
@@ -259,9 +262,6 @@ func hypotheticalSandboxProfilePlan(body sandboxProfilePlanRequest) (sandboxProf
 			runtime.GOOS, target.platform)
 		return response, nil
 	}
-	// Whoever may manage sandbox profiles decides what agents can reach, so they may
-	// look at any folder here.
-	cwd := chosenFolder(strings.TrimSpace(body.Cwd))
 	if cwd == "" {
 		return sandboxProfilePlanResponse{}, errors.New("--cwd is required for a hypothetical plan")
 	}
