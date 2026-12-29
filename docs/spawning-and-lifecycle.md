@@ -387,6 +387,8 @@ The requester is told the outcome: an agent through its inbox, the operator
 in the dashboard Messages tab, where the outcome of a linked instance's spawn
 is told too. The operator of that instance gets it as a message from here, also
 when somebody here cancels the spawn, but not once the link is gone.
+An OpenCode agent's entry stays `launching` until its server is up or has failed
+to start, and a failure is told with its reason.
 
 A spawn that holds one-time authority cannot wait and is refused even in
 queue mode: one approved by a single human `--ask-human` decision, one

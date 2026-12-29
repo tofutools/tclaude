@@ -328,7 +328,11 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 			continue
 		}
 		if change != nil {
-			results = append(results, memberResult{SrcConv: m.ConvID, Error: startFolderFailure(change).Msg})
+			reason := startFolderFailure(change).Msg
+			if change.Decide {
+				reason += "; stop the agent and wake it to decide"
+			}
+			results = append(results, memberResult{SrcConv: m.ConvID, Error: reason})
 			continue
 		}
 		// Each clone runs its source agent's durable model + effort; "" falls

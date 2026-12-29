@@ -227,6 +227,9 @@ func TestStartFolder_reincarnationAndClone(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, dashboard.Code, "%s", dashboard.Body)
 	assert.Contains(t, dashboard.Body.String(), `"decide":true`, "the dashboard's operator is asked there")
 
+	group := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/groups/crew/clone", map[string]any{})))
+	assert.Contains(t, group.Body.String(), "stop the agent and wake it to decide", "a group's clone says of each member what helps")
+
 	for _, verb := range []string{"clone", "reincarnate"} {
 		path := "/v1/agent/" + conv + "/" + verb
 		body := map[string]any{"follow_up": "go on"}

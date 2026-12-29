@@ -278,6 +278,11 @@ func kickSpawnQueue() {
 // spawnQueueRun serializes queue passes: two wakeups never launch the same head.
 var spawnQueueRun sync.Mutex
 
+// queuedRemoteRequest keeps a queued remote request and its queue entry in step:
+// handing one on and cancelling it each change both. Held briefly, unlike
+// spawnQueueRun, which a pass holds for as long as its launches take.
+var queuedRemoteRequest sync.Mutex
+
 func startSpawnQueue(stop <-chan struct{}) {
 	go func() {
 		reconcileSpawnQueue(time.Now())
@@ -889,23 +894,25 @@ func handleSpawnQueueCancel(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such queued spawn")
 		return
 	}
-	// Serialize with the launcher so a cancel never races a launch of the same entry.
-	spawnQueueRun.Lock()
-	ended, err := db.CancelSpawnQueueEntry(e.ID)
+	// The entry's state decides between a cancel and a launch of the same entry
+	// (ClaimSpawnQueueEntry), so a cancel need not wait for the queue's pass.
+	ended, err := cancelSpawnQueueEntry(e)
 	if err == nil && !ended {
 		e, err = db.GetSpawnQueueEntry(id)
 	}
-	spawnQueueRun.Unlock()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())
 		return
 	}
 	if !ended {
-		writeError(w, http.StatusConflict, "not_queued", "queued spawn #"+strconv.FormatInt(id, 10)+" already ended: "+e.State)
+		what := " is gone"
+		if e != nil && e.State == db.SpawnQueueLaunching {
+			what = " is being launched"
+		} else if e != nil {
+			what = " already ended: " + e.State
+		}
+		writeError(w, http.StatusConflict, "not_queued", "queued spawn #"+strconv.FormatInt(id, 10)+what)
 		return
-	}
-	if e.FedRequestID != 0 {
-		endQueuedFederationRequest(e.FedRequestID, "cancelled while queued for capacity")
 	}
 	if e.RequesterKind == db.SpawnRequesterPeer {
 		tellSpawnQueueMachine(e, "Queued spawn cancelled", "was cancelled here and will not launch")
@@ -913,6 +920,21 @@ func handleSpawnQueueCancel(w http.ResponseWriter, r *http.Request) {
 	slog.Info("spawn queue entry cancelled", "queue_id", id, "by", cmp.Or(short8(conv), "operator"))
 	kickSpawnQueue()
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "state": db.SpawnQueueCancelled})
+}
+
+// cancelSpawnQueueEntry cancels a waiting entry, and with it the remote request
+// it stands for. False when it no longer waits.
+func cancelSpawnQueueEntry(e *db.SpawnQueueEntry) (bool, error) {
+	if e.FedRequestID == 0 {
+		return db.CancelSpawnQueueEntry(e.ID)
+	}
+	queuedRemoteRequest.Lock()
+	defer queuedRemoteRequest.Unlock()
+	ended, err := db.CancelSpawnQueueEntry(e.ID)
+	if err == nil && ended {
+		endQueuedFederationRequest(e.FedRequestID, "cancelled while queued for capacity")
+	}
+	return ended, err
 }
 
 // auditSpawnQueueOutcome records the daemon's launch (or failed launch) of a
@@ -961,6 +983,8 @@ func auditSpawnQueueOutcome(e *db.SpawnQueueEntry, state, reason, agentID string
 // entry, not only the head, so an expired request does not hold a place.
 // True when an entry ended and the queue should be listed again.
 func settleFederationQueueEntries(entries []*db.SpawnQueueEntry) bool {
+	queuedRemoteRequest.Lock()
+	defer queuedRemoteRequest.Unlock()
 	changed := false
 	now := time.Now()
 	for _, e := range entries {
@@ -1017,6 +1041,8 @@ func promoteFederationQueueHead(e *db.SpawnQueueEntry) bool {
 	if err != nil {
 		return false
 	}
+	queuedRemoteRequest.Lock()
+	defer queuedRemoteRequest.Unlock()
 	req, err := db.GetFederationSpawnRequest(e.FedRequestID)
 	if err != nil || req == nil || req.Status != db.FedSpawnQueued {
 		// settleFederationQueueEntries ends it on the next pass.
