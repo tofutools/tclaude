@@ -15,9 +15,6 @@
   --link: #a9c7ff;
   --green: #7fe0a4;
   --string: #ffc58a;
-  --bubble: #f4f6ff;
-  --bubble-text: #101a3e;
-  --bubble-soft: #56629a;
   --mix: #ffffff; /* what a section's colour is mixed with for its tile */
   --sans: "Familjen Grotesk", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
@@ -38,9 +35,6 @@
   --link: #2450b8;
   --green: #1c7040;
   --string: #8f4300;
-  --bubble: #24346f;
-  --bubble-text: #ffffff;
-  --bubble-soft: #c3cdf0;
   --mix: #6b5a4a;
   color-scheme: light;
 }

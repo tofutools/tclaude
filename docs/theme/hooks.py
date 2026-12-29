@@ -273,12 +273,29 @@ def scrolling(table):
 
 
 def speech(quote):
-    """What one says to an agent is a quote whose first words are "You, …" in bold."""
+    """What one says to an agent is a quote whose first words are "You, …" in bold. It becomes a message as in the chat."""
     who = quote.find("p/strong")
-    if who is not None and text_of(who).startswith("You, "):
-        quote.set("class", "said")
-        who.tag = "span"
-        who.set("class", "to")
+    if who is None or not text_of(who).startswith("You, "):
+        return
+    quote.set("class", "said")
+    to = text_of(who).removeprefix("You, ").rstrip(":")
+    who.clear()
+    who.tag = "span"
+    who.set("class", "to")
+    etree.SubElement(who, "b").text = "You"
+    who[0].tail = f" {to}"
+    for words in quote.iter("strong"):  # without the quotation marks, and with its @names
+        parts = re.split(r"(@[\w-]+)", (words.text or "").removeprefix("“"))
+        words.text = parts[0]
+        for i in range(1, len(parts), 2):
+            name = etree.Element("span", {"class": "name"})
+            name.text, name.tail = parts[i], parts[i + 1]
+            words.insert(i // 2, name)
+        last = words[-1] if len(words) else None
+        if last is None:
+            words.text = words.text.removesuffix("”")
+        else:
+            last.tail = (last.tail or "").removesuffix("”")
 
 
 def scene(image, name):

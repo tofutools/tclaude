@@ -92,11 +92,15 @@ article details > :last-child { margin-bottom: 0; }
 .way.click ol p { font-size: inherit; }
 .way blockquote:not(.said) { background: var(--well); }
 
-.said { position: relative; width: fit-content; max-width: 100%; margin: 0 0 26px; padding: 17px 22px 19px; border-radius: 20px 20px 20px 5px; color: var(--bubble-text); background: var(--bubble); }
+/* What one says to an agent looks like a message in the dashboard's chat. */
+.said { position: relative; width: fit-content; min-width: min(100%, 420px); max-width: 100%; margin: 0 0 26px; padding: 14px 20px 16px 68px; border: 1px solid var(--line); border-radius: 12px; background: var(--well); }
+.said::before { content: "You"; position: absolute; top: 17px; left: 16px; width: 38px; height: 38px; border-radius: 9px; color: #1b1002; background: #e3a13a; font: 700 14px/38px var(--sans); text-align: center; }
 .said p { margin: 0; }
-.said strong { color: var(--bubble-text); font-size: 20px; font-weight: 600; line-height: 1.42; }
-.said .to { display: block; margin-bottom: 3px; color: var(--bubble-soft); font-size: 14.5px; font-weight: 600; }
-.said .copy { border-color: var(--bubble-soft); color: var(--bubble-text); background: var(--bubble); }
+.said strong { color: var(--text); font-weight: 400; }
+.said .to { display: block; margin-bottom: 2px; color: var(--soft); font-size: 14.5px; }
+.said .to b { margin-right: 4px; color: var(--strong); font-size: 16px; }
+.said .name { padding: 1px 5px; border-radius: 5px; color: var(--link); background: color-mix(in srgb, var(--link) 16%, transparent); font-weight: 600; }
+.said:has(.copy) { padding-right: 88px; }
 
 /* ---- scenes and pictures */
 
@@ -126,19 +130,18 @@ html:has(.picture-viewer[open]) { overflow: hidden; }
   pre { padding: 15px 16px; font-size: 13.5px; }
   .tabs button { flex: 1; padding: 10px 4px; }
   .way { padding: 16px 16px 18px; }
-  .said { padding: 14px 18px 16px; }
-  .said strong { font-size: 18.5px; }
+  .said { padding-left: 62px; }
+  .said::before { left: 12px; }
   .ways .said { width: auto; }
 }
 @media (hover: none) { /* nothing to point with, so the button is always there */
   .copy { opacity: 1; }
   .highlight:has(.copy) pre { padding-top: 50px; }
-  .said:has(.copy) { padding-bottom: 58px; }
-  .said .copy { top: auto; right: auto; bottom: 12px; left: 18px; }
+  .said:has(.copy) { padding-right: 18px; padding-bottom: 58px; }
+  .said .copy { top: auto; right: auto; bottom: 12px; left: 62px; }
 }
 @media print {
   .way[hidden] { height: auto; padding: 20px 26px; content-visibility: visible; }
-  .said, .said :is(strong, .to) { color: var(--strong); } /* paper has no bubble */
   .has-scenes .scene, .has-scenes .scene img { display: block; }
   .has-scenes .scene canvas { display: none; }
 }
