@@ -81,7 +81,7 @@ export function flat(places, fill) {
 // block fills a rounded one in the picture's pixels.
 export function block(x, y, width, height, radius, fill) {
   g.beginPath();
-  g.roundRect(x, y, width, height, radius);
+  if (g.roundRect) g.roundRect(x, y, width, height, radius); else g.rect(x, y, width, height); // older browsers
   g.fillStyle = fill;
   g.fill();
 }

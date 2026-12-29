@@ -2,7 +2,7 @@
 // the right. Each glides to where a step stands best. One can scroll at any time.
 
 import { $, $$, clamp, still } from './base.js';
-import { CLOSER, NIGHT, steps } from './state.js';
+import { CLOSER, NIGHT, pins, steps } from './state.js';
 
 // Where in a step it stops, as parts of its height.
 const STOPS = { 0: [0], [CLOSER]: [.12, .42, .74], [NIGHT]: [0] };
@@ -38,7 +38,7 @@ function glideTo(to, fromList = false) {
 // go goes one step on (1) or back (-1), counted from where it glides to. It answers whether there is one.
 function go(direction) {
   const from = glide ? glide.to : scrollY, near = innerHeight * .06, stops = allStops();
-  const to = direction > 0 ? stops.find((stop) => stop > from + near) : stops.findLast((stop) => stop < from - near);
+  const to = direction > 0 ? stops.find((stop) => stop > from + near) : stops.filter((stop) => stop < from - near).pop();
   if (to !== undefined) glideTo(to);
   return to !== undefined;
 }
@@ -56,6 +56,11 @@ $$('.rail a').forEach((link, i) => {
   link.setAttribute('aria-label', steps[i].dataset.name); // its text is there only while one points at the list
   link.addEventListener('click', (event) => { event.preventDefault(); glideTo(topOf(steps[i]) + steps[i].offsetHeight * stopsOf(i)[0], true); });
 });
+// With Tab one can come to a button in a step that is not in view.
+pins.forEach((pin, i) => pin.addEventListener('focusin', () => {
+  if (Number(pin.style.opacity) < .9) glideTo(topOf(steps[i]) + steps[i].offsetHeight * stopsOf(i)[0], true);
+}));
+
 const atBeginning = () => { $('#back').disabled = scrollY < innerHeight * .06; };
 addEventListener('scroll', atBeginning, { passive: true });
 atBeginning();

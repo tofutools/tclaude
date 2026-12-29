@@ -56,11 +56,11 @@ function showStop() {
   const { toRoom, toScreen } = camera;
   [1 - toRoom * 5, min(toRoom * 5 - 4, 1 - toScreen * 6), toScreen * 9 - 8].forEach((value, i) => {
     const opacity = clamp(value, 0, 1);
-    stops[i].hidden = opacity <= 0;
+    stops[i].classList.toggle('gone', opacity <= 0);
     stops[i].style.opacity = opacity;
   });
 }
-for (const stop of stops.slice(1)) stop.hidden = true;
+for (const stop of stops.slice(1)) { stop.classList.add('gone'); stop.style.opacity = 0; }
 
 // ---- the picture
 
@@ -71,7 +71,7 @@ function framed(shown) {
   const { width, height } = view, first = story.step === 0;
   let box = { x: width * (first ? .52 : .45), y: height * .15, width: width * (first ? .4 : .48), height: height * .7 };
   if (isPhone()) {
-    const text = $('.pin > *:not([hidden])', steps[story.step]);
+    const text = $('.pin > *:not(.gone)', steps[story.step]);
     space = lerp(space, clamp(text ? text.offsetTop - 96 : space, 130, height * .52), still ? 1 : .14);
     box = { x: 14, y: 72, width: width - 28, height: space };
   }

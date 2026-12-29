@@ -108,7 +108,9 @@ main { position: relative; z-index: 5; pointer-events: none; }
 .pin > .lead { max-width: 460px; margin: 26px 0 30px; font-size: 20px; line-height: 1.5; }
 .hint { position: absolute; bottom: 30px; margin: 0; font-size: 14px; }
 .stop h2 + p { margin-top: 20px; }
-.stop[hidden] { display: none; }
+/* Words that are not in view stay on the page for screen readers and the Tab key (steps.js). */
+.pin.gone > * { pointer-events: none; }
+.stop.gone { position: absolute; }
 
 .say { margin-top: 26px; padding-left: 20px; border-left: 3px solid var(--amber); color: var(--ink); font-size: 24px; font-weight: 500; line-height: 1.35; }
 .say b { display: block; margin-bottom: 10px; color: var(--soft); font: 600 12px/1 var(--sans); letter-spacing: .02em; }

@@ -156,7 +156,7 @@
   <div class="split" id="docs">
     <div><h2>What do you want to do?</h2><p>The docs begin with your question. Type it, or read the six short pages in order.</p></div>
     <div>
-      <input class="find" id="find" type="search" placeholder="Try “phone”, “cost” or “sandbox”" aria-label="Search the docs">
+      <input class="find" id="find" type="search" autocomplete="off" placeholder="Try “phone”, “cost” or “sandbox”" aria-label="Search the docs">
       <ul id="found">
       {%- for wish, name, path, words in wishes %}
         <li><a href="{{ doc(path) | url }}" data-words="{{ words }}">{{ wish }}<span>{{ name }}</span></a></li>

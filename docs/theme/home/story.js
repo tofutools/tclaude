@@ -121,7 +121,7 @@ function showWords(way) {
     else if (ahead <= 0 && i !== NIGHT) opacity = 1 - Math.max(0, -ahead - .6) * 4.5;
     if (i !== CLOSER) opacity *= wordsShown();
     pin.style.opacity = clamp(opacity, 0, 1);
-    pin.style.visibility = opacity <= 0 ? 'hidden' : 'visible';
+    pin.classList.toggle('gone', opacity <= 0);
   });
 }
 
