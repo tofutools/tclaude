@@ -16,7 +16,7 @@ test('the word stands out only where it counts, and says what it does', async (t
   for (const body of ['`@silent` is a word', '@silently', '@silent-one hi', '> thanks @silent', '- > @silent', '```\n@silent\n```', '[@silent](https://a.example)']) assert.equal(word(await show(body, { waking: 'silent' })), null, body);
   assert.equal(word(await show('thanks @silent')), null, 'an older post, in which it chose nothing');
   assert.equal(word(await show('thanks @silent', { waking: 'x|y' })), null);
-  for (const [body, n] of [['thanks @silent', 1], ['@silent a\n\n- **@silent** b', 2], ['> @silent\n\nyes, @silent', 1], ['# All done @silent', 1]]) assert.equal((await show(body, { waking: 'silent' })).querySelectorAll('.chat-waking').length, n, body);
+  for (const [body, n] of [['thanks @silent', 1], ['@silent a\n\n- **@silent** b', 2], ['> @silent\n\nyes, @silent', 1], ['> why?\nyes, done @silent', 1], ['# All done @silent', 1]]) assert.equal((await show(body, { waking: 'silent' })).querySelectorAll('.chat-waking').length, n, body);
   const root = await show('Your turn, @Only @ann, as @silent is', { waking: 'only', mentions: [ann] });
   assert.deepEqual([...root.querySelectorAll('.chat-waking')].map((one) => one.textContent), ['@Only']);
   assert.match(root.textContent, /^\s*Your turn, @Only @ann, as @silent is\s*$/);

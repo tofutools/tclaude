@@ -436,7 +436,10 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		names[confirmer.ID] = confirmer.Name
 	}
 	if !retry && body.start == nil {
-		waking, _ := agentwire.ChatWaking(body.Body)
+		var waking string
+		if body.ends == "" { // else the text is ours, with somebody's reason in it
+			waking, _ = agentwire.ChatWaking(body.Body)
+		}
 		if err := checkChatWaking(waking, c, named, len(sent.unresolved)+len(sent.absent) > 0, cmp.Or(ask.ID, confirmer.ID)); err != nil {
 			writeChatError(w, err)
 			return sent, false

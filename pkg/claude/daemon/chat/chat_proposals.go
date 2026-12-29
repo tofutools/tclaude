@@ -194,5 +194,5 @@ func chatThreadChanged(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 		}
 	}
 	c := chatChannelView(sent.channel, by)
-	writeChatThreadPosted(w, view, &chatThreadPosted{ID: sent.post.ID, Seq: sent.post.Seq, Address: c.Address, Channel: c.Name, Kind: c.Kind})
+	writeChatThreadPosted(w, view, &chatThreadPosted{ID: sent.post.ID, Seq: sent.post.Seq, Address: c.Address, Channel: c.Name, Kind: c.Kind, Waking: sent.waking})
 }

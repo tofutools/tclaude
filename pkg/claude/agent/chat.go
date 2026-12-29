@@ -181,6 +181,8 @@ type chatPost struct {
 	Asked *chatAsked `json:"question,omitempty"`
 	// WillExplain is on the answer that dismissed a question, when an explanation follows.
 	WillExplain bool `json:"will_explain,omitempty"`
+	// Waking is the word in the post that chose whom it woke: "silent", "only" or "".
+	Waking string `json:"waking,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReaction `json:"reactions,omitempty"`
 	// foldAway: print only the line of its fold.

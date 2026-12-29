@@ -60,6 +60,7 @@ type chatThread struct {
 		Address string `json:"address"`
 		Channel string `json:"channel_name"`
 		Kind    string `json:"kind"`
+		Waking  string `json:"waking,omitempty"`
 	} `json:"posted,omitempty"`
 }
 

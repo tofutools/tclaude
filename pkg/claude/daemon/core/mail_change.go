@@ -65,10 +65,13 @@ func MailTakenBackText(conv string) string {
 	return fmt.Sprintf("(Taken back by %s on %s, before it was read.)", who, time.Now().Format("2006-01-02 at 15:04"))
 }
 
-// CheckMailText refuses a new text that says something else than how the message was sent.
+// CheckMailText refuses a new text that says something else than how the message was sent. A word
+// that was in the old one already had its effect, or none.
 func CheckMailText(m *db.AgentMessage, body string) error {
 	silent := m.NudgeCancelReason == db.NudgeCancelReasonSilent || m.NudgeCancelReason == db.NudgeCancelReasonSilentTold
+	before, _ := agentwire.ChatWaking(m.Body)
 	switch word, _ := agentwire.ChatWaking(body); {
+	case word == before:
 	case word == agentwire.ChatOnly || word == agentwire.ChatSilentAndOnly:
 		return errors.New("@only has no meaning in a message, which goes to those it is written to. If it only talks about the word, put it in backticks")
 	case word == agentwire.ChatSilent && !silent:

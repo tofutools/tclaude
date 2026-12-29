@@ -10,7 +10,7 @@ import htm from 'htm';
 import { AgentsContext, agentStatus, StatusDot } from './chat-tab-agents.js';
 import { askForEmojis, createSmileys, emojiChoices, emojiQuery, emojiWritten, known } from './chat-tab-emoji-text.js';
 import { loadEditor, mountEditor, readyEditor, richOnPhone } from './chat-tab-editor.js';
-import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention, bothNames, wakingParts } from './chat-tab-model.js';
+import { channelParts, mentionParts, channelChoices, mentionChoices, nameIsWhole, nameQuery, putMention, bothNames, QUOTE, wakingParts } from './chat-tab-model.js';
 import { NamesContext } from './chat-tab-names.js';
 import { refOf, refParts, RefsContext, useFound } from './chat-tab-refs.js';
 import { latelyIn } from './chat-tab-reactions.js';
@@ -20,9 +20,6 @@ import { Textarea } from './ui-components.js';
 import { useSteady } from './use-steady.js';
 
 const html = htm.bind(h);
-
-// A line of somebody else's words.
-const QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*>/;
 
 // namesIn is where a line names somebody or a channel, and how that looks in a post.
 function namesIn(line, people, names) {

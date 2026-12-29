@@ -538,6 +538,9 @@ const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the chan
 const SILENT = { id: 'silent', name: 'silent', hint: 'wakes nobody; they read it later' };
 const ONLY = { id: 'only', name: 'only', hint: 'wakes only those you name' };
 const WORDS = new Set([EVERYBODY, SILENT, ONLY]);
+// A line of somebody else's words.
+export const QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*>/;
+
 // wakingParts splits a text at these words, which are { waking } then. Where they don't count, as in
 // code, a quote or a link, it isn't asked.
 export function wakingParts(text, word = 'silent|only') {

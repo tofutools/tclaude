@@ -9,7 +9,7 @@ import { h } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { restsOn, useHoverCard } from './chat-tab-hover.js';
-import { wakingParts } from './chat-tab-model.js';
+import { QUOTE, wakingParts } from './chat-tab-model.js';
 import { placeFor } from './chat-tab-place.js';
 import { CONTROLS } from './chat-tab-post-click.js';
 import { PlaceContext } from './chat-tab-short.js';
@@ -27,9 +27,11 @@ export function meansOf(word, direct) {
   return direct ? 'For the next turn: it wakes nobody now.' : 'Wakes nobody. Agents find this post when they next look.';
 }
 
+const inQuotes = (body) => body.split('\n').some((line) => QUOTE.test(line) && wakingParts(line).some((part) => part.waking));
+
 // wakingIn splits a text of the post at the word that chose whom it woke. In an older post, or in
-// a quote, such a word chose nothing.
-export const wakingIn = (post, text, quoted) => (!quoted && ['silent', 'only'].includes(post.waking) ? wakingParts(text, post.waking) : [text]);
+// a quote, such a word chose nothing. The author's own line right under a quote is drawn in it.
+export const wakingIn = (post, text, quoted) => (['silent', 'only'].includes(post.waking) && !(quoted && inQuotes(post.body)) ? wakingParts(text, post.waking) : [text]);
 
 export function WakingWord({ word, post }) {
   const { direct } = useContext(PlaceContext);

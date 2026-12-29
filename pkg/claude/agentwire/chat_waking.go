@@ -20,7 +20,7 @@ const (
 var (
 	chatWakingPattern = regexp.MustCompile(`(?i)@(` + ChatSilent + `|` + ChatOnly + `)`)
 	// Somebody else's words, and an address with what it is called.
-	chatNotSaidPattern = regexp.MustCompile(`(?m)^[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*>.*$|\[[^\[\]\n]*\]\([^()\s]*\)|[A-Za-z][A-Za-z0-9+.-]*://\S+`)
+	chatNotSaidPattern = regexp.MustCompile(`(?m)^[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])[ \t]+)*>.*$|\[[^\[\]\n]*\](?:\((?:[^()\n]|\([^()\n]*\))*\)|\[[^\[\]\n]*\])|[A-Za-z][A-Za-z0-9+.-]*://\S+`)
 )
 
 // ChatNameBegins reports whether a name can begin with an "@" behind this text.
@@ -30,22 +30,25 @@ func ChatNameBegins(before string) bool {
 }
 
 // ChatWaking returns the word in the post that chooses whom it wakes, "" for none, and the post
-// with that word blanked, as it names nobody. It counts where a name does, but not in a quote or a
-// link.
+// without these words, as they name nobody: with blanks for them. A word counts where a name does,
+// but not in a quote or a link.
 func ChatWaking(body string) (word, rest string) {
 	if !chatWakingPattern.MatchString(body) {
 		return "", body
 	}
-	said := chatNotSaidPattern.ReplaceAllStringFunc(ChatWithoutCode(body), func(not string) string { return strings.Repeat("`", len(not)) })
+	text := ChatWithoutCode(body)
+	said := chatNotSaidPattern.ReplaceAllStringFunc(text, func(not string) string { return strings.Repeat("`", len(not)) })
 	out := []byte(body)
-	for _, at := range chatWakingPattern.FindAllStringSubmatchIndex(said, -1) {
-		one := strings.ToLower(said[at[2]:at[3]])
-		if one != ChatSilent && one != ChatOnly || !ChatNameBegins(said[:at[0]]) || !ChatNameEnds(said[at[1]:]) {
+	for _, at := range chatWakingPattern.FindAllStringSubmatchIndex(text, -1) {
+		one := strings.ToLower(text[at[2]:at[3]])
+		if one != ChatSilent && one != ChatOnly || !ChatNameBegins(text[:at[0]]) || !ChatNameEnds(text[at[1]:]) {
 			continue
 		}
-		if word == "" {
+		switch {
+		case said[at[0]] != '@':
+		case word == "":
 			word = one
-		} else if word != one {
+		case word != one:
 			word = ChatSilentAndOnly
 		}
 		for i := at[0]; i < at[1]; i++ {

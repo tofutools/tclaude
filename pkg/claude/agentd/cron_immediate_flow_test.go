@@ -423,3 +423,19 @@ func TestDashboardCronDelete_WaitsForAuthorizedScheduledDelivery(t *testing.T) {
 	assert.Equal(t, 1, msgRowCount(t, target),
 		"delivery that won authority finishes before delete returns")
 }
+
+// A word that chooses whom a post wakes is only text in a scheduled message.
+func TestCron_WakingWordsAreText(t *testing.T) {
+	f := newFlow(t)
+	const target = "ciwo-aaaa-bbbb-cccc-000000000001"
+	f.HaveConvWithTitle(target, "word-reader")
+	for i, body := range []string{"say what @silent does", "tell @only the owner"} {
+		createCronAsHuman(t, f, map[string]any{"target": target, "interval": "30s", "body": body, "run_immediately": true})
+		rows, err := db.ListAgentMessagesForConv(target, 10)
+		require.NoError(t, err)
+		require.Len(t, rows, i+1)
+		for _, m := range rows {
+			assert.Empty(t, m.NudgeCancelReason, m.Body)
+		}
+	}
+}

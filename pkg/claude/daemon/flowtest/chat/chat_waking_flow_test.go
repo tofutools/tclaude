@@ -38,9 +38,9 @@ func TestChatWaking_Thread(t *testing.T) {
 	}
 	out, _, rc := h.Cli(flowtest.ChatBob, "unread")
 	assert.Zero(t, rc)
-	assert.Contains(t, out, "10 new", "all of them are new for whoever was not woken")
+	assert.Contains(t, out, "11 new", "all of them are new for whoever was not woken")
 
-	out, _, rc = h.Cli(flowtest.ChatCat, "message", "ch:alpha", "--force", "--thread", root.ID, "@silent bye")
+	out, _, rc = h.Cli(flowtest.ChatCat, "message", "ch:alpha", "--force", "--thread", root.ID, "well, bye @silent")
 	assert.Zero(t, rc)
 	assert.Contains(t, out, "It wakes nobody")
 	assert.NotContains(t, out, "@silent names nobody")
@@ -144,4 +144,36 @@ func TestChatWaking_IsKept(t *testing.T) {
 	out, _, rc := h.Cli(flowtest.ChatCat, "history", "ch:alpha", "--json")
 	assert.Zero(t, rc)
 	assert.Contains(t, out, `"waking": "silent"`)
+}
+
+// Scenario: the operator's reason for dismissing a question has such a word in it. The post around
+// it is not theirs, so the word does nothing: whoever asked is told.
+func TestChatWaking_NotInAReason(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	for _, why := range []string{"that is what @silent is for", "use @only there"} {
+		q := h.Send(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha", "body": "May I?", "ask": "operator"})
+		before := len(flowtest.InboxOf(t, flowtest.ChatAnn))
+		require.Equal(t, http.StatusOK, h.EndQuestion("", q.ID, map[string]any{"end": true, "why": why}), why)
+		assert.Greater(t, len(flowtest.InboxOf(t, flowtest.ChatAnn)), before, why)
+	}
+}
+
+// Scenario: whoever marks a thread done hears what the word in their text did.
+func TestChatWaking_Done(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root := h.Send(flowtest.ChatAnn, map[string]any{"channel": "ch:alpha", "body": "paint it"})
+	out, errs, rc := h.Cli(flowtest.ChatAnn, "done", root.ID, "All painted, @silent")
+	require.Zero(t, rc, errs)
+	assert.Contains(t, out, "It wakes nobody")
+}
+
+// Scenario: an agent corrects a message that nobody read yet. The word in it is no new one.
+func TestChatWaking_StaysInAnEdit(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	p := h.Send(flowtest.ChatAnn, map[string]any{"channel": "dm:bob", "body": "I am dnoe, @silent"})
+	edit := func(body string) int {
+		return h.Call(flowtest.ChatAnn, http.MethodPatch, "/v1/chat/posts", map[string]any{"post": p.ID, "body": body}).Code
+	}
+	assert.Equal(t, http.StatusOK, edit("I am done, @silent"))
+	assert.Equal(t, http.StatusBadRequest, edit("I am done, @only"))
 }
