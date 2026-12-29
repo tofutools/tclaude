@@ -143,7 +143,7 @@ func expandPiHome(dir string) (string, error) {
 // subdirectory by default and flat under a custom session dir; both are
 // searched. An id carrying glob or path syntax never matches.
 func piFindSessionFile(sessionsDir, id string) string {
-	if id == "" || sessionsDir == "" || strings.ContainsAny(id, `*?[]\/`) {
+	if !filepath.IsLocal(id) || sessionsDir == "" || strings.ContainsAny(id, `*?[]\/`) {
 		return ""
 	}
 	var matches []string

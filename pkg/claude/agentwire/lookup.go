@@ -394,8 +394,11 @@ func FreshConvRowAt(convID, cwd string) *db.ConvIndexRow {
 	if projectPath == "" {
 		return nil
 	}
-	jsonlPath := filepath.Join(projectPath, convID+".jsonl")
-	conv.FollowAndUpsertFile(jsonlPath)
+	name := convID + ".jsonl"
+	if !filepath.IsLocal(name) {
+		return nil
+	}
+	conv.FollowAndUpsertFile(filepath.Join(projectPath, name))
 	return FreshConvRow(convID)
 }
 

@@ -1405,18 +1405,9 @@ func parseTemplateRef(ref string) (string, string, error) {
 	return id, hashRef, nil
 }
 
-func isHexSHA256(value string) bool {
-	if len(value) != 64 {
-		return false
-	}
-	for _, ch := range value {
-		if (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') {
-			continue
-		}
-		return false
-	}
-	return true
-}
+var sha256Form = regexp.MustCompile(`^[0-9a-f]{64}$`)
+
+func isHexSHA256(value string) bool { return sha256Form.MatchString(value) }
 
 func fileModTime(path string) time.Time {
 	info, err := os.Stat(path)

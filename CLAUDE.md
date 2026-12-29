@@ -52,6 +52,8 @@ Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
   charset and length gates.
 - A folder that somebody chooses goes through `chosenFolder`, a repository through
   `repogit.Find`: CodeQL knows them (`.github/codeql/extensions`).
+- Check an id or a file name with a regexp or `filepath.IsLocal`, or open it
+  through `os.Root`: CodeQL doesn't see a check written by hand.
 - Platform code uses build tags (`_linux.go`, `_darwin.go`, `_unix.go`).
 
 ## Tests

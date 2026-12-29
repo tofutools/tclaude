@@ -186,6 +186,17 @@ func TestBuildEnvExports_StripsOperatorToken(t *testing.T) {
 	assert.NotContains(t, result, "operator-secret")
 }
 
+// A conversation's id becomes a file name, so its form is checked to the letter.
+func TestIsValidUUIDForm(t *testing.T) {
+	testutil.FixedForm(t, IsValidUUID, "0123abcd-ABCD-4ef0-89EF-0123456789af", func(i int) string {
+		switch i {
+		case 8, 13, 18, 23:
+			return "-"
+		}
+		return "0123456789abcdefABCDEF"
+	})
+}
+
 func TestIsValidUUID(t *testing.T) {
 	valid := []string{
 		"2567b392-357b-4d6c-9a59-74fd23424cda",
