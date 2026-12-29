@@ -678,12 +678,17 @@ func handleUsageAgentAdjust(w http.ResponseWriter, r *http.Request) {
 	// request changes nothing.
 	var extKey string
 	if body.ExtraBudget != nil {
-		if extra := *body.ExtraBudget; extra < 0 || extra > 1e6 || extra != extra {
-			writeError(w, http.StatusBadRequest, "invalid_extension", "extra_budget must be between 0 and 1000000")
+		var metric usagerules.Metric
+		if extKey, metric, err = canonicalUsageRuleKey(body.RuleKey); err != nil {
+			writeError(w, http.StatusBadRequest, "invalid_extension", err.Error())
 			return
 		}
-		if extKey, err = canonicalUsageRuleKey(body.RuleKey); err != nil {
-			writeError(w, http.StatusBadRequest, "invalid_extension", err.Error())
+		maxExtra := 1e6
+		if metric == usagerules.MetricTotalTokens {
+			maxExtra = 1e12
+		}
+		if extra := *body.ExtraBudget; extra < 0 || extra > maxExtra || extra != extra {
+			writeError(w, http.StatusBadRequest, "invalid_extension", fmt.Sprintf("extra_budget must be between 0 and %.0f", maxExtra))
 			return
 		}
 	} else if body.RuleKey != "" {
@@ -740,27 +745,28 @@ func handleUsageAgentAdjust(w http.ResponseWriter, r *http.Request) {
 }
 
 // canonicalUsageRuleKey checks that "profile:<id-or-name>:<rule>" names an
-// existing rule of an existing usage profile and returns the engine's key,
-// so an extension can never be stored under a key nothing reads.
-func canonicalUsageRuleKey(key string) (string, error) {
+// existing rule of an existing usage profile and returns the engine's key and
+// the rule's metric, so an extension can never be stored under a key nothing
+// reads.
+func canonicalUsageRuleKey(key string) (string, usagerules.Metric, error) {
 	rest, ok := strings.CutPrefix(strings.TrimSpace(key), "profile:")
 	ref, ruleName, ok2 := strings.Cut(rest, ":")
 	if !ok || !ok2 || ref == "" || ruleName == "" {
-		return "", errors.New(`rule_key must look like "profile:<profile>:<rule>" (see the rule_key values in 'tclaude usage rules --json')`)
+		return "", "", errors.New(`rule_key must look like "profile:<profile>:<rule>" (see the rule_key values in 'tclaude usage rules --json')`)
 	}
 	p, err := resolveUsageProfileRef(ref)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if p == nil {
-		return "", fmt.Errorf("no usage profile %q", ref)
+		return "", "", fmt.Errorf("no usage profile %q", ref)
 	}
 	for _, r := range p.Rules {
 		if strings.EqualFold(r.Name, ruleName) {
-			return usageProfileRuleKey(p.ID, r.Name), nil
+			return usageProfileRuleKey(p.ID, r.Name), r.Metric, nil
 		}
 	}
-	return "", fmt.Errorf("usage profile %q has no rule %q", p.Name, ruleName)
+	return "", "", fmt.Errorf("usage profile %q has no rule %q", p.Name, ruleName)
 }
 
 // resolveSpawnUsageProfiles validates a spawn's explicit usage profiles

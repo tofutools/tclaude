@@ -3,6 +3,7 @@ import htm from 'htm';
 import { Button } from './ui-components.js';
 import { openUsageRulesManager } from './modal-usage-rules.js';
 import { fmtExactUSD } from './costs-model.js';
+import { fmtAmount } from './usage-rules-model.js';
 
 const html = htm.bind(h);
 
@@ -16,7 +17,9 @@ const ACTION_TEXT = {
 const PERIOD_TEXT = { day: 'today', week: 'this week', month: 'this month', window: 'this window' };
 
 function amount(limit, value) {
-  return limit.metric === 'window_pct' ? `${Math.round(value)}%` : fmtExactUSD(value);
+  if (limit.metric === 'window_pct') return `${Math.round(value)}%`;
+  if (limit.metric === 'total_tokens') return fmtAmount(limit.metric, value);
+  return fmtExactUSD(value);
 }
 
 function limitLabel(limit) {
@@ -43,7 +46,7 @@ export function SpendLimitBanner({ state }) {
       `${limitLabel(limit)}: ${amount(limit, limit.value)} / ${amount(limit, limit.budget)} ${PERIOD_TEXT[limit.period] || ''} (${Math.round(limit.pct)}%, ${ACTION_TEXT[limit.reached] || limit.reached})`),
     ...controls.map(c => `${c.peer_label}'s fleet limit "${c.rule_name}" (${Math.round(c.pct)}%) ${[c.block ? 'blocks spawns' : '', c.stop ? 'stops agents' : ''].filter(Boolean).join(' and ')} here`),
   ].join(' · ');
-  const estimates = crossed.some(limit => limit.metric !== 'window_pct');
+  const estimates = crossed.some(limit => limit.metric !== 'window_pct' && limit.metric !== 'total_tokens');
   const fleetOnly = !globalThis.__tclaudeRemoteNode?.id && !crossed.some(limit => limit.scope !== 'fleet');
   return html`<div class=${`spend-limit-banner${over ? ' over-limit' : ''}`} role="status">
     ${text}.${estimates ? ' Cost-ledger estimates may differ from charges.' : ''}

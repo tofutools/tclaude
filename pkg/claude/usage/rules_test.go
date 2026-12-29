@@ -55,3 +55,23 @@ func TestRenderRulesAndSelf(t *testing.T) {
 	require.Contains(t, out.String(), "Usage profiles: default (from the group layer)")
 	require.Contains(t, out.String(), "global monthly: $260.00 / $500.00 (52%)")
 }
+
+func TestRenderRulesFormatsTokenBudgets(t *testing.T) {
+	overview := map[string]any{
+		"limits": []any{map[string]any{"id": 2, "scope": "global", "enabled": true, "rule": map[string]any{
+			"name": "daily tokens", "metric": "total_tokens", "period": "day", "budget": 10_000_000,
+			"steps": []any{map[string]any{"at": 80, "action": "notify", "notify": []string{"operator"}}}}}},
+		"profiles":    []any{},
+		"assignments": []any{},
+		"statuses": []any{
+			map[string]any{"rule_key": "limit:2", "scope": "global", "name": "daily tokens", "metric": "total_tokens", "value": 8_500_000, "budget": 10_000_000, "pct": 85, "reached": "notify"},
+		},
+	}
+	raw, err := json.Marshal(overview)
+	require.NoError(t, err)
+	var out bytes.Buffer
+	require.NoError(t, renderRules(raw, &out))
+	text := out.String()
+	require.Contains(t, text, `#2 global "daily tokens" total_tokens day 10M tokens: 80:notify:operator`)
+	require.Contains(t, text, "now 8.5M tokens / 10M tokens (85%)")
+}

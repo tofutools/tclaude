@@ -6,6 +6,7 @@ export const METRICS = Object.freeze([
   { id: 'total_usd', label: 'Cost (API or what-if)', hint: 'The Costs view figure: recorded API spend, else the subscription-equivalent estimate' },
   { id: 'real_usd', label: 'API spend only', hint: 'Recorded pay-as-you-go spend; subscription usage counts nothing' },
   { id: 'whatif_usd', label: 'What-if only', hint: 'The subscription-equivalent estimate only' },
+  { id: 'total_tokens', label: 'Tokens (in + out)', hint: 'Recorded input and output tokens; stays right when a provider price table is wrong' },
   { id: 'window_pct', label: 'Quota window %', hint: 'A provider account quota window; global limits only' },
 ]);
 
@@ -156,8 +157,20 @@ export function draftToRule(draft, scope) {
   return rule;
 }
 
+function fmtTokens(value) {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return '0 tokens';
+  const abs = Math.abs(n);
+  const trim = (scaled, prec, suffix) => `${scaled.toFixed(prec).replace(/\.?0+$/, '')}${suffix} tokens`;
+  if (abs >= 1e9) return trim(n / 1e9, 2, 'B');
+  if (abs >= 1e6) return trim(n / 1e6, 2, 'M');
+  if (abs >= 1e3) return trim(n / 1e3, 1, 'k');
+  return `${Math.round(n)} tokens`;
+}
+
 export function fmtAmount(metric, value) {
   if (metric === 'window_pct') return `${Math.round(value ?? 0)}%`;
+  if (metric === 'total_tokens') return fmtTokens(value);
   const n = Number(value ?? 0);
   return `$${n >= 100 ? n.toFixed(0) : n.toFixed(2)}`;
 }

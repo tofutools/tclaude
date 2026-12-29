@@ -456,14 +456,20 @@ func (p *PiSim) Reply(text string) error {
 // percent is of the model's window; costUSD under a subscription login is
 // what-if.
 func (p *PiSim) Measure(tokens, window int64, costUSD float64, subscription bool) {
+	p.MeasureSpend(tokens, window, tokens, 0, 1, costUSD, subscription)
+}
+
+// MeasureSpend sets distinct context occupancy and cumulative session spend
+// (input_tokens, output_tokens, calls, cost_usd) for subsequent hook payloads.
+func (p *PiSim) MeasureSpend(contextTokens, window, inputTokens, outputTokens, calls int64, costUSD float64, subscription bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.measured = map[string]any{
 		"tclaude_context": map[string]any{
-			"tokens": tokens, "context_window": window, "percent": float64(tokens) / float64(window) * 100,
+			"tokens": contextTokens, "context_window": window, "percent": float64(contextTokens) / float64(window) * 100,
 		},
 		"tclaude_usage": map[string]any{
-			"input_tokens": tokens, "output_tokens": 0, "cost_usd": costUSD, "calls": 1, "subscription": subscription,
+			"input_tokens": inputTokens, "output_tokens": outputTokens, "cost_usd": costUSD, "calls": calls, "subscription": subscription,
 		},
 	}
 }

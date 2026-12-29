@@ -31,7 +31,7 @@ function MemberRows({ status }) {
     <tbody>${(status.members || []).map((m) => html`<tr key=${m.node} class=${m.counted ? '' : 'muted'} data-fleet-member=${m.node}>
       <td>${m.label}</td>
       <td>${MEMBER_STATES[m.state] || m.state}</td>
-      <td class="num">${m.counted || m.value ? money(m.value) : '—'}</td>
+      <td class="num">${m.counted || m.value ? fmtAmount(status.metric, m.value) : '—'}</td>
       <td title=${m.enforce === 'not_granted' ? 'It has not granted you usage-rules.enforce: steps there only alert you' : ''}>${ENFORCE_STATES[m.enforce] || ''}${m.send_error ? html` <span class="usage-fleet-err" title=${m.send_error}>⚠ not delivered</span>` : ''}${m.applied?.block ? ' · blocking spawns' : ''}${m.applied?.stop ? ' · holding stopped' : ''}</td>
     </tr>`)}</tbody>
   </table>`;
@@ -42,7 +42,7 @@ function FleetBar({ status }) {
   const pct = Math.max(0, status.pct || 0);
   return html`<span class=${`usage-rule-reading ${barTone(status)}`}>
     <span class="usage-rule-bar"><span class="usage-rule-bar-fill" style=${`width:${Math.min(100, pct)}%`}></span></span>
-    <span class="usage-rule-figure">${money(status.value)} / ${money(status.budget)} · ${Math.round(pct)}% · ${status.counted} node${status.counted === 1 ? '' : 's'} counted</span>
+    <span class="usage-rule-figure">${fmtAmount(status.metric, status.value)} / ${fmtAmount(status.metric, status.budget)} · ${Math.round(pct)}% · ${status.counted} node${status.counted === 1 ? '' : 's'} counted</span>
     ${status.reached ? html`<span class="usage-rule-reached">${status.reached.replace('_', ' ')}</span>` : null}
   </span>`;
 }

@@ -2169,7 +2169,7 @@ CREATE TABLE "session_cost_daily" (
 				virtual_cost_usd REAL NOT NULL DEFAULT 0,
 				model            TEXT NOT NULL DEFAULT '',
 				agent_id         TEXT NOT NULL DEFAULT '',
-				harness          TEXT NOT NULL DEFAULT 'claude',
+				harness          TEXT NOT NULL DEFAULT 'claude', input_tokens INTEGER NOT NULL DEFAULT 0, output_tokens INTEGER NOT NULL DEFAULT 0, calls INTEGER NOT NULL DEFAULT 0,
 				PRIMARY KEY (session_id, conv_id, day)
 			) STRICT;
 
@@ -2189,11 +2189,12 @@ CREATE TRIGGER cost_opening_stale_delete AFTER DELETE ON session_cost_daily
 			BEGIN UPDATE cost_opening_meta SET stale = 1; END;
 
 CREATE TRIGGER cost_opening_stale_update AFTER UPDATE ON session_cost_daily
-			WHEN (OLD.day < (SELECT day FROM cost_opening_meta) OR NEW.day < (SELECT day FROM cost_opening_meta))
-			 AND (OLD.session_id IS NOT NEW.session_id OR OLD.conv_id IS NOT NEW.conv_id OR OLD.day IS NOT NEW.day
-			  OR OLD.cost_usd IS NOT NEW.cost_usd OR OLD.virtual_cost_usd IS NOT NEW.virtual_cost_usd
-			  OR OLD.updated_at IS NOT NEW.updated_at OR OLD.model IS NOT NEW.model OR OLD.harness IS NOT NEW.harness)
-			BEGIN UPDATE cost_opening_meta SET stale = 1; END;
+				WHEN (OLD.day < (SELECT day FROM cost_opening_meta) OR NEW.day < (SELECT day FROM cost_opening_meta))
+				 AND (OLD.session_id IS NOT NEW.session_id OR OLD.conv_id IS NOT NEW.conv_id OR OLD.day IS NOT NEW.day
+				  OR OLD.cost_usd IS NOT NEW.cost_usd OR OLD.virtual_cost_usd IS NOT NEW.virtual_cost_usd
+				  OR OLD.input_tokens IS NOT NEW.input_tokens OR OLD.output_tokens IS NOT NEW.output_tokens OR OLD.calls IS NOT NEW.calls
+				  OR OLD.updated_at IS NOT NEW.updated_at OR OLD.model IS NOT NEW.model OR OLD.harness IS NOT NEW.harness)
+				BEGIN UPDATE cost_opening_meta SET stale = 1; END;
 
 CREATE TABLE agent_retained_group_permissions (
 			agent_id    TEXT NOT NULL,

@@ -39,6 +39,13 @@ test('usage rule drafts round-trip and catch what the form can see', async (t) =
   assert.equal(windowRule.budget, 100);
   assert.throws(() => model.draftToRule({ ...draft, metric: 'window_pct' }, 'group'), /global limit/);
   assert.equal(model.metricsFor('group').some((m) => m.id === 'window_pct'), false);
+  assert.equal(model.metricsFor('group').some((m) => m.id === 'total_tokens'), true);
+  assert.equal(model.fmtAmount('total_tokens', 10_000_000), '10M tokens');
+  assert.equal(model.fmtAmount('total_tokens', 12_500), '12.5k tokens');
+  const tokenRule = model.draftToRule({ ...model.blankRule('agent'), name: 'Daily tokens', metric: 'total_tokens', period: 'day', budget: '10000000' }, 'agent');
+  assert.equal(tokenRule.metric, 'total_tokens');
+  assert.equal(tokenRule.budget, 10_000_000);
+  assert.match(model.ruleSummary(tokenRule), /^10M tokens per day · Tokens \(in \+ out\)/);
   assert.equal(model.periodsFor('global').some((p) => p.id === 'lifetime'), false);
   assert.equal(model.actionsFor('agent').some((a) => a.id === 'block_spawn'), false);
   assert.match(model.ruleSummary(MONTHLY), /^\$500 per month · Cost \(API or what-if\) — 50% notify operator, 100% wrap up$/);

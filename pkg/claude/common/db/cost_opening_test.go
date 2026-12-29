@@ -35,14 +35,27 @@ func seedRandomCostLedger(t *testing.T, d *sql.DB, seed uint64, days int) {
 		harness := ""
 		if s%7 == 6 {
 			harness = "codex"
+		} else if s%7 == 5 {
+			harness = "pi"
 		}
+		var inTok, outTok, calls int64
 		for n := rng.IntN(days / 2); n < days; n += 1 + rng.IntN(6) {
 			cost += rng.Float64() * 4
+			if harness == "pi" {
+				inTok += int64(1000 + rng.IntN(50000))
+				outTok += int64(10 + rng.IntN(1000))
+				calls += int64(1 + rng.IntN(5))
+			}
 			switch rng.IntN(6) {
 			case 0:
 				conv = fmt.Sprintf("conv-%02d", rng.IntN(14))
 			case 1:
 				cost = rng.Float64() // A fresh process counter.
+				if harness == "pi" {
+					inTok = int64(100 + rng.IntN(5000))
+					outTok = int64(1 + rng.IntN(100))
+					calls = 1
+				}
 			}
 			rowConv := conv
 			if s%10 == 9 {
@@ -57,10 +70,13 @@ func seedRandomCostLedger(t *testing.T, d *sql.DB, seed uint64, days int) {
 					realCost, virtual = 0, cost
 				}
 			}
+			if harness == "pi" && n%3 == 0 {
+				realCost, virtual = 0, 0
+			}
 			_, err := d.Exec(`INSERT OR REPLACE INTO session_cost_daily
-				(session_id, day, conv_id, cost_usd, virtual_cost_usd, updated_at, model, harness)
-				VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				session, costTestDay(n), rowConv, realCost, virtual,
+				(session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, updated_at, model, harness)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				session, costTestDay(n), rowConv, realCost, virtual, inTok, outTok, calls,
 				int64(n+1)*int64(time.Hour)+int64(s), fmt.Sprintf("model-%d", s%3), harness)
 			require.NoError(t, err)
 		}
@@ -87,11 +103,22 @@ func keepCostRows(rows []CostDailyRow, keep func(*CostDailyRow) bool) []CostDail
 	return out
 }
 
+func tokenDeltasIn(deltas []TokenDelta, from, to string) []TokenDelta {
+	out := []TokenDelta{}
+	for _, delta := range deltas {
+		if delta.Day >= from && (to == "" || delta.Day <= to) {
+			out = append(out, delta)
+		}
+	}
+	return out
+}
+
 func assertCostWindowMatchesFullWalk(t *testing.T, all, rows []CostDailyRow, from, to string) {
 	t.Helper()
 	assert.Equal(t, costDeltasIn(MixedCostDeltas(all), from, to), costDeltasIn(MixedCostDeltas(rows), from, to), "mixed from %s to %q", from, to)
 	assert.Equal(t, costDeltasIn(CostDeltas(all, false), from, to), costDeltasIn(CostDeltas(rows, false), from, to), "real from %s to %q", from, to)
 	assert.Equal(t, costDeltasIn(CostDeltas(all, true), from, to), costDeltasIn(CostDeltas(rows, true), from, to), "what-if from %s to %q", from, to)
+	assert.Equal(t, tokenDeltasIn(TokenDeltas(all), from, to), tokenDeltasIn(TokenDeltas(rows), from, to), "tokens from %s to %q", from, to)
 }
 
 // The randomized comparison against the full read: for every window start on
@@ -164,7 +191,7 @@ func TestCostLedgerWindow_ReadsNoOlderRows(t *testing.T) {
 		assert.True(t, hasReal, label)
 	}
 	check("as stored")
-	_, err = d.Exec(`UPDATE session_cost_daily SET cost_usd = 99999, virtual_cost_usd = 99999, model = 'poison' WHERE day < ?`, opening)
+	_, err = d.Exec(`UPDATE session_cost_daily SET cost_usd = 99999, virtual_cost_usd = 99999, input_tokens = 99999999, output_tokens = 99999999, calls = 9999, model = 'poison' WHERE day < ?`, opening)
 	require.NoError(t, err)
 	check("older rows poisoned")
 	_, err = d.Exec(`DELETE FROM session_cost_daily WHERE day < ?`, opening)
@@ -211,6 +238,7 @@ func TestCostOpening_OlderRowChangesFallBack(t *testing.T) {
 	opening := costTestDay(openingAt)
 	for name, change := range map[string]string{
 		"update":   `UPDATE session_cost_daily SET cost_usd = cost_usd + 5 WHERE rowid = (SELECT rowid FROM session_cost_daily WHERE day < ? AND cost_usd > 0 LIMIT 1)`,
+		"tokens":   `UPDATE session_cost_daily SET input_tokens = input_tokens + 5000 WHERE rowid = (SELECT rowid FROM session_cost_daily WHERE day < ? LIMIT 1)`,
 		"delete":   `DELETE FROM session_cost_daily WHERE rowid = (SELECT rowid FROM session_cost_daily WHERE day < ? LIMIT 1)`,
 		"insert":   `INSERT INTO session_cost_daily (session_id, day, conv_id, cost_usd) VALUES ('late', date(?, '-1 day'), 'conv-00', 77)`,
 		"reattrib": `UPDATE session_cost_daily SET conv_id = 'conv-99' WHERE rowid = (SELECT rowid FROM session_cost_daily WHERE day < ? AND conv_id <> '' LIMIT 1)`,

@@ -33,6 +33,9 @@ const (
 	MetricRealUSD Metric = "real_usd"
 	// MetricWhatIfUSD is the subscription-equivalent estimate only.
 	MetricWhatIfUSD Metric = "whatif_usd"
+	// MetricTotalTokens is recorded input + output tokens, independent of
+	// provider price catalogs.
+	MetricTotalTokens Metric = "total_tokens"
 	// MetricWindowPct is a provider's account-wide quota window (5h / 7d).
 	// It cannot be attributed to an agent, so only global limits accept it.
 	MetricWindowPct Metric = "window_pct"
@@ -163,7 +166,7 @@ func (r Rule) Validate(scope Scope) error {
 		return errors.New("rule name must be 1-64 letters, digits, spaces, '_', '.' or '-'")
 	}
 	switch r.Metric {
-	case MetricTotalUSD, MetricRealUSD, MetricWhatIfUSD:
+	case MetricTotalUSD, MetricRealUSD, MetricWhatIfUSD, MetricTotalTokens:
 		if !finite(r.Budget) || r.Budget <= 0 {
 			return fmt.Errorf("rule %q: budget must be a positive amount", r.Name)
 		}
@@ -339,6 +342,40 @@ func Due(r Rule, pct float64, now time.Time, baseFired func(stepKey string) (tim
 
 // MaxRulesPerProfile bounds a usage profile.
 const MaxRulesPerProfile = 16
+
+// FormatAmount formats a value or budget in the unit of metric.
+func FormatAmount(m Metric, v float64) string {
+	switch m {
+	case MetricWindowPct:
+		return fmt.Sprintf("%.0f%%", v)
+	case MetricTotalTokens:
+		return formatTokens(v)
+	default:
+		return fmt.Sprintf("$%.2f", v)
+	}
+}
+
+func formatTokens(v float64) string {
+	if !finite(v) {
+		return "0 tokens"
+	}
+	abs := math.Abs(v)
+	trim := func(scaled float64, prec int, suffix string) string {
+		s := strconv.FormatFloat(scaled, 'f', prec, 64)
+		s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+		return s + suffix + " tokens"
+	}
+	switch {
+	case abs >= 1e9:
+		return trim(v/1e9, 2, "B")
+	case abs >= 1e6:
+		return trim(v/1e6, 2, "M")
+	case abs >= 1e3:
+		return trim(v/1e3, 1, "k")
+	default:
+		return fmt.Sprintf("%.0f tokens", v)
+	}
+}
 
 // ValidateProfileRules normalizes and validates a usage profile's rules: each
 // must be a valid agent rule and names must be unique, because a firing is

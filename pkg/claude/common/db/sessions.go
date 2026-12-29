@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -2442,8 +2443,40 @@ func UpdateSessionEffortForGeneration(
 // the last pre-clear cost therefore lingers until the new conversation
 // accrues its first nonzero cost, which is benign for a display-only
 // field (and arguably right: the money was still spent).
-func UpdateSessionCost(sessionID string, costUSD float64) error {
-	if costUSD <= 0 {
+// SessionSpend is one cumulative spend report from a session: USD cost (real
+// or subscription what-if) and/or cumulative token and call counts. Non-positive
+// fields are ignored; when every field is non-positive the write is a no-op.
+type SessionSpend struct {
+	CostUSD      float64
+	Virtual      bool
+	InputTokens  int64
+	OutputTokens int64
+	Calls        int64
+}
+
+// UpdateSessionSpend stores a session's cumulative spend (cost and/or token
+// and call counts) onto the live sessions row (when CostUSD > 0) and today's
+// monotonic session_cost_daily snapshot in one transaction.
+//
+// When CostUSD > 0 and !Virtual, real API spend clears any stale virtual cost
+// on the same conversation (matching UpdateSessionCost). When CostUSD == 0 and
+// only token/call counts are positive (for example a provider whose price
+// catalog prices tokens at zero), the daily row still records the token and
+// call counts without modifying the sessions row's cost columns.
+func UpdateSessionSpend(sessionID string, spend SessionSpend) error {
+	if !(spend.CostUSD > 0) || math.IsInf(spend.CostUSD, 0) {
+		spend.CostUSD = 0
+	}
+	if spend.InputTokens < 0 {
+		spend.InputTokens = 0
+	}
+	if spend.OutputTokens < 0 {
+		spend.OutputTokens = 0
+	}
+	if spend.Calls < 0 {
+		spend.Calls = 0
+	}
+	if spend.CostUSD == 0 && spend.InputTokens == 0 && spend.OutputTokens == 0 && spend.Calls == 0 {
 		return nil
 	}
 	db, err := Open()
@@ -2466,82 +2499,86 @@ func UpdateSessionCost(sessionID string, costUSD float64) error {
 		}
 		return err
 	}
-	if convID != "" {
-		if _, err := tx.Exec(`UPDATE sessions SET virtual_cost_usd = 0 WHERE conv_id = ?`, convID); err != nil {
-			return err
+	realCost, virtualCost := 0.0, 0.0
+	if spend.CostUSD > 0 {
+		if spend.Virtual {
+			virtualCost = spend.CostUSD
+			if _, err := tx.Exec(`UPDATE sessions SET virtual_cost_usd = ? WHERE id = ?`, virtualCost, sessionID); err != nil {
+				return err
+			}
+		} else {
+			realCost = spend.CostUSD
+			if convID != "" {
+				if _, err := tx.Exec(`UPDATE sessions SET virtual_cost_usd = 0 WHERE conv_id = ?`, convID); err != nil {
+					return err
+				}
+				if _, err := tx.Exec(`UPDATE session_cost_daily SET virtual_cost_usd = 0 WHERE conv_id = ?`, convID); err != nil {
+					return err
+				}
+			} else if _, err := tx.Exec(`UPDATE session_cost_daily SET virtual_cost_usd = 0 WHERE session_id = ?`, sessionID); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`UPDATE sessions SET cost_usd = ?, virtual_cost_usd = 0 WHERE id = ?`, realCost, sessionID); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.Exec(`UPDATE session_cost_daily SET virtual_cost_usd = 0 WHERE conv_id = ?`, convID); err != nil {
-			return err
-		}
-	} else if _, err := tx.Exec(`UPDATE session_cost_daily SET virtual_cost_usd = 0 WHERE session_id = ?`, sessionID); err != nil {
-		return err
 	}
-	if _, err := tx.Exec(`UPDATE sessions SET cost_usd = ?, virtual_cost_usd = 0 WHERE id = ?`, costUSD, sessionID); err != nil {
-		return err
-	}
-	// Sibling write: snapshot the cumulative figure onto today's
-	// session_cost_daily row, so the Costs tab can recover per-day
-	// spend as deltas between consecutive days. INSERT…SELECT keys the
-	// write to an existing sessions row — an unknown session id (the
-	// UPDATE above no-ops too) must not mint an orphan, attributionless
-	// daily row. MAX keeps the row monotonic within the day (cumulative
-	// cost never decreases inside a session, but a stale render must
-	// never lower a recorded value). The row is keyed per conversation
+	// Sibling write: snapshot the cumulative figures onto today's
+	// session_cost_daily row, so the Costs tab and usage rules can recover
+	// per-day spend and token deltas between consecutive days. INSERT…SELECT
+	// keys the write to an existing sessions row — an unknown session id must
+	// not mint an orphan, attributionless daily row. MAX keeps each cumulative
+	// column monotonic within the day. The row is keyed per conversation
 	// (costDailyConvID): total_cost_usd keeps climbing across a /clear or
 	// rename, so the old conversation's row stops at its pre-switch
 	// cumulative and the new one opens its own, and the delta walk carries
 	// the counter across (see AnnotateCostCarry).
-	// conv_id and model are denormalised in at write time — the daily
-	// history must survive the sessions row being deleted later (session
-	// kill, agent delete), and model is what the Costs tab's per-agent
-	// breakdown names; resolving it live against the sessions row blanked
-	// the column the instant that row was gone.
-	// updated_at stamps the wall-clock moment of the most recent spend
-	// on this (session, day) row: set on insert, and refreshed on
-	// conflict only when the new cumulative figure actually exceeds the
-	// stored one — a stale render at an equal/lower cost is real
-	// activity for cost purposes only if it raised the total, so an idle
-	// session whose statusline keeps ticking never bumps its
-	// last-activity time. Powers the Costs tab's last-activity column.
-	// The model CASE mirrors conv_id: a render that carries no model
-	// (the empty-context ones before a turn's first response) keeps the
-	// last good value rather than blanking it.
-	// Use updated_at directly for chronology: since v181 it is guarded integer
-	// Unix nanoseconds. This is semantically necessary, not an encoding
-	// workaround—the row is UPSERTED, so rowid cannot stand in for recency.
+	// conv_id, model, agent_id and harness are denormalised in at write time
+	// so daily history survives the sessions row being deleted later.
+	// updated_at stamps the wall-clock moment of the most recent rise in any
+	// counter on this (session, conv, day) row.
 	now := time.Now()
-	// agent_id is denormalised in alongside conv_id, with the same keep-last-good
-	// CASE guard. Prefer the session's persisted agent_id (the v77 companion,
-	// propagated by enrollment) and fall back to deriving it from the session's
-	// conv via agent_conversations — the persisted column survives a /clear or
-	// clone that moves the conv's actor mapping, which the live conv lookup alone
-	// would miss.
 	day := now.Format(costDayFormat)
 	convID, err = costDailyConvID(tx, sessionID, day)
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO session_cost_daily (session_id, day, conv_id, cost_usd, updated_at, model, agent_id, harness)
-		SELECT id, ?, ?, ?, ?, model,
+	_, err = tx.Exec(`INSERT INTO session_cost_daily (session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, updated_at, model, agent_id, harness)
+		SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, model,
 		       COALESCE(NULLIF(sessions.agent_id, ''),
 		                (SELECT agent_id FROM agent_conversations WHERE conv_id = sessions.conv_id), ''),
 		       COALESCE(NULLIF(harness, ''), 'claude')
 		FROM sessions WHERE id = ?
 		ON CONFLICT(session_id, conv_id, day) DO UPDATE SET
 			updated_at = CASE WHEN excluded.cost_usd > session_cost_daily.cost_usd
+			                    OR excluded.virtual_cost_usd > session_cost_daily.virtual_cost_usd
+			                    OR excluded.input_tokens > session_cost_daily.input_tokens
+			                    OR excluded.output_tokens > session_cost_daily.output_tokens
+			                    OR excluded.calls > session_cost_daily.calls
 			                  THEN excluded.updated_at ELSE session_cost_daily.updated_at END,
-			cost_usd = MAX(session_cost_daily.cost_usd, excluded.cost_usd),
+			cost_usd         = MAX(session_cost_daily.cost_usd, excluded.cost_usd),
+			virtual_cost_usd = MAX(session_cost_daily.virtual_cost_usd, excluded.virtual_cost_usd),
+			input_tokens     = MAX(session_cost_daily.input_tokens, excluded.input_tokens),
+			output_tokens    = MAX(session_cost_daily.output_tokens, excluded.output_tokens),
+			calls            = MAX(session_cost_daily.calls, excluded.calls),
 			model    = CASE WHEN excluded.model <> '' THEN excluded.model
 			                ELSE session_cost_daily.model END,
 			agent_id = CASE WHEN excluded.agent_id <> '' THEN excluded.agent_id
 			                ELSE session_cost_daily.agent_id END,
 			harness  = CASE WHEN excluded.harness <> '' THEN excluded.harness
 			                ELSE session_cost_daily.harness END`,
-		day, convID, costUSD, dbTime(now), sessionID)
+		day, convID, realCost, virtualCost, spend.InputTokens, spend.OutputTokens, spend.Calls, dbTime(now), sessionID)
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
+}
+
+func UpdateSessionCost(sessionID string, costUSD float64) error {
+	if costUSD <= 0 {
+		return nil
+	}
+	return UpdateSessionSpend(sessionID, SessionSpend{CostUSD: costUSD})
 }
 
 // MaxRealCostForConv returns the largest cumulative real-cost snapshot retained
@@ -2588,45 +2625,7 @@ func UpdateSessionVirtualCost(sessionID string, costUSD float64) error {
 	if costUSD <= 0 {
 		return nil
 	}
-	db, err := Open()
-	if err != nil {
-		return err
-	}
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`UPDATE sessions SET virtual_cost_usd = ? WHERE id = ?`, costUSD, sessionID); err != nil {
-		return err
-	}
-	now := time.Now()
-	day := now.Format(costDayFormat)
-	convID, err := costDailyConvID(tx, sessionID, day)
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(`INSERT INTO session_cost_daily (session_id, day, conv_id, virtual_cost_usd, updated_at, model, agent_id, harness)
-		SELECT id, ?, ?, ?, ?, model,
-		       COALESCE(NULLIF(sessions.agent_id, ''),
-		                (SELECT agent_id FROM agent_conversations WHERE conv_id = sessions.conv_id), ''),
-		       COALESCE(NULLIF(harness, ''), 'claude')
-		FROM sessions WHERE id = ?
-		ON CONFLICT(session_id, conv_id, day) DO UPDATE SET
-			updated_at = CASE WHEN excluded.virtual_cost_usd > session_cost_daily.virtual_cost_usd
-			                  THEN excluded.updated_at ELSE session_cost_daily.updated_at END,
-			virtual_cost_usd = MAX(session_cost_daily.virtual_cost_usd, excluded.virtual_cost_usd),
-			model    = CASE WHEN excluded.model <> '' THEN excluded.model
-			                ELSE session_cost_daily.model END,
-			agent_id = CASE WHEN excluded.agent_id <> '' THEN excluded.agent_id
-			                ELSE session_cost_daily.agent_id END,
-			harness  = CASE WHEN excluded.harness <> '' THEN excluded.harness
-			                ELSE session_cost_daily.harness END`,
-		day, convID, costUSD, dbTime(now), sessionID)
-	if err != nil {
-		return err
-	}
-	return tx.Commit()
+	return UpdateSessionSpend(sessionID, SessionSpend{CostUSD: costUSD, Virtual: true})
 }
 
 // UpdateSessionVirtualCostForGeneration is the generation-guarded sibling used
@@ -2988,7 +2987,14 @@ type CostDailyRow struct {
 	// tab's mixed delta walk prefers real spend for that slice. (See
 	// UpdateSessionVirtualCost for the rare mid-session-billing-flip case.)
 	VirtualCostUSD float64
-	UpdatedAtNS    int64 `json:"-"` // Unix nanoseconds of the day's last spend; zero if unknown
+	// InputTokens, OutputTokens and Calls are cumulative session token and
+	// model-call counters as of that local day for harnesses that report them
+	// (starting with pi). InputTokens includes cached input tokens when the
+	// harness sums them together.
+	InputTokens  int64
+	OutputTokens int64
+	Calls        int64
+	UpdatedAtNS  int64 `json:"-"` // Unix nanoseconds of the day's last spend; zero if unknown
 	// Model is the LLM model display name the session reported, denormalised
 	// onto the row at write time (the model sibling of ConvID) so the Costs
 	// tab's per-agent breakdown keeps naming a retired agent's model after
@@ -3267,6 +3273,92 @@ func walkCostRows(rows []CostDailyRow, walk costWalk, step func(r *CostDailyRow,
 	}
 }
 
+// TokenDelta is one recovered slice of token and model-call usage: on this
+// local day, the conversation consumed this many input/output tokens and made
+// this many calls. Derived from consecutive cumulative snapshots using the
+// same per-conversation high-water baseline and session-boundary reset rules
+// as CostDeltas.
+type TokenDelta struct {
+	Day          string
+	ConvID       string
+	SessionID    string
+	InputTokens  int64
+	OutputTokens int64
+	Calls        int64
+	UpdatedAtNS  int64  `json:"-"`
+	Model        string
+	Harness      string
+	// Kind reflects the row's billing mode when known ("real", "what_if", or
+	// "" for unpriced/zero-cost rows), so surfaces can honour the operator's
+	// subscription what-if visibility setting.
+	Kind string
+}
+
+// TokenDeltas recovers per-day token and call deltas from cumulative
+// (conv, day) snapshots. Rows must arrive in AllCostDailyRows order.
+func TokenDeltas(rows []CostDailyRow) []TokenDelta {
+	var out []TokenDelta
+	walkTokenRows(rows, func(r *CostDailyRow, kind string, riseIn, riseOut, riseCalls, _, _, _ int64) {
+		if riseIn > 0 || riseOut > 0 || riseCalls > 0 {
+			out = append(out, TokenDelta{
+				Day: r.Day, ConvID: r.ConvID, SessionID: r.SessionID,
+				InputTokens: riseIn, OutputTokens: riseOut, Calls: riseCalls,
+				UpdatedAtNS: r.UpdatedAtNS, Model: r.Model, Harness: r.Harness, Kind: kind,
+			})
+		}
+	})
+	return out
+}
+
+func walkTokenRows(rows []CostDailyRow, step func(r *CostDailyRow, kind string, riseIn, riseOut, riseCalls, baseIn, baseOut, baseCalls int64)) {
+	prevKey := ""
+	prevSession := ""
+	var baseIn, baseOut, baseCalls int64
+	for i := range rows {
+		r := &rows[i]
+		if r.InputTokens <= 0 && r.OutputTokens <= 0 && r.Calls <= 0 {
+			continue
+		}
+		kind := ""
+		switch {
+		case r.CostUSD > 0:
+			kind = "real"
+		case r.VirtualCostUSD > 0:
+			kind = "what_if"
+		}
+		key := costRowKey(r)
+		if key != prevKey && r.Opening != nil {
+			pos := r.Opening.Tokens
+			prevKey, prevSession = key, pos.Session
+			baseIn, baseOut, baseCalls = pos.InputTokens, pos.OutputTokens, pos.Calls
+		}
+		switch {
+		case key != prevKey:
+			baseIn, baseOut, baseCalls = 0, 0, 0
+		case r.SessionID != prevSession && (r.InputTokens < baseIn || r.OutputTokens < baseOut || r.Calls < baseCalls):
+			// Same conv, new session, cumulative below the running peak: a
+			// fresh per-session counter (resume-after-exit), not a
+			// carry-forward. Count it from scratch.
+			baseIn, baseOut, baseCalls = 0, 0, 0
+		}
+		prevKey = key
+		prevSession = r.SessionID
+		riseIn := max(int64(0), r.InputTokens-baseIn)
+		riseOut := max(int64(0), r.OutputTokens-baseOut)
+		riseCalls := max(int64(0), r.Calls-baseCalls)
+		if riseIn > 0 {
+			baseIn = r.InputTokens
+		}
+		if riseOut > 0 {
+			baseOut = r.OutputTokens
+		}
+		if riseCalls > 0 {
+			baseCalls = r.Calls
+		}
+		step(r, kind, riseIn, riseOut, riseCalls, baseIn, baseOut, baseCalls)
+	}
+}
+
 // SumCostSinceDay totals the actual spend recorded on or after fromDay
 // (a "2006-01-02" key) — the top bar's month-to-date figure.
 //
@@ -3324,7 +3416,7 @@ func AllCostDailyRows() ([]CostDailyRow, error) {
 }
 
 const (
-	costDailyColumns = `session_id, day, conv_id, cost_usd, virtual_cost_usd, updated_at, model, harness`
+	costDailyColumns = `session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, updated_at, model, harness`
 	costConvKey      = `COALESCE(NULLIF(conv_id, ''), session_id)`
 	costWalkOrder    = costConvKey + `, day, updated_at, session_id`
 
@@ -3388,7 +3480,7 @@ func scanCostDailyRows(q rowQuerier, query string, args ...any) ([]CostDailyRow,
 	return queryRows(q, func(rows rowScanner) (CostDailyRow, error) {
 		var r CostDailyRow
 		var updatedAt dbTimestamp
-		if err := rows.Scan(&r.SessionID, &r.Day, &r.ConvID, &r.CostUSD, &r.VirtualCostUSD, &updatedAt, &r.Model, &r.Harness); err != nil {
+		if err := rows.Scan(&r.SessionID, &r.Day, &r.ConvID, &r.CostUSD, &r.VirtualCostUSD, &r.InputTokens, &r.OutputTokens, &r.Calls, &updatedAt, &r.Model, &r.Harness); err != nil {
 			return CostDailyRow{}, err
 		}
 		r.UpdatedAtNS = updatedAt.UnixNano()

@@ -980,3 +980,84 @@ func TestSessionHarnessesByIDs(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, got)
 }
+
+func TestUpdateSessionSpend_RecordsTokensAndMonotonicity(t *testing.T) {
+	setupTestDB(t)
+	today := time.Now().Format(costDayFormat)
+
+	require.NoError(t, SaveSession(&SessionRow{
+		ID: "pi-1", TmuxSession: "tmux-pi-1", ConvID: "conv-pi-1", Cwd: "/tmp/pi-1", Status: "idle", Harness: "pi",
+	}))
+	// Zero-cost provider still records token and call counts.
+	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
+		InputTokens: 1_000_000, OutputTokens: 20_000, Calls: 4,
+	}))
+	rows, err := AllCostDailyRows()
+	require.NoError(t, err)
+	row := dailyRowFor(t, rows, "pi-1", today)
+	require.NotNil(t, row)
+	assert.Zero(t, row.CostUSD)
+	assert.Equal(t, int64(1_000_000), row.InputTokens)
+	assert.Equal(t, int64(20_000), row.OutputTokens)
+	assert.Equal(t, int64(4), row.Calls)
+	firstTS := row.UpdatedAtNS
+	require.NotZero(t, firstTS)
+
+	// Stale lower report must not lower any counter or bump updated_at.
+	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
+		InputTokens: 500_000, OutputTokens: 10_000, Calls: 2,
+	}))
+	rows, err = AllCostDailyRows()
+	require.NoError(t, err)
+	row = dailyRowFor(t, rows, "pi-1", today)
+	require.NotNil(t, row)
+	assert.Equal(t, int64(1_000_000), row.InputTokens)
+	assert.Equal(t, int64(20_000), row.OutputTokens)
+	assert.Equal(t, int64(4), row.Calls)
+	assert.Equal(t, firstTS, row.UpdatedAtNS)
+
+	// Later turn with flat cost ($0) but higher tokens raises tokens and bumps updated_at.
+	time.Sleep(time.Millisecond)
+	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
+		CostUSD: 0.01, InputTokens: 2_500_000, OutputTokens: 45_000, Calls: 9,
+	}))
+	rows, err = AllCostDailyRows()
+	require.NoError(t, err)
+	row = dailyRowFor(t, rows, "pi-1", today)
+	require.NotNil(t, row)
+	assert.InDelta(t, 0.01, row.CostUSD, 1e-9)
+	assert.Equal(t, int64(2_500_000), row.InputTokens)
+	assert.Equal(t, int64(45_000), row.OutputTokens)
+	assert.Equal(t, int64(9), row.Calls)
+	assert.Greater(t, row.UpdatedAtNS, firstTS)
+
+	// Unknown session writes nothing.
+	require.NoError(t, UpdateSessionSpend("missing", SessionSpend{InputTokens: 100, Calls: 1}))
+	rows, err = AllCostDailyRows()
+	require.NoError(t, err)
+	assert.Nil(t, dailyRowFor(t, rows, "missing", today))
+}
+
+func TestTokenDeltas(t *testing.T) {
+	rows := []CostDailyRow{
+		// Multi-day growth + carry-forward resume under new session id.
+		{SessionID: "s1", Day: "2026-06-01", ConvID: "c1", Harness: "pi", CostUSD: 0.01, InputTokens: 1_000, OutputTokens: 100, Calls: 2},
+		{SessionID: "s1", Day: "2026-06-02", ConvID: "c1", Harness: "pi", CostUSD: 0.01, InputTokens: 3_000, OutputTokens: 250, Calls: 5},
+		{SessionID: "s1", Day: "2026-06-03", ConvID: "c1", Harness: "pi", CostUSD: 0.01, InputTokens: 2_000, OutputTokens: 200, Calls: 4}, // stale dip clamped
+		{SessionID: "s2", Day: "2026-06-04", ConvID: "c1", Harness: "pi", CostUSD: 0.02, InputTokens: 4_500, OutputTokens: 400, Calls: 8}, // carry-forward
+		// Fresh counter after exit on a new session id.
+		{SessionID: "s3", Day: "2026-06-05", ConvID: "c1", Harness: "pi", CostUSD: 0.00, InputTokens: 500, OutputTokens: 50, Calls: 1},
+		// Subscription what-if row.
+		{SessionID: "sub-1", Day: "2026-06-01", ConvID: "c-sub", Harness: "pi", VirtualCostUSD: 0.50, InputTokens: 800, OutputTokens: 80, Calls: 2},
+		// Zero-token row is ignored.
+		{SessionID: "claude-1", Day: "2026-06-01", ConvID: "c-claude", Harness: "claude", CostUSD: 5.00},
+	}
+	got := TokenDeltas(rows)
+	require.Equal(t, []TokenDelta{
+		{Day: "2026-06-01", ConvID: "c1", SessionID: "s1", InputTokens: 1_000, OutputTokens: 100, Calls: 2, Harness: "pi", Kind: "real"},
+		{Day: "2026-06-02", ConvID: "c1", SessionID: "s1", InputTokens: 2_000, OutputTokens: 150, Calls: 3, Harness: "pi", Kind: "real"},
+		{Day: "2026-06-04", ConvID: "c1", SessionID: "s2", InputTokens: 1_500, OutputTokens: 150, Calls: 3, Harness: "pi", Kind: "real"},
+		{Day: "2026-06-05", ConvID: "c1", SessionID: "s3", InputTokens: 500, OutputTokens: 50, Calls: 1, Harness: "pi", Kind: ""},
+		{Day: "2026-06-01", ConvID: "c-sub", SessionID: "sub-1", InputTokens: 800, OutputTokens: 80, Calls: 2, Harness: "pi", Kind: "what_if"},
+	}, got)
+}

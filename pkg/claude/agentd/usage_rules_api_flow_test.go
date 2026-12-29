@@ -250,3 +250,26 @@ func TestUsageRulesAPI_TemplateLinkBecomesDeployedGroupLayer(t *testing.T) {
 		assert.NotEqual(t, "template", a.Scope, "deleting the template drops its link")
 	}
 }
+
+func TestUsageRulesAPI_AdjustTokenBudgetAllowsMillions(t *testing.T) {
+	f := newFlow(t)
+	f.HaveConvWithTitle("conv-tok", "pi-worker")
+	agentID, _, err := db.EnsureAgentForConv("conv-tok", "spawn")
+	require.NoError(t, err)
+
+	rec := humanReq(t, f, http.MethodPost, "/v1/usage/profiles", map[string]any{
+		"name": "pi-tokens",
+		"rules": []map[string]any{{
+			"name": "daily", "metric": "total_tokens", "period": "day", "budget": 10_000_000,
+			"steps": []map[string]any{{"at": 100, "action": "wrap_up"}},
+		}},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	rec = humanReq(t, f, http.MethodPost, "/v1/usage/agents/"+agentID+"/adjust", map[string]any{
+		"rule_key":     "profile:pi-tokens:daily",
+		"extra_budget": 5_000_000,
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "5000000")
+}

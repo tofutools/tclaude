@@ -44,7 +44,7 @@ const (
 type usageTotals map[usagerules.Period]map[usagerules.Metric]float64
 
 var usageFleetPeriods = []usagerules.Period{usagerules.PeriodDay, usagerules.PeriodWeek, usagerules.PeriodMonth}
-var usageFleetMetrics = []usagerules.Metric{usagerules.MetricTotalUSD, usagerules.MetricRealUSD, usagerules.MetricWhatIfUSD}
+var usageFleetMetrics = []usagerules.Metric{usagerules.MetricTotalUSD, usagerules.MetricRealUSD, usagerules.MetricWhatIfUSD, usagerules.MetricTotalTokens}
 
 // usageBudgetCounts summarizes the per-agent budgets on a node.
 type usageBudgetCounts struct {
@@ -92,7 +92,7 @@ func localUsageTotals(now time.Time) (usageTotals, error) {
 	if err != nil {
 		return nil, err
 	}
-	spend := newUsageSpend(mixedCostDeltasFromRows(read.counted), nil)
+	spend := newUsageSpend(mixedCostDeltasFromRows(read.counted), db.TokenDeltas(read.counted), nil)
 	out := usageTotals{}
 	for _, p := range usageFleetPeriods {
 		from := usagerules.PeriodStartDay(p, now)

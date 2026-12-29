@@ -39,6 +39,28 @@ func TestNormalizeAndValidate(t *testing.T) {
 	require.ErrorContains(t, b.Validate(ScopeAgent), "block_spawn")
 	require.NoError(t, b.Validate(ScopeGroup))
 
+	tok := Rule{Name: "tokens", Metric: MetricTotalTokens, Period: PeriodDay, Budget: 10_000_000, Steps: []Step{{At: 80, Notify: []Target{TargetOperator}}, {At: 100, Action: ActionWrapUp}}}
+	tok.Normalize()
+	require.NoError(t, tok.Validate(ScopeAgent))
+	require.NoError(t, tok.Validate(ScopeGlobal))
+	require.NoError(t, tok.Validate(ScopeGroup))
+	require.NoError(t, tok.Validate(ScopeFleet))
+	tokLife := tok
+	tokLife.Period = PeriodLifetime
+	require.NoError(t, tokLife.Validate(ScopeAgent))
+	require.ErrorContains(t, tokLife.Validate(ScopeGlobal), "lifetime")
+	tokWin := tok
+	tokWin.Window = "anthropic:five_hour"
+	require.ErrorContains(t, tokWin.Validate(ScopeGlobal), "window_pct")
+
+	require.Equal(t, "$12.50", FormatAmount(MetricTotalUSD, 12.5))
+	require.Equal(t, "75%", FormatAmount(MetricWindowPct, 75))
+	require.Equal(t, "500 tokens", FormatAmount(MetricTotalTokens, 500))
+	require.Equal(t, "12.5k tokens", FormatAmount(MetricTotalTokens, 12_500))
+	require.Equal(t, "10M tokens", FormatAmount(MetricTotalTokens, 10_000_000))
+	require.Equal(t, "1.25M tokens", FormatAmount(MetricTotalTokens, 1_250_000))
+	require.Equal(t, "1.5B tokens", FormatAmount(MetricTotalTokens, 1_500_000_000))
+
 	for name, bad := range map[string]Rule{
 		"no steps":     {Name: "a", Period: PeriodDay, Budget: 1},
 		"zero budget":  {Name: "a", Period: PeriodDay, Steps: []Step{{At: 1, Notify: []Target{TargetOperator}}}},
