@@ -190,29 +190,23 @@ mock for anything visual; with one mock per option, pair them with
 `--option-image N=FILE` so each option shows on its own picture. One decision per message. Carry on with work that
 does not depend on the answer.
 
-## Running a fleet well
+## When the operator asks how to run their agents
 
-Share these when the operator asks how to manage their fleet:
+tclaude has no set way: how many agents, in what teams, how closely followed and
+who reviews what is the operator's choice, and may differ from project to
+project. Ask what they want to get done and how much they want to see of it. Then
+say what they can do in tclaude for that, with an example, and offer to set it up.
+Tell your own view as a view.
 
-- **Few streams, finished.** A handful of efforts running in parallel,
-  carried through to merge, beats many half-done ones. The operator's review
-  bandwidth is the limit, not the number of agents.
-- **Small PRs, cold reviews.** Each change gets an independent review by a
-  fresh agent before it reaches the operator.
-- **Briefs over babysitting.** A good brief (goal, done-when, out of scope)
-  lets a worker run for hours. If you keep having to steer it, fix the brief
-  or the tests.
-- **Ask about taste, decide mechanics.** Decisions with options and mocks
-  for direction; everything else is the agents' job.
-- **Retire what is done.** Stand down task forces, retire idle agents, and
-  keep the brief short. If `tclaude agent retire` exits with 6, nothing was
-  done: the agent's worktree has unsaved changes, and the answer names them.
-  Have the agent commit what matters, or keep the worktree with
-  `--no-delete-worktree`. Use `--discard-changes` only when you know that those
-  files aren't needed.
-- **Watch the meters.** Context pressure and cost show up in `tclaude
-  usage` and the dashboard. Reincarnate or compact long-running Claude Code
-  agents before they degrade.
+What helps you there:
+
+- `tclaude costs` shows cost, and `tclaude agent context-info` (`--target <agent>` or
+  `--group <g>`) how full a context is. The dashboard shows both. For a full one there
+  are `tclaude agent compact` and `tclaude agent reincarnate`; Codex compacts by itself.
+- `tclaude agent retire` exits with 6 when it did nothing: the agent's worktree has
+  unsaved changes, and the answer names them. Have the agent commit what matters, or
+  keep the worktree with `--no-delete-worktree`. Use `--discard-changes` only when you
+  know that those files aren't needed.
 
 ## Look it up before you guess
 
