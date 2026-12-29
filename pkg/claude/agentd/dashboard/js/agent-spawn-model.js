@@ -38,8 +38,10 @@ export function findSpawnProfile(profiles, handle) {
     profile?.name === name || (profile?.aliases || []).includes(name)) || null;
 }
 
+// defaultSpawnHarness is the one that the daemon marks as what a spawn takes without a harness: the
+// first that is installed there. An older node marks none.
 export function defaultSpawnHarness(harnesses) {
-  return findSpawnHarness(harnesses, 'claude') || (harnesses || [])[0] || null;
+  return (harnesses || []).find((harness) => harness?.default) || findSpawnHarness(harnesses, 'claude') || (harnesses || [])[0] || null;
 }
 
 export function normalizeSpawnName(name) {
@@ -840,10 +842,14 @@ export function applySpawnProfile(
 ) {
   if (!profile) return draft;
   let next = { ...draft };
-  if (profile.harness && findSpawnHarness(context.harnesses, profile.harness)) {
-    const keepModel = profile.harness === next.harness ? next.model : '';
-    const keepCustomModel = profile.harness === next.harness && next.customModel;
-    next = selectSpawnHarness(next, profile.harness, context, rememberedEffort);
+  // A profile that names no harness is Claude Code's for the daemon. So it replaces another that is
+  // only there because Claude Code is not installed, but not one that somebody chose.
+  const byItself = next.harness !== 'claude' && next.harness === defaultSpawnHarness(context.harnesses)?.name;
+  const profileHarness = profile.harness || (byItself ? 'claude' : '');
+  if (profileHarness && findSpawnHarness(context.harnesses, profileHarness)) {
+    const keepModel = profileHarness === next.harness ? next.model : '';
+    const keepCustomModel = profileHarness === next.harness && next.customModel;
+    next = selectSpawnHarness(next, profileHarness, context, rememberedEffort);
     if (keepModel) next.model = keepModel;
     if (keepCustomModel) next.customModel = true;
   }

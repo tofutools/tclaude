@@ -627,29 +627,16 @@ func formatContextFeaturesFlag(features map[string]string) string {
 	return strings.Join(parts, ",")
 }
 
-// firstInstalledHarness chooses a spawnable registered harness whose launcher
-// is on PATH. Claude Code is deliberately checked first for compatibility;
-// remaining harnesses use the registry's stable sorted order. Empty means no
-// registered harness launcher was found, so runNew retains its historical
-// Claude fallback and produces the normal executable-not-found error at launch.
+// firstInstalledHarness is harness.FirstInstalled by launcher binary. Empty means no registered
+// harness launcher was found, so runNew retains its historical Claude fallback and produces the
+// normal executable-not-found error at launch.
 func firstInstalledHarness(lookPath func(string) (string, error)) string {
-	names := append([]string{harness.DefaultName}, harness.Names()...)
-	seen := map[string]bool{}
-	for _, name := range names {
-		if name == harness.ShellName {
-			continue
-		}
-		if seen[name] {
-			continue
-		}
-		seen[name] = true
-		h, ok := harness.Get(name)
-		if !ok || h.Spawn == nil || h.Models == nil || !h.Spawnable() {
-			continue
-		}
-		if _, err := lookPath(h.Spawn.Binary()); err == nil {
-			return h.Name
-		}
+	h := harness.FirstInstalled(func(h *harness.Harness) bool {
+		_, err := lookPath(h.Spawn.Binary())
+		return err == nil
+	})
+	if h == nil {
+		return ""
 	}
-	return ""
+	return h.Name
 }

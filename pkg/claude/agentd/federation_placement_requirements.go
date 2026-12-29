@@ -2,7 +2,6 @@ package agentd
 
 import (
 	"fmt"
-	"os/exec"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -38,7 +37,7 @@ func validateLocalPlacementRequirements(require, effectiveHarness string) error 
 		for _, name := range harness.Names() {
 			h, _ := harness.Get(name)
 			if h.Spawn != nil && h.Spawnable() {
-				if _, err := exec.LookPath(h.Spawn.Binary()); err == nil {
+				if harnessOnPath(h) {
 					n.Harnesses = append(n.Harnesses, proto.NodeHarness{Name: name})
 				}
 			}
@@ -65,5 +64,6 @@ func federationPolicyHarness(g *db.AgentGroup, policy db.FederationSpawnPolicy) 
 			return harnessOrDefault(p.Harness), nil
 		}
 	}
-	return harness.DefaultName, nil
+	name, _ := defaultHarness()
+	return name, nil
 }

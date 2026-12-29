@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"syscall"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/launcher"
@@ -506,6 +508,14 @@ func ReconcileMessageAttachmentsForTest() {
 func RunSpawnQueueForTest() {
 	onlyInTests()
 	runSpawnQueue()
+}
+
+// SetInstalledHarnessesForTest has exactly these on the daemon's PATH, and all of them without names.
+func SetInstalledHarnessesForTest(names ...string) (restore func()) {
+	onlyInTests()
+	old := harnessOnPath
+	harnessOnPath = func(h *harness.Harness) bool { return len(names) == 0 || slices.Contains(names, h.Name) }
+	return func() { harnessOnPath = old }
 }
 
 // DisableHarnessCatalogCacheForTest makes every harness catalog read build

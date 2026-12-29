@@ -202,6 +202,8 @@ const (
 	ProvExplicit       = "explicit"
 	ProvHarnessDefault = "harness default"
 	ProvInstallDefault = "install default"
+	// ProvFirstInstalled is of a harness only, where nothing names one.
+	ProvFirstInstalled = "first installed, Claude Code not found"
 	ProvLaunchDefault  = "default profile (applied at launch)"
 )
 

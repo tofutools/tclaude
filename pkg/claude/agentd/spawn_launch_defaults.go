@@ -106,8 +106,7 @@ func resolveLaunchDefaults(
 			defaultTier: true},
 	}
 
-	harnessName := harness.DefaultName
-	harnessSource := agentwire.ProvHarnessDefault
+	harnessName, harnessSource := defaultHarness()
 	if explicit := strings.TrimSpace(requestedHarness); explicit != "" {
 		harnessName = harnessOrDefault(explicit)
 		harnessSource = agentwire.ProvExplicit

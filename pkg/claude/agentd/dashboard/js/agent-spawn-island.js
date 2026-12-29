@@ -1488,7 +1488,7 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       <span class="cron-create-label">Harness</span>
       <${Select} id="agent-spawn-harness" value=${draft.harness} disabled=${busy}
         onChange=${(event) => changeHarness(event.currentTarget.value)}>
-        ${context.harnesses.map((harness) => html`<option key=${harness.name} value=${harness.name}>${harness.display_name || harness.name}</option>`)}
+        ${context.harnesses.map((harness) => html`<option key=${harness.name} value=${harness.name}>${harness.display_name || harness.name}${harness.not_found ? ' (not installed)' : ''}</option>`)}
       <//>
     </label>
     <label class="cron-create-row" id="agent-spawn-fast-mode-row" hidden=${!view.showFastMode}
