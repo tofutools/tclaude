@@ -43,6 +43,7 @@ jobs:
       mode: ${{ steps.diff.outputs.mode }}
       expected: ${{ steps.diff.outputs.expected }}
       test_matrix: ${{ steps.diff.outputs.test_matrix }}
+      codeql: ${{ steps.diff.outputs.codeql }}
       macos_runner: ${{ steps.diff.outputs.macos_runner }}
       run_lint: ${{ steps.diff.outputs.run_lint }}
       run_sandbox_v2_smoke: ${{ steps.diff.outputs.run_sandbox_v2_smoke }}
@@ -85,6 +86,7 @@ jobs:
           set -euo pipefail
           python3 scripts/ci/test_classify_changes.py
           python3 scripts/ci/test_mac_tests_due.py
+          python3 scripts/ci/test_codeql_new.py
           for attempt in 1 2 3; do
             if git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"; then break; fi
             if [ "$attempt" = 3 ]; then exit 1; fi
@@ -496,7 +498,10 @@ jobs:
     if: always()
     needs: [changes, docs, lint, sandbox-v2-smoke, sandbox-v2-seatbelt-smoke, test, cli-smokes, filtered-proxy-smoke, proxy-posture-e2e]
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: read # the CodeQL reports
     steps:
       - name: Require the checks for this change
         env:
@@ -543,3 +548,20 @@ jobs:
               print("::error::" + "; ".join(failures))
               sys.exit(1)
           PY
+
+      # The scan is GitHub's default setup and no job of ours: it runs beside this
+      # workflow, on pull requests to main only. The tests above come first, so it
+      # is mostly through by now. In somebody's fork there may be no scan at all.
+      - name: Checkout code
+        if: ${{ !cancelled() && github.repository == 'tofutools/tclaude' && github.base_ref == 'main' && needs.changes.outputs.codeql != 'false' }}
+        uses: actions/checkout@v7
+        timeout-minutes: 5
+
+      - name: Require no new CodeQL report
+        if: ${{ !cancelled() && github.repository == 'tofutools/tclaude' && github.base_ref == 'main' && needs.changes.outputs.codeql != 'false' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        run: python3 scripts/ci/codeql-new.py --pr "$PR_NUMBER" --commit "$HEAD_SHA" --from "$HEAD_REPO"

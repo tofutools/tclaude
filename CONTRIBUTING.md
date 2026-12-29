@@ -79,6 +79,27 @@ PR CI runs on Linux only unless the PR opts into macOS; see [macOS CI](#macos-ci
 job against that verdict, and release.yml runs every job on every merge to main, but for the
 macOS tests, which run [when they are due](#macos-ci).
 
+### CodeQL
+
+GitHub's security scan runs by its default setup, beside our CI: on every pull request to `main` whose branch is in this
+repository, and on `main`. `CI complete` waits for its result and is red when a pull request brings in a report that
+`main` doesn't have, of any level. The job's log names rule, file and line. Then:
+
+- fix it, or write the check so that CodeQL sees it (see "Architecture guardrails" in `CLAUDE.md`), or
+- if it is a false alarm or meant to be so, somebody with write access dismisses it on GitHub, with the reason. After
+  that, run `CI complete` again; nothing else has to run.
+
+A pull request that changes nothing CodeQL reads, only Markdown for example, doesn't wait for it. One that was opened
+for another branch than `main` and is then moved to `main` needs a new push, so that it is scanned and checked.
+
+**Pull requests from a fork** aren't scanned by the default setup, also not after somebody here pushed to their branch.
+So they aren't merged themselves, unless there is nothing to scan: `CI complete` is red, and its log has the commands
+that copy the commits to a branch here, with a pull request of its own. Read all of it before you push it: a branch here
+runs with more rights than one in a fork. Close the original with a thank-you and a link.
+
+In a pull request CodeQL reports only what has to do with a changed line. When a change makes an unchanged line
+dangerous, only the scan of `main` finds that, so look at the open reports there after a release.
+
 ### macOS CI
 
 macOS on PRs is opt-in by design, not a gap to close. GitHub's hosted macOS
