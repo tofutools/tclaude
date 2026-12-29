@@ -10,6 +10,13 @@ test('what is covered is left out of a short text', async () => {
   for (const { text, short } of cases) assert.equal(withoutSpoilers(text), short, text);
 });
 
+test('odd texts take no time', () => {
+  const many = 100_000;
+  const began = performance.now();
+  for (const text of [`*${'\t\t*'.repeat(many)}`, `>${' >'.repeat(many)}`, `${'- '.repeat(many)}\`\`\`x`, `${'> '.repeat(many)}spoiler>`, `${'||a '.repeat(many)}`, `${'`'.repeat(many)}||a||`, `spoiler>${' '.repeat(many)}x`]) withoutSpoilers(`${text}\`\`\` ||a|| spoiler>`);
+  assert.ok(performance.now() - began < 5000, `${performance.now() - began} ms`);
+});
+
 test('a post covers its words, a part of its own and its files until they are opened', async (t) => {
   const harness = await createPreactHarness(t);
   await (await harness.importDashboardModule('js/markdown-model.js')).loadMarkdownParser();

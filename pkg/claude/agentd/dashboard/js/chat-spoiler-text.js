@@ -6,8 +6,8 @@ const WORD = '(spoiler)';
 const BEGINS = /^ {0,3}((?:> {0,3})*)spoiler>(?:[ \t]+([^\n]*?))?[ \t]*$/i;
 const ENDS = /^ {0,3}(?:> {0,3})*spoiler<[ \t]*$/i;
 const QUOTED = /^ {0,3}(?:> {0,3})*/;
-// Code can begin on the first line of a list's item, and in a quote.
-const FENCE = /^((?:[ \t]*(?:[-*+]|[0-9]{1,9}[.)])[ \t]+|[ \t]*> ?)*)[ \t]*(```+|~~~+)([^\n]*)$/;
+const FENCE = /^[ \t]*(```+|~~~+)([^\n]*)$/;
+const CONTAINER = /[ \t]*(?:(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t])|>)/y;
 const TABLE_ROW = /^\s*\|(?:[^|]|$)/;
 const LETTER = /[\p{L}\p{N}]/u;
 const SPACE = /\s/;
@@ -16,6 +16,21 @@ const quotes = (text) => text.split('>').length - 1;
 const unquoted = (text, many) => (many ? text.split('\n').map((line) => line.replace(new RegExp(`^ {0,3}(?:> ?){${many}}`), '')).join('\n') : text);
 
 const shown = ({ title }) => (title ? `Spoiler: ${title}` : WORD);
+
+// fenceOf reads a line that begins or ends a block of code: [before, marks, rest], or []. Before the
+// marks can be those of a list's item or a quote. It is read piece by piece: as one expression a long
+// line of such marks would take for ever.
+function fenceOf(text) {
+  if (!text.includes('```') && !text.includes('~~~')) return [];
+  let at = 0;
+  for (;;) {
+    CONTAINER.lastIndex = at;
+    if (!CONTAINER.test(text)) break;
+    at = CONTAINER.lastIndex;
+  }
+  const [, marks, rest] = FENCE.exec(text.slice(at)) || [];
+  return marks ? [text.slice(0, at), marks, rest] : [];
+}
 
 // codeEnd is where the code ends that begins with the backticks at i, or where they end.
 function codeEnd(line, i) {
@@ -59,7 +74,7 @@ export function spoilersOf(body = '') {
     const text = line.replace(/\r+$/, '');
     if (open && quotes(QUOTED.exec(text)[0]) < quoted) { const to = body.slice(0, from).replace(/[\r\n]+$/, '').length; end(to, to); fence = ''; }
     if (within && text && !' \t>'.includes(text[0])) { fence = ''; within = false; }
-    const [, before, marks, rest] = FENCE.exec(text) || [];
+    const [before, marks, rest] = fenceOf(text);
     if (marks && !fence && (marks[0] === '~' || !rest.includes('`'))) { fence = marks; within = !!before; continue; }
     if (marks && fence && !/[^ \t>]/.test(before) && marks[0] === fence[0] && marks.length >= fence.length && !rest.trim()) { fence = ''; within = false; continue; }
     if (fence) continue;
