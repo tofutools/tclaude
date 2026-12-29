@@ -1,10 +1,11 @@
-# tclaude's own functions that check a path before they use it. CodeQL doesn't
-# report a path that went into one of them, or that it gives back
-# (go/path-injection). What goes around them is reported as before.
+# tclaude's own functions that check a path before they use it. For the rule
+# go/path-injection, CodeQL doesn't report what such a function does with that
+# parameter (Parameter), or what is done with the answer (ReturnValue). What its
+# caller does with the same path is reported as before.
 #
 # Name a function here only if it really checks the path before it does anything
-# with it: from there on the path counts as checked, inside the function too. A
-# change to one of these keeps the check first. When one is renamed, rename it here.
+# with it, and only the parameter that is checked. A change to one of these keeps
+# the check first. When one is renamed, rename it here.
 #
 # package, type, subtypes, name, signature, ext, what of it, kind, provenance
 extensions:
@@ -17,7 +18,8 @@ extensions:
       # A conversation that is in tclaude's own database.
       - ["github.com/tofutools/tclaude/pkg/claude/agentwire", "", True, "TryResolve", "", "", "ReturnValue[0]", "path-injection", "manual"]
       - ["github.com/tofutools/tclaude/pkg/claude/agentwire", "", True, "TryResolve", "", "", "ReturnValue[1]", "path-injection", "manual"]
-      # Only a linked worktree, that its repository names and that names it.
+      # Only a linked worktree that its repository names. While its folder is there,
+      # the folder has to name the repository too.
       - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktree", "", "", "Parameter[0]", "path-injection", "manual"]
-      - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeFrom", "", "", "Parameter[0..1]", "path-injection", "manual"]
-      - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeAt", "", "", "Parameter[0..1]", "path-injection", "manual"]
+      - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeFrom", "", "", "Parameter[1]", "path-injection", "manual"]
+      - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeAt", "", "", "Parameter[1]", "path-injection", "manual"]

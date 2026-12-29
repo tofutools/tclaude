@@ -1,4 +1,4 @@
-# GitHub's security scan (CodeQL) picks this up by itself; see models/paths.yml.
+# For GitHub's security scan (CodeQL), which looks in this folder; see models/paths.yml.
 name: tofutools/tclaude-go
 version: 0.0.1
 library: true
