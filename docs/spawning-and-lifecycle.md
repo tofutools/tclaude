@@ -164,6 +164,11 @@ resolved independently, highest tier first:
 4. the global default spawn profile
 5. the harness's own default
 
+Where no tier names a harness, it is Claude Code. If that isn't installed on the machine of the agent,
+it is the first that is, in the order of the list in the spawn dialog. The output then says
+`first installed, Claude Code not found`. Claude Code counts as installed when it is on the daemon's
+`PATH`, in its installer's folder, or has run on this machine before.
+
 Environment variables use name-by-name overlay precedence, lowest to highest:
 sandbox profile, group, global default spawn profile, group default spawn
 profile, explicitly selected spawn profile, and explicit `--env` / spawn-dialog

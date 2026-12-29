@@ -509,7 +509,7 @@ func resolveTemplateAgentLaunch(g *db.AgentGroup, a db.GroupTemplateAgent, _ *db
 		harnessSource = tier.source
 	}
 	if harnessName == "" {
-		harnessSource = agentwire.ProvHarnessDefault
+		harnessName, harnessSource = defaultHarness()
 	}
 
 	h, err := resolveSpawnHarness(harnessName)

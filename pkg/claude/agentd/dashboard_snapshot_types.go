@@ -482,6 +482,10 @@ type dashboardHarness struct {
 	Name string `json:"name"`
 	// DisplayName is the human label ("Claude Code", "Codex").
 	DisplayName string `json:"display_name"`
+	// NotFound: its program is not installed here, as far as this daemon sees (harnessFound).
+	NotFound bool `json:"not_found,omitempty"`
+	// Default is what a spawn takes when neither it nor a profile names a harness. Older nodes mark none.
+	Default bool `json:"default,omitempty"`
 	// Models is the curated suggestion list for Model menus. It need not be an
 	// allow-list: harness validation remains authoritative and every populated
 	// dropdown includes a custom-ID entry. Empty means a harness has no
@@ -684,6 +688,7 @@ type dashboardContextFeature struct {
 // by Names() (sorted) so the dialog's harness selector is stable.
 func buildHarnessCatalog() []dashboardHarness {
 	out := []dashboardHarness{}
+	defaultName, _ := defaultHarness()
 	for _, name := range harness.Names() {
 		h, err := harness.ResolveSpawnable(name)
 		if err != nil {
@@ -692,6 +697,8 @@ func buildHarnessCatalog() []dashboardHarness {
 		dh := dashboardHarness{
 			Name:                    h.Name,
 			DisplayName:             h.DisplayName,
+			NotFound:                !harnessFound(h),
+			Default:                 h.Name == defaultName,
 			Models:                  h.Models.Models(),
 			EffortLevels:            h.Models.EffortLevels(),
 			CanRename:               h.CanRename(),

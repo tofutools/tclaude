@@ -186,6 +186,8 @@ func Main(m *testing.M) {
 	// as it was before that test's opt-ins; harness_catalog_cache_test.go
 	// covers the cache itself.
 	agentd.DisableHarnessCatalogCacheForTest()
+	// What is installed where the tests run is not theirs.
+	agentd.SetInstalledHarnessesForTest()
 	// Where OpenCode is installed, the first snapshot of the process would run
 	// it in the background, writing into that test's HOME during its removal.
 	restoreOpenCodeRefresh := harness.DisableOpenCodeDisclosureRefreshForTest()

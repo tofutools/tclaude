@@ -347,7 +347,8 @@ precedence, highest first:
 2. **`--profile`** — a saved spawn profile you name on the command line
 3. the **group's default spawn profile**
 4. the **global (dashboard) default spawn profile**
-5. the **harness's own default**
+5. the **harness's own default** (`--harness` itself: Claude Code, or the first installed one where it
+   is not found)
 
 The harness is resolved through that full chain first; the remaining fields
 are then checked against it. An incompatible explicit flag is a loud error with

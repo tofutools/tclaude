@@ -77,7 +77,7 @@ test("the spawn dialog on another node is the local dialog over that node's snap
   harness.window.HTMLElement.prototype.scrollIntoView = () => {};
   const host = harness.document.body.appendChild(harness.document.createElement('div'));
   const mounted = await harness.mount(harness.html`<${AgentSpawnApp} state=${state} actions=${actions} confirmDiscard=${async () => true} notify=${() => {}} />`, host);
-  state.open({ groupName: 'build', target: { node: NODE, nodeId: NODE, name: 'forge', snapshot: { groups: [{ name: 'build' }], harnesses } } });
+  state.open({ groupName: 'build', target: { node: NODE, nodeId: NODE, name: 'forge', snapshot: { groups: [{ name: 'build' }], harnesses: [...harnesses, { ...harnesses[0], name: 'codex', display_name: 'Codex', not_found: true }] } } });
   await flush(harness);
   await harness.act(() => pass(300));
   await flush(harness);
@@ -85,6 +85,7 @@ test("the spawn dialog on another node is the local dialog over that node's snap
   assert.match(q('#agent-spawn-title').textContent, /on forge/);
   assert.equal(q('#agent-spawn-remote-intro'), null, 'no request-mode banner');
   assert.deepEqual(await comboKeys(harness, q('#agent-spawn-group')), ['build'], "the node's groups, not this node's");
+  assert.deepEqual([...q('#agent-spawn-harness').querySelectorAll('option')].map((o) => o.textContent), ['Claude Code', 'Codex (not installed)']);
   assert.ok(q('.saved-prompt-chip-manage'), 'Manage… saved prompts is there, as locally');
   assert.ok((await comboKeys(harness, q('.saved-prompt-chip-add'))).includes('house-rules'), "the node's prompt library");
   for (const id of ['agent-spawn-cwd-browse', 'agent-spawn-wt-repo-browse']) {
@@ -293,4 +294,22 @@ test('a second try on another node has the files again, and its thread only in t
   assert.deepEqual([other.chatThread, other.chatIn], ['', null], 'the task goes along whole');
   assert.equal(selectSpawnGroup(failed, 'ops', { groups: [] }).chatThread, 'po_first', 'here a thread is for every group');
   await mounted.unmount();
+});
+
+test('the dialog begins with what that node takes without a harness, and marks what is not installed', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/agent-spawn-model.js');
+  const row = (name, extra = {}) => ({ ...harnesses[0], name, display_name: name, ...extra });
+  const groups = [{ name: 'build' }];
+  const codexOnly = [row('claude', { not_found: true }), row('codex', { default: true })];
+  const begins = (list) => model.createSpawnDraft({ groups, harnesses: list, groupName: 'build' }).harness;
+  assert.equal(begins(codexOnly), 'codex');
+  assert.equal(begins([row('claude', { default: true }), row('codex', { not_found: true })]), 'claude');
+  assert.equal(begins([row('codex'), row('claude')]), 'claude', 'an older node marks none');
+
+  const context = { groups, harnesses: codexOnly };
+  const draft = model.createSpawnDraft({ groups, harnesses: codexOnly, groupName: 'build' });
+  assert.equal(model.applySpawnProfile(draft, { name: 'p', harness: 'claude', model: 'opus' }, context).harness, 'claude', 'a profile wins');
+  const sparse = model.applySpawnProfile(draft, { name: 'p', model: 'opus' }, context);
+  assert.deepEqual([sparse.harness, sparse.model], ['claude', 'opus'], 'one without a harness is Claude Code\'s, as for the daemon');
 });
