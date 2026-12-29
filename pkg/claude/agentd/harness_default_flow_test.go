@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -83,4 +84,18 @@ func TestSpawnWithoutAHarness_TakesOneThatIsInstalled(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A scribe and the Steward go by the same rule: with only Codex installed, "Edit with agent" starts Codex.
+func TestScribeSummon_WithoutClaudeCode(t *testing.T) {
+	f := newFlow(t)
+	stubScribeTerminal(t)
+	require.NoError(t, os.RemoveAll(filepath.Join(f.World.HomeDir, ".claude", "projects")))
+	t.Cleanup(agentd.SetInstalledHarnessesForTest("codex"))
+	scribe := summonNamedScribe(t, f, "helper", nil)
+	require.Equal(t, http.StatusOK, scribe.Code, scribe.Body)
+	sessions, err := db.FindSessionsByConvID(scribe.ConvID)
+	require.NoError(t, err)
+	require.NotEmpty(t, sessions)
+	assert.Equal(t, "codex", sessions[0].Harness)
 }

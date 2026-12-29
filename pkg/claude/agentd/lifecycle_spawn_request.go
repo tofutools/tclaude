@@ -516,7 +516,7 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 	g := req.g
 	// Resolve the harness independently through the complete chain. Other launch
 	// fields never pin it: explicit request > named CLI profile > group default
-	// profile > global default profile > Claude. Field candidates are validated
+	// profile > global default profile > defaultHarness. Field candidates are validated
 	// against this resolved harness below.
 	var namedProfile *db.SpawnProfile
 	namedProfileHandle := ""
@@ -562,7 +562,7 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 				break
 			}
 		}
-		if body.Harness == "" {
+		if strings.TrimSpace(body.Harness) == "" {
 			body.Harness = fallback
 		}
 	}

@@ -1,6 +1,8 @@
 package agentd
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -30,8 +32,17 @@ func claudeCodeSeen() bool {
 			return true
 		}
 	}
-	projects, err := os.ReadDir(convops.ClaudeProjectsDir())
-	return err == nil && len(projects) > 0
+	dirs := []string{convops.ClaudeProjectsDir()}
+	if own := os.Getenv("CLAUDE_CONFIG_DIR"); own != "" {
+		dirs = append(dirs, filepath.Join(own, "projects"))
+	}
+	for _, dir := range dirs {
+		projects, err := os.ReadDir(dir)
+		if len(projects) > 0 || err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }
 
 // defaultHarness is what an agent is started with when neither the request nor a profile names a

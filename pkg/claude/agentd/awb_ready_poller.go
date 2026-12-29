@@ -906,7 +906,7 @@ func (w awbReadyWorker) harnessChain() string {
 // A configured `harness` — one name or a fallback list — is taken verbatim.
 // Otherwise the single answer is resolved exactly as handleGroupSpawn's
 // independent harness chain resolves it: the named spawn profile, then the
-// group default profile, then the global default profile, then Claude Code.
+// group default profile, then the global default profile, then defaultHarness.
 // The usage gate has to ask the harness that will actually spend the
 // subscription, and a process that omits `harness` can still be pinned to
 // Codex by any of those profile tiers.
@@ -933,5 +933,6 @@ func (w awbReadyWorker) spawnHarnessCandidates() []string {
 			return []string{harnessOrDefault(prof.Harness)}
 		}
 	}
-	return []string{harness.DefaultName}
+	name, _ := defaultHarness()
+	return []string{name}
 }
