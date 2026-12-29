@@ -44,14 +44,15 @@ each other's work, and tell you when they need you.
 ## How it works
 
 `tclaude` is a self-hosted Go CLI plus daemon that runs vendor coding CLIs
-("harnesses") in tmux, on your own machine. It wraps six of them:
+("harnesses") in tmux, on your own machine. It wraps seven of them:
 [Claude Code](https://claude.ai/code),
 [OpenAI Codex CLI](https://developers.openai.com/codex/cli),
 [OpenCode](https://opencode.ai),
 [GitHub Copilot CLI](https://github.com/features/copilot/cli),
-[Google Gemini CLI](https://github.com/google-gemini/gemini-cli) (beta), and
-[pi](https://github.com/earendil-works/pi) (beta). A team can mix vendors and
-switch as models improve. tclaude is MIT-licensed; the models are the only
+[Google Gemini CLI](https://github.com/google-gemini/gemini-cli) (beta),
+[pi](https://github.com/earendil-works/pi) (beta), and
+[Mistral Vibe](https://github.com/mistralai/mistral-vibe) (beta). A team can mix
+vendors and switch as models improve. tclaude is MIT-licensed; the models are the only
 external part.
 
 Harnesses don't all expose the same primitives; tclaude says so instead of
@@ -119,7 +120,7 @@ short hands-on tutorials from installing to running your first agent team.
 - [Learn](https://tofutools.github.io/tclaude/learn/): tutorials for new users.
 - [Architecture](https://tofutools.github.io/tclaude/architecture/): how
   sessions, conversations, agents and the daemon fit together.
-- [Harnesses](https://tofutools.github.io/tclaude/harnesses/): the six
+- [Harnesses](https://tofutools.github.io/tclaude/harnesses/): the seven
   harnesses and what each supports.
 - [Full documentation](https://tofutools.github.io/tclaude/): everything else,
   from fleet operations to sandboxing and federation.

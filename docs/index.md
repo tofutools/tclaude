@@ -15,10 +15,11 @@ each other's work, and tell you when they need you.
 *The operations dashboard watching a mixed-harness fleet*
 
 `tclaude` is a self-hosted Go CLI plus daemon that runs vendor coding CLIs
-("harnesses") in tmux, on your own machine. Six are supported behind one workflow: Claude Code, OpenAI Codex
-CLI, OpenCode, GitHub Copilot CLI, Google Gemini CLI, and pi. Gemini CLI and pi
-support is **beta**: it is new and less battle-tested than the others (see
-[Gemini CLI](harnesses.md#gemini-cli) and [pi](harnesses.md#pi)). tclaude records the harness on every
+("harnesses") in tmux, on your own machine. Seven are supported behind one
+workflow: Claude Code, OpenAI Codex CLI, OpenCode, GitHub Copilot CLI, Google
+Gemini CLI, pi, and Mistral Vibe. The last three are **beta**: they are new and
+less battle-tested than the others (see [Gemini CLI](harnesses.md#gemini-cli),
+[pi](harnesses.md#pi) and [Mistral Vibe](harnesses.md#mistral-vibe)). tclaude records the harness on every
 conversation, so listings, resume, lifecycle operations, and the dashboard
 route through the correct CLI automatically. Where harnesses expose different
 primitives, tclaude reports the difference instead of pretending the
@@ -73,7 +74,7 @@ agents, and the daemon, read [Architecture](architecture.md).
 
 tmux is required for session management. You also need at least one harness
 CLI installed and authenticated: Claude Code, Codex CLI, OpenCode, Copilot
-CLI, Gemini CLI (beta), or pi. On Linux, tclaude's sandbox, the default for new
+CLI, Gemini CLI (beta), pi (beta), or Mistral Vibe (beta). On Linux, tclaude's sandbox, the default for new
 installs, also needs `bubblewrap`.
 
 ## Installation
