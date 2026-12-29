@@ -133,6 +133,11 @@ new question is both, and counts once.
   marked as read. Each of them has an amber mark on the scroll bar too, at its place; click it
   to go there. A mark at the very top or bottom is for those in posts that aren't loaded yet.
   With a filter on, it is those that the filter shows. The phone has the arrows and no marks.
+- The thread that is open has a light blue mark on the channel's scroll bar, at its post or at the
+  top when that isn't loaded yet; click it to go there. A click on the title **Thread** does the
+  same: the post lights up, and the thread stays open. In a narrow window and on the phone, where the
+  thread lies over the channel, the title takes you to the channel at that post. A filter that
+  hides the post is taken off.
 - Automatic notices are folded into one line. One that names somebody or has a thread is not.
 - The top of a channel also says how many of its threads are open. A click shows them in the
   list of threads. A post that nobody answered counts only while it waits for somebody.

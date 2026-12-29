@@ -113,6 +113,20 @@ async function hold(h, row) {
 }
 const labels = (items) => items.map((item) => item.querySelector('.phone-menu-label').textContent);
 
+test('a tap on the title of a thread goes to its channel, to be shown the post', async (t) => {
+  const { root, row, tap, postRow, phonePage, harness, settle, state, mounted } = await setup(t);
+  await tap(row('web'));
+  assert.equal(phonePage.value.onTitle, undefined, 'a channel’s title does nothing');
+  await tap(postRow('po_1'));
+  assert.equal(phonePage.value.titleDoes, 'show in the channel');
+  await harness.act(() => phonePage.value.onTitle());
+  await settle();
+  assert.equal(root.querySelector('.chat-thread-pane'), null);
+  assert.equal(state.open.value.thread, '');
+  assert.equal(root.querySelector('.phone-chat-posts').hidden, false);
+  await mounted.unmount();
+});
+
 test('a post that is held offers its menu; marked unread it stays so while the channel is open', async (t) => {
   const h = await setup(t);
   await h.tap(h.row('web'));

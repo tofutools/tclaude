@@ -20,6 +20,7 @@
 //     view:    the shell's own view the page is pushed over ('board': a
 //              task's page), or absent for a tab's page; the shell shows a
 //              page only over the view it belongs to
+//     onTitle: a tap on the title; titleDoes says what it does
 //     covered: the tab's page this one took the slot from, put back when
 //              it goes; an unrouted one still counts as a history layer
 //   } | null
@@ -44,7 +45,7 @@ export const tabCovered = signal(false);
 export function pageKey(page) {
   if (!page) return '';
   const acts = (page.actions || []).map((act) => [act.key || act.label, act.icon || '', act.label, !!act.disabled, !!act.danger, !!act.muted, act.on]);
-  return JSON.stringify([page.title || '', page.sub || '', !!page.hideNav, acts, page.view || '']);
+  return JSON.stringify([page.title || '', page.sub || '', !!page.hideNav, acts, page.view || '', !!page.onTitle]);
 }
 
 // usePhonePage shows `page` in the shell while `active` holds and the
@@ -71,6 +72,7 @@ export function usePhonePage(page, active = true) {
       ...(now.view ? { view: now.view } : {}),
       ...(now.covered ? { covered: now.covered } : {}),
       onBack: () => latest.current?.onBack?.(),
+      ...(now.onTitle ? { onTitle: () => latest.current?.onTitle?.(), titleDoes: now.titleDoes } : {}),
       actions: (now.actions || []).map((act, index) => ({
         ...act,
         onClick: () => latest.current?.actions?.[index]?.onClick?.(),

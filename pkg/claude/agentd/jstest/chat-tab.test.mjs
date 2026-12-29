@@ -69,6 +69,7 @@ test('the list, the channel and a thread beside it', async (t) => {
   const thread = root.querySelector('.chat-thread-pane');
   assert.match(thread.textContent, /1 reply.*a reply/s);
   assert.equal(thread.querySelector('.chat-thread-chip'), null, 'a thread has no threads in it');
+  assert.ok(getByRole(thread, 'button', { name: 'Thread: show in the channel' }));
   await harness.act(() => getByRole(thread, 'button', { name: 'Close this pane' }).click());
   assert.equal(root.querySelector('.chat-thread-pane'), null);
 
