@@ -30,7 +30,7 @@ func importFolderOf(convID, into string) (folder string, asks bool, err error) {
 	if err != nil || exempt {
 		return into, false, err
 	}
-	if folder, err = filepath.Abs(expandTilde(into)); err != nil {
+	if folder, err = filepath.Abs(chosenFolder(into)); err != nil {
 		return "", true, err
 	}
 	real, err := filepath.EvalSymlinks(folder)
