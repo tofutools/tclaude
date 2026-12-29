@@ -1446,7 +1446,7 @@ function OtherWorktrees({ id, worktrees, ticked, disabled, locked = '', onTick }
       <input type="checkbox" checked=${ticked.includes(one.id)} disabled=${disabled || !!locked} onChange=${(event) => onTick(one.id, event.currentTarget.checked)} />
       <span>Also delete the worktree that it ${where}
         <span class="wt-note">${worktreePath(one)}</span>
-        <span class="wt-note"><${Words} plain="Not created for this agent. Its branch stays." wizard="Not created for this hero. Its branch stays." />${locked && ` ${locked}`}</span>
+        <span class="wt-note"><${Words} plain="Not created for this agent. Its branch stays; files that git ignores go too." wizard="Not created for this hero. Its branch stays; files that git ignores go too." />${locked && ` ${locked}`}</span>
         <${Unsaved} worktree=${one} /></span></label>`;
   });
 }
@@ -1608,6 +1608,7 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(deleting ? {
         expectedWorktree: worktree.path,
         expectedBranch: worktree.branch || '',
+        expectedUnsaved: worktree.unsaved,
       } : {}),
       ...(shutdown && ticked.length ? { otherWorktrees: ticked } : {}),
     });
@@ -1856,7 +1857,7 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(alsoDependents ? {} : { keepDependents: true }),
       deleteWorktree: worktree?.removable === true && deleteWorktree === true,
       ...(worktree?.removable === true && deleteWorktree === true
-        ? { expectedWorktree: worktree.path } : {}),
+        ? { expectedWorktree: worktree.path, expectedUnsaved: worktree.unsaved } : {}),
       ...(ticked.length ? { otherWorktrees: ticked } : {}),
     });
     if (!submittedRequest) {

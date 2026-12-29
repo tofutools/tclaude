@@ -38,12 +38,13 @@ for (const kind of ['retire', 'delete']) {
   test(`${kind}: a worktree that was not created for the agent goes only when it is ticked`, async (t) => {
     const at = await open(t, kind, [{ ...own, others: [x, s] }], done);
     const [first, second] = at.others();
-    assert.match(first.textContent, /edited in.*\/r-x · x.*Not created for this agent.*Its branch stays.*unsaved changes/s);
+    assert.match(first.textContent, /edited in.*\/r-x · x.*Not created for this agent.*Its branch stays; files that git ignores go too.*unsaved changes/s);
     assert.ok(!first.querySelector('input').checked);
     assert.match(second.textContent, /started in stays.*\/r-s · s.*Another agent works there/s);
     assert.equal(second.querySelector('input'), null, 'where another agent works there is nothing to tick');
     await at.submit();
     assert.equal(at.sent[0].get('delete_worktree'), '1');
+    assert.equal(at.sent[0].get('expected_unsaved'), '0');
     assert.deepEqual(at.sent[0].getAll('other_worktree'), []);
   });
 
@@ -53,6 +54,7 @@ for (const kind of ['retire', 'delete']) {
     await at.set(at.others()[0].querySelector('input'), true);
     await at.submit();
     assert.equal(at.sent[0].get('delete_worktree'), null);
+    assert.equal(at.sent[0].get('expected_unsaved'), null);
     assert.deepEqual(at.sent[0].getAll('other_worktree'), ['id-x']);
     if (kind === 'retire') assert.match(at.notices.join(), /what became of it/);
   });
@@ -72,6 +74,15 @@ for (const kind of ['retire', 'delete']) {
     await at.set(input, true);
     await at.submit();
     assert.deepEqual(at.sent[1].getAll('other_worktree'), ['id-y']);
+  });
+}
+
+for (const [unsaved, says] of [[true, '1'], [undefined, null]]) for (const kind of ['retire', 'delete']) {
+  test(`${kind}: its own worktree with unsaved ${unsaved}`, async (t) => {
+    const at = await open(t, kind, [{ ...own, unsaved }], done);
+    await at.submit();
+    assert.equal(at.sent[0].get('expected_worktree'), '/r-w');
+    assert.equal(at.sent[0].get('expected_unsaved'), says);
   });
 }
 

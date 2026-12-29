@@ -14,6 +14,12 @@ function responseError(response, payload) {
   return error;
 }
 
+// Whether unsaved changes were shown: with none, the daemon removes nothing when there are some by
+// then. An older linked machine doesn't say.
+function setUnsaved(params, unsaved) {
+  if (typeof unsaved === 'boolean') params.set('expected_unsaved', unsaved ? '1' : '0');
+}
+
 function retireNotice(label, choice, response) {
   let message = choice.shutdown
     ? `retired + session stopped: ${label}`
@@ -222,7 +228,7 @@ export function createTransactionDialogActions({
       );
     },
 
-    async deleteAgent({ agent, node = '', label, deleteWorktree, expectedWorktree, otherWorktrees = [], keepDependents }) {
+    async deleteAgent({ agent, node = '', label, deleteWorktree, expectedWorktree, expectedUnsaved, otherWorktrees = [], keepDependents }) {
       // Only the exact frozen opt-in boolean adds the destructive worktree
       // query. Freeze the exact probed path into a server-authoritative
       // precondition so a moved agent cannot redirect deletion to another
@@ -239,6 +245,7 @@ export function createTransactionDialogActions({
       if (choice.deleteWorktree) {
         params.set('delete_worktree', '1');
         params.set('expected_worktree', choice.expectedWorktree);
+        setUnsaved(params, expectedUnsaved);
       }
       for (const id of otherWorktrees) params.append('other_worktree', id);
       if (keepDependents === true) params.set('keep_dependents', '1');
@@ -524,7 +531,7 @@ export function createTransactionDialogActions({
     },
 
     async retireAgent({
-      conv, node = '', label, shutdown, deleteWorktree, expectedWorktree, expectedBranch, otherWorktrees = [], keepDependents,
+      conv, node = '', label, shutdown, deleteWorktree, expectedWorktree, expectedBranch, expectedUnsaved, otherWorktrees = [], keepDependents,
     }) {
       // Keep the daemon's deliberately asymmetric defaults explicit at this
       // destructive boundary: shutdown is always named; worktree deletion is
@@ -554,6 +561,7 @@ export function createTransactionDialogActions({
         params.set('delete_worktree', '1');
         params.set('expected_worktree', choice.expectedWorktree);
         params.set('expected_branch', choice.expectedBranch);
+        setUnsaved(params, expectedUnsaved);
       }
       for (const id of otherWorktrees) params.append('other_worktree', id);
       if (keepDependents === true) params.set('keep_dependents', '1');
