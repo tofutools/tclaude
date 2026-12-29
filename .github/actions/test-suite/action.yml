@@ -232,9 +232,12 @@ runs:
             # compiling. A failure of either fails the job.
             python3 scripts/ci/test_agentd_tests.py > "$RUNNER_TEMP/runner-tests.log" 2>&1 &
             runner_tests=$!
-            daemon_status=0
-            (set -e; run_daemon_tests $pkgs) &
-            wait "$!" || daemon_status=$?
+            # Not in the background too: bash starts what is there with SIGINT and
+            # SIGQUIT ignored, and the daemon's tests send and trap signals.
+            set +e
+            (set -e; run_daemon_tests $pkgs)
+            daemon_status=$?
+            set -e
             runner_status=0
             wait "$runner_tests" || runner_status=$?
             echo "=== The tests of scripts/ci/agentd-tests.py itself ==="
