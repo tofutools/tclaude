@@ -332,7 +332,8 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatseam.Caller, 
 			writeChatError(w, err)
 			return
 		}
-		out["unseen_before"] = unseen.Posts > 0 || unseen.Whole > 0
+		// A page without a filter leaves nothing out between its first and last post.
+		out["unseen_before"] = unseen.Whole > 0 || unseen.Posts > 0 && (ask.filter != nil || unseen.After+1 < found.posts[0].Seq)
 	}
 	view, err := chatChannelWithUnread(c, by)
 	if err != nil {
