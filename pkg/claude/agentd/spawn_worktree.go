@@ -15,7 +15,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
@@ -295,12 +294,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	// is a capability, not nothing, so keep the failure messages to what
 	// a caller needs to fix its own request.
 	if caller != "" {
-		common, err := repogit.Find(r.Context(), root)
-		if err != nil {
-			writeError(w, http.StatusConflict, "repo_unresolved", err.Error())
-			return
-		}
-		if fault := requireOwnWorktrees(r.Context(), caller, common); fault != nil {
+		if fault := requireOwnRepository(r.Context(), caller, root); fault != nil {
 			writeProxyFault(w, fault)
 			return
 		}
@@ -308,7 +302,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	wts, err := worktree.ListWorktreesIn(root)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "worktree",
-			fmt.Sprintf("list worktrees in %s: %v", root, err))
+			withoutGitsWords(caller, "list worktrees in "+root, err))
 		return
 	}
 	for _, wt := range wts {
@@ -453,10 +447,20 @@ func handleWorktreeDiscard(w http.ResponseWriter, r *http.Request) {
 		// token back rather than spending it on a removal that did not
 		// happen, and leave the caller (or the operator) able to retry.
 		restorePreparedWorktree(token, entry)
-		writeError(w, http.StatusInternalServerError, "worktree", err.Error())
+		writeError(w, http.StatusInternalServerError, "worktree", withoutGitsWords(caller, "remove the worktree "+entry.path, err))
 		return
 	}
 	writeJSON(w, http.StatusOK, agentwire.WorktreeDiscardResponse{Removed: removed, BranchDeleted: branchDeleted})
+}
+
+// withoutGitsWords says that what failed. What git said about it is for the
+// operator: it can repeat lines of the files that it read.
+func withoutGitsWords(caller, what string, err error) string {
+	if caller == "" {
+		return what + ": " + err.Error()
+	}
+	slog.Warn("worktree: git failed for an agent", "agent", caller, "what", what, "error", err)
+	return "could not " + what + "; the reason is in the daemon's log"
 }
 
 // blankSpawnLaunchDir is where a spawn with a blank cwd lands, the group's

@@ -68,10 +68,10 @@ func refuseOthersSettings(ctx context.Context, root, gitDir, common string) *pro
 	return nil
 }
 
-// requireOwnWorktrees: what git says in its list of a repository's worktrees is the
-// repository's own, for an agent in a sandbox. The list repeats what stands in
-// these files.
-func requireOwnWorktrees(ctx context.Context, convID, common string) *proxyFault {
+// requireOwnRepository: what git says about the repository whose root is, is the
+// repository's own, for an agent in a sandbox: its files, its settings, and its
+// list of worktrees. Before git is asked, as its errors repeat lines of files.
+func requireOwnRepository(ctx context.Context, convID, root string) *proxyFault {
 	exempt, err := dirWriteProofCallerExempt(convID)
 	if err != nil {
 		return faultf(http.StatusInternalServerError, "io", "could not look up how you were started: %v", err)
@@ -79,7 +79,30 @@ func requireOwnWorktrees(ctx context.Context, convID, common string) *proxyFault
 	if exempt {
 		return nil
 	}
+	return refuseOthersRepository(ctx, root)
+}
+
+// refuseOthersRepository is requireOwnRepository for an agent in a sandbox.
+func refuseOthersRepository(ctx context.Context, root string) *proxyFault {
+	common, err := repogit.Find(ctx, root)
+	if err != nil {
+		return faultf(http.StatusConflict, "repo_unresolved", "%v", err)
+	}
+	gitDir := canonicalProxyPath(repogit.WorktreeDir(root, common))
 	common = canonicalProxyPath(common)
+	for _, folder := range slices.Compact([]string{common, gitDir}) {
+		if fault := refuseLinksOut(ctx, folder); fault != nil {
+			return fault
+		}
+	}
+	if fault := refuseOthersSettings(ctx, canonicalProxyPath(root), gitDir, common); fault != nil {
+		return fault
+	}
+	return refuseOthersWorktrees(ctx, common)
+}
+
+// refuseOthersWorktrees: git's list repeats what stands in these files.
+func refuseOthersWorktrees(ctx context.Context, common string) *proxyFault {
 	folder := filepath.Join(common, "worktrees")
 	if info, err := os.Lstat(folder); errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -93,6 +116,9 @@ func requireOwnWorktrees(ctx context.Context, convID, common string) *proxyFault
 		return faultf(http.StatusConflict, "repo_unresolved", "could not look through the git directory: %v", err)
 	}
 	for _, entry := range entries {
+		if !entry.IsDir() && entry.Type()&fs.ModeSymlink == 0 {
+			continue // nothing to git
+		}
 		// Not all that's in there: it can hold whole submodules.
 		var names []string
 		for _, name := range []string{"gitdir", "locked", "HEAD", "commondir"} {
