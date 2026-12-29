@@ -9,7 +9,7 @@ import { h } from 'preact';
 import { useContext, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { restsOn, useHoverCard } from './chat-tab-hover.js';
-import { calledHere, OPERATOR, wakingWord } from './chat-tab-model.js';
+import { wakingWord } from './chat-tab-model.js';
 import { placeFor } from './chat-tab-place.js';
 import { CONTROLS } from './chat-tab-post-click.js';
 import { PlaceContext } from './chat-tab-short.js';
@@ -21,11 +21,10 @@ const REST_MS = 250;
 const ENDS = ['pointerup', 'pointercancel'];
 let note = null; // of the WakingNote on the page
 
-// meansOf is what the word does on that post, in a direct message for its one agent.
-export function meansOf(word, post, direct) {
-  if (/silent/i.test(word)) return direct ? 'For the next turn: it wakes nobody now.' : 'Wakes nobody. Agents find this post when they next look.';
-  const names = new Map([...(post.mentions || []), post.question?.to].filter((one) => one && one.id !== OPERATOR && one.id !== post.author).map(({ id, name }) => [id, calledHere(id, name)]));
-  return names.size ? `Wakes only those named here: ${[...names.values()].join(', ')}.` : 'Wakes no agent, as it names none.';
+// meansOf is what the word does, in a direct message for its one agent.
+export function meansOf(word, direct) {
+  if (/only/i.test(word)) return 'Wakes only the recipients named in this post.';
+  return direct ? 'For the next turn: it wakes nobody now.' : 'Wakes nobody. Agents find this post when they next look.';
 }
 
 // wakingIn splits the text that a post begins with: [word, rest], or null without the word.
@@ -36,7 +35,7 @@ export function wakingIn(body, text) {
 
 export function WakingWord({ word, post }) {
   const { direct } = useContext(PlaceContext);
-  const means = meansOf(word, post, direct);
+  const means = meansOf(word, direct);
   const root = useRef(null);
   const toggle = (event) => {
     event.preventDefault();
