@@ -85,7 +85,11 @@ jobs:
           set -euo pipefail
           python3 scripts/ci/test_classify_changes.py
           python3 scripts/ci/test_mac_tests_due.py
-          git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
+          for attempt in 1 2 3; do
+            if git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"; then break; fi
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            sleep 10
+          done
           # Labels are read now, not from the event payload, so adding
           # ci:macos and rerunning this run picks it up. An unreadable label
           # list only loses the label opt-in; the trailer still counts.
@@ -286,13 +290,13 @@ jobs:
       # every token variable from the child environment so a regression back into
       # an auth dependency fails here instead of passing on a logged-in machine.
       #
-      # Pinned HERE and nowhere else, the same way opencode-ai, @openai/codex
+      # Pinned in the workflow, the same way opencode-ai, @openai/codex
       # and @anthropic-ai/claude-code are pinned in the sandbox jobs above: a
       # workflow-level pin keeps an upstream publish from reddening unrelated
-      # PRs, while a bump stays a one-line reviewable change. The scenarios
-      # below assert BEHAVIOUR, not a recorded version, so they do not care
-      # which release this is — which is what lets the pin live in one place
-      # instead of being welded into the Go package.
+      # PRs. The scenarios below assert BEHAVIOUR, not a recorded version, so
+      # they do not care which release this is. A bump changes copilot-lab.yml
+      # and the sandbox smoke's workflow with it (test_classify_changes.py),
+      # and so runs the lab.
       #
       # No bubblewrap provisioning: none of the scenarios below exercise
       # Copilot's own OS sandbox. That is the lab's subject, and the lab

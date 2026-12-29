@@ -25,9 +25,9 @@ const PinnedCLIVersion = "1.0.77"
 //
 // It is not what ci.yml's per-PR smoke installs. That job pins its own spec in
 // the workflow, deliberately: its scenarios are release-agnostic, so coupling
-// them to this constant would turn an upstream publish into a red PR. The two
-// pins are allowed to differ, and the lab is what reconciles them — a change
-// to ci.yml triggers it.
+// them to this constant would turn an upstream publish into a red PR. The pins
+// of all workflows have to be alike (scripts/ci/test_classify_changes.py), so a
+// bump also changes the lab's workflow, and that runs the lab.
 const PinnedCLISpec = "@github/copilot@" + PinnedCLIVersion
 
 // VersionBanner is the prefix of `copilot --version` output for the pinned
