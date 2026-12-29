@@ -27,7 +27,7 @@ reviews, and a small team for the release". Your agents set it up, as far as you
 them to. [An example, from one agent to several teams and back](changing-organization.md).
 
 **You don't have to learn it all first.** tclaude can do a lot, and it brings its own
-guide: [the Steward](learn/steward.md), an agent that knows tclaude and sees your setup. Ask it
+guide: [the Steward](learn/start.md#2-meet-your-guide), an agent that knows tclaude and sees your setup. Ask it
 "what can I do here?", "what needs me?" or "set up a team for this repo". It
 explains, points at the button, or does it for you once you approve.
 
@@ -435,7 +435,7 @@ capture safety, and how the harness is chosen.
 Solo sessions work without the daemon. For anything multi-agent (groups,
 messaging, spawning, permissions, the dashboard), run `tclaude agentd serve`
 in a non-sandboxed terminal. The tutorial
-[Run a team through a lead](learn/team-lead.md) walks through it step by step.
+[Start: one agent, then a team](learn/start.md) walks through it step by step.
 The reference starts at [Agents and groups](agents-and-groups.md).
 
 The [chat](chat.md) is optional and off by default. Switched on, it gives each

@@ -6,7 +6,7 @@ that every agent in it starts with. Then you save the spawn dialog's
 settings as a **spawn profile**, so every later agent starts the same way in
 two clicks.
 
-**You need:** [Your first agent](first-agent.md) completed, with `alice`
+**You need:** [Start: one agent, then a team](start.md) completed, with `alice`
 in the `hello` group.
 
 ## 1. Give the group a startup context
@@ -60,8 +60,7 @@ Further down, the editor's spawn defaults are worth a look:
   **Groups**.
 - **Group context**: whether the group's startup context goes into the
   agent's first message. Keep it on.
-- **Group owner**: whether the agent owns its group. The next tutorial uses
-  it.
+- **Group owner**: whether the agent owns its group, as `alice` does.
 
 To change a profile later, press **Ctrl K (⌘ K on a Mac)** and choose
 **Manage spawn profiles…**.
@@ -100,4 +99,4 @@ tclaude agent spawn hello --profile worker --name dave \
   **Save as profile…** creates one from the dialog.
 - Pick a profile under **Profile**, or make it the group's default.
 
-**Next:** [Run a team through a lead](team-lead.md).
+**Next:** [Keep agents going](keep-agents-going.md).

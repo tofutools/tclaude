@@ -30,7 +30,7 @@ reviews, and a small team for the release". Your agents set it up, as far as you
 them to. [An example, from one agent to several teams and back](https://tofutools.github.io/tclaude/changing-organization/).
 
 **You don't have to learn it all first.** tclaude can do a lot, and it brings its own
-guide: [the Steward](https://tofutools.github.io/tclaude/learn/steward/), an agent that knows tclaude and sees your setup. Ask it
+guide: [the Steward](https://tofutools.github.io/tclaude/learn/start/#2-meet-your-guide), an agent that knows tclaude and sees your setup. Ask it
 "what can I do here?", "what needs me?" or "set up a team for this repo". It
 explains, points at the button, or does it for you once you approve.
 

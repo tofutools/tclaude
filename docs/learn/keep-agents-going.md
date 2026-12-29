@@ -6,8 +6,8 @@ In this tutorial you keep a long-running agent on track. You watch its
 context, schedule check-ins, stop and wake it, give it a fresh session or a
 different model, and bring back agents and conversations from earlier.
 
-**You need:** [Run a team through a lead](team-lead.md) completed: `alice`
-leading `hello`, and `bob` retired.
+**You need:** [Start: one agent, then a team](start.md) completed, with
+`alice` leading `hello`, and `bob` retired. Is `bob` still there? Click the bin on its row.
 
 ## 1. Watch the context
 

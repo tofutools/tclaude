@@ -8,7 +8,7 @@ done.
 There are two ways to make each change:
 
 - **Say it.** Describe what you want to an agent, and it sets it up, as far as you've
-  allowed it to. The [Steward](learn/steward.md) is made for this: it looks at what you
+  allowed it to. The [Steward](learn/start.md#2-meet-your-guide) is made for this: it looks at what you
   have, shows you a plan, and asks for the rights it lacks.
 - **Do it by hand,** in the [dashboard](dashboard-groups.md) or with a command.
 
@@ -27,7 +27,7 @@ You open `ada`'s terminal, tell it what you want, and read what it does. That's 
 there is to begin with.
 
 In the dashboard: **+ new group**, then the spawn button in the group.
-[Your first agent](learn/first-agent.md) goes through it click by click.
+[Start](learn/start.md) goes through it click by click.
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -276,7 +276,7 @@ decides on each step.
 
 | About | Page |
 |---|---|
-| Your guide through all of this | [Ask the Steward](learn/steward.md) |
+| Your guide through all of this | [Companion and Steward](companion.md) |
 | Groups, members, rights and links | [Agents and groups](agents-and-groups.md) |
 | Starting, cloning, changing and retiring agents | [Spawning and lifecycle](spawning-and-lifecycle.md) |
 | Templates and task forces | [Teams at scale](teams-at-scale.md) |

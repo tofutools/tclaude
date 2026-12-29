@@ -140,4 +140,4 @@ them. The Learn path uses the dashboard.
 - `tclaude agent dashboard` opens the dashboard.
 - **Diagnostics › Doctor** tells you what your install still needs.
 
-**Next:** [Your first agent](first-agent.md).
+**Next:** [Start: one agent, then a team](start.md).

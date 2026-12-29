@@ -6,7 +6,7 @@ each agent its own checkout of the same repository, on its own branch. In
 this tutorial you start two agents, each in a fresh worktree, and clean up
 when they are done.
 
-**You need:** [Your first agent](first-agent.md) completed, with the `hello`
+**You need:** [Start: one agent, then a team](start.md) completed, with the `hello`
 group pointing at a git repository with at least one commit on `main` (or
 `master`).
 
@@ -42,7 +42,7 @@ request, its row's **Branch** column shows PR and CI pills.
 !!! tip "Let the lead do it"
     A lead prepares worktrees for its workers itself. Ask it to give each
     worker its own worktree, as `alice` did in
-    [Run a team through a lead](team-lead.md#2-give-the-lead-a-task). Starting
+    [Start: one agent, then a team](start.md#3-a-team). Starting
     worktree agents by hand, as here, suits one-off tasks.
 
 ## 3. Clean up

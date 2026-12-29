@@ -37,7 +37,7 @@ or a phone, see [Operating remotely](remote.md).
 A new install usually needs a few things. The **Diagnostics** tab shows a blue or red
 badge when [Doctor](dashboard-diagnostics.md#doctor) has a question or a blocking
 problem, so look there first. To make a Steward helper, click **✦ Steward** at the
-bottom right; see [Ask the Steward](learn/steward.md).
+bottom right; see [Meet your guide](learn/start.md#2-meet-your-guide).
 
 ## The header
 

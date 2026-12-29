@@ -1,4 +1,5 @@
 //ci:reads docs/learn/
+//ci:reads docs/changing-organization.md
 
 package claude
 
@@ -14,7 +15,8 @@ import (
 )
 
 // TestLearnDocsCommandsResolve keeps the Learn tutorials honest: every
-// `tclaude …` command in a fenced bash block under docs/learn/ must name a
+// `tclaude …` command in a fenced bash block under docs/learn/, and in
+// docs/changing-organization.md, must name a
 // real subcommand, only real flags, and an accepted number of arguments.
 // Nothing is executed — each line is resolved against the live Cobra tree —
 // so a renamed command or flag fails here instead of in a new user's
@@ -24,6 +26,7 @@ func TestLearnDocsCommandsResolve(t *testing.T) {
 	if err != nil || len(pages) == 0 {
 		t.Fatalf("no Learn pages found: %v", err)
 	}
+	pages = append(pages, filepath.Join("..", "..", "docs", "changing-organization.md"))
 	root := Cmd()
 	checked := 0
 	for _, page := range pages {
