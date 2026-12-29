@@ -32,20 +32,21 @@ In the dashboard:
 ```bash
 tclaude agent groups create hello
 tclaude agent groups set-default-dir hello ~/code/my-project
-tclaude agent spawn hello --name alice \
+tclaude agent spawn hello --name alice --worktree alice \
   --initial-message "Read this project and tell me in three sentences what it does."
 ```
 
 </details>
 
-alice's terminal opens in **Collab**. If it asks whether you trust the folder, answer it
+alice's terminal opens in **Collab**; after the commands, open it with the **eye** on alice's
+row in **Groups**. If it asks whether you trust the folder, answer it
 there. Until then alice waits under **Pending spawns** in **Groups**, where **focus** opens
 the terminal again.
 
 In a git repository alice gets a checkout and a branch of its own, so it doesn't touch your
-files. They begin at the newest state on the remote, without what you haven't pushed. If that
-can't be fetched, the agent doesn't start: untick **Fetch latest worktree base**, or choose
-**(no worktree — use CWD above)** under **Worktree**.
+files. The dialog begins them at the newest state on the remote, without what you haven't
+pushed. If that can't be fetched, the agent doesn't start: untick **Fetch latest worktree
+base**, or choose **(no worktree — use CWD above)** under **Worktree**.
 [Worktrees](parallel-worktrees.md) tells more.
 
 **This is the real session.** Type in it, as in any coding CLI. Back in **Groups**, alice

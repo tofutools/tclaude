@@ -581,8 +581,8 @@ some of it on the website:
 - **Tabs "Say it, Click it, Type it":** in one `##` section, a quote that begins with
   `**You, to the Steward:**`, a paragraph that begins with `In the dashboard:`, and
   a `<details markdown="1">` whose summary is `With commands`. Two of them are enough. Clicks
-  that need steps are a numbered list after `In the dashboard:`, with a picture after it if
-  it helps.
+  that need steps are a numbered list after `In the dashboard:` and an empty line. A picture
+  right after the list belongs to it.
 - **A scene in the house:** a picture `name.svg` for which `docs/theme/docs/scenes.js`
   has a scene called `name`.
 

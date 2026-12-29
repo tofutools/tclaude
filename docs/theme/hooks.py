@@ -242,13 +242,16 @@ def three_ways(root):
                 rest = element.text.lstrip().removeprefix("In the dashboard:").lstrip()
                 element.text = rest[:1].upper() + rest[1:]
                 if not text_of(element):  # the clicks are the list after it
-                    element = elements[elements.index(element) + 1]
+                    after = elements[elements.index(element) + 1:][:1]
+                    if not after or after[0].tag != "ol":
+                        raise PluginError(f"#{section}: after 'In the dashboard:' alone comes a numbered list, with an empty line between them")
+                    element = after[0]
                     root.remove(element)
                     element.tail = None
             pane.append(element)
             if element.tag == "ol":  # and a picture of them
                 after = elements[elements.index(element) + 1:][:1]
-                if after and after[0].find("img") is not None:
+                if after and after[0].find("img") is not None and not text_of(after[0]):
                     root.remove(after[0])
                     pane.append(after[0])
 
