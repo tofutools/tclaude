@@ -33,10 +33,11 @@ func seedRandomCostLedger(t *testing.T, d *sql.DB, seed uint64, days int) {
 		cost := 0.0
 		conv := fmt.Sprintf("conv-%02d", rng.IntN(14))
 		harness := ""
-		if s%7 == 6 {
-			harness = "codex"
-		} else if s%7 == 5 {
+		switch s % 7 {
+		case 5:
 			harness = "pi"
+		case 6:
+			harness = "codex"
 		}
 		var inTok, outTok, calls int64
 		for n := rng.IntN(days / 2); n < days; n += 1 + rng.IntN(6) {
