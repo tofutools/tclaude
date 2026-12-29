@@ -27,7 +27,7 @@
 :root[data-theme="light"] {
   --ground: #fbfaf7;
   --raised: #eef1fb;
-  --chosen: #cfd8f5;
+  --chosen: #dfe5fa;
   --well: #f3f4fa;
   --line: #d5daea;
   --edge: #9aa5cc;
@@ -104,7 +104,7 @@ kbd { padding: 3px 7px; border: 1px solid var(--edge); border-radius: 5px; color
 #docs-light:hover { color: var(--strong); }
 #docs-light svg, #docs-menu svg { display: block; width: 23px; height: 23px; }
 #docs-menu { display: none; color: var(--strong); }
-.no-js :is(.ask-docs, #docs-light, #docs-menu, .all) { display: none; }
+.no-js :is(.ask-docs, #docs-light, #docs-menu) { display: none; }
 
 /* ---- the page */
 
@@ -227,6 +227,6 @@ main .contents { display: none; }
   html.ready { scroll-behavior: smooth; }
 }
 @media print {
-  .top, #docs-panel, aside, .contents, .around, .copy, .tabs { display: none !important; }
+  .skip, .top, #docs-panel, aside, .contents, .around, .copy, .tabs, .headerlink, .again { display: none !important; }
   .page { display: block; }
 }

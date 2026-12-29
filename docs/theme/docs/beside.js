@@ -57,4 +57,9 @@ for (const figure of figures) seen.observe(figure);
 
 const again = () => { house.again(); for (const { own } of inText) own.again(); };
 (document.fonts?.ready ?? Promise.resolve()).then(() => { follow(); again(); });
-addEventListener('resize', again);
+let width = innerWidth;
+addEventListener('resize', () => { // on a phone the height changes while one scrolls
+  if (innerWidth === width) return;
+  width = innerWidth;
+  again();
+});

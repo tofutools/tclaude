@@ -31,7 +31,9 @@
 .behind li { border-bottom: 1px solid var(--line); }
 .behind li a { display: block; padding: 9px 0; color: var(--strong); font-weight: 600; text-decoration: none; }
 .behind li a:hover { color: var(--amber); }
-.behind section:not([hidden]) { animation: in .3s ease-out; }
+@media (prefers-reduced-motion: no-preference) {
+  .behind section:not([hidden]) { animation: in .3s ease-out; }
+}
 @keyframes in { from { opacity: 0; transform: translateY(6px); } }
 
 .house { position: relative; grid-area: 1 / 2 / -1 / 3; min-height: 440px; }

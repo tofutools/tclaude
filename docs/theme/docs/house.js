@@ -116,7 +116,7 @@ export function picture(canvas, { margin = 4, scale = 78, names = 18, painted = 
       run(1.4);
     },
     // again paints once more: the font has come, or the size is another.
-    again() { if (scene && running === self) self.show(scene, true); },
+    again() { if (scene) self.show(scene, true); },
     finish() {
       if (!frame) return;
       cancelAnimationFrame(frame);

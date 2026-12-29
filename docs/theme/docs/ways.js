@@ -40,3 +40,4 @@ for (const tabs of boxes) {
   });
 }
 choose(kept('way') ?? 'say');
+addEventListener('way', () => choose(kept('way') ?? 'say')); // the search leads to a command

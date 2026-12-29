@@ -136,4 +136,7 @@ html:has(.picture-viewer[open]) { overflow: hidden; }
 }
 @media print {
   .way[hidden] { height: auto; padding: 20px 26px; content-visibility: visible; }
+  .said, .said :is(strong, .to) { color: var(--strong); } /* paper has no bubble */
+  .has-scenes .scene, .has-scenes .scene img { display: block; }
+  .has-scenes .scene canvas { display: none; }
 }

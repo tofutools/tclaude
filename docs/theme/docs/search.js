@@ -2,9 +2,10 @@
 // (docs/search.json, made by hooks.py) is loaded when one opens it.
 
 import { $, $$ } from '../house/base.js';
+import { keep } from './kept.js';
 
 const dialog = $('#docs-search'), field = $('input', dialog), list = $('#docs-results');
-const passage = $('.passage', dialog), count = $('.count', dialog), base = document.body.dataset.base;
+const passage = $('.passage', dialog), count = $('.count', dialog), base = document.body.dataset.base.replace(/\/$/, ''); // it ends with a slash on 404.html only
 
 let loading;
 const load = () => (loading ??= fetch(`${base}/docs/search.json`).then((answer) => {
@@ -153,7 +154,10 @@ function row({ command, page, id, title }, i) {
   Object.assign(item, { id: `docs-result-${i}`, role: 'option' });
   Object.assign(link, { href: `${base}/${address}${id ? `#${id}` : ''}`, tabIndex: -1 });
   link.append(command ? marked('code', command, asked) : marked('b', title, asked), element('small', command || id ? name : section));
-  link.addEventListener('click', () => dialog.close()); // it can lead to this very page
+  link.addEventListener('click', () => {
+    if (command) { keep('way', 'type'); dispatchEvent(new Event('way')); } // where the command is (ways.js)
+    dialog.close(); // it can lead to this very page
+  });
   item.addEventListener('pointermove', () => { if (chosen !== i) choose(i, false); });
   item.append(link);
   return item;
@@ -185,7 +189,7 @@ dialog.addEventListener('click', (event) => { if (event.target === dialog) dialo
 field.addEventListener('input', search);
 field.addEventListener('keydown', (event) => {
   const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
-  if (!results.length || (!step && event.key !== 'Enter')) return;
+  if (!results.length || event.isComposing || (!step && event.key !== 'Enter')) return;
   event.preventDefault();
   if (step) choose(chosen + step); else $('a', list.children[chosen]).click();
 });

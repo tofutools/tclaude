@@ -119,7 +119,7 @@ def plain(html):
 
 def tidy(text):
     text = re.sub(r"\s+", " ", text).strip()
-    return re.sub(r" ([.,;:!?)])", r"\1", text)
+    return re.sub(r" ([.,;:!?)])(?=\s|$)", r"\1", text)
 
 
 def commands_in(blocks):
@@ -236,6 +236,8 @@ def three_ways(root):
                 pane.extend(list(element))
                 continue
             if way == "click":
+                if not element.text:
+                    raise PluginError(f"#{section}: write 'In the dashboard:' as plain words, not in bold")
                 rest = element.text.lstrip().removeprefix("In the dashboard:").lstrip()
                 element.text = rest[:1].upper() + rest[1:]
             pane.append(element)
