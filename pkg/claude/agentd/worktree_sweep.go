@@ -257,32 +257,6 @@ func allGroupWorktreeDirs() (names, dirs []string, err error) {
 	return names, dirs, nil
 }
 
-// registeredWorktreesForCleanup scans every repository for which tclaude has
-// a surviving anchor: group directories plus recorded session locations. This
-// lets per-agent delete/retire dialogs recognize a Git registration even when
-// that agent's own worktree directory is gone.
-func registeredWorktreesForCleanup() map[string]registeredSweepWorktree {
-	_, dirs, _ := allGroupWorktreeDirs()
-	sessions, _ := db.ListSessions()
-	seenConv := map[string]bool{}
-	for _, sess := range sessions {
-		if sess.Cwd != "" {
-			dirs = append(dirs, sess.Cwd)
-		}
-		if physical, err := recordedStartupDir(sess); err == nil && physical != "" {
-			dirs = append(dirs, physical)
-		}
-		if sess.ConvID == "" || seenConv[sess.ConvID] {
-			continue
-		}
-		seenConv[sess.ConvID] = true
-		loc := agentwire.ResolveLocation(sess.ConvID)
-		dirs = append(dirs, loc.StartupDir, loc.CurrentDir)
-	}
-	_, registered := scanSweepWorktrees(dirs)
-	return registered
-}
-
 // discoverSweepWorktrees resolves candidate directories to repos, lists each
 // distinct repo once, and classifies its linked worktrees. The returned roots
 // are the repos actually scanned (main worktree paths), not every member
@@ -872,6 +846,7 @@ func handleDashboardWorktreeCleanup(w http.ResponseWriter, r *http.Request) {
 				resp.Failed++
 			}
 		}
+		forgetIfGone(filepath.Clean(path))
 		resp.Outcomes = append(resp.Outcomes, out)
 	}
 

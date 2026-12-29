@@ -195,6 +195,7 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "worktree", err.Error())
 		return
 	}
+	recordWorktreeMade(root, strings.TrimSpace(body.Branch), added.Path, "")
 	timing("create_complete", "tracking_retries", retries, "tracking_fallback", fallback)
 	if fallback {
 		postWorktreeTrackingFallbackNotice(root, strings.TrimSpace(body.Branch), base)

@@ -44,3 +44,28 @@ func TestWorktreesMade(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, at)
 }
+
+// An agent that never started leaves its worktree to the next try; one that is
+// deleted leaves it to the cleanup.
+func TestWorktreesMade_whenTheAgentGoes(t *testing.T) {
+	setupTestDB(t)
+	for conv, unlaunched := range map[string]bool{"conv-unlaunched": true, "conv-deleted": false} {
+		agentID, err := AllocateAgent(conv, "spawn")
+		require.NoError(t, err)
+		require.NoError(t, RecordWorktreeMade(WorktreeMade{Path: "/" + conv, Inode: 1, AgentID: agentID}))
+		remove := DeleteAgentByConvID
+		if unlaunched {
+			remove = DeleteUnlaunchedAgentByConvID
+		}
+		_, err = remove(conv)
+		require.NoError(t, err)
+		made, err := WorktreeMadeAt("/" + conv)
+		require.NoError(t, err)
+		if !unlaunched {
+			assert.Nil(t, made)
+			continue
+		}
+		require.NotNil(t, made)
+		assert.Empty(t, made.AgentID)
+	}
+}

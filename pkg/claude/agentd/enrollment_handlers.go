@@ -374,6 +374,13 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 		expectedBranch = query.Get("expected_branch")
 	}
 
+	// The ids of the other worktrees that the operator ticked; see otherAgentWorktrees.
+	otherIDs := query["other_worktree"]
+	if len(otherIDs) > 0 && caller != "" {
+		writeError(w, http.StatusForbidden, "forbidden", "only the operator can have a worktree removed that wasn't created for the agent")
+		return
+	}
+
 	// Resolve before demotion as well as before shutdown. Historical retired
 	// session rows are not worktree claimants, so the safety view must be taken
 	// while this target and every sibling still have their pre-retire state.
@@ -394,6 +401,18 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 			writeError(w, http.StatusConflict, "conflict",
 				"worktree or branch changed since confirmation; reopen retire to re-probe and retry")
 			return
+		}
+	}
+
+	if len(otherIDs) > 0 {
+		others, ok := chosenOthers(convID, retireExcluding(convID), captureAgentWorktreeClaims(), otherIDs)
+		if !ok {
+			writeError(w, http.StatusConflict, "conflict", otherWorktreeChanged)
+			return
+		}
+		wt.Others, wt.NotMade = others, ""
+		if !deleteWorktree {
+			wt.Kind, deleteWorktree = "none", true
 		}
 	}
 

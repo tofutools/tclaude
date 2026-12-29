@@ -154,6 +154,7 @@ func resolveTUIWorktree(repoDir, branch string) (added worktree.Added, created b
 		return added, false, http.StatusBadRequest, fmt.Errorf("create worktree: %w", err)
 	}
 	warnNoUpstream(root, branch, added)
+	recordWorktreeMade(root, branch, added.Path, "")
 	return added, true, http.StatusOK, nil
 }
 

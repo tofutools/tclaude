@@ -238,7 +238,7 @@ func TestRetire_RemovesMissingDetachedRegisteredWorktree(t *testing.T) {
 	fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 		repo: {Root: repo, Branch: "main", Kind: "main"},
 	})
-	fw.setRegisteredBranch(missing, "")
+	fw.setRegisteredBranch(t, missing, "")
 	t.Cleanup(agentd.SetSweepWorktreeFnsForTest(
 		func(string) ([]worktree.WorktreeInfo, error) {
 			return []worktree.WorktreeInfo{
@@ -495,8 +495,7 @@ func TestRetire_DeleteWorktreeKeepsMainWorktree(t *testing.T) {
 	code, resp := postRetireWt(t, mux, conv, "shutdown=1&delete_worktree=1")
 	require.Equal(t, http.StatusOK, code)
 	require.NotNil(t, resp.Worktree)
-	assert.Equal(t, "kept", resp.Worktree.Action)
-	assert.Contains(t, resp.Worktree.Detail, "main repo")
+	assert.Equal(t, "none", resp.Worktree.Action)
 	assert.False(t, fw.wasRemoved(cwd), "the main worktree must never be removed")
 }
 

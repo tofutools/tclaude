@@ -1,0 +1,262 @@
+package agentd
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
+)
+
+// With an agent, the worktree that was made for it is removed. Agents work in
+// others too: in one that was there before, or by moving. Those stay, unless the
+// operator picks them; see otherAgentWorktrees.
+
+// recordWorktreeMade keeps that the daemon made the worktree at path, and for
+// whom: the agent of caller, or the operator. Without the record it's a worktree
+// like any other, so a failure is only logged.
+func recordWorktreeMade(repo, branch, path, caller string) {
+	path = cleanClaimDir(path)
+	err := db.RecordWorktreeMade(db.WorktreeMade{
+		Path: path, Repo: cleanClaimDir(repo), Branch: branch, Inode: worktree.IdentityOf(path).Inode(),
+		MadeBy: worktreeMaker(caller), MadeAt: time.Now(),
+	})
+	if err != nil {
+		slog.Warn("worktree: not recorded; it isn't removed with its agent", "path", path, "error", err)
+	}
+	goBackground(forgetWorktreesGone)
+}
+
+func worktreeMaker(caller string) string {
+	if caller == "" {
+		return ""
+	}
+	if agent, err := db.AgentIDForConv(caller); err == nil && agent != "" {
+		return agent
+	}
+	return caller
+}
+
+// bindWorktreeMade says that the worktree in which agentID starts was made for it:
+// maker had it made, and nobody else started there before.
+func bindWorktreeMade(agentID, maker string, dirs ...string) {
+	for _, dir := range dirs {
+		if dir = cleanClaimDir(dir); dir == "" {
+			continue
+		}
+		bound, err := db.BindWorktreeMade(dir, worktree.IdentityOf(dir).Inode(), maker, agentID)
+		if err != nil {
+			slog.Warn("worktree: not bound to its agent; it isn't removed with it", "path", dir, "agent", agentID, "error", err)
+		}
+		if bound {
+			return
+		}
+	}
+}
+
+// worktreeOfTheGroup: one that several agents are to share is made for none of them.
+func worktreeOfTheGroup(dirs ...string) {
+	for _, dir := range dirs {
+		dir = cleanClaimDir(dir)
+		if made, err := db.WorktreeMadeAt(dir); err == nil && made != nil && made.AgentID == "" {
+			forgetWorktreeMade(*made)
+		}
+	}
+}
+
+func forgetWorktreeMade(made db.WorktreeMade) {
+	if err := db.ForgetWorktreeMade(made.Path, made.Inode); err != nil {
+		slog.Warn("worktree: its record stays", "path", made.Path, "error", err)
+	}
+}
+
+// forgetWorktreesGone drops the records of the worktrees that are gone, whoever
+// removed them.
+func forgetWorktreesGone() {
+	all, err := db.WorktreesMade()
+	if err != nil {
+		slog.Warn("worktree: could not read which were made", "error", err)
+		return
+	}
+	for _, made := range all {
+		if _, err := os.Lstat(made.Path); os.IsNotExist(err) {
+			if _, registered := registeredWorktree(made.Repo, made.Path); !registered {
+				forgetWorktreeMade(made)
+			}
+		}
+	}
+}
+
+// registeredWorktree is what repo's list says of the worktree at path. When the
+// list can't be read, that one isn't on it.
+func registeredWorktree(repo, path string) (worktree.WorktreeInfo, bool) {
+	if repo == "" {
+		return worktree.WorktreeInfo{}, false
+	}
+	wts, err := listWorktreesInFn(repo)
+	if err != nil {
+		return worktree.WorktreeInfo{}, false
+	}
+	i := slices.IndexFunc(wts, func(wt worktree.WorktreeInfo) bool { return wt.Path == path })
+	if i < 0 {
+		return worktree.WorktreeInfo{}, false
+	}
+	return wts[i], true
+}
+
+// inspectAgentWorktree is the worktree that was made for the agent, as it is now.
+// Shared is left to the callers; see resolve.
+func inspectAgentWorktree(convID string) agentWorktreeView {
+	none := agentWorktreeView{Kind: "none"}
+	agent, err := db.AgentIDForConv(convID)
+	if err != nil {
+		return none
+	}
+	made, err := db.WorktreesMadeFor(agent)
+	if err != nil {
+		slog.Warn("worktree: could not read which was made for the agent", "conv", convID, "error", err)
+		return none
+	}
+	for _, m := range made {
+		wt := none
+		if _, err := os.Lstat(m.Path); err == nil {
+			st := inspectWorktreeFn(m.Path)
+			if st.Kind != "linked" || st.Root != m.Path || worktree.IdentityOf(m.Path).Inode() != m.Inode {
+				continue // something else is there now
+			}
+			wt = agentWorktreeView{Path: st.Root, Branch: st.Branch, Kind: st.Kind, Identity: st.Identity}
+		} else if reg, ok := registeredWorktree(m.Repo, m.Path); ok && !reg.IsMain {
+			// The folder is gone, its registration isn't.
+			wt = agentWorktreeView{Path: reg.Path, Branch: reg.Branch, Kind: "linked", RepoRoot: m.Repo, Identity: worktree.IdentityOf(m.Path)}
+		} else {
+			continue
+		}
+		wt.Sandboxed = agentSandboxed(convID)
+		return wt
+	}
+	return none
+}
+
+// agentSandboxed: also when it can't be told.
+func agentSandboxed(convID string) bool {
+	exempt, err := dirWriteProofCallerExempt(convID)
+	return err != nil || !exempt
+}
+
+// Why another worktree is offered with an agent.
+const (
+	worktreeStartedIn = "started"
+	worktreeEditedIn  = "edited"
+)
+
+// otherAgentWorktrees are the worktrees in which the agent was started or edited
+// last, and that weren't made for it.
+//
+// Where it edited is what its hooks say. For an agent in a sandbox, only one of
+// the repository that it was started in counts.
+func otherAgentWorktrees(convID string, own agentWorktreeView) []agentWorktreeView {
+	sandboxed := agentSandboxed(convID)
+	loc := agentwire.ResolveLocation(convID)
+	started := loc.StartupDir
+	if sess, err := db.FindSessionByConvID(convID); err == nil && sess != nil {
+		if physical, err := recordedStartupDir(sess); err == nil && physical != "" {
+			started = physical
+		}
+	}
+	var others []agentWorktreeView
+	offer := func(why, dir string) {
+		if dir == "" || sandboxed && !withoutLinks(dir) {
+			return
+		}
+		st := inspectWorktreeFn(dir)
+		if st.Kind != "linked" || st.Root == own.Path ||
+			slices.ContainsFunc(others, func(wt agentWorktreeView) bool { return wt.Path == st.Root }) {
+			return
+		}
+		wt := agentWorktreeView{Path: st.Root, Branch: st.Branch, Kind: st.Kind, Identity: st.Identity,
+			Sandboxed: sandboxed, Why: why, KeepBranch: true}
+		if sandboxed && why == worktreeStartedIn && st.Root != filepath.Clean(dir) {
+			return
+		}
+		if sandboxed && why == worktreeEditedIn {
+			if _, ok := registeredWorktree(started, st.Root); !ok {
+				return
+			}
+		}
+		if worktreeOfOthers(wt) != "" {
+			return
+		}
+		others = append(others, wt)
+	}
+	offer(worktreeStartedIn, started)
+	offer(worktreeEditedIn, loc.EditDir)
+	return others
+}
+
+// withUnsaved looks for changes that removing wt would lose.
+func (v agentWorktreeView) withUnsaved() agentWorktreeView {
+	if v.Kind == "linked" && worktreeOfOthers(v) == "" {
+		v.Unsaved = worktreeDirtyFn(v.Path)
+	}
+	// Nothing unsaved is lost that wasn't said.
+	v.Unsure = v.Why != "" && !v.Unsaved
+	return v
+}
+
+// id tells what was shown of a worktree from anything else, also when only its
+// branch changed, or something unsaved came since.
+func (v agentWorktreeView) id() string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %s %t", v.Path, v.Branch, v.Identity, v.Unsaved))
+	return hex.EncodeToString(sum[:12])
+}
+
+// chosenOthers are the other worktrees of the agent that the operator ticked, by
+// their ids. ok is false when one isn't as it was shown.
+func chosenOthers(convID string, excluding map[string]bool, claims agentWorktreeClaimSnapshot, ids []string) (chosen []agentWorktreeView, ok bool) {
+	if len(ids) == 0 {
+		return nil, true
+	}
+	others := claims.resolveOthers(convID, inspectAgentWorktree(convID), excluding)
+	for _, id := range ids {
+		i := slices.IndexFunc(others, func(wt agentWorktreeView) bool { return wt.id() == id && wt.Removable() })
+		if i < 0 {
+			return nil, false
+		}
+		if !slices.ContainsFunc(chosen, func(wt agentWorktreeView) bool { return wt.Path == others[i].Path }) {
+			chosen = append(chosen, others[i])
+		}
+	}
+	return chosen, true
+}
+
+func (s agentWorktreeClaimSnapshot) resolveOthers(convID string, own agentWorktreeView, excluding map[string]bool) []agentWorktreeView {
+	others := otherAgentWorktrees(convID, own)
+	for i, wt := range others {
+		others[i] = s.withClaims(wt, excluding).withUnsaved()
+	}
+	return others
+}
+
+const otherWorktreeChanged = "a worktree changed since it was shown; look again and retry"
+
+// notMadeForIt is the note for a worktree that stays because nobody picked it.
+func notMadeForIt(path string) string {
+	return "worktree kept — " + path + " wasn't created for this agent; the dashboard's worktree cleanup can remove it"
+}
+
+// forgetIfGone drops the record of a worktree that was just removed.
+func forgetIfGone(path string) {
+	if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		return
+	}
+	if made, err := db.WorktreeMadeAt(path); err == nil && made != nil {
+		forgetWorktreeMade(*made)
+	}
+}

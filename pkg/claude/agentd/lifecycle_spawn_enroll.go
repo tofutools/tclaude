@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
@@ -650,6 +651,7 @@ func enrollSpawnedConv(g *db.AgentGroup, p spawnParams, convID string, briefingI
 		}
 	}
 	recordStartupSnapshot(agentID, g, p, spawnContextMsgID)
+	bindWorktreeMade(agentID, cmp.Or(p.SpawnedByAgent, worktreeMaker(p.SpawnedByConv)), p.WorktreePath, p.Cwd)
 	return spawnContextMsgID, actorCreated, nil
 }
 

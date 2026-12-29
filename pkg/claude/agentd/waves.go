@@ -356,6 +356,7 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 	}
 	wt := d.perAgentWorktrees
 	if wt == nil {
+		worktreeOfTheGroup(place.worktreePath, place.cwd)
 		return place, nil
 	}
 	branch := perAgentBranchName(wt.BranchPrefix, agentName, finalName)
@@ -375,6 +376,7 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 		return waveAgentPlacement{}, err
 	}
 	warnNoUpstream(wt.Repo, branch, added)
+	recordWorktreeMade(wt.Repo, branch, added.Path, d.caller)
 	place.worktreePath, place.worktreeBranch, place.added = added.Path, branch, added
 	if wt.WorktreeAsCwd {
 		place.cwd = added.Path

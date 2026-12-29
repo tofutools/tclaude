@@ -21,7 +21,7 @@ import (
 // path A, so a Retry can never demote the agent or sweep B and its branch off
 // stale UI state. Mirrors the permanent-delete precondition contract.
 func TestRetireAgent_WorktreePrecondition(t *testing.T) {
-	t.Run("moved after probe conflicts before any mutation", func(t *testing.T) {
+	t.Run("editing elsewhere after the probe changes nothing", func(t *testing.T) {
 		t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 		f := newFlow(t)
 
@@ -32,7 +32,6 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f.HaveAliveSession(conv, "spwn-rwpc", "tmux-rwpc", pathA)
 		f.MarkOffline("tmux-rwpc")
 		f.HaveEnrolledAgent(conv)
-		ranWithoutSandbox(t, conv) // so it can have moved by editing
 		fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 			pathA: {Root: pathA, Branch: "feature-a", Kind: "linked"},
 			pathB: {Root: pathB, Branch: "feature-b", Kind: "linked"},
@@ -44,8 +43,8 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		require.Equal(t, http.StatusOK, probe.Code, "body=%s", probe.Body.String())
 		assert.Contains(t, probe.Body.String(), pathA)
 
-		// The first request fails in transport; the agent then moves to B while
-		// the frozen dialog waits. Retry still names the reviewed worktree A.
+		// The first request fails in transport; the agent then edits in B while
+		// the frozen dialog waits. A stays the one that was made for it.
 		require.NoError(t, db.UpsertAgentWorkdir(conv, pathB, pathB, "feature-b"))
 		query := url.Values{
 			"shutdown":          {"1"},
@@ -55,16 +54,10 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		}.Encode()
 		resp := testharness.Serve(mux,
 			testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+conv+"/retire?"+query, nil))
-		require.Equal(t, http.StatusConflict, resp.Code, "body=%s", resp.Body.String())
-		assert.Contains(t, resp.Body.String(), "changed since confirmation")
-		assert.Contains(t, resp.Body.String(), "re-probe")
-
-		live, err := db.IsLiveAgentConv(conv)
-		require.NoError(t, err)
-		assert.True(t, live, "a rejected precondition must never demote the agent")
-		assert.False(t, fw.wasRemoved(pathA), "stale probed worktree must survive")
-		assert.False(t, fw.wasRemoved(pathB), "the agent's new worktree must survive")
-		assert.Empty(t, fw.branchesRemoved(), "no branch may be deleted behind a conflict")
+		require.Equal(t, http.StatusOK, resp.Code, "body=%s", resp.Body.String())
+		assert.True(t, fw.wasRemoved(pathA))
+		assert.False(t, fw.wasRemoved(pathB), "it only edited there")
+		assert.Equal(t, []string{"feature-a"}, fw.branchesRemoved())
 	})
 
 	t.Run("matching encoded path retires and sweeps the confirmed worktree", func(t *testing.T) {

@@ -2434,6 +2434,7 @@ func (co *cloneOrchestration) landIdentity(w http.ResponseWriter) bool {
 		co.failClone(newAgentID, "identity", "copy the source's usage profiles to the clone: "+err.Error())
 		return false
 	}
+	bindWorktreeMade(newAgentID, worktreeMaker(co.caller), co.cwd)
 
 	return true
 }

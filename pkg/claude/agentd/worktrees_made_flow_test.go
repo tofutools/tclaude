@@ -1,0 +1,127 @@
+package agentd_test
+
+import (
+	"bytes"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/agent"
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
+)
+
+// With an agent, the worktree that was made for it is removed. Of the others it
+// worked in, only those that the operator picked, as they were shown.
+func TestWorktreesWithAnAgent(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	bridgeAgentClientToMux(t, f.Mux)
+	mux := agentd.BuildDashboardHandlerForTest()
+	repo, parent := initRepoOnMain(t)
+	own, other := filepath.Join(parent, "repo-w"), filepath.Join(parent, "repo-other")
+	spawn := func(name, cwd, branch string) string {
+		t.Helper()
+		stderr := new(bytes.Buffer)
+		resp, rc := agent.RunSpawn(&agent.SpawnParams{Group: "alpha", Name: name, Cwd: cwd, Worktree: branch},
+			new(bytes.Buffer), stderr, new(bytes.Buffer))
+		require.Zero(t, rc, stderr.String())
+		sess, err := db.FindSessionByConvID(resp.ConvID)
+		require.NoError(t, err)
+		require.NotNil(t, sess)
+		f.MarkOffline(sess.TmuxSession)
+		return resp.ConvID
+	}
+	type shown struct {
+		Kind, Path, Branch string
+		Removable, Unsaved bool
+		Others             []struct {
+			ID, Path, Branch, Why string
+			Removable, Unsaved    bool
+		}
+	}
+	look := func(conv string) (out shown) {
+		t.Helper()
+		rec := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodGet, "/api/agents/"+conv+"/worktree?retire=1", nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		testharness.DecodeJSON(t, rec, &out)
+		return out
+	}
+	retire := func(conv string, query url.Values) (int, string) {
+		rec := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+conv+"/retire?"+query.Encode(), nil))
+		return rec.Code, rec.Body.String()
+	}
+	_, err := worktree.AddWorktreeIn(repo, "other", "main", other)
+	require.NoError(t, err)
+
+	worker := spawn("worker", repo, "w")
+	require.NoError(t, db.UpsertAgentWorkdir(worker, other, other, "other"))
+	is := look(worker)
+	assert.Equal(t, own, is.Path)
+	require.Len(t, is.Others, 1)
+	assert.Equal(t, other, is.Others[0].Path)
+	assert.Equal(t, "edited", is.Others[0].Why)
+	assert.Equal(t, "other", is.Others[0].Branch)
+	assert.True(t, is.Others[0].Removable)
+	assert.False(t, is.Unsaved || is.Others[0].Unsaved)
+
+	// The second one there finds a worktree that was made for somebody else.
+	second := spawn("second", repo, "w")
+	sees := look(second)
+	assert.Equal(t, "none", sees.Kind)
+	require.Len(t, sees.Others, 1)
+	assert.Equal(t, own, sees.Others[0].Path)
+	assert.Equal(t, "started", sees.Others[0].Why)
+	assert.False(t, sees.Others[0].Removable, "another agent works there")
+	code, body := retire(second, url.Values{"shutdown": {"1"}, "delete_worktree": {"1"}})
+	require.Equal(t, http.StatusOK, code, body)
+	assert.Contains(t, body, "wasn't created for this agent")
+	assert.DirExists(t, own)
+
+	// Something unsaved came since.
+	unsaved := filepath.Join(other, "unsaved")
+	require.NoError(t, os.WriteFile(unsaved, nil, 0o600))
+	picked := func() url.Values {
+		return url.Values{"shutdown": {"1"}, "delete_worktree": {"1"}, "other_worktree": {is.Others[0].ID}}
+	}
+	code, body = retire(worker, picked())
+	assert.Equal(t, http.StatusConflict, code, body)
+	live, err := db.IsLiveAgentConv(worker)
+	require.NoError(t, err)
+	assert.True(t, live)
+	assert.FileExists(t, unsaved)
+	assert.DirExists(t, own)
+
+	// Only the operator picks.
+	asks := spawn("asks", repo, "")
+	require.NoError(t, db.GrantAgentPermission(asks, "agent.retire", "test"))
+	rec := agentReq(t, f, asks, http.MethodPost, "/v1/agent/"+worker+"/retire?"+picked().Encode(), nil)
+	assert.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+
+	is = look(worker)
+	assert.True(t, is.Others[0].Unsaved)
+	code, body = retire(worker, picked())
+	require.Equal(t, http.StatusOK, code, body)
+	assert.NoDirExists(t, own)
+	assert.NoDirExists(t, other)
+	assert.Contains(t, worktree.BranchesIn(repo), "other")
+	made, err := db.WorktreesMade()
+	require.NoError(t, err)
+	assert.Empty(t, made)
+
+	// Deleting for good reads what was made for the agent before the record goes.
+	last := spawn("last", repo, "last")
+	require.True(t, look(last).Removable)
+	rec = testharness.Serve(mux, testharness.JSONRequest(t, http.MethodDelete, "/api/agents/"+last+"?delete_worktree=1", nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "worktree removed")
+	assert.NoDirExists(t, filepath.Join(parent, "repo-last"))
+}
