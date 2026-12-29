@@ -17,7 +17,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
-	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -366,11 +365,7 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 	}
 	if borrow != nil {
 		// Shown when the deployment was made, which can be long ago.
-		common, err := repogit.Find(context.Background(), wt.Repo)
-		if err != nil {
-			return place, err
-		}
-		if fault := refuseOthersSettings(context.Background(), wt.Repo, repogit.WorktreeDir(wt.Repo, common), common); fault != nil {
+		if fault := refuseOthersRepository(context.Background(), wt.Repo); fault != nil {
 			return place, errors.New(fault.Msg)
 		}
 	}

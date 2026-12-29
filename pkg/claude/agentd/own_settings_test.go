@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -144,13 +145,14 @@ func TestRequireOwnSettings(t *testing.T) {
 	assert.NotNil(t, check("sandboxed", linked))
 }
 
-func TestRequireOwnWorktrees(t *testing.T) {
+func TestRequireOwnRepository(t *testing.T) {
 	setupTestDB(t)
 	w := newRealGitFetchWorld(t)
 	common := filepath.Join(w.agent, ".git")
-	check := func(convID string) *proxyFault { return requireOwnWorktrees(context.Background(), convID, common) }
+	check := func(convID string) *proxyFault { return requireOwnRepository(context.Background(), convID, w.agent) }
 	assert.Nil(t, check("sandboxed"), "there are none")
 	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "other", filepath.Join(w.root, "linked"))
+	require.NoError(t, os.WriteFile(filepath.Join(common, "worktrees", ".DS_Store"), nil, 0o600))
 	assert.Nil(t, check("sandboxed"))
 	require.NoError(t, db.SaveSession(&db.SessionRow{ID: "open", ConvID: "open", Harness: harness.DefaultName, HarnessBuiltinMode: harness.ClaudeSandboxOff}))
 
@@ -170,6 +172,24 @@ func TestRequireOwnWorktrees(t *testing.T) {
 		require.NoError(t, os.Rename(aside, path))
 		assert.Nil(t, check("sandboxed"))
 	}
+
+	// The common directory's files and settings too.
+	aside := filepath.Join(w.root, "aside")
+	require.NoError(t, os.WriteFile(aside, nil, 0o600))
+	require.NoError(t, os.RemoveAll(filepath.Join(common, "packed-refs")))
+	require.NoError(t, os.Symlink(aside, filepath.Join(common, "packed-refs")))
+	assert.NotNil(t, check("sandboxed"))
+	require.NoError(t, os.Remove(filepath.Join(common, "packed-refs")))
+	w.mustGit(w.agent, "config", "include.path", aside)
+	assert.NotNil(t, check("sandboxed"))
+	w.mustGit(w.agent, "config", "--unset", "include.path")
+	assert.Nil(t, check("sandboxed"))
+}
+
+func TestWithoutGitsWords(t *testing.T) {
+	err := errors.New("fatal: unexpected line: some words")
+	assert.NotContains(t, withoutGitsWords("agent", "list worktrees", err), "some words")
+	assert.Contains(t, withoutGitsWords("", "list worktrees", err), "some words", "the operator")
 }
 
 // What isn't an address isn't repeated.

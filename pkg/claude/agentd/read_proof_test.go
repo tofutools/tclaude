@@ -40,6 +40,14 @@ func TestPlaceWaveAgent_BorrowsWhatWasShown(t *testing.T) {
 	require.NoError(t, place("b", &[]string{objects}))
 	require.NoError(t, place("c", nil), "the operator's")
 
+	// What became a link since then isn't read for a later one.
+	refs, aside := filepath.Join(repo, ".git", "packed-refs"), filepath.Join(root, "aside")
+	require.NoError(t, os.WriteFile(aside, nil, 0o600))
+	require.NoError(t, os.Symlink(aside, refs))
+	require.ErrorContains(t, place("d", &[]string{objects}), "is a link that leads out of the git directory")
+	require.NoError(t, place("e", nil), "the operator's")
+	require.NoError(t, os.Remove(refs))
+
 	// It's the daemon that says so, not the request.
 	_, asked, ok := resolveTemplateWorktreeInputs(httptest.NewRecorder(), "", &db.WavePerAgentWorktrees{
 		Repo: repo, BranchPrefix: "wave", Borrow: &[]string{objects}})
