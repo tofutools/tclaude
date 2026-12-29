@@ -1677,15 +1677,11 @@ func authCronProposedTarget(w http.ResponseWriter, r *http.Request, target cronT
 		writeError(w, http.StatusForbidden, "permission", cronProposedTargetDeniedMessage)
 		return false
 	}
-	for key, values := range rec.Header() {
-		w.Header()[key] = append([]string(nil), values...)
-	}
 	status := rec.status
 	if status == 0 {
 		status = http.StatusInternalServerError
 	}
-	w.WriteHeader(status)
-	_, _ = w.Write(rec.body.Bytes())
+	passOn(w, rec.Header(), status, rec.body.Bytes())
 	return false
 }
 
@@ -1721,15 +1717,11 @@ func authCronProposedOwner(w http.ResponseWriter, r *http.Request, owner cronAct
 		writeError(w, http.StatusForbidden, "permission", cronProposedOwnerDeniedMessage)
 		return false
 	}
-	for key, values := range rec.Header() {
-		w.Header()[key] = append([]string(nil), values...)
-	}
 	status := rec.status
 	if status == 0 {
 		status = http.StatusInternalServerError
 	}
-	w.WriteHeader(status)
-	_, _ = w.Write(rec.body.Bytes())
+	passOn(w, rec.Header(), status, rec.body.Bytes())
 	return false
 }
 
