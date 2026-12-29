@@ -7027,8 +7027,7 @@ body.wizard .perm-may-row { border-bottom-color: rgba(122, 93, 176, 0.2); }
 .cron-create-row textarea { flex: 1 1 auto; }
 /* The choice of a chat thread, and the line that says what comes of it. */
 .chat-start-field { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.chat-start-field .filter-combobox-option .rowname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-start-field .filter-combobox-option .id { flex: 0 0 auto; }
+.chat-start-field .filter-combobox-option .rowname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cron-create-row select { text-overflow: ellipsis; }
 /* A standard select in a form row takes the row's flex sizing; its skin is
    ui.css's. */
