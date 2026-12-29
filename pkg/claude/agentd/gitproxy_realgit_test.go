@@ -1297,6 +1297,47 @@ func TestRealGit_RefImportReadsNoRepositoryConfig(t *testing.T) {
 	}
 }
 
+// Taking in what was fetched writes in the repository, and nowhere that a link in
+// it leads to.
+func TestRealGit_RefImportWritesOnlyInTheRepository(t *testing.T) {
+	if err := confine.Available(); err != nil {
+		t.Skip(err)
+	}
+	for _, link := range []string{"", "refs/remotes", "logs/refs/remotes/origin"} {
+		t.Run("link: "+link, func(t *testing.T) {
+			w := newRealGitFetchWorld(t)
+			second := w.advanceUpstream("two")
+			w.mustGit(w.seed, "-c", "protocol.file.allow=always", "push", "-q", w.upstream, "main:main")
+			ctx := context.Background()
+			xfer, fault := newGitProxyXfer(ctx, w.session, xferShareObjects)
+			require.Nil(t, fault, "%+v", fault)
+			defer xfer.cleanup()
+			require.Nil(t, xfer.seedRefs(ctx, w.session, "origin"))
+			res, err := xfer.git(ctx, w.session, w.fetchArgs("", false, true)...)
+			require.NoError(t, err)
+			require.Equal(t, 0, res.ExitCode, res.Stderr)
+
+			if link == "" {
+				imported, fault := xfer.importRefs(ctx, w.session, "origin", false)
+				require.Nil(t, fault, "%+v", fault)
+				require.Equal(t, 0, imported.ExitCode, imported.Stderr)
+				assert.Equal(t, second, w.mustGit(w.agent, "rev-parse", "refs/remotes/origin/main"))
+				return
+			}
+			outside, path := filepath.Join(w.root, "outside"), filepath.Join(w.agent, ".git", link)
+			require.NoError(t, os.Mkdir(outside, 0o755))
+			require.NoError(t, os.RemoveAll(path))
+			require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+			require.NoError(t, os.Symlink(outside, path))
+			imported, fault := xfer.importRefs(ctx, w.session, "origin", false)
+			assert.True(t, fault != nil || imported.ExitCode != 0, "it says that it didn't work")
+			entries, err := os.ReadDir(outside)
+			require.NoError(t, err)
+			assert.Empty(t, entries)
+		})
+	}
+}
+
 func TestRealGit_SetUpstream(t *testing.T) {
 	w := newRealGitFetchWorld(t)
 	config := filepath.Join(w.agent, ".git", "config")

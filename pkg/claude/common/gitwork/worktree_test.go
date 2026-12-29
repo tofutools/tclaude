@@ -651,3 +651,44 @@ func TestAddWorktree_boundReading(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "TEXT\n", w.read("elsewhere/a.up"))
 }
+
+// The repository may borrow objects, and git reads those that it's given.
+func TestAddWorktree_borrowsOnlyWhatItIsGiven(t *testing.T) {
+	if err := confine.Available(); err != nil {
+		t.Skip(err)
+	}
+	w := newWorldWithDB(t)
+	w.write("repo/f", "f\n", 0o644)
+	w.commit()
+	store := filepath.Join(w.root, "store")
+	w.git("clone", "-q", w.repo, store)
+	w.write("store/g", "g\n", 0o644)
+	w.git("-C", store, "add", "g")
+	w.git("-C", store, "commit", "-qm", "g")
+	objects := filepath.Join(store, ".git", "objects")
+	w.write("repo/.git/objects/info/alternates", objects+"\n", 0o644)
+	w.git("branch", "borrowed", w.git("-C", store, "rev-parse", "HEAD"))
+
+	for name, tc := range map[string]struct {
+		borrow []string
+		made   bool
+	}{
+		"nothing":  {[]string{}, false},
+		"this one": {[]string{objects}, true},
+		"any":      {nil, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := strings.ReplaceAll(name, " ", "-")
+			tree := w.new(dir, "borrowed")
+			tree.Borrow = tc.borrow
+			_, err := AddWorktree(context.Background(), tree)
+			if !tc.made {
+				require.Error(t, err)
+				assert.NoFileExists(t, filepath.Join(w.root, dir, "g"))
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, "g\n", w.read(dir+"/g"))
+		})
+	}
+}

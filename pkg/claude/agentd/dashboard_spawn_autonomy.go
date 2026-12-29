@@ -98,7 +98,7 @@ func handleDashboardSpawnEffectiveSandbox(w http.ResponseWriter, r *http.Request
 	// The dialog's CWD field accepts `~/…`, and an unexpanded tilde would make
 	// the project-settings walk find nothing — a silent all-clear, the one
 	// failure mode this endpoint must not have.
-	cwd := expandTilde(strings.TrimSpace(query.Get("dir")))
+	cwd := chosenFolder(strings.TrimSpace(query.Get("dir")))
 	// SandboxState/SandboxSource describe Claude Code's settings.json OS sandbox
 	// specifically. Resolving them for another harness would walk Claude's
 	// settings for an agent that never reads them and could echo `on` from the

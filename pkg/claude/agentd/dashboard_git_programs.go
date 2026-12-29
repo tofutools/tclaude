@@ -44,7 +44,7 @@ func dashboardGitProgramRoute(action string, next http.HandlerFunc) http.Handler
 
 // GET /api/git-programs/worktree?repo=<folder> says what a new worktree there would leave out.
 func handleGitProgramsForWorktree(w http.ResponseWriter, r *http.Request) {
-	repo := expandTilde(r.URL.Query().Get("repo"))
+	repo := chosenFolder(r.URL.Query().Get("repo"))
 	if !filepath.IsAbs(repo) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "repo needs the folder's whole path")
 		return

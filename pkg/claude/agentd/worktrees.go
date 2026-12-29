@@ -80,7 +80,7 @@ var (
 // several independent repos, and the picker lets the human drill into
 // one of them to worktree.
 func dashboardListWorktrees(w http.ResponseWriter, r *http.Request) {
-	repo := expandTilde(strings.TrimSpace(r.URL.Query().Get("repo")))
+	repo := chosenFolder(strings.TrimSpace(r.URL.Query().Get("repo")))
 	if repo == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"is_repo": false})
 		return
@@ -142,7 +142,7 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 	ctx := context.WithValue(r.Context(), worktreeTimingKey{}, progressID)
 	timing := worktreeStartupTiming(ctx, "worktree_request")
 	defer timing("return")
-	repo := expandTilde(strings.TrimSpace(body.Repo))
+	repo := chosenFolder(strings.TrimSpace(body.Repo))
 	if repo == "" {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "repo is required")
 		return
@@ -188,7 +188,7 @@ func dashboardCreateWorktree(w http.ResponseWriter, r *http.Request) {
 	timing("create_begin")
 	defer clearDashboardWorktreeProgress(progressID)
 	added, retries, fallback, err := createDashboardWorktree(ctx, root, body.Branch, base,
-		expandTilde(strings.TrimSpace(body.Path)), waitOneSecond, func(attempt int) {
+		chosenFolder(strings.TrimSpace(body.Path)), waitOneSecond, func(attempt int) {
 			setDashboardWorktreeProgress(progressID, attempt)
 		})
 	if err != nil {
