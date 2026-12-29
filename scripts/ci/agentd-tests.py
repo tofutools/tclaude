@@ -9,6 +9,10 @@ mutable fixture globals serial within a process, so the parallelism comes from
 running several processes of the same binary, each over its own slice of the
 test list.
 
+pkg/claude/common/db runs the same way when it is named: its tests take about as
+long as those of all the other packages together. A package takes part when its
+TestMain calls testpartition.Apply.
+
 How:
   1. Build each package's test binary once (`go test -c`). Linking is not cached by go,
      so running `go test` per process would relink it every time.

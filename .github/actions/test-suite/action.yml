@@ -237,6 +237,32 @@ runs:
             fi
             if [ -z "$pkgs" ]; then exit "$flows_status"; fi
             ;;
+          rest)
+            # common/db's tests take about as long as all the others together,
+            # so they run in several processes, beside the others. One process
+            # per core, as the others use the cores too.
+            db="github.com/tofutools/tclaude/pkg/claude/common/db"
+            all_pkgs="$(go list $pkgs)"
+            if grep -qxF "$db" <<< "$all_pkgs"; then
+              python3 scripts/ci/test_agentd_tests.py
+              pkgs="$(grep -vxF "$db" <<< "$all_pkgs" || true)"
+              (
+                export TCLAUDE_AGENTD_TEST_PROCS="$(getconf _NPROCESSORS_ONLN)"
+                run_daemon_tests "$db"
+              ) > "$RUNNER_TEMP/db-tests.log" 2>&1 &
+              db_pid=$!
+              others_status=0
+              if [ -n "$pkgs" ]; then
+                scripts/test.sh $race $timeout $pkgs || others_status=$?
+              fi
+              db_status=0
+              wait "$db_pid" || db_status=$?
+              echo "=== The tests of common/db ==="
+              cat "$RUNNER_TEMP/db-tests.log"
+              if [ "$db_status" -ne 0 ]; then exit "$db_status"; fi
+              exit "$others_status"
+            fi
+            ;;
         esac
 
         # tcl-ha2ux1: stays until the jstest runner shutdowns are explained.
