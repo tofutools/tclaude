@@ -49,9 +49,12 @@ It opens in your browser, already signed in. Run the command again when you need
 ## 5. Look at Doctor
 
 A number on **Diagnostics** means that tclaude has a question or found a problem. Open
-**Diagnostics**, then **Doctor**, which tells you what it is. A red one, such as a missing
-`bubblewrap`, stops agents from starting. On Ubuntu 23.10 and later, AppArmor can block
-`bubblewrap` although it's installed; Doctor says so too.
+**Diagnostics**, then **Doctor**, which tells you what to do. A red one, such as a missing
+`bubblewrap`, stops agents from starting.
+
+**On Ubuntu 24.04** you get a red one also with `bubblewrap` installed, as Ubuntu blocks it.
+Doctor shows the command that solves it, and
+[Ubuntu blocks `bwrap`](sandboxing.md#ubuntu-blocks-bwrap) explains it.
 
 When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
 login…**
