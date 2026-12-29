@@ -11,6 +11,9 @@ import { groupScopeLabel, localStamp } from './cell-format.js';
 import { tableState } from './table-kit.js';
 import { DrawnEntry, MessageSource } from './wheels-ui.js';
 import { MadeBy } from './made-by.js';
+import { AgentCombobox } from './agent-picker.js';
+import { agentCandidates } from './message-access-dialog-model.js';
+import { usageProviderLabel, usageWindowLabel } from './usage-history-model.js';
 
 const html = htm.bind(h);
 const TRIGGER_SOURCES = Object.freeze([
@@ -21,6 +24,7 @@ const TRIGGER_SOURCES = Object.freeze([
   { value: 'ci.succeeded', label: 'CI succeeded', summary: 'CI transitions to passing' },
   { value: 'agent.idle', label: 'Agent idle', summary: 'an agent stays idle' },
   { value: 'agent.awaiting_input', label: 'Agent awaiting input', summary: 'an agent keeps waiting for human input' },
+  { value: 'usage.reset', label: 'Usage limit reset', summary: 'a usage limit has reset' },
 ]);
 const PR_PLACEHOLDERS = [
   '{{pr.url}}', '{{pr.number}}', '{{pr.branch}}', '{{pr.author_agent}}', '{{group}}',
@@ -31,6 +35,21 @@ const STATE_PLACEHOLDERS = [
   '{{agent.id}}', '{{agent.harness}}', '{{event.fact_result}}',
   '{{event.fact_observed_at}}', '{{event.dwell_started_at}}',
 ];
+
+const USAGE_PLACEHOLDERS = [
+  '{{usage.provider}}', '{{usage.window}}', '{{usage.percent}}', '{{usage.reset_at}}', '{{group}}', '{{event.source}}',
+];
+const USAGE_WINDOWS = ['anthropic:five_hour', 'anthropic:seven_day', 'openai:five_hour', 'openai:seven_day'];
+
+const isUsageSource = (source) => source === 'usage.reset';
+const placeholdersOf = (source) => (isUsageSource(source) ? USAGE_PLACEHOLDERS : isStateSource(source) ? STATE_PLACEHOLDERS : PR_PLACEHOLDERS);
+
+// limitLabel names a limit as the Usage tab does: "Claude 5 hour".
+function limitLabel(spec) {
+  const [provider, name = ''] = String(spec || '').split(':');
+  return spec ? `${usageProviderLabel(provider)} ${usageWindowLabel(name)}` : 'any limit';
+}
+const usageSummary = (rule) => `${limitLabel(rule.usage_window)} · ${Number(rule.usage_min_percent) > 0 ? `at least ${rule.usage_min_percent}% used` : 'every reset'}`;
 
 function isStateSource(source) {
   return source === 'agent.idle' || source === 'agent.awaiting_input';
@@ -75,6 +94,7 @@ function whenSummary(rule) {
   if (isStateSource(rule.source)) {
     return `${rule.source} · for ${secondsLabel(rule.for_seconds)} · debounce ${secondsLabel(rule.debounce_seconds)} · cooldown ${secondsLabel(rule.cooldown_seconds)}`;
   }
+  if (isUsageSource(rule.source)) return `${rule.source} · ${usageSummary(rule)}`;
   const author = rule.author_is_agent === true ? 'agent PRs' : rule.author_is_agent === false ? 'human PRs' : 'any author';
   const drafts = rule.draft_filter === 'exclude' ? 'no drafts' : rule.draft_filter === 'only' ? 'drafts only' : 'drafts included';
   return `${rule.source || 'pr.opened'} · ${author} · ${drafts}`;
@@ -88,7 +108,7 @@ function actionSummary(action) {
   }
   const message = action.message || {};
   const wheel = message.wheel_id ? ` · 🎡 ${message.wheel_name || 'wheel'}` : '';
-  return `message ${message.target === 'group' ? 'group' : message.target === 'agent' ? 'selected agent' : 'PR author'}${wheel}`;
+  return `message ${message.target === 'group' ? 'group' : message.agent ? message.agent_name || shortAgentId(message.agent, '') : message.target === 'agent' ? 'selected agent' : 'PR author'}${wheel}`;
 }
 
 function scopeSummary(rule) {
@@ -127,7 +147,13 @@ function TriggerInspector({ rule, actions, onEdit }) {
     return () => { active = false; };
   }, [rule.id, rule.row_version]);
   const stateSource = isStateSource(rule.source);
-  const configured = stateSource ? [
+  const usageSource = isUsageSource(rule.source);
+  const configured = usageSource ? [
+    ['source', triggerSource(rule.source).label],
+    ['limit', usageSummary(rule)],
+    ['acts in', rule.scope === 'group' ? scopeSummary(rule) : 'no group'],
+    ['debounce / cooldown', `${secondsLabel(rule.debounce_seconds)} / ${secondsLabel(rule.cooldown_seconds)}`],
+  ] : stateSource ? [
     ['source', triggerSource(rule.source).label],
     ['sustained for', secondsLabel(rule.for_seconds)],
     ['scope', scopeSummary(rule)],
@@ -151,7 +177,9 @@ function TriggerInspector({ rule, actions, onEdit }) {
         <div class="trigger-verdicts">${configured.map(([label, detail]) => html`
           <div key=${label}><span class="muted">•</span>
             <strong>${label}</strong><span class="muted">— ${detail}</span></div>`)}</div>
-        <div class="trigger-fact-note">${stateSource
+        <div class="trigger-fact-note">${usageSource
+          ? 'Fires once when the reset time that the harness reported last has passed.'
+          : stateSource
           ? 'Live observations are persisted below. Unknown means the fact could not be observed; it is never treated as false and resets the sustained timer.'
           : 'The current API does not expose a live PR fact snapshot. Unknown event facts are evaluated at firing time, never displayed as false.'}</div>
         ${stateSource && html`<div class="trigger-dwell-section"><h4 class="ui-eyebrow">Current agent observations</h4>
@@ -191,17 +219,19 @@ function TriggerInspector({ rule, actions, onEdit }) {
               const factResult = firingField(firing, 'fact_result', 'FactResult');
               const factObservedAt = evidenceTime(firingField(firing, 'fact_observed_at', 'FactObservedAt'));
               const dwellStartedAt = evidenceTime(firingField(firing, 'dwell_started_at', 'DwellStartedAt'));
+              const limit = firingField(firing, 'usage_window', 'UsageWindow');
               const outcomes = firingField(firing, 'actions', 'Actions') || [];
               return html`<div class="trigger-firing" key=${id}>
                 <div><strong class=${outcome === 'ok' ? 'trigger-ok' : 'trigger-warn'}>${outcome}</strong>
                   <span>${localStamp(started, { empty: '' })}</span>
                   <span class="muted">${eventRef || ''}</span></div>
-                ${(source || previousState || currentState || agentID || factResult || factObservedAt || dwellStartedAt) && html`<div class="trigger-firing-context">
+                ${(source || previousState || currentState || agentID || factResult || factObservedAt || dwellStartedAt || limit) && html`<div class="trigger-firing-context">
                   ${source && html`<span><span class="muted">source</span> <code>${source}</code></span>`}
                   ${(previousState || currentState) && html`<span><span class="muted">transition</span> ${previousState || 'unknown'} → ${currentState || 'unknown'}</span>`}
                   ${agentID && html`<span><span class="muted">agent</span> <code title=${agentID}>${shortAgentId(agentID, '')}</code>${agentHarness ? ` · ${agentHarness}` : ''}</span>`}
                   ${factResult && html`<span><span class="muted">fact</span> <strong class=${`trigger-fact-result ${factResult}`}>${factResult}</strong></span>`}
                   ${factObservedAt && html`<span><span class="muted">observed</span> ${localStamp(factObservedAt, { empty: '' })}</span>`}
+                  ${limit && html`<span><span class="muted">limit</span> ${limitLabel(limit)} · ${Math.round(firing.usage_percent || 0)}% used · reset ${localStamp(firing.usage_resets_at, { empty: '' })}</span>`}
                   ${dwellStartedAt && html`<span><span class="muted">dwell began</span> ${localStamp(dwellStartedAt, { empty: '' })}</span>`}
                 </div>`}
                 ${detail && html`<div class="muted">${detail}</div>`}
@@ -303,9 +333,10 @@ export function TriggerWorkspace({ state, actions }) {
   </div>`;
 }
 
-function emptyAction(type = 'spawn', stateSource = false) {
+function emptyAction(type, source, scope) {
+  const target = isUsageSource(source) ? (scope === 'group' ? 'group' : 'agent') : isStateSource(source) ? 'agent' : 'pr.author_agent';
   return type === 'message'
-    ? { type: 'message', message: { target: stateSource ? 'agent' : 'pr.author_agent', subject_template: '', body_template: '' } }
+    ? { type: 'message', message: { target, subject_template: '', body_template: '' } }
     : { type: 'spawn', spawn: { profile: '', roles: [], name_template: '', instruction_template: '', max_live_workers: 1, worker_deadline_seconds: 3600 } };
 }
 
@@ -315,8 +346,9 @@ function createDraft(rule = {}) {
     source: rule.source || 'pr.opened', author_is_agent: rule.author_is_agent === undefined ? true : rule.author_is_agent,
     draft_filter: rule.draft_filter || 'exclude', debounce_seconds: Number(rule.debounce_seconds || 0),
     for_seconds: Number(rule.for_seconds || 0),
+    usage_window: rule.usage_window || '', usage_min_percent: Number(rule.usage_min_percent || 0),
     cooldown_seconds: Number(rule.cooldown_seconds || 0), scope: rule.scope || 'global', group: rule.group || '',
-    actions: (rule.actions || []).length ? structuredClone(rule.actions) : [emptyAction()],
+    actions: (rule.actions || []).length ? structuredClone(rule.actions) : [emptyAction('spawn')],
   };
 }
 
@@ -336,10 +368,15 @@ function savedDraft(draft) {
   }) };
 }
 
+// needsGroup: a reset is about no group, so the rule must name the one it acts in.
+const needsGroup = (draft) => isUsageSource(draft.source) && draft.scope !== 'group'
+  && draft.actions.some((action) => action.type === 'spawn' || action.message?.target === 'group');
+
 function draftValid(draft) {
   if (!draft.name.trim() || (draft.scope === 'group' && !draft.group) || !draft.actions.length) return false;
   if (isStateSource(draft.source) && Number(draft.for_seconds) <= 0) return false;
   if (!isStateSource(draft.source) && Number(draft.for_seconds) !== 0) return false;
+  if (isUsageSource(draft.source) && draft.actions.some(({ message }) => message?.target === 'agent' && !message.agent)) return false;
   return draft.actions.every((action) => action.type === 'spawn'
     ? action.spawn?.profile?.trim() && action.spawn?.instruction_template?.trim() && Number(action.spawn?.max_live_workers) > 0
     : (messageSource(action.message) === 'wheel' ? !!action.message?.wheel_id : !!action.message?.body_template?.trim()));
@@ -374,8 +411,10 @@ function HarnessCapabilityNotes({ harnesses, source }) {
   </div>`;
 }
 
-function ActionEditor({ action, index, update, remove, profileOptions, stateSource, loadWheels, onEditWheel }) {
-  const placeholders = stateSource ? STATE_PLACEHOLDERS : PR_PLACEHOLDERS;
+function ActionEditor({ action, index, update, remove, profileOptions, ruleSource, scope, agents, loadWheels, onEditWheel }) {
+  const stateSource = isStateSource(ruleSource);
+  const usageSource = isUsageSource(ruleSource);
+  const placeholders = placeholdersOf(ruleSource);
   // A message's text is fixed, or drawn from a wheel of context (then the
   // body template is an optional prefix, rendered with the drawn text).
   const source = messageSource(action.message);
@@ -386,13 +425,13 @@ function ActionEditor({ action, index, update, remove, profileOptions, stateSour
   };
   return html`<div class="trigger-action-editor">
     <div class="trigger-action-editor-head"><strong>${index + 1} · ${action.type === 'spawn' ? '⚡ Spawn agent' : '✉ Message'}</strong>
-      <${Select} size="sm" value=${action.type} onChange=${(event) => update(emptyAction(event.currentTarget.value, stateSource))}>
+      <${Select} size="sm" value=${action.type} onChange=${(event) => update(emptyAction(event.currentTarget.value, ruleSource, scope))}>
         <option value="spawn">spawn agent</option><option value="message">message</option>
       <//><${Button} size="sm" variant="ghost danger" onClick=${remove}>×<//></div>
     ${action.type === 'spawn' ? html`<${Fragment}>
       <${SpawnActionFields} fieldPrefix=${`trigger-action-${index}`} placeholderTokens=${placeholders}
         profileOptions=${profileOptions}
-        instructionPlaceholder="Review {{pr.url}} and report significant findings."
+        instructionPlaceholder=${usageSource ? 'Look who stopped at the limit and get them going again.' : 'Review {{pr.url}} and report significant findings.'}
         value=${{
           profile: action.spawn?.profile || '', roles: action.spawn?.roles || [],
           nameTemplate: action.spawn?.name_template || '',
@@ -410,16 +449,18 @@ function ActionEditor({ action, index, update, remove, profileOptions, stateSour
     </${Fragment}>` : html`<div class="trigger-action-fields">
       <label>Target<${Select} size="sm" value=${action.message?.target || (stateSource ? 'agent' : 'pr.author_agent')}
         onChange=${(event) => update({ ...action, message: { ...action.message, target: event.currentTarget.value } })}>
-        ${stateSource
+        ${usageSource ? html`<option value="agent">one agent</option>` : stateSource
           ? html`<option value="agent">selected fact agent</option>`
           : html`<option value="pr.author_agent">PR author agent</option>`}
-        <option value="group">event group</option><//></label>
+        <option value="group">${usageSource ? 'everybody online in the group' : 'event group'}</option><//></label>
+      ${usageSource && action.message?.target === 'agent' && html`<label>Agent<${AgentCombobox} id=${`trigger-action-${index}-agent`} short agents=${agents}
+        value=${action.message?.agent || ''} ariaLabel="Agent to message" onChange=${(agent) => update({ ...action, message: { ...action.message, agent } })} /></label>`}
       <${MessageSource} id=${`trigger-action-${index}-wheel`} source=${source} wheelId=${action.message?.wheel_id || ''}
         wheelName=${action.message?.wheel_name || ''} loadWheels=${loadWheels} onEditWheel=${onEditWheel}
         onChange=${({ source: next, wheelId }) => update({ ...action, message: { ...action.message, _source: next, wheel_id: next === 'wheel' ? wheelId : '' } })} />
       <label>Subject template<input name="jobs-triggers-input" value=${action.message?.subject_template || ''}
         onInput=${(event) => update({ ...action, message: { ...action.message, subject_template: event.currentTarget.value } })} /></label>
-      <label class="trigger-template-field">${fromWheel ? 'Prefix template (optional)' : 'Body template'}<textarea name="jobs-triggers-textarea" rows=${fromWheel ? 2 : 4} required=${!fromWheel} value=${action.message?.body_template || ''}
+      <label class="trigger-template-field">${fromWheel ? 'Prefix template (optional)' : 'Body template'}<textarea name="jobs-triggers-textarea" rows=${fromWheel ? 2 : 4} required=${!fromWheel} placeholder=${usageSource ? 'The {{usage.window}} limit has reset. Go on where you stopped.' : ''} value=${action.message?.body_template || ''}
         onInput=${(event) => update({ ...action, message: { ...action.message, body_template: event.currentTarget.value } })}></textarea>
         <${TemplatePlaceholderChips} tokens=${placeholders} onInsert=${(token) => insert('body_template', token)} /></label>
     </div>`}
@@ -445,15 +486,25 @@ function TriggerDialog({ descriptor, state, actions }) {
   ]).filter(Boolean))];
   const source = triggerSource(draft.source);
   const stateSource = isStateSource(draft.source);
+  const usageSource = isUsageSource(draft.source);
+  const agents = useMemo(() => (usageSource ? agentCandidates(snapshot, { includeOffline: true }) : []), [snapshot, usageSource]);
+  const [windows, setWindows] = useState([]);
+  useEffect(() => {
+    if (!usageSource) return undefined;
+    let live = true;
+    // Without them the usual ones are offered.
+    actions.loadUsageWindows?.().then((list) => { if (live) setWindows(list); }).catch(() => {});
+    return () => { live = false; };
+  }, [usageSource]);
   const harnesses = snapshot?.harnesses || [];
   const updateAction = (index, action) => setDraft((value) => ({ ...value, actions: value.actions.map((item, i) => i === index ? action : item) }));
   const removeAction = (index) => setDraft((value) => ({ ...value, actions: value.actions.filter((_, i) => i !== index) }));
   const whenValid = !!draft.source && (!stateSource || Number(draft.for_seconds) > 0);
-  const whereValid = draft.scope === 'global' || !!draft.group;
+  const whereValid = draft.scope === 'global' ? !needsGroup(draft) : !!draft.group;
   const thenValid = draft.actions.length > 0 && draftValid({ ...draft, name: draft.name || 'x', scope: 'global' });
   const save = async (event) => {
     event.preventDefault();
-    if (!draftValid(draft) || busy) return;
+    if (!draftValid(draft) || !whereValid || busy) return;
     setBusy(true); setError('');
     try {
       await actions.saveTrigger({ editing, id: descriptor.rule?.id, payload: savedDraft(draft) });
@@ -466,7 +517,10 @@ function TriggerDialog({ descriptor, state, actions }) {
     const wasState = isStateSource(value.source);
     const actions = value.actions.map((action) => {
       if (action.type !== 'message' || !action.message) return action;
-      const target = action.message.target;
+      const { agent, agent_name: _name, ...message } = action.message;
+      const { target } = message;
+      if (isUsageSource(nextSource)) return target === 'group' ? action : { ...action, message: { ...message, target: 'agent', agent: agent || '' } };
+      if (isUsageSource(value.source)) return target === 'group' ? action : { ...action, message: { ...message, target: nextIsState ? 'agent' : 'pr.author_agent' } };
       if (nextIsState && target === 'pr.author_agent') {
         return { ...action, message: { ...action.message, target: 'agent' } };
       }
@@ -477,6 +531,7 @@ function TriggerDialog({ descriptor, state, actions }) {
     });
     return {
       ...value, source: nextSource, actions,
+      ...(isUsageSource(nextSource) ? {} : { usage_window: '', usage_min_percent: 0 }),
       for_seconds: nextIsState ? (wasState ? value.for_seconds : (Number(value.for_seconds) || 300)) : 0,
     };
   });
@@ -492,14 +547,21 @@ function TriggerDialog({ descriptor, state, actions }) {
       <label class="trigger-name-field">Name<input name="jobs-triggers-input" autofocus required maxlength="80" value=${draft.name}
         onInput=${(event) => setDraft({ ...draft, name: event.currentTarget.value })} /></label>
       <${Step} name="WHEN" expanded=${step === 'when'} onToggle=${() => setStep(step === 'when' ? '' : 'when')}
-        valid=${whenValid} summary=${stateSource
+        valid=${whenValid} summary=${usageSource ? `${source.summary} · ${usageSummary(draft)}` : stateSource
           ? `${source.summary} for ${secondsLabel(draft.for_seconds)} · then debounce ${secondsLabel(draft.debounce_seconds)} · cooldown ${secondsLabel(draft.cooldown_seconds)}`
           : `${source.summary} · ${draft.author_is_agent === true ? 'by an agent' : draft.author_is_agent === false ? 'by a human' : 'any author'} · ${draft.draft_filter === 'exclude' ? 'not a draft' : draft.draft_filter === 'only' ? 'draft only' : 'drafts included'} · debounce ${secondsLabel(draft.debounce_seconds)}`}>
         <div class="trigger-fields">
           <label>Source<${Select} size="sm" value=${draft.source} onChange=${(event) => changeSource(event.currentTarget.value)}>
             ${TRIGGER_SOURCES.map((entry) => html`<option key=${entry.value} value=${entry.value}>${entry.label} · ${entry.value}</option>`)}
           <//></label>
-          ${stateSource ? html`<label>Sustained for (seconds)<input name="jobs-triggers-input" type="number" min="1" required value=${draft.for_seconds}
+          ${usageSource ? html`<${Fragment}>
+            <label>Limit<${Select} size="sm" value=${draft.usage_window} onChange=${(event) => setDraft({ ...draft, usage_window: event.currentTarget.value })}>
+              <option value="">any limit</option>
+              ${[...new Set([...USAGE_WINDOWS, ...windows, draft.usage_window])].filter(Boolean).map((spec) => html`<option key=${spec} value=${spec}>${limitLabel(spec)}</option>`)}<//></label>
+            <label>Only if at least this much was used (%)<input name="trigger-usage-min" type="number" min="1" max="100" placeholder="optional" value=${draft.usage_min_percent || ''}
+              onInput=${(event) => setDraft({ ...draft, usage_min_percent: Number(event.currentTarget.value) })} /></label>
+            <label>Wait after the reset (seconds)<input name="jobs-triggers-input" type="number" min="0" value=${draft.debounce_seconds} onInput=${(event) => setDraft({ ...draft, debounce_seconds: Number(event.currentTarget.value) })} /></label>
+          </${Fragment}>` : stateSource ? html`<label>Sustained for (seconds)<input name="jobs-triggers-input" type="number" min="1" required value=${draft.for_seconds}
             onInput=${(event) => setDraft({ ...draft, for_seconds: Number(event.currentTarget.value) })} /></label>` : html`<${Fragment}>
             <label>Author<${Select} size="sm" value=${String(draft.author_is_agent)} onChange=${(event) => setDraft({ ...draft, author_is_agent: event.currentTarget.value === 'null' ? null : event.currentTarget.value === 'true' })}>
               <option value="true">agent only</option><option value="false">human only</option><option value="null">any author</option><//></label>
@@ -511,25 +573,27 @@ function TriggerDialog({ descriptor, state, actions }) {
             onInput=${(event) => setDraft({ ...draft, debounce_seconds: Number(event.currentTarget.value) })} /></label>`}
           <label>Cooldown (seconds)<input name="jobs-triggers-input" type="number" min="0" value=${draft.cooldown_seconds} onInput=${(event) => setDraft({ ...draft, cooldown_seconds: Number(event.currentTarget.value) })} /></label>
         </div>
+        ${usageSource && html`<div class="trigger-dwell-timing-note">Without a percentage it fires at every reset, and the 5-hour limit resets several times a day. tclaude goes by the reset time that the harness reported last.</div>`}
         ${stateSource && html`<div class="trigger-dwell-timing-note">Sustained-for establishes continuous truth. Debounce then delays firing after the dwell matures; cooldown suppresses later firings.</div>`}
         <${HarnessCapabilityNotes} harnesses=${harnesses} source=${draft.source} />
       </${Step}>
       <${Step} name="WHERE" expanded=${step === 'where'} onToggle=${() => setStep(step === 'where' ? '' : 'where')}
-        valid=${whereValid} summary=${draft.scope === 'global' ? 'global' : `group ${draft.group || 'required'}`}>
+        valid=${whereValid} summary=${draft.scope === 'global' ? (whereValid ? (usageSource ? 'no group' : 'global') : 'a group is required for what it does') : `group ${draft.group || 'required'}`}>
         <div class="trigger-fields trigger-scope-fields">
-          <label class="trigger-scope-option"><input type="radio" name="trigger-scope" checked=${draft.scope === 'global'} onChange=${() => setDraft({ ...draft, scope: 'global', group: '' })} /> global</label>
+          <label class="trigger-scope-option"><input type="radio" name="trigger-scope" checked=${draft.scope === 'global'} onChange=${() => setDraft({ ...draft, scope: 'global', group: '' })} /> ${usageSource ? 'no group' : 'global'}</label>
           <label class="trigger-scope-option"><input type="radio" name="trigger-scope" checked=${draft.scope === 'group'} onChange=${() => setDraft({ ...draft, scope: 'group' })} /> group</label>
           ${draft.scope === 'group' && html`<label class="trigger-scope-group">Group<${GroupCombobox} id="trigger-scope-group" groups=${groups}
             value=${draft.group} noneLabel="pick a group…" onChange=${(key) => setDraft({ ...draft, group: key })} /></label>`}
         </div>
+        ${usageSource && html`<div class="trigger-dwell-timing-note">A usage limit is the whole account's. Pick the group whose members get the message, or where the new agent starts. A message to one agent needs none.</div>`}
       </${Step}>
       <${Step} name="THEN" expanded=${step === 'then'} onToggle=${() => setStep(step === 'then' ? '' : 'then')}
         valid=${thenValid} summary=${draft.actions.length ? draft.actions.map(actionSummary).join(' → ') : 'action required'}>
         <div class="trigger-actions-editor">${draft.actions.map((action, index) => html`<${ActionEditor} key=${index} action=${action} index=${index}
-          update=${(next) => updateAction(index, next)} remove=${() => removeAction(index)} profileOptions=${profileOptions} stateSource=${stateSource} loadWheels=${actions.loadWheels}
+          update=${(next) => updateAction(index, next)} remove=${() => removeAction(index)} profileOptions=${profileOptions} ruleSource=${draft.source} scope=${draft.scope} agents=${agents} loadWheels=${actions.loadWheels}
           onEditWheel=${actions.openWheelEdit ? (wheel) => actions.openWheelEdit(wheel, { over: true }) : null} />`)}
-          <div class="trigger-add-actions"><${Button} size="sm" onClick=${() => setDraft({ ...draft, actions: [...draft.actions, emptyAction('spawn', stateSource)] })}>+ spawn action<//>
-            <${Button} size="sm" onClick=${() => setDraft({ ...draft, actions: [...draft.actions, emptyAction('message', stateSource)] })}>+ message action<//></div>
+          <div class="trigger-add-actions"><${Button} size="sm" onClick=${() => setDraft({ ...draft, actions: [...draft.actions, emptyAction('spawn')] })}>+ spawn action<//>
+            <${Button} size="sm" onClick=${() => setDraft({ ...draft, actions: [...draft.actions, emptyAction('message', draft.source, draft.scope)] })}>+ message action<//></div>
           ${draft.actions.some((action) => action.type === 'spawn') && html`<div class="trigger-permission-warning" role="note">
             ⚠ This rule spawns agents. Firings are re-authorized as the owning principal; revoked or missing permissions are recorded as denied, not silently dropped.
           </div>`}
@@ -537,7 +601,7 @@ function TriggerDialog({ descriptor, state, actions }) {
       </${Step}>
       ${error && html`<div class="jobs-error ui-error-box" role="alert">${error}</div>`}
       <div class="modal-buttons"><${Button} onClick=${state.closeTriggerDialog} disabled=${busy}>Cancel</${Button}>
-        <${Button} variant="primary" type="submit" disabled=${busy || !draftValid(draft)}>${busy ? 'Saving…' : editing ? 'Save trigger' : 'Create trigger'}</${Button}></div>
+        <${Button} variant="primary" type="submit" disabled=${busy || !draftValid(draft) || !whereValid}>${busy ? 'Saving…' : editing ? 'Save trigger' : 'Create trigger'}</${Button}></div>
     </form>
   </${Dialog}>`;
 }

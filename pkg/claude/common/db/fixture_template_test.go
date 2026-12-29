@@ -157,7 +157,7 @@ func isolatedHome(t *testing.T) func() {
 // fixtureVersions are the old schema versions that tests start from, in order. Each
 // continues from the one before it, so that the migrations up to the last run once
 // for all of them.
-var fixtureVersions = []int{136, 180, 183, 336}
+var fixtureVersions = []int{136, 180, 183, 336, 408}
 
 // fixtureFileAt is the file of an empty database at schema version upTo, one of
 // fixtureVersions: the base schema plus every migration step up to and including it.

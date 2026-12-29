@@ -188,7 +188,9 @@ and process steps of an agent.
 
 Where cron fires on a wall clock, **triggers** fire on facts: PR and CI edge
 events, plus the dwell-based agent-state facts `agent.idle` and
-`agent.awaiting_input` (fired once per continuously-true episode). Trigger rules
+`agent.awaiting_input` (fired once per continuously-true episode), and
+`usage.reset`, when a [usage limit has reset](dashboard-automations.md#when-a-usage-limit-has-reset).
+Trigger rules
 are created and edited through the dashboard, and only by you; the CLI is
 read-only. An agent reads those of a group with `groups.triggers.read`, which
 its owners have, and global ones with `triggers.read`. The rights

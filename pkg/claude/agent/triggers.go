@@ -92,13 +92,16 @@ func runTriggersShow(stdout, stderr io.Writer, selector, remote string) int {
 		}
 	}
 	fmt.Fprintf(stdout, "Owner:     %s\nEnabled:   %v\nScope:     %s\nSource:    %s\nDrafts:    %s\nDebounce:  %s\nCooldown:  %s\nFor:       %s\n", owner, r.Enabled, triggerScopeLabel(r, view.Group), r.Source, r.DraftFilter, durationLabel(r.DebounceSeconds), durationLabel(r.CooldownSeconds), durationLabel(r.ForSeconds))
+	if r.Source == db.TriggerSourceUsageReset {
+		fmt.Fprintf(stdout, "Limit:     %s\n", triggerLimitLabel(r))
+	}
 	fmt.Fprintln(stdout, "Actions:")
 	for i, a := range r.Actions {
 		switch {
 		case a.Type == db.TriggerActionSpawn && a.Spawn != nil:
 			fmt.Fprintf(stdout, "  %d. spawn profile=%q roles=%v max_live=%d deadline=%s\n", i, a.Spawn.Profile, a.Spawn.RoleRefs, a.Spawn.MaxLiveWorkers, durationLabel(a.Spawn.WorkerDeadlineSeconds))
 		case a.Type == db.TriggerActionMessage && a.Message != nil:
-			fmt.Fprintf(stdout, "  %d. message target=%s subject=%q\n", i, a.Message.Target, a.Message.SubjectTemplate)
+			fmt.Fprintf(stdout, "  %d. message target=%s subject=%q\n", i, strings.TrimSpace(a.Message.Target+" "+a.Message.Agent), a.Message.SubjectTemplate)
 		}
 	}
 	fmt.Fprintln(stdout, "Recent firings:")
@@ -130,6 +133,9 @@ type triggersExplainParams struct {
 	Agent  string `long:"agent-id" optional:"true" help:"Stable selected agent id for agent state sources."`
 	Group  string `long:"group" optional:"true" help:"Group name or numeric id at open time."`
 	Draft  bool   `long:"draft" optional:"true"`
+
+	UsageWindow  string  `long:"usage-window" optional:"true" help:"Limit that reset, for usage.reset: anthropic:five_hour, anthropic:seven_day, openai:five_hour, …"`
+	UsagePercent float64 `long:"usage-percent" optional:"true" help:"How much of that limit was used, for usage.reset."`
 }
 
 func triggersExplainCmd() *cobra.Command {
@@ -150,7 +156,8 @@ func runTriggersExplain(stdout, stderr io.Writer, p *triggersExplainParams) int 
 			Detail   string `json:"detail"`
 		} `json:"results"`
 	}
-	body := map[string]any{"source": strings.TrimSpace(p.Source), "pr_url": strings.TrimSpace(p.URL), "pr_number": p.Number, "pr_branch": p.Branch, "author_agent": strings.TrimSpace(p.Author), "agent_id": strings.TrimSpace(p.Agent), "group": strings.TrimSpace(p.Group), "draft": p.Draft}
+	body := map[string]any{"source": strings.TrimSpace(p.Source), "pr_url": strings.TrimSpace(p.URL), "pr_number": p.Number, "pr_branch": p.Branch, "author_agent": strings.TrimSpace(p.Author), "agent_id": strings.TrimSpace(p.Agent), "group": strings.TrimSpace(p.Group), "draft": p.Draft,
+		"usage_window": strings.TrimSpace(p.UsageWindow), "usage_percent": p.UsagePercent}
 	if err := agentwire.DaemonRequest(http.MethodPost, "/v1/triggers/explain", body, &resp, agentwire.DaemonOpts{}); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
@@ -214,6 +221,19 @@ func triggerScopeLabel(r *db.TriggerRule, group string) string {
 	}
 	return fmt.Sprintf("group:#%d", r.GroupID)
 }
+
+// triggerLimitLabel says for which usage limit a usage.reset rule is, and how full it must have been.
+func triggerLimitLabel(r *db.TriggerRule) string {
+	limit := r.UsageWindow
+	if limit == "" {
+		limit = "any"
+	}
+	if r.UsageMinPercent > 0 {
+		return fmt.Sprintf("%s, at least %d%% used", limit, r.UsageMinPercent)
+	}
+	return limit + ", every reset"
+}
+
 func durationLabel(seconds int64) string {
 	if seconds <= 0 {
 		return "off"

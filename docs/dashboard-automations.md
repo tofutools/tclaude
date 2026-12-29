@@ -47,8 +47,9 @@ unsupported.
 
 ### Triggers
 
-Rules on PR opened, updated or merged, CI failed or succeeded, or an agent going
-idle or awaiting input. A rule starts an agent or sends a templated message, and is
+Rules on PR opened, updated or merged, CI failed or succeeded, an agent going
+idle or awaiting input, or a [usage limit that has reset](#when-a-usage-limit-has-reset).
+A rule starts an agent or sends a templated message, and is
 scoped globally or to a group. Each is armed, cooling or disabled. A message
 action can also draw its text from a [wheel](#wheels) (**🎡 From wheel**); its
 body template is then an optional prefix, and the firing history shows the
@@ -73,6 +74,23 @@ in a group it may spawn into, and with a sandbox no wider than its own. This is
 checked when it is saved and again at each start. An agent that could start
 nothing is refused with the reason; you can save anything, and get a warning. See
 [Spawning on a schedule](teams-at-scale.md#spawning-on-a-schedule).
+
+#### When a usage limit has reset
+
+With **Usage limit reset** a rule can get agents going again that stopped at a limit. Choose:
+
+- **Limit:** any, or one, such as Claude's 5 hours.
+- **Only if at least this much was used:** optional. Without it the rule fires at every reset, and the 5-hour
+  limit resets several times a day. With 90, it fires only when that limit was nearly used up.
+- **Where:** a usage limit is the whole account's, so the group is only where the rule acts: whose members get the
+  message, or where the new agent starts. A message to one agent needs none.
+- **Then:** message one agent, message everybody online in the group, or start an agent. The text can name the limit
+  with `{{usage.provider}}`, `{{usage.window}}`, `{{usage.percent}}` and `{{usage.reset_at}}`.
+
+tclaude goes by the reset time that the harness reported last, and asks no provider for it. It looks once a minute and
+fires once per reset, also across a restart. If the machine slept or tclaude was off, a reset of the last 24 hours
+still fires, the newest of each limit. The percentage is what was last seen, so it can be a little lower than it
+really was.
 
 ### Wheels
 

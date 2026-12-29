@@ -106,6 +106,11 @@ export function createJobsActions({
     loadTriggerDetail: (id) => requestMutation(`/api/triggers/${encodeURIComponent(id)}`, {
       method: 'GET', refreshAfter: false,
     }),
+    // The limits seen so far, as "<provider>:<window>": what a rule on usage.reset can be for.
+    loadUsageWindows: async () => {
+      const response = await requestMutation('/api/usage/rules', { method: 'GET', refreshAfter: false });
+      return Array.isArray(response?.windows) ? response.windows : [];
+    },
     saveTrigger: async ({ editing, id, payload }) => {
       try {
         const trigger = await requestMutation(editing

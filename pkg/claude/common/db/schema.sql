@@ -1031,6 +1031,8 @@ CREATE TABLE "subscription_usage_windows" (
 			PRIMARY KEY(sample_id, window_name)
 		) STRICT;
 
+CREATE INDEX idx_subscription_usage_windows_resets_at ON subscription_usage_windows(resets_at);
+
 CREATE TABLE "process_snippets" (
 			id            TEXT PRIMARY KEY,
 			name          TEXT NOT NULL,
@@ -1565,61 +1567,6 @@ CREATE TABLE trigger_workers (
 CREATE INDEX idx_trigger_workers_rule_live ON trigger_workers(rule_id,state);
 
 CREATE INDEX idx_trigger_workers_cron_live ON trigger_workers(cron_job_id,state);
-
-CREATE TABLE "trigger_rules" (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE,
-			row_version INTEGER NOT NULL DEFAULT 1,
-			revision INTEGER NOT NULL DEFAULT 1,
-			enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
-			owner_agent TEXT NOT NULL DEFAULT '',
-			operator_authored INTEGER NOT NULL DEFAULT 0 CHECK (operator_authored IN (0, 1)),
-			scope_kind TEXT NOT NULL CHECK (scope_kind IN ('global', 'group')),
-			group_id INTEGER REFERENCES agent_groups(id) ON DELETE CASCADE,
-			source TEXT NOT NULL CHECK (source IN ('pr.opened','pr.updated','pr.merged','ci.failed','ci.succeeded','agent.idle','agent.awaiting_input')),
-			author_is_agent INTEGER CHECK (author_is_agent IS NULL OR author_is_agent IN (0, 1)),
-			draft_filter TEXT NOT NULL DEFAULT 'include' CHECK (draft_filter IN ('include', 'exclude', 'only')),
-			debounce_seconds INTEGER NOT NULL DEFAULT 0 CHECK (debounce_seconds >= 0),
-			cooldown_seconds INTEGER NOT NULL DEFAULT 0 CHECK (cooldown_seconds >= 0),
-			for_seconds INTEGER NOT NULL DEFAULT 0 CHECK (for_seconds >= 0),
-			actions_json TEXT NOT NULL,
-			created_at INTEGER NOT NULL,
-			updated_at INTEGER NOT NULL, made_by_peer TEXT NOT NULL DEFAULT '', made_by_act TEXT NOT NULL DEFAULT '', disabled_reason TEXT NOT NULL DEFAULT '',
-			CHECK ((scope_kind = 'group') = (group_id IS NOT NULL))
-		) STRICT;
-
-CREATE INDEX idx_trigger_rules_enabled ON trigger_rules(enabled, source);
-
-CREATE INDEX idx_trigger_rules_group ON trigger_rules(group_id);
-
-CREATE TABLE "trigger_pr_events" (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			agent_pr_id INTEGER REFERENCES agent_prs(id) ON DELETE CASCADE,
-			origin_rule_id INTEGER REFERENCES trigger_rules(id) ON DELETE SET NULL,
-			source TEXT NOT NULL CHECK (source IN ('pr.opened','pr.updated','pr.merged','ci.failed','ci.succeeded','agent.idle','agent.awaiting_input')),
-			event_ref TEXT NOT NULL UNIQUE,
-			pr_url TEXT NOT NULL DEFAULT '',
-			pr_number INTEGER NOT NULL DEFAULT 0,
-			pr_branch TEXT NOT NULL DEFAULT '',
-			pr_author_agent TEXT NOT NULL DEFAULT '',
-			agent_id TEXT NOT NULL DEFAULT '',
-			agent_harness TEXT NOT NULL DEFAULT '',
-			fact_result TEXT NOT NULL DEFAULT '',
-			fact_observed_at INTEGER,
-			dwell_started_at INTEGER,
-			draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)),
-			group_ids_json TEXT NOT NULL DEFAULT '[]',
-			previous_state TEXT NOT NULL DEFAULT '',
-			current_state TEXT NOT NULL DEFAULT '',
-			occurred_at INTEGER NOT NULL,
-			updated_at INTEGER NOT NULL,
-			status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processed', 'preexisting', 'interrupted')),
-			processed_at INTEGER
-		) STRICT;
-
-CREATE INDEX idx_trigger_pr_events_pending ON trigger_pr_events(status, updated_at);
-
-CREATE INDEX idx_trigger_pr_events_pr_source ON trigger_pr_events(agent_pr_id, source, id);
 
 CREATE TABLE trigger_dwell_states (
 			rule_id INTEGER NOT NULL REFERENCES trigger_rules(id) ON DELETE CASCADE,
@@ -3395,3 +3342,64 @@ CREATE TABLE chat_mutes_over (
 			UNIQUE (group_id),
 			UNIQUE (peer, channel, thread)
 		) STRICT;
+
+CREATE TABLE "trigger_rules" (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			row_version INTEGER NOT NULL DEFAULT 1,
+			revision INTEGER NOT NULL DEFAULT 1,
+			enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),
+			owner_agent TEXT NOT NULL DEFAULT '',
+			operator_authored INTEGER NOT NULL DEFAULT 0 CHECK (operator_authored IN (0, 1)),
+			scope_kind TEXT NOT NULL CHECK (scope_kind IN ('global', 'group')),
+			group_id INTEGER REFERENCES agent_groups(id) ON DELETE CASCADE,
+			source TEXT NOT NULL CHECK (source <> ''),
+			author_is_agent INTEGER CHECK (author_is_agent IS NULL OR author_is_agent IN (0, 1)),
+			draft_filter TEXT NOT NULL DEFAULT 'include' CHECK (draft_filter IN ('include', 'exclude', 'only')),
+			debounce_seconds INTEGER NOT NULL DEFAULT 0 CHECK (debounce_seconds >= 0),
+			cooldown_seconds INTEGER NOT NULL DEFAULT 0 CHECK (cooldown_seconds >= 0),
+			for_seconds INTEGER NOT NULL DEFAULT 0 CHECK (for_seconds >= 0),
+			actions_json TEXT NOT NULL,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL, made_by_peer TEXT NOT NULL DEFAULT '', made_by_act TEXT NOT NULL DEFAULT '', disabled_reason TEXT NOT NULL DEFAULT '', usage_window TEXT NOT NULL DEFAULT '', usage_min_percent INTEGER NOT NULL DEFAULT 0 CHECK (usage_min_percent BETWEEN 0 AND 100),
+			CHECK ((scope_kind = 'group') = (group_id IS NOT NULL))
+		) STRICT;
+
+CREATE INDEX idx_trigger_rules_enabled ON trigger_rules(enabled, source);
+
+CREATE INDEX idx_trigger_rules_group ON trigger_rules(group_id);
+
+CREATE TABLE "trigger_pr_events" (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			agent_pr_id INTEGER REFERENCES agent_prs(id) ON DELETE CASCADE,
+			origin_rule_id INTEGER REFERENCES trigger_rules(id) ON DELETE SET NULL,
+			source TEXT NOT NULL CHECK (source <> ''),
+			event_ref TEXT NOT NULL UNIQUE,
+			pr_url TEXT NOT NULL DEFAULT '',
+			pr_number INTEGER NOT NULL DEFAULT 0,
+			pr_branch TEXT NOT NULL DEFAULT '',
+			pr_author_agent TEXT NOT NULL DEFAULT '',
+			agent_id TEXT NOT NULL DEFAULT '',
+			agent_harness TEXT NOT NULL DEFAULT '',
+			fact_result TEXT NOT NULL DEFAULT '',
+			fact_observed_at INTEGER,
+			dwell_started_at INTEGER,
+			draft INTEGER NOT NULL DEFAULT 0 CHECK (draft IN (0, 1)),
+			group_ids_json TEXT NOT NULL DEFAULT '[]',
+			previous_state TEXT NOT NULL DEFAULT '',
+			current_state TEXT NOT NULL DEFAULT '',
+			occurred_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL,
+			status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'processed', 'preexisting', 'interrupted')),
+			processed_at INTEGER
+		, usage_window TEXT NOT NULL DEFAULT '', usage_percent REAL NOT NULL DEFAULT 0, usage_resets_at INTEGER) STRICT;
+
+CREATE INDEX idx_trigger_pr_events_pending ON trigger_pr_events(status, updated_at);
+
+CREATE INDEX idx_trigger_pr_events_pr_source ON trigger_pr_events(agent_pr_id, source, id);
+
+CREATE TABLE usage_resets_passed (
+		usage_window TEXT PRIMARY KEY,
+		resets_at    INTEGER NOT NULL,
+		handled_at   INTEGER NOT NULL
+	) STRICT;

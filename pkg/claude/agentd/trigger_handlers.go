@@ -99,6 +99,9 @@ type triggerExplainRequest struct {
 	AgentID       string `json:"agent_id"`
 	Group         string `json:"group"`
 	Draft         bool   `json:"draft"`
+	// For usage.reset: the limit and how much of it was used.
+	UsageWindow  string  `json:"usage_window"`
+	UsagePercent float64 `json:"usage_percent"`
 }
 
 type triggerExplainResult struct {
@@ -141,6 +144,13 @@ func handleTriggerExplain(w http.ResponseWriter, r *http.Request) {
 		event.AgentID = strings.TrimSpace(body.AgentID)
 		if event.AgentID == "" {
 			writeError(w, http.StatusBadRequest, "invalid_arg", "agent_id is required for agent state sources")
+			return
+		}
+	}
+	if source == db.TriggerSourceUsageReset {
+		event.UsageWindow, event.UsagePercent, event.UsageResetsAt = strings.TrimSpace(body.UsageWindow), body.UsagePercent, now
+		if event.UsageWindow == "" {
+			writeError(w, http.StatusBadRequest, "invalid_arg", "usage_window is required for usage.reset, for example anthropic:five_hour")
 			return
 		}
 	}

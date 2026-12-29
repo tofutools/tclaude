@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,6 +34,8 @@ type dashboardTriggerMutation struct {
 	DebounceSeconds int64              `json:"debounce_seconds,omitempty"`
 	CooldownSeconds int64              `json:"cooldown_seconds,omitempty"`
 	ForSeconds      int64              `json:"for_seconds,omitempty"`
+	UsageWindow     string             `json:"usage_window,omitempty"`
+	UsageMinPercent int64              `json:"usage_min_percent,omitempty"`
 	Actions         []db.TriggerAction `json:"actions"`
 }
 
@@ -232,6 +235,12 @@ func decodeDashboardTrigger(w http.ResponseWriter, r *http.Request, existing *db
 	if _, ok := present["for_seconds"]; ok {
 		rule.ForSeconds = body.ForSeconds
 	}
+	if _, ok := present["usage_window"]; ok {
+		rule.UsageWindow = body.UsageWindow
+	}
+	if _, ok := present["usage_min_percent"]; ok {
+		rule.UsageMinPercent = body.UsageMinPercent
+	}
 	if _, ok := present["actions"]; ok {
 		rule.Actions = body.Actions
 	}
@@ -251,11 +260,32 @@ func decodeDashboardTrigger(w http.ResponseWriter, r *http.Request, existing *db
 		writeTriggerError(w, err)
 		return nil, 0, false
 	}
+	if err := checkTriggerAgents(rule); err != nil {
+		writeError(w, 400, "invalid_agent", err.Error())
+		return nil, 0, false
+	}
 	if err := checkTriggerWheels(rule); err != nil {
 		writeError(w, 400, "invalid_wheel", err.Error())
 		return nil, 0, false
 	}
 	return rule, body.RowVersion, true
+}
+
+// checkTriggerAgents refuses a message to an agent that is not there.
+func checkTriggerAgents(rule *db.TriggerRule) error {
+	for i, a := range rule.Actions {
+		if a.Message == nil || a.Message.Agent == "" {
+			continue
+		}
+		agent, err := db.GetAgent(a.Message.Agent)
+		if err != nil {
+			return err
+		}
+		if !agent.Active() {
+			return fmt.Errorf("action %d: there is no active agent %s", i, a.Message.Agent)
+		}
+	}
+	return nil
 }
 
 func resolveDashboardTriggerGroup(raw string) (*db.AgentGroup, error) {

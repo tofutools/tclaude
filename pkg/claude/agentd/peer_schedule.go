@@ -59,7 +59,7 @@ var (
 		"enabled", "run_immediately", "queue_when_offline", "operator_authored", "disabled_reason", "created_at",
 		"last_run_at", "last_run_status"}
 	peerCronRunKeys    = []string{"id", "job_id", "fired_at", "status", "worker_id", "worker_agent"}
-	peerTriggerKeys    = []string{"id", "name", "row_version", "revision", "enabled", "operator_authored", "scope", "group_id", "group", "source", "author_is_agent", "draft_filter", "debounce_seconds", "cooldown_seconds", "for_seconds", "actions", "firings", "dwell_states", "created_at", "updated_at"}
+	peerTriggerKeys    = []string{"id", "name", "row_version", "revision", "enabled", "operator_authored", "scope", "group_id", "group", "source", "author_is_agent", "draft_filter", "debounce_seconds", "cooldown_seconds", "for_seconds", "usage_window", "usage_min_percent", "actions", "firings", "dwell_states", "created_at", "updated_at"}
 	peerTriggerActKeys = []string{"type", "spawn", "message"}
 	peerTriggerSpawn   = []string{"profile", "roles", "name_template", "max_live_workers", "worker_deadline_seconds"}
 	peerTriggerMessage = []string{"target", "subject_template", "body_template"}

@@ -428,6 +428,7 @@ var migrationSteps = []migrationStep{
 	{406, migrateV405toV406},
 	{407, migrateV406toV407},
 	{408, migrateV407toV408},
+	{409, migrateV408toV409},
 }
 
 // MigrationReporter carries optional callbacks that migrate() invokes as it

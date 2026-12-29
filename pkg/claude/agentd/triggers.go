@@ -21,6 +21,7 @@ import (
 var (
 	triggerTickInterval   = 2 * time.Second
 	triggerCIPollInterval = 30 * time.Second
+	usageResetInterval    = time.Minute
 )
 
 const triggerCIPollBatch = 20
@@ -69,6 +70,19 @@ func startTriggerSourcePollers(stop <-chan struct{}) {
 		}
 	}()
 	go func() {
+		recordUsageResets(time.Now())
+		t := time.NewTicker(usageResetInterval)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case now := <-t.C:
+				recordUsageResets(now)
+			}
+		}
+	}()
+	go func() {
 		var backoff recentlyMergedPRPollBackoff
 		delay := time.Duration(0)
 		for {
@@ -100,6 +114,19 @@ func startTriggerSourcePollers(stop <-chan struct{}) {
 		}
 	}()
 }
+
+func recordUsageResets(now time.Time) {
+	resets, err := db.RecordPassedUsageResets(now)
+	if err != nil {
+		slog.Warn("triggers: look for passed usage resets", "error", err)
+	}
+	for _, r := range resets {
+		slog.Info("triggers: a usage limit has reset", "window", r.Window, "percent", r.Percent, "resets_at", r.ResetsAt)
+	}
+}
+
+// RecordUsageResetsForTest looks once for usage limits that have reset by now.
+func RecordUsageResetsForTest(now time.Time) { recordUsageResets(now) }
 
 type triggerCIIdentityWatch struct {
 	key           string
@@ -926,7 +953,9 @@ func executeManagedSpawn(rule *db.TriggerRule, index int, spec *db.TriggerSpawnA
 	}
 	name := triggerlogic.RenderTemplate(spec.NameTemplate, event, g.Name)
 	if strings.TrimSpace(name) == "" {
-		if event.AgentID != "" {
+		if event.Source == db.TriggerSourceUsageReset {
+			name = fmt.Sprintf("trigger-%d-usage", rule.ID)
+		} else if event.AgentID != "" {
 			name = fmt.Sprintf("trigger-%d-agent", rule.ID)
 		} else {
 			name = fmt.Sprintf("trigger-%d-pr-%d", rule.ID, event.PRNumber)
@@ -1023,6 +1052,10 @@ func executeTriggerMessage(rule *db.TriggerRule, firingID int64, index int, spec
 	if err != nil {
 		return "permission_denied", err.Error(), 0
 	}
+	usage := event.Source == db.TriggerSourceUsageReset
+	if usage && spec.Target == "group" {
+		return executeTriggerGroupMessage(rule, firingID, index, spec, event, ownerConv)
+	}
 	groupName := ""
 	var targetConv string
 	var groupID int64
@@ -1039,6 +1072,9 @@ func executeTriggerMessage(rule *db.TriggerRule, firingID int64, index int, spec
 	targetAgent := event.PRAuthorAgent
 	if spec.Target == "agent" || targetAgent == "" {
 		targetAgent = event.AgentID
+	}
+	if usage {
+		targetAgent = spec.Agent
 	}
 	targetConv, err = db.CurrentConvForAgent(targetAgent)
 	if err != nil || targetConv == "" {
@@ -1071,10 +1107,7 @@ func executeTriggerMessage(rule *db.TriggerRule, firingID int64, index int, spec
 		}
 		bodyTemplate = wheelMessageBody(bodyTemplate, entry.Text)
 	}
-	subject := triggerlogic.RenderTemplate(subjectTemplate, event, groupName)
-	if strings.TrimSpace(subject) == "" {
-		subject = "[trigger:" + rule.Name + "] " + event.Source
-	}
+	subject := triggerMessageSubject(rule, subjectTemplate, event, groupName)
 	body := triggerlogic.RenderTemplate(bodyTemplate, event, groupName)
 	id, err := db.InsertAgentMessage(&db.AgentMessage{GroupID: groupID, FromConv: ownerConv, ToConv: targetConv, Subject: subject, Body: body, ToRecipients: []string{targetConv}, OperatorAuthored: rule.OperatorAuthored})
 	if err != nil {
@@ -1087,6 +1120,79 @@ func executeTriggerMessage(rule *db.TriggerRule, firingID int64, index int, spec
 	}
 	maybeFlushUndelivered(targetConv)
 	return "queued", "", id
+}
+
+// executeTriggerGroupMessage sends a message to everybody online in the rule's group, as a cron job
+// does. A wheel is drawn from for each of them.
+func executeTriggerGroupMessage(rule *db.TriggerRule, firingID int64, index int, spec *db.TriggerMessageAction, event db.TriggerPREvent, ownerConv string) (string, string, int64) {
+	g, err := triggerActionGroup(rule, event)
+	if err != nil {
+		return "target_invalid", err.Error(), 0
+	}
+	if !rule.OperatorAuthored {
+		allowed, err := durableOwnerAllows("trigger", ownerConv, PermGroupsMessagesSchedule, ActionContext{Group: g.Name, structuralGroup: g.Name})
+		if err != nil {
+			return "io", err.Error(), 0
+		}
+		if !allowed {
+			return "permission_denied", fmt.Sprintf("owner lacks %s for group %s", PermGroupsMessagesSchedule, g.Name), 0
+		}
+	}
+	alive, err := liveTmuxSessionsWithTimeout()
+	if err != nil {
+		return "io", "who is online is not known: " + err.Error(), 0
+	}
+	draws := map[string]int64{}
+	content := func(conv string) (string, string, error) {
+		subject, body := spec.SubjectTemplate, spec.BodyTemplate
+		if spec.WheelID != "" {
+			entry, id, refusal := drawTriggerWheel(rule, ownerConv, firingID, index, spec.WheelID, conv)
+			if refusal != "" {
+				return "", "", errors.New(refusal)
+			}
+			draws[conv] = id
+			if strings.TrimSpace(subject) == "" {
+				subject = entry.Subject
+			}
+			body = wheelMessageBody(body, entry.Text)
+		}
+		return triggerMessageSubject(rule, subject, event, g.Name), triggerlogic.RenderTemplate(body, event, g.Name), nil
+	}
+	online := func(conv string) bool { return isConvOnlineIn(conv, alive) }
+	sent, offline, err := fanOutToGroupFiltered(g, ownerConv, content, "", nil, online, false, rule.OperatorAuthored, 0)
+	if err != nil {
+		return "queue_failed", err.Error(), 0
+	}
+	var first int64
+	var failed []string
+	for _, r := range sent {
+		if r.MessageID == 0 {
+			failed = append(failed, r.Title+": "+r.Error)
+			continue
+		}
+		if first == 0 {
+			first = r.MessageID
+		}
+		if id := draws[r.ConvID]; id > 0 {
+			if err := db.SetWheelDrawMessage(id, r.MessageID); err != nil {
+				slog.Warn("triggers: record the draw's message", "rule", rule.ID, "draw", id, "error", err)
+			}
+		}
+	}
+	switch {
+	case len(failed) > 0:
+		return "queue_failed", strings.Join(failed, "; "), first
+	case len(sent) == 0:
+		return "skipped_offline", "nobody in group " + g.Name + " is online", 0
+	}
+	return "queued", fmt.Sprintf("%d in group %s, %d offline left out", len(sent), g.Name, offline), first
+}
+
+func triggerMessageSubject(rule *db.TriggerRule, template string, event db.TriggerPREvent, group string) string {
+	if subject := triggerlogic.RenderTemplate(template, event, group); strings.TrimSpace(subject) != "" {
+		return subject
+	}
+	return "[trigger:" + rule.Name + "] " + event.Source
 }
 
 func reconcileTriggerWorkers(now time.Time) {
