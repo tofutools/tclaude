@@ -17,10 +17,6 @@ package agentd_test
 import (
 	"encoding/json"
 	"errors"
-	"image"
-	"image/color"
-	"image/draw"
-	"image/png"
 	"io"
 	"net"
 	"net/http"
@@ -51,6 +47,7 @@ const (
 	// images show tidy paths instead of the test's temp dir.
 	docHome      = "/home/dev"
 	learnProject = docHome + "/code/my-project"
+	learnAlice   = "1ea40000-0000-4000-8000-00000000a11c"
 )
 
 // docAgent is one seeded fleet member.
@@ -66,6 +63,7 @@ type docAgent struct {
 	descr                  string
 	tags                   []string
 	age, last              time.Duration
+	project                string // the folder under ~/git; "" means webshop
 }
 
 // docPR describes the fake PR the git-info resolver reports for a branch.
@@ -155,7 +153,14 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "learn":
+	case "org":
+		repo = docRepo
+		prs = map[string]docPR{
+			"checkout-steps": {212, "open", docChecks(8, 0)},
+			"search-typos":   {215, "open", docChecks(5, 2)},
+			"sale-load-test": {219, "open", docChecks(3, 0)},
+		}
+	case "learn", "learn-chat":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -174,6 +179,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		}))
 	if fixture == "collab-fleet" || fixture == "collab-quiet" {
 		seedCollabFleet(t, f, fixture == "collab-quiet")
+	} else if fixture == "org" {
+		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
 	} else {
@@ -186,6 +193,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocPage(t)
 	case "chat", "chat-asks", "chat-stuck":
 		seedDocChat(t, f, fixture)
+	case "learn-chat":
+		seedLearnChat(t, f)
 	case sandboxFullFixture:
 		seedDocSteward(t, f)
 		seedSandboxFull(t, f)
@@ -549,6 +558,9 @@ func seedDocAgent(t *testing.T, f *testharness.Flow, groupID int64, group string
 	label := "lbl-" + a.title
 	tmux := "tmux-" + a.title
 	launch := docHome + "/git/webshop"
+	if a.project != "" {
+		launch = docHome + "/git/" + a.project
+	}
 	if a.startBranch != "main" {
 		launch = docHome + "/git/webshop-" + a.startBranch
 	}
@@ -753,9 +765,70 @@ func seedDocUsageHistory(t *testing.T) {
 	}
 }
 
-// seedLearnTeam builds the end state of "Run a team through a lead": a group
+// seedDocOrg builds the largest moment of the story in
+// docs/changing-organization.md: a webshop with two subgroups, one of them a task
+// force, and a second project that shares the reviewer.
+func seedDocOrg(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	// The header's node chip defaults to the real user@host; pin a fake one.
+	if err := config.Save(&config.Config{Federation: &config.FederationConfig{Name: "dev@box"}}); err != nil {
+		t.Fatalf("node name: %v", err)
+	}
+	const day = 24 * time.Hour
+	agent := func(n int, title, role, descr, status, branch string, age time.Duration) docAgent {
+		a := docAgent{
+			conv: "0a900000-0000-4000-8000-0000000000" + itoa(10+n), title: title, role: role, descr: descr,
+			harness: "claude", model: "Opus 5.6", status: status, online: true, startBranch: "main", nowBranch: branch,
+			owner: role == "lead", age: age, last: time.Duration(n+2) * time.Second,
+		}
+		if status == "working" {
+			a.detail = "Edit"
+		}
+		return a
+	}
+	cleo := agent(3, "cleo", "reviewer", "Reads each change before it goes in", "idle", "", 5*day)
+	cleo.harness, cleo.model = "codex", "gpt-5.5"
+	appLead := agent(8, "mobile-app-ada", "lead", "Leads the app", "idle", "", day)
+	appDev := agent(9, "mobile-app-ben", "developer", "The first screens", "working", "", day)
+	appLead.project, appDev.project = "mobile-app", "mobile-app"
+	for _, tm := range []struct {
+		name, parent, project string
+		agents                []docAgent
+	}{
+		{"webshop", "", "webshop", []docAgent{
+			agent(1, "ada", "lead", "Leads the webshop", "working", "", 9*day),
+			agent(2, "ben", "developer", "Checkout in fewer steps", "working", "checkout-steps", 6*day),
+			cleo,
+		}},
+		{"search", "webshop", "webshop", []docAgent{
+			agent(4, "dora", "lead", "Search: typos, ranking, speed", "working", "search-typos", 3*day),
+			agent(5, "eli", "developer", "Measures how fast search is", "working", "", 4*day),
+		}},
+		{"summer-sale", "webshop", "webshop", []docAgent{
+			agent(6, "summer-sale-tester", "tester", "Load test for the sale", "working", "sale-load-test", 5*time.Hour),
+			agent(7, "summer-sale-dev", "developer", "Prices and banners for the sale", "working", "", 5*time.Hour),
+		}},
+		{"mobile-app", "", "mobile-app", []docAgent{appLead, appDev}},
+	} {
+		g := f.HaveGroup(tm.name)
+		if _, err := db.SetAgentGroupDefaultCwd(tm.name, docHome+"/git/"+tm.project); err != nil {
+			t.Fatalf("group cwd %s: %v", tm.name, err)
+		}
+		if tm.parent != "" {
+			if _, err := db.SetAgentGroupParent(g.ID, tm.parent); err != nil {
+				t.Fatalf("nest %s: %v", tm.name, err)
+			}
+		}
+		for _, a := range tm.agents {
+			seedDocAgent(t, f, g.ID, tm.name, a)
+		}
+	}
+	f.HaveMemberWithRole("mobile-app", cleo.conv, "reviewer")
+}
+
+// seedLearnTeam builds the team of "Start: one agent, then a team": a group
 // "hello" with its startup context, alice leading workers bob and carol, their
-// mail and pull requests, alice's notification to the operator, and one plain
+// mail and pull requests, and one plain
 // session that is not in any group.
 func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 	t.Helper()
@@ -772,7 +845,7 @@ func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 	}
 	// alice leads (she owns the group); bob and carol are the workers she
 	// spawned, each on a worktree branch with an open pull request.
-	const alice = "1ea40000-0000-4000-8000-00000000a11c"
+	const alice = learnAlice
 	const bob = "1ea40000-0000-4000-8000-000000000b0b"
 	const carol = "1ea40000-0000-4000-8000-0000000ca201"
 	for _, a := range []learnAgent{
@@ -802,14 +875,13 @@ func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 			t.Fatalf("message: %v", err)
 		}
 	}
-	seedLearnNotification(t, f, alice)
 
 	// A bare `tclaude -d` while the daemon runs: enrolled, in no group.
 	plain := learnAgent{conv: "1ea40000-0000-4000-8000-0000000501a0", title: "20261012-1017-1ea40501", model: "Sonnet 5.5", status: "idle", age: time.Minute, last: 30 * time.Second}
 	seedLearnSession(t, f, plain)
 	f.HaveEnrolledAgent(plain.conv)
 
-	// keep-agents-going: bob after "Run a team through a lead" retired him (a
+	// keep-agents-going: bob after he was retired (a
 	// separate conversation from the live bob above), and a conversation
 	// started from the shell that never became an agent.
 	retired := "1ea40000-0000-4000-8000-0000000b0b01"
@@ -821,51 +893,40 @@ func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 	seedLearnOfflineConv(t, f, "1ea40000-0000-4000-8000-0000000c0a01", "fix the flaky login test")
 }
 
+// seedLearnChat has the operator ask alice for two things in the channel of
+// hello, and alice come back with two pull requests and a question.
+func seedLearnChat(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	cfg.Features = &config.FeaturesConfig{Chat: new(true)}
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
+	var asked struct {
+		ID string `json:"id"`
+	}
+	s.api(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:hello/main", "ask": "alice",
+		"body": "@alice The README has typos, and the config loader has no tests. Take on two people, each in a worktree of its own, have each open a pull request, and tell me here when I should look."}, &asked)
+	for _, body := range []map[string]any{
+		{"body": "On it. bob fixes the README, and carol writes the tests."},
+		{"body": "Both are up:\n\n- **README:** four typos fixed, #12, all checks passed.\n- **Config loader:** tests for each setting, #13, checks are running.\n\nShall I retire bob and carol when these are merged?",
+			"ask": "operator", "recommend": 1, "options": []map[string]any{
+				{"label": "Yes, retire both"}, {"label": "Keep them, there's more to do"}}},
+	} {
+		body["thread"] = asked.ID
+		s.agentAPI(learnAlice, http.MethodPost, "/v1/chat/posts", body, nil)
+	}
+	s.api(http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}, nil)
+}
+
 // learnGroupContext is the hello group's startup context in team-setup.
 const learnGroupContext = `This is my-project, a small CLI written in Go.
 Work on your own branch and open a pull request when a change is ready.
 Run go test ./... before you push.`
-
-// seedLearnNotification delivers alice's notify-human message to the
-// operator, with a small chart attached as an image.
-func seedLearnNotification(t *testing.T, f *testharness.Flow, from string) {
-	t.Helper()
-	img := image.NewRGBA(image.Rect(0, 0, 480, 270))
-	draw.Draw(img, img.Bounds(), &image.Uniform{color.RGBA{0xf6, 0xf7, 0xf9, 0xff}}, image.Point{}, draw.Src)
-	bar := func(x, h int, c color.RGBA) {
-		draw.Draw(img, image.Rect(x, 240-h, x+70, 240), &image.Uniform{c}, image.Point{}, draw.Src)
-	}
-	// Test count before and after carol's change, per package.
-	for i, h := range [][2]int{{60, 150}, {90, 120}, {40, 170}} {
-		bar(50+i*140, h[0], color.RGBA{0xa0, 0xa8, 0xb8, 0xff})
-		bar(50+i*140+40, h[1], color.RGBA{0x3b, 0x82, 0xf6, 0xff})
-	}
-	draw.Draw(img, image.Rect(30, 240, 450, 242), &image.Uniform{color.RGBA{0x55, 0x5b, 0x66, 0xff}}, image.Point{}, draw.Src)
-	path := filepath.Join(f.World.HomeDir, "test-counts.png")
-	out, err := os.Create(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := png.Encode(out, img); err != nil {
-		t.Fatal(err)
-	}
-	_ = out.Close()
-	info, err := os.Stat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.InsertHumanMessageWithAttachments(&db.HumanMessage{
-		FromConv: from, FromTitle: "alice", GroupName: "hello",
-		Subject: "Both PRs are up",
-		Body: "bob fixed the README typos (#12, CI green) and carol added tests for the config loader (#13, CI running).\n\n" +
-			"The chart shows the test count per package before and after. Shall I retire both workers once #13 is green?",
-		CreatedAt: time.Now().Add(-90 * time.Second),
-	}, []*db.HumanMessageAttachment{{
-		Filename: "test-counts.png", ContentType: "image/png", SizeBytes: info.Size(), StoragePath: path,
-	}}); err != nil {
-		t.Fatalf("notification: %v", err)
-	}
-}
 
 // seedLearnOfflineConv writes a conversation transcript with no live session.
 func seedLearnOfflineConv(t *testing.T, f *testharness.Flow, conv, title string) {
@@ -892,6 +953,12 @@ func seedLearnSession(t *testing.T, f *testharness.Flow, a learnAgent) {
 		cwd, branch = learnProject+"-"+a.branch, a.branch
 	}
 	f.HaveAliveSessionOnBranch(a.conv, label, "tmux-"+a.title, cwd, branch)
+	// In the transcript too, so that a rescan keeps the name (see seedDocAgent).
+	if cc := f.World.CCs.GetByLabel(label); cc != nil {
+		if err := cc.WriteCustomTitle(a.title); err != nil {
+			t.Fatalf("transcript title %s: %v", a.title, err)
+		}
+	}
 	conv := agentwire.FreshConvRowResolved(a.conv)
 	if conv == nil {
 		t.Fatalf("conv_index scan for %s", a.title)

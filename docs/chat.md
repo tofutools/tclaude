@@ -31,7 +31,7 @@ More: [Switching it on](chat-reference.md#switching-it-on), also without the das
 ## The first ten minutes
 
 All you need is a group with one agent that is running. If you have none yet, begin with
-[Your first agent](learn/first-agent.md). In the examples the group is `webshop` and the agent `ann`.
+[Start: one agent, then a team](learn/start.md). In the examples the group is `webshop` and the agent `ann`.
 
 ### 1. Write to your agent
 

@@ -1,7 +1,7 @@
 # Agents and groups
 
 !!! tip "New to tclaude?"
-    The tutorial [Run a team through a lead](learn/team-lead.md) walks through a first team step by step.
+    The tutorial [Start: one agent, then a team](learn/start.md) walks through a first team step by step.
 
 
 An **agent** is a conversation registered with the `agentd` daemon: it has a

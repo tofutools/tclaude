@@ -1,6 +1,6 @@
 site_name: tclaude
 site_url: https://tofutools.github.io/tclaude/
-site_description: A self-hosted agentic dev environment — sessions, fleet operations, permissions, and sandboxing for Claude Code, Codex CLI, OpenCode, Copilot CLI, Gemini CLI, and pi
+site_description: From one agent to an organization, and back again. Run teams of coding agents on your own machine, with Claude Code, Codex CLI, OpenCode, Copilot CLI, Gemini CLI, pi, and Mistral Vibe
 repo_url: https://github.com/tofutools/tclaude
 repo_name: tofutools/tclaude
 
@@ -31,18 +31,18 @@ markdown_extensions:
   - pymdownx.tabbed:
       alternate_style: true
   - admonition
+  - md_in_html
   - toc:
       permalink: true
 
 nav:
   - Home: index.md
+  - Install: install.md
+  - "Start: one agent, then a team": learn/start.md
+  - Your organization changes: changing-organization.md
   - Learn:
       - Learning path: learn/index.md
-      - Get started: learn/get-started.md
-      - Your first agent: learn/first-agent.md
-      - Ask the Steward: learn/steward.md
       - Set up your team: learn/team-setup.md
-      - Run a team through a lead: learn/team-lead.md
       - Keep agents going: learn/keep-agents-going.md
       - Work in parallel with worktrees: learn/parallel-worktrees.md
       - Link two machines: federation-setup.md
@@ -120,6 +120,7 @@ nav:
       - Adding a harness: adding-a-harness.md
 
 extra_css:
+  - stylesheets/said.css
   - stylesheets/image-viewer.css
 
 extra_javascript:
@@ -130,8 +131,13 @@ exclude_docs: |
   /embed.go
 
 # Pages built but deliberately left out of the nav: a contributor runbook,
-# and preliminary v2 designs that are not user guidance.
+# preliminary v2 designs that are not user guidance, and old addresses that
+# lead on to the page that took their place.
 not_in_nav: |
+  /learn/first-agent.md
+  /learn/get-started.md
+  /learn/steward.md
+  /learn/team-lead.md
   /e2e-manual-verification.md
   /v2-plan-and-ideas/
 
