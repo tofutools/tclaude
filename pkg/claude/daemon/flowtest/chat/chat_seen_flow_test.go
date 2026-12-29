@@ -37,7 +37,7 @@ func seenFlag(t *testing.T, printed string) string {
 // number of the newest post.
 func TestAnswerSaysWhatWasRead(t *testing.T) {
 	h, root := crossedThread(t)
-	out, _, rc := h.Cli(flowtest.ChatAnn, "chat", "thread", root)
+	out, _, rc := h.Cli(flowtest.ChatAnn, "thread", root)
 	require.Zero(t, rc, out)
 	old := seenFlag(t, out)
 	assert.Equal(t, seqOf(t, root), old)
@@ -177,7 +177,7 @@ func TestAnswerSaysWhatWasRead_Pages(t *testing.T) {
 		posts = append(posts, seqOf(t, p.ID))
 	}
 	thread := func(args ...string) string {
-		out, _, rc := h.Cli(flowtest.ChatAnn, append([]string{"chat", "thread", root}, args...)...)
+		out, _, rc := h.Cli(flowtest.ChatAnn, append([]string{"thread", root}, args...)...)
 		require.Zero(t, rc, out)
 		return seenFlag(t, out)
 	}
@@ -214,7 +214,7 @@ func TestAnswerSaysWhatWasRead_LinkedMachine(t *testing.T) {
 		root = p.ID
 	})
 	there := root + "@laptop"
-	out, _, rc := h.Cli(flowtest.ChatAnn, "chat", "thread", there)
+	out, _, rc := h.Cli(flowtest.ChatAnn, "thread", there)
 	require.Zero(t, rc, out)
 	old := seenFlag(t, out)
 	h.onLaptop(func() {
