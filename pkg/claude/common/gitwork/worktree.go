@@ -137,12 +137,29 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	// leaves the branch taken by a worktree that isn't there.
 	ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), worktreeTime)
 	defer cancel()
+	options := repogit.RunOptions{Given: true}
+	if w.Borrow != nil {
+		// Git reads only what was shown. A filter may need anything of the
+		// machine's, so where one runs git gets the commit's objects alone. Without
+		// a commit there is no file, and no filter runs.
+		if options.Shown = len(l.ran) == 0 || l.commit == ""; !options.Shown {
+			objects, err := own.OnlyCommit(ctx, l.commit, revision)
+			if err != nil {
+				return Added{}, err
+			}
+			options.Env = []string{"GIT_OBJECT_DIRECTORY=" + objects}
+		}
+		if s, ok := l.get("core.attributesfile"); ok && !s.Theirs {
+			options.Reads = append(options.Reads, usersFile(s.Value))
+		}
+	}
 	target, parent, err := makeTarget(w.Path)
 	if err != nil {
 		return Added{}, err
 	}
 	defer func() { _ = errors.Join(target.Close(), parent.Close()) }()
 
+	options.Folders = []*confine.Folder{target}
 	args := []string{"worktree", "add"}
 	switch {
 	case !w.New:
@@ -152,7 +169,7 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 	default:
 		args = append(args, "-b", w.Branch, "--", w.Path, w.Base)
 	}
-	if _, err := own.RunWith(ctx, repogit.RunOptions{Folders: []*confine.Folder{target}, Given: true}, args...); err != nil {
+	if _, err := own.RunWith(ctx, options, args...); err != nil {
 		// Git has emptied it, but for one that was stopped.
 		_ = parent.RemoveAll(filepath.Base(w.Path))
 		return Added{}, withFilters(err, l.failedFilters())
@@ -179,6 +196,16 @@ func AddWorktree(ctx context.Context, w Worktree) (Added, error) {
 		}
 	}
 	return added, nil
+}
+
+// usersFile is a file that a setting of the user's names.
+func usersFile(path string) string {
+	if below, ok := strings.CutPrefix(path, "~/"); ok {
+		if home, err := os.UserHomeDir(); err == nil {
+			return filepath.Join(home, below)
+		}
+	}
+	return path
 }
 
 // withFilters names those that failed: a required one stops git, and what it said

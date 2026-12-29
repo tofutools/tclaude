@@ -411,9 +411,12 @@ type transfer struct {
 	// see useSSH.
 	ssh      []string
 	sshWaits bool
+	// programs is git's folder of them for an agent; see repogit.Own.Programs.
+	programs string
 }
 
 func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.Setting) error {
+	t.programs = ""
 	if err := os.RemoveAll(t.dir); err != nil {
 		return err
 	}
@@ -465,6 +468,9 @@ func (t *transfer) prepare(ctx context.Context, remote string, more ...repogit.S
 	}
 	last = strings.TrimSuffix(last, "\n")
 	if err := t.mayFetch(last); err != nil {
+		return err
+	}
+	if t.programs, err = t.own.Programs(ctx, t.dir); err != nil {
 		return err
 	}
 	// LFS goes where git does. An address in the repository's configuration or in
@@ -519,7 +525,9 @@ func (t *transfer) give(ctx context.Context, pack string) error {
 	if !t.whole {
 		args = append(args, "--promisor=tclaude")
 	}
-	_, err = t.own.RunWith(ctx, repogit.RunOptions{Given: true, Input: file}, args...)
+	// For an agent git reads only what was shown: a pack may leave out what the
+	// repository has already.
+	_, err = t.own.RunWith(ctx, repogit.RunOptions{Given: true, Input: file, Shown: t.mayFetch != nil}, args...)
 	return err
 }
 
@@ -682,6 +690,9 @@ func (t *transfer) ask(ctx context.Context, input string, args ...string) (strin
 		cmd.Env = append(cmd.Env, t.ssh...)
 	} else if _, own := (&looked{settings: t.users()}).get("core.sshcommand"); !own {
 		cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND=ssh"+sshAlways)
+	}
+	if t.programs != "" {
+		cmd.Env = append(cmd.Env, "GIT_EXEC_PATH="+t.programs)
 	}
 	cmd.WaitDelay = 2 * time.Second
 	problem := &lastOf{limit: 4 << 10}

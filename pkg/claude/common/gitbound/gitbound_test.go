@@ -186,6 +186,12 @@ func TestPrograms_OnlyTheRepository(t *testing.T) {
 	after, err := os.ReadDir(theirs)
 	require.NoError(t, err)
 	assert.Len(t, after, len(before))
+
+	// It's the bounds that see to it.
+	out, err = w.try(env[:1], push...)
+	require.NoError(t, err, out)
+	out, err = w.try(env[:1], fetch...)
+	require.NoError(t, err, out)
 }
 
 // A git that isn't where a system has its programs, with a library of its own.

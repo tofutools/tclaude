@@ -52,64 +52,101 @@ type Git struct {
 // The error is confine.ErrUnavailable where a program can't be confined. Any
 // other one says that git can't be started this way, and it shouldn't be then.
 func Programs(ctx context.Context, dir string, git Git, bounds confine.Reading) error {
-	if err := confine.Available(); err != nil {
+	start, real, err := begin(ctx, dir, git, bounds)
+	if err != nil {
 		return err
+	}
+	return write(dir, "git", script(dir, real, start))
+}
+
+// Start is the beginning of a command line for git as a whole within these
+// bounds; its path and arguments follow. The folder dir and the error are as with
+// Programs.
+func Start(ctx context.Context, dir string, git Git, bounds confine.Reading) ([]string, error) {
+	start, _, err := begin(ctx, dir, git, bounds)
+	return start, err
+}
+
+func begin(ctx context.Context, dir string, git Git, bounds confine.Reading) (start []string, real string, err error) {
+	if err := confine.Available(); err != nil {
+		return nil, "", err
 	}
 	core, err := git.run(ctx, "", "--exec-path")
 	core = strings.TrimSpace(core)
 	if err != nil || !filepath.IsAbs(core) {
-		return fmt.Errorf("ask %s where its programs are: %q, %w", git.Path, core, err)
+		return nil, "", fmt.Errorf("ask %s where its programs are: %q, %w", git.Path, core, err)
 	}
-	real := filepath.Join(core, "git")
+	real = filepath.Join(core, "git")
 	if info, err := os.Stat(real); err != nil || !info.Mode().IsRegular() {
 		if real, err = filepath.EvalSymlinks(git.Path); err != nil {
-			return err
+			return nil, "", err
 		}
 	}
 	if err := os.Mkdir(dir, 0o700); err != nil {
-		return err
+		return nil, "", err
 	}
 	if err := link(dir, core, real); err != nil {
-		return err
+		return nil, "", err
 	}
 	key, err := keyOf(git.Path, real)
 	if err != nil {
-		return err
+		return nil, "", err
 	}
-	folders, known := needed.Load(key)
-	if !known {
-		if folders, err = git.folders(ctx, dir, core, real); err != nil {
-			return err
-		}
+	var folders []string
+	found, known := needed.Load(key)
+	if known {
+		folders = found.([]string)
+	} else if folders, err = git.folders(ctx, dir, core, real); err != nil {
+		return nil, "", err
 	}
 	bounds.Read = append(slices.Clone(bounds.Read), confine.Place{Path: dir})
-	for _, folder := range folders.([]string) {
+	for _, folder := range folders {
 		bounds.Read = append(bounds.Read, confine.Place{Path: folder})
 	}
-	// A list of the user's that git hands to index-pack by its path.
-	if list, err := git.run(ctx, "", "config", "--type=path", "--get", "fetch.fsck.skipList"); err == nil && filepath.IsAbs(strings.TrimSpace(list)) {
-		bounds.Read = append(bounds.Read, confine.Place{Path: strings.TrimSpace(list)})
+	// Files of the user's that git reads by their paths.
+	for _, setting := range []string{"fetch.fsck.skipList", "core.attributesFile", "core.excludesFile"} {
+		if file, err := git.run(ctx, "", "config", "--type=path", "--get", setting); err == nil && filepath.IsAbs(strings.TrimSpace(file)) {
+			bounds.Read = append(bounds.Read, confine.Place{Path: strings.TrimSpace(file)})
+		}
 	}
-	start, err := confine.Reader(filepath.Join(dir, "bounds"), bounds)
-	if err != nil {
-		return err
+	for _, file := range git.usersFiles() {
+		bounds.Read = append(bounds.Read, confine.Place{Path: file})
 	}
-	if err := write(dir, "git", script(dir, real, start)); err != nil {
-		return err
+	if start, err = confine.Reader(filepath.Join(dir, "bounds"), bounds); err != nil {
+		return nil, "", err
 	}
 	if known {
-		return nil
+		return start, real, nil
 	}
 	if err := write(dir, "git-"+askStarts, "#!/bin/sh\nexec "+words(append(start, real))+" version\n"); err != nil {
-		return err
+		return nil, "", err
 	}
 	if _, err := git.run(ctx, dir, askStarts); err != nil {
-		return fmt.Errorf("%s doesn't start when it may read only the repository and what belongs to git (%s): %w. "+
+		return nil, "", fmt.Errorf("%s doesn't start when it may read only the repository and what belongs to git (%s): %w. "+
 			"Something that it needs is in another folder. Put a git from your system's packages first in the PATH of tclaude's daemon",
-			git.Path, strings.Join(folders.([]string), ", "), err)
+			git.Path, strings.Join(folders, ", "), err)
 	}
 	needed.Store(key, folders)
-	return nil
+	return start, real, nil
+}
+
+// usersFiles are those that git reads where no setting names another.
+func (g Git) usersFiles() []string {
+	folder := ""
+	for _, name := range []string{"HOME", "XDG_CONFIG_HOME"} {
+		for _, entry := range g.Env {
+			if value, ok := strings.CutPrefix(entry, name+"="); ok && filepath.IsAbs(value) {
+				folder = value
+				if name == "HOME" {
+					folder = filepath.Join(value, ".config")
+				}
+			}
+		}
+	}
+	if folder == "" {
+		return nil
+	}
+	return []string{filepath.Join(folder, "git", "attributes"), filepath.Join(folder, "git", "ignore")}
 }
 
 // needed is, for each git that has started within bounds, what it needs to read.
@@ -145,7 +182,7 @@ func (g Git) run(ctx context.Context, programs string, args ...string) (string, 
 
 // folders are what a child of git's reads before it comes to the repository.
 func (g Git) folders(ctx context.Context, dir, core, real string) ([]string, error) {
-	folders := []string{core, filepath.Dir(real)}
+	folders := []string{core, filepath.Dir(real), filepath.Dir(g.Path)}
 	if runtime.GOOS != "linux" {
 		return folders, nil // the bounds are about objects only
 	}
