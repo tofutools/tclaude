@@ -50,6 +50,8 @@ Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
 - Text sent into a pane with tmux `send-keys` is an injection sink: lifecycle
   commands are compile-time constants, and text from users passes the existing
   charset and length gates.
+- A folder that somebody chooses goes through `chosenFolder`, a repository through
+  `repogit.Find`: CodeQL knows them (`.github/codeql/extensions`).
 - Platform code uses build tags (`_linux.go`, `_darwin.go`, `_unix.go`).
 
 ## Tests

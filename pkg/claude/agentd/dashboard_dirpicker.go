@@ -95,6 +95,7 @@ func cleanDirectoryPath(raw string) (string, error) {
 		return "", errors.New("directory path is required")
 	}
 	path := raw
+	// Not chosenFolder: it's for renaming and deleting as well.
 	abs, err := filepath.Abs(expandTilde(path))
 	if err != nil {
 		return "", err
@@ -301,7 +302,7 @@ func handleDashboardBrowseDirsAPI(w http.ResponseWriter, r *http.Request) {
 	if requested == "" {
 		requested = "."
 	}
-	abs, err := filepath.Abs(expandTilde(requested))
+	abs, err := filepath.Abs(chosenFolder(requested))
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, browseDirsResp{Error: "resolve directory: " + err.Error()})
 		return
@@ -386,7 +387,7 @@ func handleDashboardPickDirAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	path, err := pickDirectory(r.Context(), dirpicker.Options{
 		Title:    title,
-		StartDir: expandTilde(strings.TrimSpace(body.StartDir)),
+		StartDir: chosenFolder(strings.TrimSpace(body.StartDir)),
 	})
 	switch {
 	case err == nil:

@@ -233,7 +233,7 @@ func peerGroupImportGate(w http.ResponseWriter, sub *http.Request, v *peerView) 
 	// The landings the import itself plans (runGroupImport).
 	cwd := ""
 	if into != "" {
-		if cwd, err = filepath.Abs(expandTilde(into)); err != nil {
+		if cwd, err = filepath.Abs(chosenFolder(into)); err != nil {
 			return unjudged(err)
 		}
 	}

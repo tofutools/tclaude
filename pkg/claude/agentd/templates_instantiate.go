@@ -601,7 +601,7 @@ func resolveTemplateWorktreeInputs(w http.ResponseWriter, rawSharedPath string, 
 	}
 	pa := *rawPerAgent
 	pa.Borrow = nil
-	pa.Repo = expandTilde(strings.TrimSpace(pa.Repo))
+	pa.Repo = chosenFolder(strings.TrimSpace(pa.Repo))
 	pa.FromBranch = strings.TrimSpace(pa.FromBranch)
 	pa.BranchPrefix = strings.TrimSpace(pa.BranchPrefix)
 	if pa.Repo == "" {
