@@ -86,10 +86,11 @@ type Probes struct {
 	GitAttributes func() error
 	OSRelease     func() map[string]string
 	// AppArmorRestrictsUserns says whether only programs with an AppArmor
-	// profile of their own may create a user namespace (Ubuntu 23.10+).
+	// profile of their own may create a user namespace (Ubuntu 23.10+), and
+	// whether that can be changed from here: not from inside a container.
 	AppArmorRestrictsUserns func() bool
-	// BwrapProfileInstalled says whether that profile is there for bwrap.
-	BwrapProfileInstalled func() bool
+	// BwrapProfile is the state of that profile for bwrap.
+	BwrapProfile func() bwrapProfileState
 }
 
 // HostProbes are the real predicates.
@@ -108,7 +109,7 @@ func HostProbes() Probes {
 		OSRelease:          readOSRelease,
 
 		AppArmorRestrictsUserns: appArmorRestrictsUserns,
-		BwrapProfileInstalled:   bwrapProfileInstalled,
+		BwrapProfile:            hostBwrapProfile,
 	}
 }
 

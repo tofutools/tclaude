@@ -1371,14 +1371,17 @@ AppArmor profile allows it. Ubuntu 26.04 brings that profile for `bwrap`; 24.04 
 it in a package, but doesn't switch it on.
 
 **Fix.** Doctor (**Diagnostics › Doctor** in the dashboard) shows the command to copy.
-On Ubuntu 24.04 it's this one, which switches on Ubuntu's own profile:
+On Ubuntu 24.04 it's this one, which switches on Ubuntu's own profile
+for `bwrap`:
 
 ```bash
-sudo apt install apparmor-profiles && sudo install -m 644 /usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict
+sh -c 'cd "$(mktemp -d)" && apt-get download apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb . && sudo install -m 644 usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict'
 ```
 
 It works at once, and stays after a restart. Only `/usr/bin/bwrap` may create a
-sandbox then, and what runs in it gets no extra rights. To undo it:
+sandbox then, and what runs in it gets no extra rights. The command takes one file
+out of the package `apparmor-profiles`. Don't install the whole package for this: it
+also confines PHP, Samba, dnsmasq and others. To undo it:
 
 ```bash
 sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict && sudo rm /etc/apparmor.d/bwrap-userns-restrict

@@ -241,7 +241,7 @@ func resolveBwrapServerBinary(
 			}
 		}
 		return "", fmt.Errorf("tclaude’s sandbox cannot create the bubblewrap %s "+
-			"(unprivileged user namespaces may be unavailable; Diagnostics › Doctor in the dashboard says what to do): %w", requiredNamespaces, err)
+			"(%w; Diagnostics › Doctor in the dashboard says what to do): %w", requiredNamespaces, ErrBwrapNamespaces, err)
 	}
 	if posture == sandboxpolicy.NetworkFiltered {
 		if _, err := resolveFilteredNetworkExecutables(preserve); err != nil {

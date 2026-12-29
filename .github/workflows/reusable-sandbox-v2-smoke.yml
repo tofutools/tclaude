@@ -205,8 +205,8 @@ jobs:
 
       # As on a newly installed Ubuntu, with its protection on: 24.04 blocks
       # bubblewrap until one runs the command that Doctor shows, and 26.04
-      # brings the profile itself. Then an agent's sandbox must start. All later
-      # steps switch the protection off.
+      # brings the profile itself. Then an agent's sandbox must start. After that
+      # 24.04 is as before, and all later steps switch the protection off.
       - name: Solve a blocked bubblewrap the way Doctor says
         shell: bash
         env:
@@ -227,6 +227,10 @@ jobs:
               exit 1
             fi
           done
+          if [ "$TCLAUDE_DOCTOR_BWRAP_SMOKE" = blocked ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+            sudo rm /etc/apparmor.d/bwrap-userns-restrict
+          fi
 
       - name: Unlock and probe bubblewrap user namespace support
         shell: bash

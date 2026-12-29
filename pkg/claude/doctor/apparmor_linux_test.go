@@ -3,7 +3,9 @@
 package doctor
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,24 +13,27 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
 func TestBlockedBwrapSaysHowToSolveIt(t *testing.T) {
 	blocked := func(change func(*Probes)) Check {
 		p := fakeProbes(map[string]bool{"tmux": true, "bwrap": true}, "tclaude-layer", true)
-		p.TclaudeLayerAvailability = func() error { return errors.New("no namespaces") }
+		p.TclaudeLayerAvailability = func() error { return fmt.Errorf("no sandbox: %w", session.ErrBwrapNamespaces) }
 		p.AppArmorRestrictsUserns = func() bool { return true }
 		change(&p)
 		check := byID(sandboxChecks(p))["tclaude-layer"]
 		assert.Equal(t, SeverityBlocking, check.Severity)
-		assert.Contains(t, check.Detail, "no namespaces")
 		return check
 	}
+	profile := func(state bwrapProfileState) func(*Probes) {
+		return func(p *Probes) { p.BwrapProfile = func() bwrapProfileState { return state } }
+	}
 
-	assert.Equal(t, installBwrapProfile, blocked(func(*Probes) {}).Fix)
-	assert.Equal(t, loadBwrapProfile, blocked(func(p *Probes) {
-		p.BwrapProfileInstalled = func() bool { return true }
-	}).Fix)
+	assert.Equal(t, installBwrapProfile, blocked(profile(bwrapProfileMissing)).Fix)
+	assert.Equal(t, loadBwrapProfile, blocked(profile(bwrapProfileInstalled)).Fix)
+	assert.Contains(t, blocked(profile(bwrapProfileDisabled)).Fix, "rm "+disabledBwrapProfile,
+		"loading alone skips a profile that is switched off")
 
 	other := blocked(func(p *Probes) {
 		p.LookPath = func(name string) (string, error) { return "/opt/tools/bin/" + name, nil }
@@ -39,15 +44,29 @@ func TestBlockedBwrapSaysHowToSolveIt(t *testing.T) {
 	assert.Empty(t, blocked(func(p *Probes) {
 		p.OSRelease = func() map[string]string { return map[string]string{"ID": "plan9"} }
 	}).Fix)
-	assert.Empty(t, blocked(func(p *Probes) {
-		p.AppArmorRestrictsUserns = func() bool { return false }
-	}).Fix, "AppArmor is not the reason")
+
+	for name, change := range map[string]func(*Probes){
+		"no restriction": func(p *Probes) { p.AppArmorRestrictsUserns = func() bool { return false } },
+		"untrusted bwrap": func(p *Probes) {
+			p.TclaudeLayerAvailability = func() error { return errors.New("group/world writable") }
+		},
+		"timeout": func(p *Probes) {
+			p.TclaudeLayerAvailability = func() error {
+				return fmt.Errorf("%w: %w", session.ErrBwrapNamespaces, context.DeadlineExceeded)
+			}
+		},
+	} {
+		check := blocked(change)
+		assert.Empty(t, check.Fix, name)
+		assert.NotContains(t, check.Title, "AppArmor", name)
+	}
 }
 
 func TestTheDocsShowDoctorsCommand(t *testing.T) {
 	docs, err := os.ReadFile(filepath.Join("..", "..", "..", "docs", "sandboxing.md"))
 	require.NoError(t, err)
 	assert.Contains(t, string(docs), "\n"+installBwrapProfile+"\n")
+	assert.Contains(t, string(docs), "\n"+removeBwrapProfile+"\n")
 }
 
 // TestDoctorSolvesABlockedBwrap runs the command that Doctor shows, with sudo,
@@ -71,14 +90,34 @@ func TestDoctorSolvesABlockedBwrap(t *testing.T) {
 	}
 	require.Equal(t, "blocked", want)
 	require.Equal(t, SeverityBlocking, before.Severity)
-	require.Equal(t, installBwrapProfile, before.Fix)
+	run := func(command string) {
+		out, err := exec.Command("sh", "-c", command).CombinedOutput()
+		t.Logf("%s\n%s", command, out)
+		require.NoError(t, err)
+	}
+	solve := func(fix string) {
+		check := byID(sandboxChecks(probes))["tclaude-layer"]
+		require.Equal(t, SeverityBlocking, check.Severity)
+		require.Equal(t, fix, check.Fix)
+		run(fix)
+		after := byID(sandboxChecks(probes))["tclaude-layer"]
+		require.Equal(t, SeverityOK, after.Severity, "%s\n%s", after.Title, after.Detail)
+	}
+	profiles := func() []string {
+		names, err := filepath.Glob("/etc/apparmor.d/*")
+		require.NoError(t, err)
+		return names
+	}
+	others := profiles()
+	solve(installBwrapProfile)
+	require.ElementsMatch(t, append(others, bwrapProfile), profiles(), "no other program gets a profile")
 
-	out, err := exec.Command("sh", "-c", before.Fix).CombinedOutput()
-	t.Logf("%s", out)
-	require.NoError(t, err)
+	run("sudo apparmor_parser -R " + bwrapProfile)
+	solve(loadBwrapProfile)
 
-	after := byID(sandboxChecks(probes))["tclaude-layer"]
-	require.Equal(t, SeverityOK, after.Severity, "%s\n%s", after.Title, after.Detail)
+	run(removeBwrapProfile)
+	solve(installBwrapProfile)
+
 	require.True(t, probes.AppArmorRestrictsUserns(), "the protection stays on for other programs")
 	assert.Error(t, exec.Command("unshare", "--user", "--map-root-user", "--mount", "true").Run(),
 		"a program without a profile is still refused")
