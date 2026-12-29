@@ -1360,6 +1360,35 @@ says `PARTLY ENFORCED`, confirms the sandbox is on and names what is loose. This
 is display only: the launch and its enforcement are unchanged, and the badge
 keeps the click that temporarily disables the sandbox.
 
+### Ubuntu blocks `bwrap`
+
+**Symptom.** `bubblewrap` is installed, and still no agent starts with tclaude's
+sandbox: `cannot create the bubblewrap … namespaces`. Doctor says **AppArmor keeps
+bubblewrap from creating a sandbox**.
+
+**Cause.** Since 23.10, Ubuntu lets a program create a user namespace only if an
+AppArmor profile allows it. Ubuntu 26.04 brings that profile for `bwrap`; 24.04 has
+it in a package, but doesn't switch it on.
+
+**Fix.** Doctor (**Diagnostics › Doctor** in the dashboard) shows the command to copy.
+On Ubuntu 24.04 it's this one, which switches on Ubuntu's own profile for `bwrap`:
+
+```bash
+sh -c 'cd "$(mktemp -d)" && apt-get download apparmor-profiles && dpkg-deb -x apparmor-profiles_*.deb . && sudo install -m 644 usr/share/apparmor/extra-profiles/bwrap-userns-restrict /etc/apparmor.d/ && sudo apparmor_parser -r /etc/apparmor.d/bwrap-userns-restrict'
+```
+
+It works at once, and stays after a restart. It gives the right to
+`/usr/bin/bwrap` alone, and what runs in the sandbox gets no extra rights. The command takes one file
+out of the package `apparmor-profiles`. Don't install the whole package for this: it
+also confines PHP, Samba, dnsmasq and others. To undo it:
+
+```bash
+sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict && sudo rm /etc/apparmor.d/bwrap-userns-restrict
+```
+
+You may also read the advice to set `kernel.apparmor_restrict_unprivileged_userns=0`. That
+also works, but takes the protection away for **every** program on the machine.
+
 ### An untrusted `bwrap`
 
 **Symptom.** Every launch with tclaude’s sandbox refuses with `tclaude’s sandbox could not
@@ -1462,6 +1491,7 @@ cause, not a restored pre-flight contract.
 | `…was a regular file when this rule was authored and is now a directory` | The pathname a file row named was replaced by a directory; re-author the row if that is intended |
 | `git add -A`: "can only add regular files" | Claude Code masks a denied path with a `/dev/null` device node — stage specific paths |
 | Launch refused, `…reopen_under_deny` | Claude Code not sandbox `on`, or Codex not Linux managed-profile with a verified probe |
+| `cannot create the bubblewrap … namespaces` | On Ubuntu, AppArmor — see [Ubuntu blocks `bwrap`](#ubuntu-blocks-bwrap) |
 | `could not resolve a trusted bubblewrap (bwrap)` | A group/world-writable component above `bwrap` — see [an untrusted `bwrap`](#an-untrusted-bwrap) |
 | Pane dies instantly, `refused: the host denied this process permission to execute bubblewrap` | The tmux server's confinement forbids the exec — see [where the probe runs](#where-the-sandbox-capability-probe-runs) |
 | Profile looks strict, nothing is denied | Claude Code sandbox `inherit`/`off` — the deny rows are emitted but the sandbox never engages |
