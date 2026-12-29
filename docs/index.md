@@ -14,6 +14,8 @@ You set the direction and make the decisions. The agents write the code, review
 each other's work, and tell you when they need you. Other tools are a place to
 code in; tclaude is a place to run teams.
 
+![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](assets/chat-channel.png)
+
 ![The operations dashboard watching a mixed-harness fleet](assets/dashboard-groups.png)
 
 *The operations dashboard watching a mixed-harness fleet*

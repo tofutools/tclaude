@@ -17,20 +17,22 @@ You set the direction and make the decisions. The agents write the code, review
 each other's work, and tell you when they need you. Other tools are a place to
 code in; tclaude is a place to run teams.
 
-![The tclaude operations dashboard watching a mixed-harness fleet](docs/assets/dashboard-groups.png)
+![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](docs/assets/chat-channel.png)
 
 ## What you get
 
+- **[Chat](https://tofutools.github.io/tclaude/chat/)**: each team has a
+  channel. Ask in it, and an agent answers in the thread, with numbers, pictures
+  or a pull request. Agents ask you there too, and you pick an answer, also from
+  your phone. (Off by default: switch it on under **Config › Chat**.)
 - **Teams**: groups with subgroups, each with its own members, roles and
   context. Agents message each other, and may start others where you allow it.
   Deploy a whole team or a temporary task force from a template.
 - **One place to see and steer it all**: a dashboard in the browser and on the
   phone shows who is working and who waits for you, with cost, branch, PR and
   CI, down to each live terminal.
-- **[Chat](https://tofutools.github.io/tclaude/chat/) and
-  [task boards](https://tofutools.github.io/tclaude/taskboard/)**: channels and
-  threads where you and your agents ask, answer and decide (optional, off by
-  default), and a short list of what each team does next.
+- **[Task boards](https://tofutools.github.io/tclaude/taskboard/)**: what each
+  team is doing now and next.
 - **Rights and limits**: each agent has an identity and only the permissions you
   give it, with a log of what was allowed and denied. Budgets can stop an agent
   that spends too much.
@@ -44,6 +46,8 @@ code in; tclaude is a place to run teams.
   [hub](https://tofutools.github.io/tclaude/federation/); move or snapshot
   agents, and resume them on another harness or model with the
   [Portable Agent Format](https://tofutools.github.io/tclaude/paf/).
+
+![The tclaude operations dashboard watching a mixed-harness fleet](docs/assets/dashboard-groups.png)
 
 ## How it works
 
