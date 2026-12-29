@@ -58,7 +58,7 @@ type Params struct {
 	// setup (which always runs). They do not replace or gate the baseline.
 	InstallAll               bool `long:"install-all" help:"Install all standard extras on top of the baseline setup. Proxy skills remain opt-in via --install-proxy-skills."`
 	InstallAgentSkills       bool `long:"install-agent-skills" help:"Also install (or refresh) the bundled coordination skills (agent-*, human-*, process-templates, process-runs, present-pr-to-operator, reincarnate, taskboard, tclaude-setup and tclaude-fleet) for all coding harnesses into ~/.claude/skills, shared ~/.agents/skills, and CODEX_HOME/skills. Idempotent; overwrites existing if present."`
-	InstallChatSkills        bool `long:"install-chat-skills" help:"Also install (or refresh) the chat's skill (agent-chat) for all coding harnesses, whether the chat is on or off. It does not turn the chat on. --install-agent-skills and --install-all include it only while the chat is on, or where it is installed already."`
+	InstallChatSkills        bool `long:"install-chat-skills" help:"Also install (or refresh) the chat's skill (agent-chat) for all coding harnesses, whether the chat is on or off. It does not turn the chat on. --install-agent-skills and --install-all include it, unless the chat is switched off (features.chat: false) and the skill is not installed yet."`
 	InstallProxySkills       bool `long:"install-proxy-skills" help:"Also install (or refresh) skills for configured credential proxies for all coding harnesses into ~/.claude/skills, shared ~/.agents/skills, and CODEX_HOME/skills. Not included by --install-all."`
 	InstallUtilitySkills     bool `long:"install-utility-skills" help:"Also install (or refresh) optional utility skills (e.g. demo-recording: record and send a demo video of a feature built end to end) for all coding harnesses through Claude Code, shared ~/.agents/skills, and Codex home directories. Not included by --install-all."`
 	InstallDefaultAgentPerms bool `long:"install-default-agent-permissions" help:"Also grant the low-risk permission slugs the bundled agent-* skills exercise as agent defaults in ~/.tclaude/data/config.json. Idempotent; only adds missing slugs."`
@@ -763,12 +763,11 @@ func printChatSkillHint() {
 	}
 }
 
-// refreshChatSkills is the chat's part of installAgentSkills: the skill is installed while
-// the chat is on, and kept up to date where it is already. Else it is left out, and said so.
+// refreshChatSkills is the chat's part of installAgentSkills: the skill is installed unless
+// the chat is switched off, and kept up to date where it is already. Else it is left out, and said so.
 func refreshChatSkills() error {
-	// Without a readable config the chat is off for the daemon too.
-	cfg, err := config.Load()
-	if err != nil || !cfg.ChatEnabled() {
+	// Only a "no" in the config counts: nothing in it is no "no", and the daemon decides later.
+	if cfg, err := config.Load(); err == nil && cfg.ChatDecided() && !cfg.ChatEnabled() {
 		state, err := agent.ChatSkillState()
 		if err != nil {
 			// The chat is off: this must not keep the other extras from being installed.

@@ -136,7 +136,7 @@ func TestChatMail_OnlyBetweenAgents(t *testing.T) {
 
 	require.NoError(t, config.Save(&config.Config{}))
 	before := h.SentMail(h.Mail(flowtest.ChatAnn, map[string]any{"to": flowtest.ChatBob, "body": "the chat is off"}))
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	h.SentMail(h.Call(flowtest.ChatBob, http.MethodPost, "/v1/messages/"+before+"/reply", map[string]any{"body": "on again"}))
 	posts := h.Direct(flowtest.ChatBob, "ann", "")
 	require.Len(t, posts, 2)

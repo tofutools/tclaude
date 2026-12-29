@@ -269,7 +269,7 @@ options, see [Ask sandbox policy](ask.md#sandbox-policy).
 
 | Label | Key | Default | What it does |
 |---|---|---|---|
-| Chat | `features.chat` | off | The chat and its tab. Agents learn it from their skill, below |
+| Chat | `features.chat` | on | The chat and its tab. Agents learn it from their skill, below |
 | Agents' skill | none: it acts at once | | Whether the agents have the chat's skill of this tclaude, and a button that installs it, also before the chat is on. The same as `tclaude setup --install-chat-skills`; only on the node itself |
 | Click a post to open its thread | `chat.click_opens_thread` | on | In a channel, a click anywhere on a post [opens its thread](chat-dashboard.md#a-post), and in **Waiting for you** one on a row. Off, a post has a **Thread** button and a row **Open**. A phone does so always, with a tap |
 | Open a task from the chat right away | `chat.click_opens_task` | off | A click on a task in the chat [opens it](chat-dashboard.md#links-and-previews-in-the-dashboard). Off, it goes to [the task's card on the board](taskboard.md#a-link-to-a-tasks-card) and highlights it |

@@ -1370,7 +1370,7 @@ func TestFeaturesConfig_RoundTrips(t *testing.T) {
 		TerminalCommandPaletteShortcut: true,
 		RecordedSandboxDetails:         true,
 		TerminalImages:                 true,
-		Chat:                           true,
+		Chat:                           new(true),
 	}}
 	data, err := json.Marshal(in)
 	require.NoError(t, err)
@@ -1385,7 +1385,11 @@ func TestFeaturesConfig_RoundTrips(t *testing.T) {
 	assert.True(t, out.RecordedSandboxDetailsEnabled())
 	assert.True(t, out.TerminalImagesEnabled())
 	assert.True(t, out.ChatEnabled())
-	assert.False(t, (&Config{}).ChatEnabled(), "off unless asked for")
+	assert.False(t, (&Config{}).ChatEnabled(), "off until the daemon has decided")
+	assert.False(t, (&Config{}).ChatDecided())
+	off, err := json.Marshal(&Config{Features: &FeaturesConfig{Chat: new(false)}})
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"features":{"chat":false}}`, string(off), "off is written, and is not the same as nothing")
 
 	// A default config marshals without a features key at all.
 	none, err := json.Marshal(&Config{})

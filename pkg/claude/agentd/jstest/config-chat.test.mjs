@@ -24,7 +24,7 @@ async function mountConfig(t, config) {
   return { el, saved: () => { const { features, chat } = adapter.assembleConfig(); return { features, chat }; } };
 }
 
-test('the chat is off without its key, and turning it off again takes the key away', async (t) => {
+test('the chat is off without its key, and nothing is written that nobody changed', async (t) => {
   const { el, saved } = await mountConfig(t, {});
   assert.equal(el('feature-chat').checked, false);
   assert.equal(el('chat-click-opens-thread').checked, true, 'on by default');
@@ -33,6 +33,15 @@ test('the chat is off without its key, and turning it off again takes the key aw
   assert.deepEqual(saved(), { features: { chat: true }, chat: undefined });
   el('feature-chat').checked = false;
   assert.deepEqual(saved(), { features: undefined, chat: undefined });
+});
+
+test('switching the chat off is written down, so that it is not switched on by default again', async (t) => {
+  const { el, saved } = await mountConfig(t, { features: { chat: true } });
+  assert.equal(el('feature-chat').checked, true);
+  el('feature-chat').checked = false;
+  assert.deepEqual(saved(), { features: { chat: false }, chat: undefined });
+  el('feature-chat').checked = true;
+  assert.deepEqual(saved(), { features: { chat: true }, chat: undefined });
 });
 
 test('the limits: empty is the default, none for an agent is a number, and no other key is lost', async (t) => {

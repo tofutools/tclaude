@@ -100,7 +100,7 @@ func TestChatPush_WhatIsMeantForTheOperator(t *testing.T) {
 
 	cfg, err := config.Load()
 	require.NoError(t, err)
-	cfg.Features.Chat = false
+	cfg.Features.Chat = new(false)
 	require.NoError(t, config.Save(cfg))
 	assert.NotContains(t, p.PushState(t)["categories"], "chat_posts", "no switch for a chat that is off")
 }

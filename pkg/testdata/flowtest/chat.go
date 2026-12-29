@@ -473,7 +473,7 @@ type ChatFlow struct {
 // NewChatFlow has the group alpha with Ann and Bob, and beta with Eve.
 func NewChatFlow(t *testing.T) *ChatFlow {
 	f := NewFlow(t)
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	h := &ChatFlow{t, f}
 	f.HaveGroup("alpha")
 	f.HaveGroup("beta")
@@ -609,7 +609,7 @@ func SetChatMachines(t *testing.T, chat, machines bool) {
 	if cfg.Features == nil {
 		cfg.Features = &config.FeaturesConfig{}
 	}
-	cfg.Features.Chat = chat
+	cfg.Features.Chat = &chat
 	require.NoError(t, config.Save(cfg))
 	d, err := db.Open()
 	require.NoError(t, err)
