@@ -10,6 +10,7 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
+import { withoutSpoilers } from './chat-spoiler-text.js';
 import { companionAgents } from './companion-model.js';
 import { scoreMatch } from './palette-score.js';
 import { agentsFilter, groupKey } from './phone-agents-model.js';
@@ -67,7 +68,7 @@ export function searchHits(query, { snapshot, board } = {}) {
     groups: rank(groups, q, tokens, (g) => g.name, () => ''),
     // A message opens in Mail through its sender's folder: one without a
     // sender could not be opened, so it is not offered.
-    mail: rank((snapshot?.messages || []).filter((m) => m?.from_agent || m?.from_conv), q, tokens, (m) => m.subject || m.body, (m) => `${m.from_title} ${m.group} ${m.body}`),
+    mail: rank((snapshot?.messages || []).filter((m) => m?.from_agent || m?.from_conv), q, tokens, (m) => m.subject || withoutSpoilers(m.body || ''), (m) => `${m.from_title} ${m.group} ${m.body}`),
     tasks: rank(boardTasks(board), q, tokens, (t) => t.title, (t) => `${t.id} ${t.group}`),
   };
 }
@@ -128,7 +129,7 @@ export function SearchSheet({ state, actions, boardSource = null, close }) {
     <${Kind} title="Mail" found=${hits.mail}>
       ${hits.mail.items.map((message) => html`<${Hit} key=${message.id}
         onClick=${go(() => { actions.showTab('messages'); openHumanNotifications(message.from_agent || message.from_conv, message.id); })}
-        lead=${html`<${Avatar} id=${message.from_agent} name=${sender(message)} />`} title=${message.subject || message.body}
+        lead=${html`<${Avatar} id=${message.from_agent} name=${sender(message)} />`} title=${message.subject || withoutSpoilers(message.body || '')}
         sub=${[sender(message), message.group].filter(Boolean).join(' · ')} />`)}
     <//>
     <${Kind} title="Tasks" found=${hits.tasks}>

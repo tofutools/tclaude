@@ -216,8 +216,7 @@ func handleChatUnread(w http.ResponseWriter, r *http.Request, by chatseam.Caller
 			writeChatError(w, err)
 			return
 		}
-		if text := []rune(views[0].Body); len(text) > chatUnreadBodyMax {
-			views[0] = chatShorten(views[0], chatUnreadBodyMax)
+		if views[0] = chatShort(by, views[0], chatUnreadBodyMax); views[0].LeftOut > 0 {
 			views[0].Body, views[0].LeftOut = views[0].Body+"…", 0
 		}
 		rows = append(rows, chatUnreadRowJSON{Channel: c.ID, ChannelName: c.Name, Private: c.Private, Thread: p.RootID,

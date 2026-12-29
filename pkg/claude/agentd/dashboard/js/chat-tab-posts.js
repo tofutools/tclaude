@@ -3,11 +3,12 @@
 //   PostRow    one post, with its author, text and the replies of its thread
 //   PostList   a scrolling run of them, which keeps its place
 
-import { Component, h } from 'preact';
+import { Component, Fragment, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { isDirect, isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf, writerOf } from './chat-tab-model.js';
 import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
+import { coversFiles, spoilerParts, withoutSpoilers } from './chat-spoiler-text.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
 import { nothingIn, useRefusal } from './chat-tab-nothing.js';
@@ -40,6 +41,7 @@ import { RefById, refOf, refParts, RefPreviews, RefText } from './chat-tab-refs.
 import { MuteLine, StartOffer } from './chat-tab-offline.js';
 import { shellToast } from './shell-state.js';
 import { PRMarks } from './chat-tab-prs.js';
+import { Cover, SpoilerFold } from './chat-tab-spoiler.js';
 import { TaskLines } from './chat-tab-tasks.js';
 import { WakingWord, wakingIn } from './chat-tab-waking.js';
 import { Button } from './ui-components.js';
@@ -77,7 +79,18 @@ export function PostText({ post, cut = false }) {
       const waking = begins && wakingIn(post.body, text);
       return waking ? [html`<${WakingWord} key="waking" word=${waking[0]} post=${post} />`, ...named(waking[1])] : named(text);
     };
-    return html`<${MarkdownDocument} source=${post.body} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
+    const doc = (source, begins) => html`<${MarkdownDocument} source=${source} begins=${begins} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} Cover=${Cover} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
+    if (cut) return doc(withoutSpoilers(post.body), true);
+    const draw = (body, files, begins) => {
+      const parts = spoilerParts(body);
+      const last = parts.findLastIndex(({ block }) => block);
+      if (last < 0) return doc(parts[0].text, begins);
+      return parts.map((part, index) => (part.block
+        ? html`<${SpoilerFold} key=${`${index} ${part.text}`} title=${part.title} text=${part.text} files=${index === last ? files : []}
+          draw=${() => html`${part.text.trim() && draw(part.text, [], false)}${index === last && files.length > 0 && html`<${PostFiles} post=${post} />`}`} />`
+        : html`<${Fragment} key=${index}>${doc(part.text, begins && index === 0)}<//>`));
+    };
+    return draw(post.body, post.files || [], true);
   }, [post, you, steward, cut]);
 }
 
@@ -194,7 +207,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => setEditing(null)} />`
-        : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<div ref=${short.box}><${PostText} post=${post} cut=${short.cut} /></div>${!short.folded && html`<${RefPreviews} post=${post} />`}`}<${PostFiles} post=${post} names=${short.folded} /><${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
+        : html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}${post.title && html`<div class="chat-post-title">${post.title}</div>`}${post.body && html`<div ref=${short.box}><${PostText} post=${post} cut=${short.cut} /></div>${!short.folded && html`<${RefPreviews} post=${post} />`}`}${!coversFiles(post.body) && html`<${PostFiles} post=${post} names=${short.folded} />`}<${PostLinks} post=${post} /><${FoundAnswer} post=${post} />`}
       ${post.choices && !post.deleted_at && !(settled && !editing) && html`<${Choices} post=${post} picks=${writing?.picks} onWords=${() => { if (onThread && !threadOpen) onThread(post.id); }} />`}
       ${post.question && !post.choices && !settled && !post.deleted_at && html`<${Ended} post=${post} picks=${writing?.picks} bare />`}
       ${!post.deleted_at && postNotes(post) && html`<div class="chat-post-notes">${postNotes(post)}</div>`}

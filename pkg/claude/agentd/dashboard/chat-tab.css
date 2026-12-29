@@ -509,6 +509,16 @@ button.chat-short-file:focus-visible { outline: 2px solid var(--ui-focus); outli
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }
 .chat-text pre, .chat-text table { max-width: 100%; overflow-x: auto; }
 .chat-mention { padding: 0 3px; border-radius: 3px; background: var(--ui-menu-hover); color: var(--ui-focus); font-weight: 500; }
+/* What a post covers, in its sentence and as a part of its own. */
+.chat-cover { padding: 1px 3px; border-radius: 4px; background: color-mix(in srgb, var(--ui-text) 24%, transparent); color: transparent; cursor: pointer; user-select: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.chat-cover:hover { background: color-mix(in srgb, var(--ui-text) 32%, transparent); }
+.chat-cover:focus-visible, .chat-spoiler-head:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
+.chat-uncovered { padding: 1px 3px; border-radius: 4px; background: color-mix(in srgb, var(--ui-text) 9%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.chat-spoiler { margin: 4px 0 8px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-field-bg); }
+.chat-spoiler-head { display: block; width: 100%; padding: 6px 10px; border: 0; background: none; color: var(--ui-text); font: inherit; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.chat-spoiler-head small { color: var(--ui-muted); font-size: 12.5px; }
+.chat-spoiler-in { padding: 6px 10px 2px; border-top: 1px solid var(--chat-line); }
+
 /* @silent and @only: a dotted line, as they say what they do, and no member's colour. */
 .chat-waking { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, #a371f7 18%, transparent); color: #bc8cff; font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px; }
 .chat-waking[role] { cursor: help; }

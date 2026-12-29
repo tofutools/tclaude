@@ -3,6 +3,7 @@
 // how a channel reads. The components only draw what these say.
 // (chat-window.js is something else: an agent's terminal in a window.)
 
+import { withoutSpoilers } from './chat-spoiler-text.js';
 import { agentGroupMark, clashPrefixes } from './agent-group-prefix.js';
 import { byName, byNameAndPlace, peopleOrder } from './people-order.js';
 
@@ -645,7 +646,7 @@ export function putMention(text, caret, { from }, choice) {
 // plainLine is a line without the marks of its Markdown.
 const plainLine = (one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim();
 export function postTitle(body = '') {
-  const line = body.split('\n').map(plainLine).find(Boolean) || '';
+  const line = withoutSpoilers(body).split('\n').map(plainLine).find(Boolean) || '';
   return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
 }
 
@@ -673,10 +674,10 @@ export const startNote = (start) => ({ starting: 'starting…', failed: `couldn'
 
 // postShort is a post in a few lines of text, the name of its thread, and what else it has.
 export function postShort(post) {
-  const files = post.deleted_at ? [] : post.files || [];
+  const files = post.deleted_at ? [] : post.files || []; // no names, so covered ones count too
   const pictures = files.filter((file) => file.previewable && !file.video && !file.audio).length;
   const other = files.length - pictures;
-  const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
+  const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...withoutSpoilers(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
   return { name: (!post.deleted_at && post.state?.name) || '', text: text.length > 600 ? `${text.slice(0, 599).trimEnd()}…` : text, more: [pictures && `🖼 ${pictures} picture${pictures > 1 ? 's' : ''}`, other && `📎 ${other} file${other > 1 ? 's' : ''}`].filter(Boolean).join(' · ') };
 }
 

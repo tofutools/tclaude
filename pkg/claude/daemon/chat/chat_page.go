@@ -7,7 +7,9 @@ import (
 	"strconv"
 	"time"
 	"unicode/utf16"
+	"unicode/utf8"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
@@ -229,8 +231,29 @@ func chatFit(posts []chatPostJSON, keep, most int) []chatPostJSON {
 	return posts[from:to]
 }
 
+// chatShort is a post in a list of others, for its beginning. What it covers is left out, but not
+// for an agent, which reads what was written.
+func chatShort(by chatseam.Caller, p chatPostJSON, most int) chatPostJSON {
+	if !by.Agent() {
+		if agentwire.ChatCoversFiles(p.Body) {
+			p.Files = nil
+		}
+		if body := agentwire.ChatWithoutSpoilers(p.Body); body != p.Body {
+			// The links have their places in the text as it was.
+			p.Body, p.FileLinks = body, nil
+		}
+	}
+	return chatShorten(p, most)
+}
+
 func chatShorten(p chatPostJSON, most int) chatPostJSON {
 	if body := []rune(p.Body); most > 0 && len(body) > most {
+		// Covered words that are cut in two would be open.
+		for _, s := range agentwire.ChatSpoilers(p.Body) {
+			if from := utf8.RuneCountInString(p.Body[:s.From]); !s.Block && from < most && most < utf8.RuneCountInString(p.Body[:s.To]) {
+				most = max(1, from)
+			}
+		}
 		p.Body, p.LeftOut = string(body[:most]), len(body)-most
 		units := len(utf16.Encode(body[:most]))
 		p.FileLinks = slices.DeleteFunc(slices.Clone(p.FileLinks), func(l core.DashboardFileLink) bool { return l.End > units })

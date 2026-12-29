@@ -26,6 +26,7 @@
 import { Fragment, h, render } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { withoutSpoilers } from './chat-spoiler-text.js';
 import { mailLocation, registerMailController } from './mail-bridge.js';
 import { toParent } from './nav-back.js';
 import { MessageReader } from './mail-island.js';
@@ -80,7 +81,7 @@ export function rowAvatar(message, aggregate) {
 // rowLines are a row's subject and preview line: the subject, then the
 // body's first line; a message without a subject leads with its body.
 export function rowLines(message) {
-  const lines = String(message.body || '').split('\n').map((line) => line.trim()).filter(Boolean);
+  const lines = withoutSpoilers(String(message.body || '')).split('\n').map((line) => line.trim()).filter(Boolean);
   if (message.subject) return { subject: message.subject, preview: lines.find((line) => line !== message.subject) || '' };
   return { subject: lines[0] || '(no subject)', preview: lines[1] || '' };
 }
