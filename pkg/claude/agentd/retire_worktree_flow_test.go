@@ -238,7 +238,7 @@ func TestRetire_RemovesMissingDetachedRegisteredWorktree(t *testing.T) {
 	fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 		repo: {Root: repo, Branch: "main", Kind: "main"},
 	})
-	fw.setRegisteredBranch(missing, "")
+	fw.setRegisteredBranch(t, missing, "")
 	t.Cleanup(agentd.SetSweepWorktreeFnsForTest(
 		func(string) ([]worktree.WorktreeInfo, error) {
 			return []worktree.WorktreeInfo{
@@ -347,6 +347,7 @@ func TestRetire_DeleteWorktreeKeepsLiveSiblingStartupRoot(t *testing.T) {
 	f.HaveAliveSession(original, "spwn-rwso", "tmux-rwso", root)
 	f.HaveEnrolledAgent(leaving)
 	f.HaveEnrolledAgent(original)
+	madeFor(t, leaving, root, "original-agent")
 	require.NoError(t, db.UpsertAgentWorkdir(original, trackedElsewhere, trackedElsewhere, "other"))
 	mux := agentd.BuildDashboardHandlerForTest()
 	code, resp := postRetireWt(t, mux, leaving, "shutdown=1&delete_worktree=1")
@@ -383,6 +384,7 @@ func TestRetire_DeleteWorktreeKeepsPhysicalStartupAfterAliasRemoved(t *testing.T
 	f.HaveAliveSession(original, "spwn-rwap", "tmux-rwap", alias)
 	f.HaveEnrolledAgent(leaving)
 	f.HaveEnrolledAgent(original)
+	madeFor(t, leaving, root, "physical-owner")
 	require.NoError(t, db.UpsertAgentWorkdir(original, trackedElsewhere, trackedElsewhere, "other"))
 	require.NoError(t, os.Remove(alias), "simulate launch alias disappearing")
 	mux := agentd.BuildDashboardHandlerForTest()
@@ -495,8 +497,7 @@ func TestRetire_DeleteWorktreeKeepsMainWorktree(t *testing.T) {
 	code, resp := postRetireWt(t, mux, conv, "shutdown=1&delete_worktree=1")
 	require.Equal(t, http.StatusOK, code)
 	require.NotNil(t, resp.Worktree)
-	assert.Equal(t, "kept", resp.Worktree.Action)
-	assert.Contains(t, resp.Worktree.Detail, "main repo")
+	assert.Equal(t, "none", resp.Worktree.Action)
 	assert.False(t, fw.wasRemoved(cwd), "the main worktree must never be removed")
 }
 
@@ -792,6 +793,7 @@ func TestRetire_WhatGitSaysOfAWorktreeIsForTheOperator(t *testing.T) {
 	statuses := map[string]worktree.WorktreeStatus{}
 	have := func(conv string) string {
 		cwd := physicalCwd(t, f, "rw-"+conv[:6])
+		require.NoError(t, os.MkdirAll(cwd, 0o755))
 		f.HaveConvWithTitle(conv, conv[:6])
 		f.HaveEnrolledAgent(conv)
 		f.HaveMember("alpha", conv)
@@ -859,6 +861,11 @@ func TestRetire_StartedThroughALink(t *testing.T) {
 			rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodPost,
 				"/api/agents/"+resp.ConvID+"/retire?shutdown=1&delete_worktree=1", nil))
 			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			if spawn.Worktree == "" { // it was there before
+				assert.Contains(t, rec.Body.String(), "wasn't created for this agent")
+				assert.DirExists(t, filepath.Join(parent, "repo-w"))
+				return
+			}
 			assert.Contains(t, rec.Body.String(), `"action":"removed"`)
 			assert.NoDirExists(t, filepath.Join(parent, "repo-w"))
 			assert.DirExists(t, repo)

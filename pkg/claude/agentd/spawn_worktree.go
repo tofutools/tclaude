@@ -403,6 +403,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath, identity: identity,
 		resolvedGitDir: resolvedGitDir, branch: branch, branchCreated: !branchExisted,
 	})
+	recordWorktreeMade(root, branch, path, caller)
 	writeJSON(w, http.StatusOK, agentwire.WorktreePrepareResponse{
 		Path: path, Branch: branch, Created: true, DiscardToken: token, LaunchDir: launchDir,
 		GitOutcome: gitOutcomeFor(r, added),
@@ -458,6 +459,7 @@ func handleWorktreeDiscard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "worktree", withoutGitsWords(caller, "remove the worktree "+entry.path, err))
 		return
 	}
+	forgetIfGone(entry.path)
 	writeJSON(w, http.StatusOK, agentwire.WorktreeDiscardResponse{Removed: removed, BranchDeleted: branchDeleted})
 }
 

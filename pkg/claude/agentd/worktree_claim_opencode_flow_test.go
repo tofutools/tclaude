@@ -36,6 +36,7 @@ func TestCleanup_Agents_KeepsWorktreeHeldByLiveOpenCodeRuntime(t *testing.T) {
 	// The agent being retired, recorded at the shared root and offline.
 	f.HaveConvWithTitle(leaving, "leaving-opencode-root")
 	f.HaveAliveSession(leaving, "spwn-ocl", "tmux-ocl", shared)
+	madeFor(t, leaving, shared, "opencode-held")
 	f.HaveEnrolledAgent(leaving)
 	f.MarkOffline("tmux-ocl")
 
@@ -77,6 +78,7 @@ func TestCleanup_Agents_KeepsWorktreeHeldByItsOwnLiveOpenCodeRuntime(t *testing.
 
 	f.HaveConvWithTitle(owner, "owns-its-server")
 	f.HaveAliveSession(owner, "spwn-ocself", "tmux-ocself", own)
+	madeFor(t, owner, own, "opencode-self")
 	f.HaveEnrolledAgent(owner)
 	f.MarkOffline("tmux-ocself")
 
@@ -114,6 +116,7 @@ func TestCleanup_Agents_RemovesWorktreeWhenOpenCodeRuntimeIsDead(t *testing.T) {
 
 	f.HaveConvWithTitle(leaving, "leaving-stale-root")
 	f.HaveAliveSession(leaving, "spwn-ocs", "tmux-ocs", stale)
+	madeFor(t, leaving, stale, "opencode-stale")
 	f.HaveEnrolledAgent(leaving)
 	f.MarkOffline("tmux-ocs")
 

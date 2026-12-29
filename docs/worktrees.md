@@ -176,8 +176,8 @@ Separate, pre-ticked stale Git record entries prune bookkeeping only, without
 removing checkout directories or branches.
 
 This repo-wide sweep is separate from the associated-worktree cleanup offered
-when retiring or deleting an agent: that cleanup targets the agent's own
-worktree, while the sweep lets you review leftovers across the repositories
+when retiring or deleting an agent: that one removes the worktree that was
+created for the agent, and others it worked in only if you tick them, while the sweep lets you review leftovers across the repositories
 without retiring or deleting agents.
 
 ## Switching between worktrees

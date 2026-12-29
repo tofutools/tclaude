@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -109,9 +108,20 @@ type agentWorktreeView struct {
 	AskedBy string `json:"-"`
 	// Sandboxed: the agent ran in a sandbox, or it can't be told.
 	Sandboxed bool `json:"-"`
-	// Unsure: the agent edited there last, but it isn't what it was started in or
-	// what was made for it. Then nothing unsaved is removed.
+	// Why another worktree than the one made for the agent is offered, "" for that one.
+	Why string `json:"-"`
+	// Unsaved: it had changes that aren't committed when it was looked at.
+	Unsaved bool `json:"-"`
+	// Clean: it was shown without any. If some came since, it stays.
+	Clean bool `json:"-"`
+	// Unsure: it was shown without any, so none are removed either.
 	Unsure bool `json:"-"`
+	// Others are those that the operator picked beside it.
+	Others []agentWorktreeView `json:"-"`
+	// NotMade is one that the agent worked in, when none was made for it.
+	NotMade string `json:"-"`
+	// OfMany: the answer is for many agents, and says that only once.
+	OfMany bool `json:"-"`
 	// Identity is of the folder that was looked at, to be the same at its removal.
 	Identity worktree.Identity `json:"-"`
 }
@@ -121,75 +131,6 @@ type agentWorktreeView struct {
 // is working in.
 func (v agentWorktreeView) Removable() bool {
 	return v.Kind == "linked" && v.Path != "" && !v.Shared
-}
-
-// inspectAgentWorktree resolves the git worktree an agent has been
-// working in. It reads the agent's stored Location (no git — the hook
-// already resolved the worktree root at edit time) for the directory,
-// then classifies that directory's worktree. Shared is left false;
-// callers fill it via otherAgentWorktreeRoots with the right
-// exclusion set.
-func inspectAgentWorktree(convID string) agentWorktreeView {
-	// The ordinary case has an accessible checkout and InspectWorktree can
-	// classify it directly. Building the global registration fallback first is
-	// surprisingly expensive: it walks every group and historical session dir,
-	// then runs Git once or more per distinct repository. Reserve that scan for
-	// the exceptional case it exists to support — a linked worktree directory
-	// that was deleted out-of-band while its Git registration survives.
-	dirs, own, sandboxed := agentWorktreeDirs(convID)
-	wt := inspectWorktreeDirs(dirs, nil)
-	if wt.Kind == "none" && worktreeDirsNeedRegistrationFallback(dirs) {
-		wt = inspectWorktreeDirs(dirs, registeredWorktreesForCleanup())
-	}
-	// Exactly that folder, by the path alone: the one above it, or one that a link
-	// leads to since, isn't what it was given.
-	if sandboxed && wt.Path != "" && !slices.ContainsFunc(own, func(dir string) bool { return filepath.Clean(dir) == wt.Path }) {
-		wt = agentWorktreeView{Kind: "none"}
-	}
-	wt.Sandboxed = sandboxed
-	if !sandboxed && wt.Kind == "linked" {
-		wt.Unsure = !slices.ContainsFunc(own, func(dir string) bool {
-			return dirContains(wt.Path, dir) && (wt.RepoRoot != "" || inspectWorktreeFn(dir).Root == wt.Path)
-		})
-	}
-	return wt
-}
-
-// agentWorktreeDirs are the folders in which an agent's worktree is looked for.
-// own are those that tclaude started it in or made for it. Where it edited last is
-// what its hooks say, so for one in a sandbox that doesn't count.
-func agentWorktreeDirs(convID string) (dirs, own []string, sandboxed bool) {
-	exempt, err := dirWriteProofCallerExempt(convID)
-	sandboxed = err != nil || !exempt
-	loc := agentwire.ResolveLocation(convID)
-	if !sandboxed {
-		// Not CurrentDir, the root as git named it then, unless the folder is gone.
-		edited := loc.EditDir
-		if _, err := os.Lstat(edited); os.IsNotExist(err) {
-			edited = loc.CurrentDir
-		}
-		dirs = append(dirs, edited, loc.StartupDir)
-	}
-	if sess, err := db.FindSessionByConvID(convID); err == nil && sess != nil {
-		if sandboxed && !childSandboxGrantsDirWrite(sess.Harness, sess.HarnessBuiltinMode, sess.SandboxImplementation) {
-			// It could only read there, so who started it had nothing to prove.
-			return nil, nil, true
-		}
-		own = append(own, sess.Cwd)
-		if physical, err := recordedStartupDir(sess); err == nil {
-			own = append(own, physical)
-		}
-	}
-	if agent, err := db.AgentIDForConv(convID); err == nil {
-		if made, err := db.GetAgentStartupSnapshot(agent); err == nil && made != nil && made.WorktreePath != "" {
-			own = append([]string{made.WorktreePath}, own...)
-		}
-	}
-	if sandboxed {
-		// Where a link is now, isn't where it was started.
-		own = slices.DeleteFunc(own, func(dir string) bool { return !withoutLinks(dir) })
-	}
-	return append(dirs, own...), own, sandboxed
 }
 
 // withoutLinks: no part of the path is a link, as far as it's there.
@@ -205,72 +146,13 @@ func withoutLinks(path string) bool {
 	return true
 }
 
-// worktreeDirsNeedRegistrationFallback distinguishes the recovery case from
-// an ordinary accessible directory that simply is not a Git worktree. The
-// global registration scan can recover a linked worktree deleted out-of-band,
-// but has nothing to add for an existing non-repository directory.
-func worktreeDirsNeedRegistrationFallback(dirs []string) bool {
-	for _, dir := range dirs {
-		dir = strings.TrimSpace(dir)
-		if dir == "" {
-			continue
-		}
-		info, err := os.Stat(dir)
-		if err != nil || !info.IsDir() {
-			return true
-		}
-	}
-	return false
-}
-
-func inspectWorktreeDirs(
-	dirs []string,
-	registered map[string]registeredSweepWorktree,
-) agentWorktreeView {
-	seen := map[string]bool{}
-	for _, dir := range dirs {
-		dir = strings.TrimSpace(dir)
-		claimDir := cleanClaimDir(dir)
-		inspectKey := filepath.Clean(dir)
-		if claimDir == "" || seen[inspectKey] {
-			continue
-		}
-		seen[inspectKey] = true
-		// Preserve the caller's spelling at the inspection seam. In
-		// particular, macOS temp paths commonly start with /var while their
-		// canonical spelling starts with /private/var; InspectWorktree can
-		// resolve either, but test seams and other callers expect the stored
-		// path they supplied.
-		st := inspectWorktreeFn(dir)
-		if st.Kind != "none" {
-			return agentWorktreeView{Path: st.Root, Branch: st.Branch, Kind: st.Kind, Identity: st.Identity}
-		}
-		if reg, ok := registeredWorktreeForDir(registered, claimDir); ok {
-			kind := "linked"
-			if reg.Info.IsMain {
-				kind = "main"
-			}
-			return agentWorktreeView{
-				Path:     reg.Info.Path,
-				Branch:   reg.Info.Branch,
-				Kind:     kind,
-				RepoRoot: reg.RepoRoot,
-				Identity: worktree.IdentityOf(reg.Info.Path),
-			}
-		}
-	}
-	return agentWorktreeView{Kind: "none"}
-}
-
 // agentWorktreeClaimSnapshot is one operation's stable view of worktree
 // ownership. dirClaims maps every immutable startup dir (plus the tracked
 // current dir) to the active agents / live panes using it;
-// views carries any target worktrees pre-resolved by the caller.
 //
 // complete is false when any global discovery step failed. Deletion safety
 // fails closed in that case: shared reports every non-empty path as claimed.
 type agentWorktreeClaimSnapshot struct {
-	views     map[string]agentWorktreeView
 	dirClaims map[string]map[string]bool
 	complete  bool
 	timing    agentWorktreeClaimTiming
@@ -344,7 +226,6 @@ type agentWorktreeClaimTiming struct {
 // with worktree deletion, inside the window. Assume the gap, not totality.
 func captureAgentWorktreeClaims() agentWorktreeClaimSnapshot {
 	snap := agentWorktreeClaimSnapshot{
-		views:     map[string]agentWorktreeView{},
 		dirClaims: map[string]map[string]bool{},
 	}
 	stage := time.Now()
@@ -540,13 +421,17 @@ func sharedKeptNote(note string) string {
 // outside excluding uses the same root. An incomplete discovery snapshot is
 // unsafe for deletion, so every non-empty path fails closed as shared.
 func (s agentWorktreeClaimSnapshot) resolve(convID string, excluding map[string]bool) agentWorktreeView {
-	wt, ok := s.views[convID]
-	if !ok {
-		wt = inspectAgentWorktree(convID)
-	}
+	wt := inspectAgentWorktree(convID)
 	if wt.Path == "" {
+		if others := otherAgentWorktrees(convID, wt); len(others) > 0 {
+			wt.NotMade = others[0].Path
+		}
 		return wt
 	}
+	return s.withClaims(wt, excluding)
+}
+
+func (s agentWorktreeClaimSnapshot) withClaims(wt agentWorktreeView, excluding map[string]bool) agentWorktreeView {
 	if !s.complete {
 		wt.Shared = true
 		return wt
@@ -566,9 +451,6 @@ func (s agentWorktreeClaimSnapshot) resolve(convID string, excluding map[string]
 			wt.Shared = true
 			wt.SharedNote = strongerSharedNote(wt.SharedNote, claimant)
 		}
-	}
-	if wt.Shared {
-		return wt
 	}
 	return wt
 }
@@ -665,12 +547,28 @@ func dashboardAgentWorktree(w http.ResponseWriter, r *http.Request, convSelector
 			"claim_discovery", claimDuration, "target_inspection", inspectDuration,
 			"active_claim_dirs", len(snap.dirClaims))
 	}
+	wt = wt.withUnsaved()
+	type offered struct {
+		ID        string `json:"id"`
+		Path      string `json:"path"`
+		Branch    string `json:"branch"`
+		Why       string `json:"why"`
+		Shared    bool   `json:"shared"`
+		Unsaved   bool   `json:"unsaved"`
+		Removable bool   `json:"removable"`
+	}
+	others := []offered{}
+	for _, o := range snap.resolveOthers(convID, wt, excluding) {
+		others = append(others, offered{o.id(), o.Path, o.Branch, o.Why, o.Shared, o.Unsaved, o.Removable()})
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kind":      wt.Kind,
 		"path":      wt.Path,
 		"branch":    wt.Branch,
 		"shared":    wt.Shared,
 		"removable": wt.Removable(),
+		"unsaved":   wt.Unsaved,
+		"others":    others,
 	})
 }
 
@@ -687,7 +585,21 @@ func applyWorktreeCleanup(wt agentWorktreeView, requested bool) string {
 	if !requested {
 		return ""
 	}
+	var notes []string
+	if note := applyOneWorktreeCleanup(wt); note != "" {
+		notes = append(notes, note)
+	}
+	for _, other := range wt.Others {
+		notes = append(notes, other.Path+": "+applyOneWorktreeCleanup(other))
+	}
+	return strings.Join(notes, " · ")
+}
+
+func applyOneWorktreeCleanup(wt agentWorktreeView) string {
+	defer forgetIfGone(wt.Path)
 	switch {
+	case wt.Kind == "none" && wt.NotMade != "":
+		return notMadeForIt(wt)
 	case wt.Kind == "none":
 		return "" // no worktree — nothing to report
 	case wt.Kind == "main":
@@ -760,6 +672,7 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 	if !requested {
 		return "", true
 	}
+	defer forgetIfGone(wt.Path)
 	switch {
 	case wt.Kind == "none":
 		return "", true // no worktree — nothing to report
@@ -908,22 +821,12 @@ func worktreeNotAsSeen(wt agentWorktreeView) string {
 		return kept
 	}
 	st := inspectWorktreeFn(wt.Path)
-	if st.Kind == "none" && wt.RepoRoot != "" {
-		if wts, err := listWorktreesInFn(wt.RepoRoot); err == nil {
-			for _, registered := range wts {
-				if registered.Path == wt.Path {
-					kind := "linked"
-					if registered.IsMain {
-						kind = "main"
-					}
-					st = worktree.WorktreeStatus{
-						Root: registered.Path, Branch: registered.Branch, Kind: kind,
-						Identity: worktree.IdentityOf(registered.Path),
-					}
-					break
-				}
-			}
+	if reg, ok := registeredWorktree(wt.RepoRoot, wt.Path); ok && st.Kind == "none" {
+		kind := "linked"
+		if reg.IsMain {
+			kind = "main"
 		}
+		st = worktree.WorktreeStatus{Root: reg.Path, Branch: reg.Branch, Kind: kind, Identity: worktree.IdentityOf(reg.Path)}
 	}
 	switch {
 	case st.Root != wt.Path || st.Kind != "linked":
@@ -935,6 +838,8 @@ func worktreeNotAsSeen(wt agentWorktreeView) string {
 		return "worktree kept — " + wt.Path + " moved to branch " +
 			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
 			retireBranchLabel(wt.Branch) + ")"
+	case wt.Clean && worktreeDirtyFn(wt.Path):
+		return "worktree kept — " + wt.Path + " has unsaved changes that came after it was shown"
 	}
 	return ""
 }
@@ -988,7 +893,23 @@ type retireWorktreePlan struct {
 // shared-worktree check reads sibling sessions, and the agent's recorded
 // location must still be intact).
 func scheduleRetireWorktreeCleanup(convID string, wt agentWorktreeView, shutdownRequested bool) retireWorktreePlan {
+	plan := scheduleOneWorktreeCleanup(convID, wt, shutdownRequested)
+	for _, other := range wt.Others {
+		its := scheduleOneWorktreeCleanup(convID, other, shutdownRequested)
+		its.Detail = other.Path + ": " + its.Detail
+		if plan.Action == "none" {
+			plan = its
+			continue
+		}
+		plan.Detail += " · " + its.Detail
+	}
+	return plan
+}
+
+func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownRequested bool) retireWorktreePlan {
 	switch {
+	case wt.NotMade != "":
+		return retireWorktreePlan{Action: "kept", Detail: notMadeForIt(wt)}
 	case wt.Kind == "none" || wt.Path == "":
 		return retireWorktreePlan{Action: "none", Detail: "no worktree"}
 	case wt.Kind == "main":
@@ -1119,8 +1040,10 @@ func postRetireWorktreeNotice(agentTitle, subject, detail string) {
 // the handler can resolve it BEFORE issuing the shutdown that the
 // deferred removal then waits on.
 func resolveRetireWorktree(convID string) agentWorktreeView {
-	return captureAgentWorktreeClaims().resolve(convID, map[string]bool{
-		convID:                          true,
-		openCodeRuntimeClaimant(convID): true,
-	})
+	return captureAgentWorktreeClaims().resolve(convID, retireExcluding(convID))
+}
+
+// retireExcluding are the claimants that are retired: the agent and its server.
+func retireExcluding(convID string) map[string]bool {
+	return map[string]bool{convID: true, openCodeRuntimeClaimant(convID): true}
 }

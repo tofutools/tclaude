@@ -3361,3 +3361,15 @@ CREATE TABLE chat_folds (
 		) STRICT;
 
 CREATE INDEX idx_chat_folds_copy ON chat_folds(copy_id);
+
+CREATE TABLE worktrees_made (
+			path     TEXT PRIMARY KEY,
+			repo     TEXT NOT NULL,
+			branch   TEXT NOT NULL,
+			inode    INTEGER NOT NULL,
+			made_by  TEXT NOT NULL,
+			agent_id TEXT NOT NULL DEFAULT '',
+			made_at  INTEGER NOT NULL
+		) STRICT;
+
+CREATE INDEX idx_worktrees_made_agent ON worktrees_made(agent_id);

@@ -698,8 +698,14 @@ agents also auto-recover from crashes with exponential backoff.
 `retire <selector>` soft-deletes an agent: memberships dropped,
 permissions and sudo revoked, the conversation kept and reinstatable. By
 default it also soft-exits the live session (`--no-shutdown` keeps it) and
-removes the agent's linked worktree and branch (`--no-delete-worktree`;
-the main repo and shared worktrees are always kept). The branch is deleted
+removes the worktree that was created for the agent, with its branch
+(`--no-delete-worktree` keeps them). A worktree that was there before, or that
+the agent went to by itself, stays: agents may work in any of them, but only the
+one made for them goes with them. One that another agent works in stays too. What
+git ignores in a removed worktree goes with it, without a word before. The
+dashboard offers the ones that stay on a line of their own, not ticked, and
+its [worktree cleanup](worktrees.md) can remove them later. A worktree made
+before tclaude kept this record counts as one that was there. The branch is deleted
 only when it is merged: a branch with commits that main or master (locally
 or on origin) does not reach is kept, and the outcome says how many. `--reason` is
 recorded.

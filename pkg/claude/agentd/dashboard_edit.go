@@ -521,7 +521,8 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	var wt agentWorktreeView
-	if delWorktree {
+	otherIDs := query["other_worktree"]
+	if delWorktree || len(otherIDs) > 0 {
 		// DeleteAgentAllGenerations sweeps EVERY generation of this actor, not
 		// just convID. Exclude them all from the shared-check — otherwise a
 		// predecessor generation that shares this worktree would flag it
@@ -537,7 +538,8 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		wt = captureAgentWorktreeClaims().resolve(convID, excluding)
+		claims := captureAgentWorktreeClaims()
+		wt = claims.resolve(convID, excluding)
 		// A Preact opt-in freezes the exact removable path returned by its
 		// earlier probe. Re-check that precondition at DELETE time, before
 		// stopping the pane or purging any state. Older callers that omit the
@@ -548,6 +550,20 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 				"worktree changed since confirmation; refresh and retry",
 				http.StatusConflict)
 			return
+		}
+		if !delWorktree {
+			wt = agentWorktreeView{Kind: "none"}
+		}
+		var asShown bool
+		if wt, asShown = wt.asShown(query); !asShown {
+			http.Error(w, otherWorktreeChanged, http.StatusConflict)
+			return
+		}
+		if others, ok := chosenOthers(convID, excluding, claims, otherIDs); !ok {
+			http.Error(w, otherWorktreeChanged, http.StatusConflict)
+			return
+		} else if len(others) > 0 {
+			wt.Others, wt.NotMade, delWorktree = others, "", true
 		}
 	}
 

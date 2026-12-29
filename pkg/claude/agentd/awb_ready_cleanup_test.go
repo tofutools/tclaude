@@ -108,6 +108,8 @@ func testAWBReadyWorktreeCleanup(t *testing.T, merged bool) []awbReadyRemovedWor
 	_, err = db.PromoteAgent(convID, "promote")
 	require.NoError(t, err)
 	testAWBReadySpawnedDispatch(t, agentID)
+	recordWorktreeMade("", "tcl-a1", wtPath, "")
+	bindWorktreeMade(agentID, "", wtPath)
 
 	t.Cleanup(SetWorktreeFnsForTest(
 		func(dir string) worktree.WorktreeStatus {

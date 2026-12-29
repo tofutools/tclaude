@@ -11,14 +11,11 @@ import (
 func TestAgentWorktreeClaimSnapshotIncompleteFailsClosed(t *testing.T) {
 	const conv = "claimant-discovery-failed"
 	snap := agentWorktreeClaimSnapshot{
-		views: map[string]agentWorktreeView{
-			conv: {Path: "/tmp/worktree", Branch: "feat", Kind: "linked"},
-		},
 		dirClaims: map[string]map[string]bool{},
 		complete:  false,
 	}
 
-	got := snap.resolve(conv, map[string]bool{conv: true})
+	got := snap.withClaims(agentWorktreeView{Path: "/tmp/worktree", Branch: "feat", Kind: "linked"}, map[string]bool{conv: true})
 	assert.True(t, got.Shared, "incomplete claimant discovery must make deletion unsafe")
 	assert.False(t, got.Removable(), "an unknown claimant set must fail closed")
 }
@@ -27,28 +24,26 @@ func TestRetireExcludesOnlyTargetsManagedOpenCodeRuntime(t *testing.T) {
 	const conv = "ses_target"
 	const other = "ses_other"
 	path := "/tmp/opencode-worktree"
+	wt := agentWorktreeView{Path: path, Branch: "feature", Kind: "linked"}
 	snap := agentWorktreeClaimSnapshot{
-		views: map[string]agentWorktreeView{
-			conv: {Path: path, Branch: "feature", Kind: "linked"},
-		},
 		dirClaims: map[string]map[string]bool{
 			path: {openCodeRuntimeClaimant(conv): true},
 		},
 		complete: true,
 	}
 
-	generic := snap.resolve(conv, map[string]bool{conv: true})
+	generic := snap.withClaims(wt, map[string]bool{conv: true})
 	assert.True(t, generic.Shared, "ordinary deletion must protect a live managed server")
 	assert.Equal(t, openCodeRuntimeSharedNote, generic.SharedNote)
 
-	retire := snap.resolve(conv, map[string]bool{
+	retire := snap.withClaims(wt, map[string]bool{
 		conv: true, openCodeRuntimeClaimant(conv): true,
 	})
 	assert.True(t, retire.Removable(),
 		"retirement can offer cleanup because it stops its own runtime before removal")
 
 	snap.dirClaims[path][openCodeRuntimeClaimant(other)] = true
-	retire = snap.resolve(conv, map[string]bool{
+	retire = snap.withClaims(wt, map[string]bool{
 		conv: true, openCodeRuntimeClaimant(conv): true,
 	})
 	assert.False(t, retire.Removable(), "another agent's OpenCode runtime remains a blocker")

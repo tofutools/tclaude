@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
@@ -82,6 +83,31 @@ func (i Identity) Same(other Identity) bool {
 		return os.SameFile(a, b)
 	}
 	return same(i.folder, other.folder) && same(i.link, other.link)
+}
+
+// Inode is the folder's, 0 when there is none.
+func (i Identity) Inode() uint64 { return inodeOf(i.folder) }
+
+// Written is when its .git was written last.
+func (i Identity) Written() time.Time {
+	if i.link == nil {
+		return time.Time{}
+	}
+	return i.link.ModTime()
+}
+
+// String is the same for the same folder and .git, as long as the machine runs.
+func (i Identity) String() string { return fmt.Sprintf("%d:%d", inodeOf(i.folder), inodeOf(i.link)) }
+
+func inodeOf(info os.FileInfo) uint64 {
+	if info == nil {
+		return 0
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok {
+		return 0
+	}
+	return stat.Ino
 }
 
 // isNearestRoot: root is the first folder with a .git, from dir upwards.

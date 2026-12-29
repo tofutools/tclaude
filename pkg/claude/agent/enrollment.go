@@ -92,7 +92,7 @@ type retireParams struct {
 	Selector         string `pos:"true" help:"Target conv: title, full conv-id, or 8+-char prefix"`
 	Reason           string `long:"reason" short:"r" optional:"true" help:"Why the agent is being retired (recorded in the audit trail)"`
 	NoShutdown       bool   `long:"no-shutdown" help:"Leave the agent's running session alive. By default retire also soft-exits the running tmux session (sends /exit); pass this to keep the process running."`
-	NoDeleteWorktree bool   `long:"no-delete-worktree" help:"Keep the agent's git worktree + branch. By default retire also removes a removable linked worktree (never the main repo or one shared with a live agent) and deletes its branch if it is merged (a branch with unmerged commits is kept); pass this to leave the worktree untouched."`
+	NoDeleteWorktree bool   `long:"no-delete-worktree" help:"Keep the agent's git worktree + branch. By default retire also removes the worktree that was created for the agent (never one that a live agent works in) and deletes its branch if it is merged (a branch with unmerged commits is kept); pass this to leave the worktree untouched."`
 	KeepDependents   bool   `long:"keep-dependents" help:"Keep what refers to the agent. By default retire also removes its own cron jobs, standing orders and automations and the cron jobs and standing orders addressed to it, cancels the process runs scoped to it, and clears template steps pinned to it (they go back to their role, or to nobody yet). Kept, the cron jobs and standing orders it owns are disabled instead."`
 	AskHuman         string `long:"ask-human" optional:"true" help:"On permission denial, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
 }
@@ -113,13 +113,14 @@ func retireCmd() *cobra.Command {
 			"ends. Pass --no-shutdown to leave the session running. A " +
 			"retired agent with no live session is a no-op either way. " +
 			"\n\n" +
-			"By default retire ALSO cleans up the agent's git worktree: it " +
-			"removes the linked worktree and deletes its branch once merged, " +
-			"so a retired feature agent leaves no git footprint behind. A " +
+			"By default retire ALSO removes the git worktree that was created " +
+			"for the agent, and deletes its branch once merged. A " +
 			"branch with commits main or master does not reach (or one that " +
-			"cannot be checked) is kept, so unmerged work survives. The " +
-			"repo's main worktree, and any worktree a surviving " +
-			"agent is still working in, are always kept. Because the agent's " +
+			"cannot be checked) is kept, so unmerged work survives. A " +
+			"worktree that was there before, or that the agent went to by " +
+			"itself, stays; the dashboard's worktree cleanup can remove it. " +
+			"One that a surviving agent is still working in is always kept. " +
+			"Because the agent's " +
 			"cwd IS the worktree, removal waits until its pane exits; with " +
 			"--no-shutdown a still-running agent keeps its worktree. Pass " +
 			"--no-delete-worktree to leave the worktree and branch untouched. " +

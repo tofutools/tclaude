@@ -1430,6 +1430,33 @@ function worktreePath(worktree) {
   return worktree.path + (worktree.branch ? ` · ${worktree.branch}` : '');
 }
 
+const Unsaved = ({ worktree }) => (worktree.unsaved ? html`<span class="wt-unsaved">May have unsaved changes, which would be lost.</span>` : null);
+
+// OtherWorktrees are those that the agent worked in without their having been created for it. They
+// go only when they are ticked. locked says why none can be, when that is so.
+function OtherWorktrees({ id, worktrees, ticked, disabled, locked = '', onTick }) {
+  return (worktrees || []).map((one, at) => {
+    const where = one.why === 'edited' ? 'edited in' : 'was started in';
+    if (!one.removable) {
+      return html`<div key=${one.id} class="delete-agent-wt wt-other wt-kept" id=${`${id}-other-${at}`}>
+        <span>The worktree that it ${where} stays <span class="wt-note">${worktreePath(one)}</span>
+          <span class="wt-note">${one.shared ? html`<${Words} plain="Another agent works there." wizard="Another hero works there." />` : 'It can’t be removed.'}</span></span></div>`;
+    }
+    return html`<label key=${one.id} class=${`delete-agent-wt wt-other${disabled || locked ? ' disabled' : ''}`} id=${`${id}-other-${at}`}>
+      <input type="checkbox" name="other_worktree" checked=${ticked.includes(one.id)} disabled=${disabled || !!locked} onChange=${(event) => onTick(one.id, event.currentTarget.checked)} />
+      <span>Also delete the worktree that it ${where}
+        <span class="wt-note">${worktreePath(one)}</span>
+        <span class="wt-note"><${Words} plain="Not created for this agent. Its branch stays; files that git ignores go too." wizard="Not created for this hero. Its branch stays; files that git ignores go too." />${locked && ` ${locked}`}</span>
+        <${Unsaved} worktree=${one} /></span></label>`;
+  });
+}
+
+const tick = (id, on) => (ticked) => (on ? [...ticked.filter((one) => one !== id), id] : ticked.filter((one) => one !== id));
+
+// A worktree changed since it was shown: nothing has happened, and what is there now is shown.
+const worktreeChanged = (cause) => cause?.status === 409 && /worktree.* changed since/.test(cause.message);
+const CHANGED = 'Nothing was done yet: a worktree changed since it was shown. This is how it is now.';
+
 function RetireWorktreeChoice({ worktree, shutdown, checked, disabled, onChange }) {
   if (!worktree?.path || worktree.kind === 'none') return null;
   const path = worktreePath(worktree);
@@ -1462,6 +1489,7 @@ function RetireWorktreeChoice({ worktree, shutdown, checked, disabled, onChange 
       />
       <span id="retire-wt-label">${shutdown ? 'Also delete' : 'Delete'} the git worktree + branch
         <span class="wt-note">${note}</span>
+        <${Unsaved} worktree=${worktree} />
       </span>
     </label>
   `;
@@ -1496,6 +1524,7 @@ function DeleteWorktreeChoice({ worktree, checked, disabled, onChange }) {
       />
       <span id="delete-agent-wt-label">Also delete the git worktree${' '}
         <span class="wt-note">${path} — directory removed, branch kept</span>
+        <${Unsaved} worktree=${worktree} />
       </span>
     </label>
   `;
@@ -1507,6 +1536,8 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
   const [alsoDependents, setAlsoDependents] = useState(true);
   const dependents = useAgentDependents(actions, [descriptor.conv], descriptor.node || '');
   const [worktree, setWorktree] = useState(null);
+  const [ticked, setTicked] = useState([]);
+  const [probeVersion, setProbeVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [submittedChoice, setSubmittedChoice] = useState(null);
@@ -1534,6 +1565,7 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
           || generation !== probeGeneration.current || submittedRef.current) return;
         setWorktree(next || null);
         setDeleteWorktree(!!next?.removable && shutdownRef.current);
+        setTicked([]);
       },
       (cause) => {
         // Worktree discovery is advisory. Preserve the safe hidden/off default
@@ -1549,7 +1581,7 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
       controller.abort();
       if (probeAbort.current === controller) probeAbort.current = null;
     };
-  }, [descriptor.conv, worktreeLock]);
+  }, [descriptor.conv, worktreeLock, probeVersion]);
 
   const locked = !!submittedChoice;
   const changeShutdown = (event) => {
@@ -1558,6 +1590,7 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
     shutdownRef.current = next;
     setShutdown(next);
     setDeleteWorktree(!!worktree?.removable && next);
+    if (!next) setTicked([]);
   };
   const submit = async () => {
     if (busy) return;
@@ -1575,7 +1608,9 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(deleting ? {
         expectedWorktree: worktree.path,
         expectedBranch: worktree.branch || '',
+        expectedUnsaved: worktree.unsaved,
       } : {}),
+      ...(shutdown && ticked.length ? { otherWorktrees: ticked } : {}),
     });
     if (!submittedChoice) {
       submittedRef.current = choice;
@@ -1599,7 +1634,15 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
         });
       }
     } catch (cause) {
-      if (activeRef.current) setError(cause?.message || String(cause));
+      if (activeRef.current) {
+        const changed = worktreeChanged(cause);
+        if (changed) {
+          submittedRef.current = null;
+          setSubmittedChoice(null);
+          setProbeVersion((current) => current + 1);
+        }
+        setError(changed ? CHANGED : cause?.message || String(cause));
+      }
     } finally {
       if (activeRef.current) setBusy(false);
     }
@@ -1654,7 +1697,10 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
         onChange=${(event) => {
           if (!busy && !locked) setDeleteWorktree(event.currentTarget.checked);
         }}
-      />`}
+      />
+      <${OtherWorktrees} id="retire-wt" worktrees=${worktree?.others} ticked=${ticked} disabled=${busy || locked}
+        locked=${shutdown ? '' : 'Requires shutting down the session first.'}
+        onTick=${(id, on) => { if (!busy && !locked) setTicked(tick(id, on)); }} />`}
       <${DependentsChoice}
         id="retire-dependents"
         loading=${dependents.loading}
@@ -1750,6 +1796,7 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
   const dependents = useAgentDependents(actions, [descriptor.agent], descriptor.node || '');
   const [worktree, setWorktree] = useState(null);
   const [deleteWorktree, setDeleteWorktree] = useState(false);
+  const [ticked, setTicked] = useState([]);
   const [probing, setProbing] = useState(true);
   const [probeError, setProbeError] = useState('');
   const [probeVersion, setProbeVersion] = useState(0);
@@ -1771,6 +1818,7 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
     setProbeError('');
     setWorktree(null);
     setDeleteWorktree(false);
+    setTicked([]);
     actions.loadAgentWorktree(descriptor.agent, { signal: controller.signal, ...(descriptor.node ? { node: descriptor.node } : {}) }).then(
       (next) => {
         if (!activeRef.current || controller.signal.aborted
@@ -1809,7 +1857,8 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(alsoDependents ? {} : { keepDependents: true }),
       deleteWorktree: worktree?.removable === true && deleteWorktree === true,
       ...(worktree?.removable === true && deleteWorktree === true
-        ? { expectedWorktree: worktree.path } : {}),
+        ? { expectedWorktree: worktree.path, expectedUnsaved: worktree.unsaved } : {}),
+      ...(ticked.length ? { otherWorktrees: ticked } : {}),
     });
     if (!submittedRequest) {
       submittedRef.current = request;
@@ -1822,7 +1871,15 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
     try {
       await actions.deleteAgent(request);
     } catch (cause) {
-      if (activeRef.current) setMutationError(cause?.message || String(cause));
+      if (activeRef.current) {
+        const changed = worktreeChanged(cause);
+        if (changed) {
+          submittedRef.current = null;
+          setSubmittedRequest(null);
+          setProbeVersion((current) => current + 1);
+        }
+        setMutationError(changed ? CHANGED : cause?.message || String(cause));
+      }
     } finally {
       if (activeRef.current) setBusy(false);
     }
@@ -1862,6 +1919,8 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
           if (!busy && !retrying) setDeleteWorktree(event.currentTarget.checked);
         }}
       />
+      <${OtherWorktrees} id="delete-agent-wt" worktrees=${worktree?.others} ticked=${ticked} disabled=${busy || retrying}
+        onTick=${(id, on) => { if (!busy && !retrying) setTicked(tick(id, on)); }} />
       <${DependentsChoice}
         id="delete-agent-dependents"
         loading=${dependents.loading}

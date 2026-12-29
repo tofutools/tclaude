@@ -6,10 +6,12 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -311,7 +313,8 @@ func (f *fakeWorktrees) removeRegistered(
 	return true, deleted, branch, nil
 }
 
-func (f *fakeWorktrees) setRegisteredBranch(root, branch string) {
+func (f *fakeWorktrees) setRegisteredBranch(t *testing.T, root, branch string) {
+	madeForWhoStartedThere(t, root, branch)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.registeredBranches[root] = branch
@@ -348,6 +351,11 @@ func installFakeWorktrees(t *testing.T, byDir map[string]worktree.WorktreeStatus
 	fw := &fakeWorktrees{
 		byDir:              byDir,
 		registeredBranches: map[string]string{},
+	}
+	for dir, st := range byDir {
+		if st.Kind == "linked" && dir == st.Root {
+			madeForWhoStartedThere(t, st.Root, st.Branch)
+		}
 	}
 	t.Cleanup(agentd.SetWorktreeFnsForTest(fw.inspect, fw.remove))
 	t.Cleanup(agentd.SetRetireWorktreeFnForTest(fw.removeBranch))
@@ -391,6 +399,35 @@ func physicalCwd(t *testing.T, f *testharness.Flow, name string) string {
 	home, err := filepath.EvalSymlinks(f.World.HomeDir)
 	require.NoError(t, err)
 	return filepath.Join(home, "cwd", name)
+}
+
+// madeForWhoStartedThere records that the daemon made the worktree for the first
+// agent that was started in it.
+func madeForWhoStartedThere(t *testing.T, root, branch string) {
+	t.Helper()
+	sessions, err := db.ListSessions()
+	require.NoError(t, err)
+	slices.SortFunc(sessions, func(a, b *db.SessionRow) int { return strings.Compare(a.ConvID, b.ConvID) })
+	for _, sess := range sessions {
+		if sess.Cwd != root && !strings.HasPrefix(sess.Cwd, root+"/") {
+			continue
+		}
+		madeFor(t, sess.ConvID, root, branch)
+		return
+	}
+}
+
+// madeFor records that the daemon made the worktree for the agent of conv.
+func madeFor(t *testing.T, conv, root, branch string) {
+	t.Helper()
+	agentID, err := db.AgentIDForConv(conv)
+	require.NoError(t, err)
+	if agentID == "" {
+		agentID, err = db.AllocateAgent(conv, "test")
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.RecordWorktreeMade(db.WorktreeMade{Path: root, Repo: filepath.Join(filepath.Dir(root), "repo"),
+		Branch: branch, Inode: worktree.IdentityOf(root).Inode(), AgentID: agentID, MadeAt: time.Now()}))
 }
 
 func ranWithoutSandbox(t *testing.T, conv string) {
@@ -467,7 +504,7 @@ func TestCleanup_Agents_DeleteRemovesMissingRegisteredWorktree(t *testing.T) {
 			fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 				repo: {Root: repo, Branch: "main", Kind: "main"},
 			})
-			fw.setRegisteredBranch(missing, "feature-missing")
+			fw.setRegisteredBranch(t, missing, "feature-missing")
 			t.Cleanup(agentd.SetSweepWorktreeFnsForTest(
 				func(string) ([]worktree.WorktreeInfo, error) {
 					return []worktree.WorktreeInfo{
@@ -540,8 +577,8 @@ func TestCleanup_Agents_MissingRegisteredFallbackIsPerAgent(t *testing.T) {
 	fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 		repo: {Root: repo, Branch: "main", Kind: "main"},
 	})
-	fw.setRegisteredBranch(missingA, "feature-a")
-	fw.setRegisteredBranch(missingB, "feature-b")
+	fw.setRegisteredBranch(t, missingA, "feature-a")
+	fw.setRegisteredBranch(t, missingB, "feature-b")
 	t.Cleanup(agentd.SetSweepWorktreeFnsForTest(
 		func(string) ([]worktree.WorktreeInfo, error) {
 			return []worktree.WorktreeInfo{
@@ -610,6 +647,7 @@ func TestCleanup_Agents_RechecksOwnershipBeforeWorktreeRemoval(t *testing.T) {
 	f.HaveConvWithTitle(leaving, "leaving-before-race")
 	f.HaveAliveSession(leaving, "spwn-wrcl", "tmux-wrcl", shared)
 	f.HaveEnrolledAgent(leaving)
+	madeFor(t, leaving, shared, "recheck-ownership")
 	f.MarkOffline("tmux-wrcl")
 
 	var launchOnce sync.Once
@@ -660,7 +698,7 @@ func TestCleanup_Agents_KeepsMainWorktree(t *testing.T) {
 
 	assert.Equal(t, 1, resp.Deleted)
 	assert.False(t, fw.wasRemoved(cwd), "the main worktree must never be removed")
-	assert.Contains(t, resp.Outcomes[0].Detail, "main repo")
+	assert.NotContains(t, resp.Outcomes[0].Detail, "worktree")
 }
 
 // Scenario: delete_worktrees defaults off — a delete without it leaves
@@ -756,8 +794,11 @@ func TestCleanup_Agents_RetireBatchKeepsCoSharedWorktree(t *testing.T) {
 	assert.False(t, fw.wasRemoved(shared), "a co-shared worktree must be kept for the whole retire cohort")
 	require.Len(t, resp.Outcomes, 2)
 	for _, out := range resp.Outcomes {
-		assert.Contains(t, out.Detail, "shared", "each cohort member must receive the stable shared decision")
+		assert.Contains(t, out.Detail, "worktree kept", "each cohort member must hear that it stays")
 	}
+	// It was made for the first of them; what that means is said once.
+	assert.Contains(t, resp.Outcomes[1].Detail, "not created for it: "+shared)
+	assert.Contains(t, strings.Join(resp.Warnings, "\n"), "1 worktree stays")
 }
 
 // Scenario: a global cleanup-backed retire spans several groups, including a
@@ -892,7 +933,6 @@ func TestDeleteAgent_WorktreePrecondition(t *testing.T) {
 		f.HaveConvWithTitle(conv, "moving-worker")
 		f.HaveAliveSession(conv, "spwn-wtpc", "tmux-wtpc", pathA)
 		f.MarkOffline("tmux-wtpc")
-		ranWithoutSandbox(t, conv) // so it can have moved by editing
 		fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 			pathA: {Root: pathA, Branch: "feature-a", Kind: "linked"},
 			pathB: {Root: pathB, Branch: "feature-b", Kind: "linked"},
@@ -904,7 +944,7 @@ func TestDeleteAgent_WorktreePrecondition(t *testing.T) {
 		require.Equal(t, http.StatusOK, probe.Code, "body=%s", probe.Body.String())
 		assert.Contains(t, probe.Body.String(), pathA)
 
-		require.NoError(t, db.UpsertAgentWorkdir(conv, pathB, pathB, "feature-b"))
+		fw.setDir(pathA, worktree.WorktreeStatus{Kind: "none"})
 		query := url.Values{
 			"delete_worktree":   {"1"},
 			"expected_worktree": {pathA},

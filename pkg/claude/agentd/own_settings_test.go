@@ -3,13 +3,16 @@ package agentd
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -197,88 +200,150 @@ func TestAgentsOwnWorktree(t *testing.T) {
 		w.mustGit(w.agent, "worktree", "add", "-q", "-b", name, at)
 		return at
 	}
-	linked, other := add("linked"), add("other")
-	start := func(id, mode, cwd string) {
+	agent := func(id, mode, cwd string) string {
+		agentID, err := db.AllocateAgent(id, "spawn")
+		require.NoError(t, err)
 		require.NoError(t, db.SaveSession(&db.SessionRow{ID: id, ConvID: id, Harness: harness.DefaultName, HarnessBuiltinMode: mode, Cwd: cwd}))
+		return agentID
 	}
-	start("sandboxed", "", linked)
-	start("open", harness.ClaudeSandboxOff, linked)
+	paths := func(others []agentWorktreeView) (out []string) {
+		for _, wt := range others {
+			out = append(out, wt.Why+" "+wt.Path)
+		}
+		return out
+	}
+	others := func(id string) []string { return paths(otherAgentWorktrees(id, inspectAgentWorktree(id))) }
 
+	// Made for it, by whoever spawned it, and it's the first one there.
+	linked := add("linked")
+	recordWorktreeMade(w.agent, "linked", linked, "")
+	second := agent("second", "", linked)
+	bindWorktreeMade(second, "agt_somebody", linked)
+	assert.Equal(t, "none", inspectAgentWorktree("second").Kind, "somebody else had it made")
+	bindWorktreeMade(agent("sandboxed", "", linked), "", "", linked)
+	bindWorktreeMade(second, "", linked)
+	assert.Equal(t, "none", inspectAgentWorktree("second").Kind)
+	assert.Equal(t, []string{"started " + linked}, others("second"))
 	wt := inspectAgentWorktree("sandboxed")
 	assert.Equal(t, linked, wt.Path)
 	assert.Equal(t, "linked", wt.Kind)
 	assert.True(t, wt.Sandboxed)
 	assert.Empty(t, worktreeNotAsSeen(wt))
+	assert.Empty(t, others("sandboxed"))
 
-	require.NoError(t, db.SaveSession(&db.SessionRow{ID: "reads", ConvID: "reads", Harness: harness.CodexName, HarnessBuiltinMode: harness.SandboxReadOnly, Cwd: linked}))
-	assert.Equal(t, "none", inspectAgentWorktree("reads").Kind, "it could only read there")
-
-	// Without its .git it's in the one above, which isn't its own.
-	nested := filepath.Join(other, "nested")
-	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "nested", nested)
-	start("nested", "", nested)
-	require.Equal(t, nested, inspectAgentWorktree("nested").Path)
-	require.NoError(t, os.Remove(filepath.Join(nested, ".git")))
-	assert.Equal(t, "none", inspectAgentWorktree("nested").Kind)
-	require.NoError(t, os.RemoveAll(nested))
-
-	// It can still run, and put a link there after the look for one.
-	inspect := inspectWorktreeFn
-	inspectWorktreeFn = func(string) worktree.WorktreeStatus { return inspect(other) }
-	assert.Equal(t, "none", inspectAgentWorktree("sandboxed").Kind)
-	inspectWorktreeFn = inspect
-
-	// Where it edited last is what it says.
-	for _, id := range []string{"sandboxed", "open"} {
+	// Where it edited last stays its own choice; one of another repository isn't
+	// offered for an agent in a sandbox.
+	other := add("other")
+	theirs := filepath.Join(w.root, "theirs")
+	w.mustGit(w.root, "init", "-q", filepath.Join(w.root, "their-repo"))
+	w.mustGit(filepath.Join(w.root, "their-repo"), "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "one")
+	w.mustGit(filepath.Join(w.root, "their-repo"), "worktree", "add", "-q", "-b", "theirs", theirs)
+	agent("open", harness.ClaudeSandboxOff, w.agent)
+	for id, want := range map[string][]string{"sandboxed": nil, "open": {"edited " + theirs}} {
 		require.NoError(t, db.UpsertAgentWorkdir(id, other, other, "other"))
+		assert.Equal(t, []string{"edited " + other}, others(id), id)
+		require.NoError(t, db.UpsertAgentWorkdir(id, theirs, theirs, "theirs"))
+		assert.Equal(t, want, others(id), id)
 	}
 	assert.Equal(t, linked, inspectAgentWorktree("sandboxed").Path)
-	open := inspectAgentWorktree("open")
-	assert.Equal(t, other, open.Path)
-	assert.True(t, open.Unsure)
-	require.NoError(t, os.WriteFile(filepath.Join(other, "unsaved"), nil, 0o600))
-	assert.Contains(t, applyWorktreeCleanup(open, true), "removal failed")
-	assert.FileExists(t, filepath.Join(other, "unsaved"))
-	require.NoError(t, db.UpsertAgentWorkdir("open", linked, linked, "linked"))
-	assert.False(t, inspectAgentWorktree("open").Unsure)
+	assert.Equal(t, "none", inspectAgentWorktree("open").Kind)
 
-	// A repository can say that its work tree is another one.
-	for name, say := range map[string]func(dir string){
-		"config": func(dir string) { w.mustGit(dir, "config", "core.worktree", other) },
-		"config.worktree": func(dir string) {
-			w.mustGit(dir, "config", "extensions.worktreeConfig", "true")
-			w.mustGit(dir, "config", "--worktree", "core.worktree", other)
-		},
-		"include": func(dir string) {
-			require.NoError(t, os.WriteFile(filepath.Join(dir, "settings"), []byte("[core]\n\tworktree = "+other+"\n"), 0o600))
-			w.mustGit(dir, "config", "include.path", "../settings")
-		},
-	} {
-		mine := filepath.Join(w.root, "mine-"+name)
-		w.mustGit(w.root, "init", "-q", mine)
-		start("sandboxed", "", mine)
-		assert.Equal(t, "main", inspectAgentWorktree("sandboxed").Kind)
-		say(mine)
-		assert.NotEqual(t, "linked", inspectAgentWorktree("sandboxed").Kind, name)
+	// What was shown is what is removed: not with changes that came since.
+	require.NoError(t, db.UpsertAgentWorkdir("sandboxed", other, other, "other"))
+	shown := func() []agentWorktreeView {
+		return agentWorktreeClaimSnapshot{complete: true}.resolveOthers("sandboxed", wt, nil)
 	}
+	clean := shown()[0]
+	assert.False(t, clean.Unsaved)
+	unsaved := filepath.Join(other, "unsaved")
+	require.NoError(t, os.WriteFile(unsaved, nil, 0o600))
+	_, ok := chosenOthers("sandboxed", nil, agentWorktreeClaimSnapshot{complete: true}, []string{clean.id()})
+	assert.False(t, ok)
+	chosen, ok := chosenOthers("sandboxed", nil, agentWorktreeClaimSnapshot{complete: true}, []string{shown()[0].id()})
+	require.True(t, ok)
+	require.Len(t, chosen, 1)
+	assert.True(t, chosen[0].Unsaved)
+	require.NoError(t, db.UpsertAgentWorkdir("sandboxed", linked, linked, "linked")) // else it's in use
+	assert.Contains(t, applyOneWorktreeCleanup(clean), "has unsaved changes")
+	assert.FileExists(t, unsaved)
+	assert.Equal(t, "worktree removed", applyOneWorktreeCleanup(chosen[0]))
+	assert.NoDirExists(t, other)
 
-	// A link where it was started leads to what isn't its own, also one in between.
-	within := filepath.Join(w.root, "folder", "start")
-	require.NoError(t, os.MkdirAll(filepath.Dir(within), 0o755))
-	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "start", within)
-	start("sandboxed", "", within)
-	require.Equal(t, within, inspectAgentWorktree("sandboxed").Path)
+	// A link where it was started leads to what isn't its own, and neither is offered.
+	within := add("within")
+	recordWorktreeMade(w.agent, "within", within, "")
+	bindWorktreeMade(agent("within", "", within), "", within)
+	require.Equal(t, within, inspectAgentWorktree("within").Path)
 	require.NoError(t, os.Rename(within, within+"-aside"))
-	require.NoError(t, os.Symlink(other, within))
-	assert.Equal(t, "none", inspectAgentWorktree("sandboxed").Kind)
+	require.NoError(t, os.Symlink(theirs, within))
+	assert.Equal(t, "none", inspectAgentWorktree("within").Kind)
+	assert.Empty(t, others("within"))
 	require.NoError(t, os.Remove(within))
-	require.NoError(t, os.Rename(within+"-aside", within))
-	require.Equal(t, within, inspectAgentWorktree("sandboxed").Path)
-	theirs := filepath.Join(w.root, "theirs")
-	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "theirs", filepath.Join(theirs, "start"))
-	require.NoError(t, os.Rename(filepath.Dir(within), filepath.Join(w.root, "folder-aside")))
-	require.NoError(t, os.Symlink(theirs, filepath.Dir(within)))
-	assert.Equal(t, "none", inspectAgentWorktree("sandboxed").Kind)
+
+	// One that was made again at the same path is another one, also with the same
+	// inode, which it can get.
+	w.mustGit(w.agent, "worktree", "prune")
+	require.NoError(t, os.RemoveAll(within+"-aside"))
+	w.mustGit(w.agent, "worktree", "add", "-q", within, "-b", "again")
+	made, err := db.WorktreeMadeAt(within)
+	require.NoError(t, err)
+	made.Inode = worktree.IdentityOf(within).Inode()
+	require.NoError(t, db.RecordWorktreeMade(*made))
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(filepath.Join(within, ".git"), later, later))
+	assert.Equal(t, "none", inspectAgentWorktree("within").Kind)
+	assert.Equal(t, []string{"started " + within}, others("within"))
+
+	// Its folder is gone, its registration isn't; then neither is there.
+	gone := add("gone")
+	recordWorktreeMade(w.agent, "gone", gone, "")
+	bindWorktreeMade(agent("gone", "", gone), "", gone)
+	require.NoError(t, os.RemoveAll(gone))
+	forgetWorktreesGone()
+	assert.Equal(t, w.agent, inspectAgentWorktree("gone").RepoRoot)
+	w.mustGit(w.agent, "worktree", "prune")
+	away := w.agent + "-away" // the disk with the repository isn't there
+	require.NoError(t, os.Rename(w.agent, away))
+	forgetWorktreesGone()
+	made, err = db.WorktreeMadeAt(gone)
+	require.NoError(t, err)
+	assert.NotNil(t, made)
+	require.NoError(t, os.Rename(away, w.agent))
+	forgetWorktreesGone()
+	made, err = db.WorktreeMadeAt(gone)
+	require.NoError(t, err)
+	assert.Nil(t, made)
+
+	// One whose agent is enrolled later than it started.
+	late := add("late")
+	recordWorktreeMade(w.agent, "late", late, "")
+	agent("late", "", late)
+	bindPendingWorktree("late", &db.PendingSpawn{}, late)
+	is := inspectAgentWorktree("late")
+	assert.Equal(t, late, is.Path)
+
+	// It was shown without unsaved changes, and some came before its removal.
+	is, ok = is.asShown(url.Values{"expected_unsaved": {"0"}})
+	require.True(t, ok)
+	require.NoError(t, os.WriteFile(filepath.Join(late, "unsaved"), nil, 0o600))
+	assert.Contains(t, worktreeNotAsSeen(is), "has unsaved changes")
+	_, ok = is.asShown(url.Values{"expected_unsaved": {"0"}})
+	assert.False(t, ok)
+	_, ok = is.asShown(nil)
+	assert.True(t, ok, "who doesn't say it asks for the removal as it is")
+
+	// Picking up an AWB issue has it made in the daemon itself.
+	var picked agentwire.WorktreePrepareResponse
+	require.NoError(t, internalHumanJSON(handleWorktreePrepare, worktreePreparePath, agentwire.WorktreePrepareRequest{Repo: w.agent, Branch: "issue", Base: "linked"}, &picked))
+	bindWorktreeMade(agent("worker", "", picked.Path), "", picked.Path, picked.Path)
+	assert.Equal(t, picked.Path, inspectAgentWorktree("worker").Path)
+
+	// One for a whole group is made for none of them.
+	shared := add("shared")
+	recordWorktreeMade(w.agent, "shared", shared, "")
+	worktreeOfTheGroup("", shared)
+	bindWorktreeMade(agent("member", "", shared), "", shared)
+	assert.Equal(t, "none", inspectAgentWorktree("member").Kind)
 
 	// A folder that git doesn't know is kept, and that's what is said.
 	unknown := agentWorktreeView{Path: t.TempDir(), Kind: "linked"}
