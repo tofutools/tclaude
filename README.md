@@ -5,13 +5,17 @@
 
 ## From one agent to an organization, and back again
 
-Other tools are a place to code in. tclaude is a place to run teams. Begin with
-one agent and one task. When the work grows, add a team, then teams within
-teams, or a task force for a single project. When it's done, retire them; you
-can still search what they did, or bring an agent back.
+tclaude lets one developer, or a few, run whole teams of coding agents, and get
+done what used to take an organization.
+
+You don't draw the org chart up front. Begin with one agent and one task, and
+let the rest follow the work: add a team, split it, move an agent to where it's
+needed, clone one that knows the subject, set up a task force for a week, and
+retire what you no longer need. Across all your projects, up and down.
 
 You set the direction and make the decisions. The agents write the code, review
-each other's work, and tell you when they need you.
+each other's work, and tell you when they need you. Other tools are a place to
+code in; tclaude is a place to run teams.
 
 ![The tclaude operations dashboard watching a mixed-harness fleet](docs/assets/dashboard-groups.png)
 
