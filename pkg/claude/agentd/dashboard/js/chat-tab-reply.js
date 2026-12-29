@@ -10,7 +10,7 @@ import { h, createContext } from 'preact';
 import { useContext } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
-import { asYou, authorName, mentionChoices, OPERATOR, postLine, postTitle } from './chat-tab-model.js';
+import { asYou, authorName, mentionChoices, mentionParts, OPERATOR, postLine, postTitle } from './chat-tab-model.js';
 import { PlaceContext } from './chat-tab-short.js';
 import { PostSign } from './chat-tab-post-signs.js';
 import { Button } from './ui-components.js';
@@ -45,8 +45,11 @@ export function addressed(post, people, direct = false) {
 }
 
 // saidLine is the first line with the post's own words, as chatSaidLine is for the daemon: not one
-// that only names people or says whom to tell, nor a quote.
-const saidLine = (body) => postTitle(body.split('\n').filter((line) => !/^\s*>/.test(line) && !line.trim().split(/\s+/).every((word) => word.startsWith('@'))).join('\n')) || postTitle(body);
+// that only names people or says whom to tell, nor a quote. A name can have spaces.
+function saidLine({ body = '', mentions }) {
+  const names = (line) => mentionParts(line, mentions).map((part) => (typeof part === 'string' ? part : '@')).join('').trim().split(/\s+/).every((word) => word.startsWith('@'));
+  return postTitle(body.split('\n').filter((line) => !/^\s*>/.test(line) && !names(line)).join('\n')) || postTitle(body);
+}
 
 // unaddressed is the text of a draft without what startReply began it with.
 const unaddressed = ({ text, replyTo }) => (replyTo?.begin && text.startsWith(replyTo.begin) ? text.slice(replyTo.begin.length) : text);
@@ -62,7 +65,7 @@ export function startReply({ post, drafts, people, direct = false }) {
   const begin = addressed(post, people, direct);
   drafts.change(at, {
     text: `${begin}${quoted(markedIn(post.id))}${unaddressed(draft)}`,
-    replyTo: { id: post.id, author: post.author, author_name: post.author_name, line: saidLine(post.body || '') || postLine(post), mentions: post.mentions, begin },
+    replyTo: { id: post.id, author: post.author, author_name: post.author_name, line: saidLine(post) || postLine(post), mentions: post.mentions, begin },
   });
   replying.value = '';
   replying.value = at;

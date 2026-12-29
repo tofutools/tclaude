@@ -111,8 +111,8 @@ test('marked words go in as a quote that names nobody', async (t) => {
   startReply({ post: post(2, { thread: 'po_1' }), drafts, people: [] });
   assert.equal(drafts.of('po_1').peek().replyTo.id, 'po_2');
 
-  for (const [body, line] of [['@only @ann\nTake plan B', 'Take plan B'], ['@only @ann\n> which?\n\nplan B', 'plan B'], ['@ann', '@ann'], ['@ann yes', '@ann yes']]) {
-    startReply({ post: post(2, { thread: 'po_1', body }), drafts, people: [] });
+  for (const [body, line] of [['@only @ann\nTake plan B', 'Take plan B'], ['@only @ann\n> which?\n\nplan B', 'plan B'], ['@ann', '@ann'], ['@ann yes', '@ann yes'], ['@only @front end dev\nTake plan B', 'Take plan B']]) {
+    startReply({ post: post(2, { thread: 'po_1', body, mentions: [{ id: 'agt_f', name: 'front end dev' }] }), drafts, people: [] });
     assert.equal(drafts.of('po_1').peek().replyTo.line, line);
   }
   assert.equal(addressed(post(1), known), '@only @ann\n');

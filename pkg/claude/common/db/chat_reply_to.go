@@ -3,6 +3,7 @@ package db
 import (
 	"cmp"
 	"database/sql"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -40,10 +41,14 @@ func ChatRepliedOf(posts []*ChatPost) (map[string]ChatReplied, error) {
 	}
 	list, err := queryRows(d, scanChatPost, strings.Replace(chatPostSelect, "p.body", "substr(p.body, 1, ?)", 1)+
 		` WHERE p.id IN (?`+strings.Repeat(`, ?`, len(ids)-1)+`)`, append([]any{chatRepliedChars}, ids...)...)
+	if err != nil {
+		return nil, err
+	}
+	named, err := chatMentionsOf(d, list)
 	for _, p := range list {
 		one := ChatReplied{ChatPost: p}
 		if p.DeletedAt.IsZero() {
-			one.Line = strings.TrimSpace(chatSaidLine(p.Body))
+			one.Line = strings.TrimSpace(chatSaidLine(p.Body, named[p.ID]))
 		}
 		out[p.ID] = one
 	}
@@ -51,13 +56,22 @@ func ChatRepliedOf(posts []*ChatPost) (map[string]ChatReplied, error) {
 }
 
 // chatSaidLine is the first line with the post's own words: not one that only names people or says
-// whom to tell ("@only @ann"), nor a quote. A post of nothing else has its first line. The dashboard
+// whom to tell ("@only @ann"), nor a quote. A name can have spaces, so those that the post names are
+// looked for. A post of nothing else has its first line. The dashboard
 // has the same in saidLine (chat-tab-reply.js).
-func chatSaidLine(body string) string {
+func chatSaidLine(body string, named []ChatMention) string {
+	var names []string
+	for _, one := range named {
+		if one.Name != "" {
+			names = append(names, regexp.QuoteMeta(one.Name))
+		}
+	}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	name := regexp.MustCompile(`(?i)@(?:` + strings.Join(names, "|") + `)`)
 	var own strings.Builder
 	for line := range strings.Lines(body) {
-		names := !slices.ContainsFunc(strings.Fields(line), func(word string) bool { return !strings.HasPrefix(word, "@") })
-		if !names && !strings.HasPrefix(strings.TrimSpace(line), ">") {
+		says := slices.ContainsFunc(strings.Fields(name.ReplaceAllString(line, "@")), func(word string) bool { return !strings.HasPrefix(word, "@") })
+		if says && !strings.HasPrefix(strings.TrimSpace(line), ">") {
 			own.WriteString(line)
 		}
 	}

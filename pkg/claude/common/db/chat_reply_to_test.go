@@ -45,8 +45,9 @@ func TestChatRepliedOf(t *testing.T) {
 	assert.False(t, line(one.ID).DeletedAt.IsZero())
 	assert.Empty(t, line(one.ID).Line)
 
-	for body, want := range map[string]string{"@only @ann\nTake plan B": "Take plan B", "@only @ann\n> which?\n\nplan B": "plan B", "@ann": "@ann", "@ann yes": "@ann yes", "> which?": "> which?"} {
-		assert.Equal(t, want, strings.TrimSpace(chatSaidLine(body)), body)
+	for body, want := range map[string]string{"@only @ann\nTake plan B": "Take plan B", "@only @ann\n> which?\n\nplan B": "plan B", "@ann": "@ann", "@ann yes": "@ann yes", "> which?": "> which?",
+		"@only @Front End (dev), @ann\nTake plan B": "Take plan B", "@front end (dev) yes": "@front end (dev) yes"} {
+		assert.Equal(t, want, strings.TrimSpace(chatSaidLine(body, []ChatMention{{Name: "front"}, {Name: "front end (dev)"}, {Name: ""}})), body)
 	}
 
 	other := add(NewChatPost{Body: "something else"})
