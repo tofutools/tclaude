@@ -88,6 +88,33 @@ func TestSpawnWorktreePrepare_AgentProvesRepoThenDaemonCreates(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, rec.Code, "a spent discard token is not re-usable")
 }
 
+// Only the worktree that was made is taken back, not one that's at its path now.
+func TestSpawnWorktreeDiscard_onlyWhatWasMade(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const conv = "parent-dowm-aaaa-bbbb-cccc-111111111111"
+	haveSpawnCapableSandboxParent(t, f, "alpha", conv, harness.DefaultName, harness.ClaudeSandboxInherit)
+	repo, parent := initRepoOnMain(t)
+	other, otherParent := initRepoOnMain(t)
+	rec := agentReqProof(t, f, conv, http.MethodPost, "/v1/worktrees/prepare", map[string]any{"repo": repo, "branch": "feat", "base": "main"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var made agentwire.WorktreePrepareResponse
+	testharness.DecodeJSON(t, rec, &made)
+	require.Equal(t, filepath.Join(parent, "repo-feat"), made.Path)
+
+	theirs, err := worktree.AddWorktreeIn(other, "feat", "main", filepath.Join(otherParent, "repo-feat"))
+	require.NoError(t, err)
+	unsaved := filepath.Join(theirs.Path, "unsaved")
+	require.NoError(t, os.WriteFile(unsaved, nil, 0o600))
+	require.NoError(t, os.Rename(parent, parent+"-aside"))
+	require.NoError(t, os.Symlink(otherParent, parent))
+	t.Cleanup(func() { _ = os.Remove(parent); _ = os.Rename(parent+"-aside", parent) })
+	rec = agentReq(t, f, conv, http.MethodPost, "/v1/worktrees/discard", map[string]any{"token": made.DiscardToken})
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.FileExists(t, unsaved)
+	assert.Contains(t, worktree.BranchesIn(other), "feat")
+}
+
 // Scenario: the negative half of the same guarantee — an agent that
 // does NOT answer the challenge gets nothing. This is the assertion that
 // catches a future refactor dropping the proof gate: the caller retries

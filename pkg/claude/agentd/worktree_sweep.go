@@ -412,6 +412,7 @@ func scanSweepWorktrees(dirs []string) ([]string, map[string]registeredSweepWork
 		}
 		scannedRepos[mainRoot] = true
 		for _, wt := range wts {
+			wt.Path = worktree.PhysicalPath(wt.Path)
 			registered[wt.Path] = registeredSweepWorktree{
 				Info: wt, RepoRoot: mainRoot,
 			}
@@ -844,6 +845,10 @@ func handleDashboardWorktreeCleanup(w http.ResponseWriter, r *http.Request) {
 			}
 		case st.Kind == "main":
 			out.Result, out.Detail = "skipped", "main repo — never removed"
+			resp.Skipped++
+		case st.Root != filepath.Clean(path):
+			// What was ticked is this path, not what a link at it leads to.
+			out.Result, out.Detail = "skipped", "it isn't a worktree's own folder any more"
 			resp.Skipped++
 		case worktreeClaimedByAny(st.Root, liveRoots):
 			// Re-check against live state: an agent may have started here

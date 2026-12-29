@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,11 +15,13 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agent"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // Flow coverage for retire + optional worktree/branch cleanup: a retire
@@ -51,7 +54,7 @@ func TestRetireWorktreeProbeSkipsGlobalRegistrationScanForAccessibleTarget(t *te
 	f := newFlow(t)
 
 	const conv = "rwfast-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-fast-linked")
+	cwd := physicalCwd(t, f, "rw-fast-linked")
 	f.HaveConvWithTitle(conv, "fast-probe-worker")
 	f.HaveAliveSession(conv, "spwn-rwfast", "tmux-rwfast", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -89,7 +92,7 @@ func TestRetireWorktreeProbeSkipsGlobalScanForAccessibleNonRepo(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwnone-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-accessible-non-repo")
+	cwd := physicalCwd(t, f, "rw-accessible-non-repo")
 	f.HaveConvWithTitle(conv, "non-repo-probe-worker")
 	f.HaveAliveSession(conv, "spwn-rwnone", "tmux-rwnone", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -144,7 +147,7 @@ func TestRetire_DeleteWorktreeRemovesWorktreeAndBranch(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwwt-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-linked")
+	cwd := physicalCwd(t, f, "rw-linked")
 	f.HaveConvWithTitle(conv, "wt-worker")
 	f.HaveAliveSession(conv, "spwn-rwwt", "tmux-rwwt", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -187,7 +190,7 @@ func TestRetire_DeleteWorktreeKeepsUnmergedBranch(t *testing.T) {
 			f := newFlow(t)
 
 			const conv = "rwum-1111-2222-3333-4444"
-			cwd := f.TestCwd("rw-unmerged")
+			cwd := physicalCwd(t, f, "rw-unmerged")
 			f.HaveConvWithTitle(conv, "wt-worker")
 			f.HaveAliveSession(conv, "spwn-rwum", "tmux-rwum", cwd)
 			f.HaveEnrolledAgent(conv)
@@ -220,7 +223,7 @@ func TestRetire_RemovesMissingDetachedRegisteredWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwmd-1111-2222-3333-4444"
-	repo := f.TestCwd("rw-missing-detached-main")
+	repo := physicalCwd(t, f, "rw-missing-detached-main")
 	missing := filepath.Join(filepath.Dir(repo), "rw-missing-detached")
 	f.HaveConvWithTitle(conv, "missing-detached-worker")
 	f.HaveAliveSession(conv, "spwn-rwmd", "tmux-rwmd", missing)
@@ -276,7 +279,7 @@ func TestRetire_DeleteWorktreeWithoutShutdownKeepsWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwns-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-keep")
+	cwd := physicalCwd(t, f, "rw-keep")
 	f.HaveConvWithTitle(conv, "kept-wt-worker")
 	f.HaveAliveSession(conv, "spwn-rwns", "tmux-rwns", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -303,7 +306,7 @@ func TestRetire_DeleteWorktreeKeepsSharedWorktree(t *testing.T) {
 
 	const leaving = "rwsh-1111-2222-3333-4444"
 	const staying = "rwst-1111-2222-3333-4444"
-	shared := f.TestCwd("rw-shared")
+	shared := physicalCwd(t, f, "rw-shared")
 	f.HaveConvWithTitle(leaving, "leaving")
 	f.HaveConvWithTitle(staying, "staying")
 	f.HaveAliveSession(leaving, "spwn-rwsh", "tmux-rwsh", shared)
@@ -404,7 +407,7 @@ func TestRetireWorktreePreview_IgnoresOfflineRetiredPriorAgent(t *testing.T) {
 
 	const prior = "rwpr-1111-2222-3333-4444"
 	const current = "rwcu-1111-2222-3333-4444"
-	reused := f.TestCwd("rw-reused-name")
+	reused := physicalCwd(t, f, "rw-reused-name")
 	const reusedTmux = "rw-reused-name"
 	f.HaveConvWithTitle(prior, "banana")
 	f.HaveAliveSession(prior, "spwn-rwpr", reusedTmux, reused)
@@ -448,7 +451,7 @@ func TestRetireWorktreePreview_KeepsWorktreeClaimedByLiveRetiredPane(t *testing.
 
 	const prior = "rwlr-1111-2222-3333-4444"
 	const current = "rwlc-1111-2222-3333-4444"
-	reused := f.TestCwd("rw-live-retired")
+	reused := physicalCwd(t, f, "rw-live-retired")
 	f.HaveConvWithTitle(prior, "banana")
 	f.HaveAliveSession(prior, "spwn-rwlr", "tmux-rwlr", reused)
 	f.HaveEnrolledAgent(prior)
@@ -480,7 +483,7 @@ func TestRetire_DeleteWorktreeKeepsMainWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwmn-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-main")
+	cwd := physicalCwd(t, f, "rw-main")
 	f.HaveConvWithTitle(conv, "main-repo-worker")
 	f.HaveAliveSession(conv, "spwn-rwmn", "tmux-rwmn", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -504,7 +507,7 @@ func TestRetire_NoDeleteWorktreeLeavesWorktreeUntouched(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwno-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-untouched")
+	cwd := physicalCwd(t, f, "rw-untouched")
 	f.HaveConvWithTitle(conv, "untouched-worker")
 	f.HaveAliveSession(conv, "spwn-rwno", "tmux-rwno", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -529,7 +532,7 @@ func TestRetire_DeleteWorktreeDeferredUntilAgentExits(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwdf-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-deferred")
+	cwd := physicalCwd(t, f, "rw-deferred")
 	f.HaveConvWithTitle(conv, "slow-exit-worker")
 	f.HaveAliveSession(conv, "spwn-rwdf", "tmux-rwdf", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -577,7 +580,7 @@ func TestRetire_DeleteWorktreeDeferredKeepsUnmergedBranchWithNotice(t *testing.T
 	f := newFlow(t)
 
 	const conv = "rwdu-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-deferred-unmerged")
+	cwd := physicalCwd(t, f, "rw-deferred-unmerged")
 	f.HaveConvWithTitle(conv, "unmerged-worker")
 	f.HaveAliveSession(conv, "spwn-rwdu", "tmux-rwdu", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -617,7 +620,7 @@ func TestRetire_DeleteWorktreeDeferredFailurePostsNotice(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwfa-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-fail")
+	cwd := physicalCwd(t, f, "rw-fail")
 	f.HaveConvWithTitle(conv, "fail-worker")
 	f.HaveAliveSession(conv, "spwn-rwfa", "tmux-rwfa", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -666,7 +669,7 @@ func TestRetire_DeleteWorktreeEscalatesPastAgentThatIgnoresExit(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwhe-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-hung")
+	cwd := physicalCwd(t, f, "rw-hung")
 	f.HaveConvWithTitle(conv, "hung-worker")
 	f.HaveAliveSession(conv, "spwn-rwhe", "tmux-rwhe", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -738,7 +741,7 @@ func TestRetire_DeleteWorktreeUnkillableAgentPostsKeptNotice(t *testing.T) {
 	))
 
 	const conv = "rwhu-1111-2222-3333-4444"
-	cwd := f.TestCwd("rw-unkillable")
+	cwd := physicalCwd(t, f, "rw-unkillable")
 	f.HaveConvWithTitle(conv, "unkillable-worker")
 	f.HaveAliveSession(conv, "spwn-rwhu", "tmux-rwhu", cwd)
 	f.HaveEnrolledAgent(conv)
@@ -772,4 +775,93 @@ func TestRetire_DeleteWorktreeUnkillableAgentPostsKeptNotice(t *testing.T) {
 	assert.Equal(t, []syscall.Signal{syscall.SIGTERM, syscall.SIGKILL}, signalled,
 		"this scenario exists to cover a process that survives the WHOLE ladder; "+
 			"an empty list means it stood down at kill-pane and stopped covering it")
+}
+
+// When git can't remove the worktree, the agent that asked hears that it's kept,
+// and the operator hears why too.
+func TestRetire_WhatGitSaysOfAWorktreeIsForTheOperator(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const asks = "rwasks-1111-2222-3333-4444"
+	f.HaveConvWithTitle(asks, "asks")
+	f.HaveEnrolledAgent(asks)
+	for _, slug := range []string{agentd.PermAgentRetire, agentd.PermGroupsMembersRetire} {
+		require.NoError(t, db.GrantAgentPermission(asks, slug, "test"))
+	}
+	statuses := map[string]worktree.WorktreeStatus{}
+	have := func(conv string) string {
+		cwd := physicalCwd(t, f, "rw-"+conv[:6])
+		f.HaveConvWithTitle(conv, conv[:6])
+		f.HaveEnrolledAgent(conv)
+		f.HaveMember("alpha", conv)
+		require.NoError(t, db.SaveSession(&db.SessionRow{ID: "spwn-" + conv[:6], ConvID: conv, Cwd: cwd}))
+		statuses[cwd] = worktree.WorktreeStatus{Root: cwd, Branch: "feat", Kind: "linked"}
+		return conv
+	}
+	one, two, three := have("rwone1-1111-2222-3333-4444"), have("rwtwo2-1111-2222-3333-4444"), have("rwthr3-1111-2222-3333-4444")
+	installFakeWorktrees(t, statuses)
+	t.Cleanup(agentd.SetRetireWorktreeFnForTest(func(string, string, bool) (bool, bool, error) {
+		return false, false, errors.New("fatal: some words")
+	}))
+
+	rec := agentReq(t, f, asks, http.MethodPost, "/v1/agent/"+one+"/retire?delete_worktree=1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "could not remove the worktree")
+	assert.NotContains(t, rec.Body.String(), "some words")
+
+	code, resp := postRetireWt(t, agentd.BuildDashboardHandlerForTest(), two, "delete_worktree=1")
+	require.Equal(t, http.StatusOK, code)
+	require.NotNil(t, resp.Worktree)
+	assert.Contains(t, resp.Worktree.Detail, "some words")
+
+	rec = agentReq(t, f, asks, http.MethodPost, "/v1/groups/alpha/retire?delete_worktree=1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), three)
+	assert.Contains(t, rec.Body.String(), "could not remove the worktree")
+	assert.NotContains(t, rec.Body.String(), "some words")
+}
+
+// The folder with the repositories can be a link, say to another disk. The start
+// itself records where the agent really is.
+func TestRetire_StartedThroughALink(t *testing.T) {
+	for name, params := range map[string]func(link string) agent.SpawnParams{
+		"in a worktree": func(link string) agent.SpawnParams {
+			return agent.SpawnParams{Cwd: filepath.Join(link, "repo-w")}
+		},
+		"with a new one": func(link string) agent.SpawnParams {
+			return agent.SpawnParams{Cwd: filepath.Join(link, "repo"), Worktree: "w"}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+			f := newFlow(t)
+			f.HaveGroup("alpha")
+			bridgeAgentClientToMux(t, f.Mux)
+			repo, parent := initRepoOnMain(t)
+			link := filepath.Join(testutil.CanonicalTempDir(t), "link")
+			require.NoError(t, os.Symlink(parent, link))
+			spawn := params(link)
+			spawn.Group, spawn.Name = "alpha", "worker"
+			if spawn.Worktree == "" {
+				_, err := worktree.AddWorktreeIn(repo, "w", "main", filepath.Join(parent, "repo-w"))
+				require.NoError(t, err)
+			}
+			stderr := new(bytes.Buffer)
+			resp, rc := agent.RunSpawn(&spawn, new(bytes.Buffer), stderr, new(bytes.Buffer))
+			require.Zero(t, rc, stderr.String())
+			require.DirExists(t, filepath.Join(parent, "repo-w"))
+			sess, err := db.FindSessionByConvID(resp.ConvID)
+			require.NoError(t, err)
+			require.NotNil(t, sess)
+			f.MarkOffline(sess.TmuxSession)
+
+			rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodPost,
+				"/api/agents/"+resp.ConvID+"/retire?shutdown=1&delete_worktree=1", nil))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Contains(t, rec.Body.String(), `"action":"removed"`)
+			assert.NoDirExists(t, filepath.Join(parent, "repo-w"))
+			assert.DirExists(t, repo)
+		})
+	}
 }

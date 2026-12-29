@@ -1,11 +1,13 @@
 package agentd
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -64,6 +66,9 @@ var (
 	// unmergedCommitsFn counts the commits a branch deletion would lose.
 	// Retire keeps a branch with any (or with an unknown count).
 	unmergedCommitsFn = worktree.UnmergedCommitsIn
+	// othersFilesFn is asked before git is, about what an agent has written in. Not
+	// the settings: a file that they include is nothing to a removal.
+	othersFilesFn = refuseOthersFiles
 )
 
 // agentWorktreeView is the cleanup-oriented view of the git worktree
@@ -99,6 +104,16 @@ type agentWorktreeView struct {
 	// gained a commit. Empty leaves the other retire surfaces on their
 	// unmerged-commit check. Ignored when KeepBranch is set.
 	BranchTip string `json:"-"`
+	// AskedBy is the agent that the answer goes to, "" for the operator; see
+	// withoutGitsWords.
+	AskedBy string `json:"-"`
+	// Sandboxed: the agent ran in a sandbox, or it can't be told.
+	Sandboxed bool `json:"-"`
+	// Unsure: the agent edited there last, but it isn't what it was started in or
+	// what was made for it. Then nothing unsaved is removed.
+	Unsure bool `json:"-"`
+	// Identity is of the folder that was looked at, to be the same at its removal.
+	Identity worktree.Identity `json:"-"`
 }
 
 // Removable reports whether cleanup may delete this worktree: it must
@@ -121,23 +136,73 @@ func inspectAgentWorktree(convID string) agentWorktreeView {
 	// then runs Git once or more per distinct repository. Reserve that scan for
 	// the exceptional case it exists to support — a linked worktree directory
 	// that was deleted out-of-band while its Git registration survives.
-	dirs := agentWorktreeDirs(convID)
+	dirs, own, sandboxed := agentWorktreeDirs(convID)
 	wt := inspectWorktreeDirs(dirs, nil)
-	if wt.Kind != "none" || !worktreeDirsNeedRegistrationFallback(dirs) {
-		return wt
+	if wt.Kind == "none" && worktreeDirsNeedRegistrationFallback(dirs) {
+		wt = inspectWorktreeDirs(dirs, registeredWorktreesForCleanup())
 	}
-	return inspectWorktreeDirs(dirs, registeredWorktreesForCleanup())
+	// Exactly that folder, by the path alone: the one above it, or one that a link
+	// leads to since, isn't what it was given.
+	if sandboxed && wt.Path != "" && !slices.ContainsFunc(own, func(dir string) bool { return filepath.Clean(dir) == wt.Path }) {
+		wt = agentWorktreeView{Kind: "none"}
+	}
+	wt.Sandboxed = sandboxed
+	if !sandboxed && wt.Kind == "linked" {
+		wt.Unsure = !slices.ContainsFunc(own, func(dir string) bool {
+			return dirContains(wt.Path, dir) && (wt.RepoRoot != "" || inspectWorktreeFn(dir).Root == wt.Path)
+		})
+	}
+	return wt
 }
 
-func agentWorktreeDirs(convID string) []string {
+// agentWorktreeDirs are the folders in which an agent's worktree is looked for.
+// own are those that tclaude started it in or made for it. Where it edited last is
+// what its hooks say, so for one in a sandbox that doesn't count.
+func agentWorktreeDirs(convID string) (dirs, own []string, sandboxed bool) {
+	exempt, err := dirWriteProofCallerExempt(convID)
+	sandboxed = err != nil || !exempt
 	loc := agentwire.ResolveLocation(convID)
-	dirs := []string{loc.CurrentDir, loc.StartupDir}
+	if !sandboxed {
+		// Not CurrentDir, the root as git named it then, unless the folder is gone.
+		edited := loc.EditDir
+		if _, err := os.Lstat(edited); os.IsNotExist(err) {
+			edited = loc.CurrentDir
+		}
+		dirs = append(dirs, edited, loc.StartupDir)
+	}
 	if sess, err := db.FindSessionByConvID(convID); err == nil && sess != nil {
+		if sandboxed && !childSandboxGrantsDirWrite(sess.Harness, sess.HarnessBuiltinMode, sess.SandboxImplementation) {
+			// It could only read there, so who started it had nothing to prove.
+			return nil, nil, true
+		}
+		own = append(own, sess.Cwd)
 		if physical, err := recordedStartupDir(sess); err == nil {
-			dirs = append(dirs, physical)
+			own = append(own, physical)
 		}
 	}
-	return dirs
+	if agent, err := db.AgentIDForConv(convID); err == nil {
+		if made, err := db.GetAgentStartupSnapshot(agent); err == nil && made != nil && made.WorktreePath != "" {
+			own = append([]string{made.WorktreePath}, own...)
+		}
+	}
+	if sandboxed {
+		// Where a link is now, isn't where it was started.
+		own = slices.DeleteFunc(own, func(dir string) bool { return !withoutLinks(dir) })
+	}
+	return append(dirs, own...), own, sandboxed
+}
+
+// withoutLinks: no part of the path is a link, as far as it's there.
+func withoutLinks(path string) bool {
+	if !filepath.IsAbs(path) {
+		return false
+	}
+	for at := filepath.Clean(path); at != filepath.Dir(at); at = filepath.Dir(at) {
+		if info, err := os.Lstat(at); err == nil && info.Mode()&os.ModeSymlink != 0 || err != nil && !os.IsNotExist(err) {
+			return false
+		}
+	}
+	return true
 }
 
 // worktreeDirsNeedRegistrationFallback distinguishes the recovery case from
@@ -178,7 +243,7 @@ func inspectWorktreeDirs(
 		// path they supplied.
 		st := inspectWorktreeFn(dir)
 		if st.Kind != "none" {
-			return agentWorktreeView{Path: st.Root, Branch: st.Branch, Kind: st.Kind}
+			return agentWorktreeView{Path: st.Root, Branch: st.Branch, Kind: st.Kind, Identity: st.Identity}
 		}
 		if reg, ok := registeredWorktreeForDir(registered, claimDir); ok {
 			kind := "linked"
@@ -190,6 +255,7 @@ func inspectWorktreeDirs(
 				Branch:   reg.Info.Branch,
 				Kind:     kind,
 				RepoRoot: reg.RepoRoot,
+				Identity: worktree.IdentityOf(reg.Info.Path),
 			}
 		}
 	}
@@ -629,6 +695,11 @@ func applyWorktreeCleanup(wt agentWorktreeView, requested bool) string {
 	case wt.Shared:
 		return sharedKeptNote(wt.SharedNote)
 	}
+	if _, err := os.Lstat(wt.Path); err == nil || wt.RepoRoot != "" {
+		if kept := worktreeNotAsSeen(wt); kept != "" {
+			return kept
+		}
+	}
 	// Agent deletion deliberately opens a gap between its request-time claim
 	// snapshot and filesystem removal. Re-read ownership at the destructive
 	// boundary so an agent that launched or moved into this root during that
@@ -651,10 +722,10 @@ func applyWorktreeCleanup(wt agentWorktreeView, requested bool) string {
 	var err error
 	if wt.RepoRoot != "" {
 		removed, _, _, err = removeRegisteredWorktreeFn(
-			wt.RepoRoot, wt.Path, false, true,
+			wt.RepoRoot, wt.Path, false, !wt.Unsure,
 		)
 	} else {
-		removed, err = removeWorktreeFn(wt.Path, true)
+		removed, err = removeWorktreeFn(wt.Path, !wt.Unsure)
 	}
 	switch {
 	case err != nil:
@@ -662,7 +733,7 @@ func applyWorktreeCleanup(wt agentWorktreeView, requested bool) string {
 	case removed:
 		return "worktree removed"
 	default:
-		return "worktree already gone"
+		return worktreeNotRemoved(wt)
 	}
 }
 
@@ -682,7 +753,7 @@ func applyWorktreeCleanup(wt agentWorktreeView, requested bool) string {
 // the worktree being removed.
 //
 // ok reports whether the cleanup succeeded (or had nothing to do): it is
-// false ONLY when the git removal actually errored. The deferred path
+// false when the git removal errored, or git knew no worktree there. The deferred path
 // uses it to decide whether to bother the human — a successful delete is
 // silent, a failure is surfaced.
 func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note string, ok bool) {
@@ -723,11 +794,11 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 		// wt.RepoRoot, which is exactly the "" / surviving-checkout split the
 		// two branches below make.
 		removed, branchDeleted, wt.Branch, err = removeWorktreeAtFn(
-			wt.RepoRoot, wt.Path, wt.Branch, wt.BranchTip, true,
+			wt.RepoRoot, wt.Path, wt.Branch, wt.BranchTip, !wt.Unsure,
 		)
 	case wt.RepoRoot != "":
 		removed, branchDeleted, wt.Branch, err = removeRegisteredWorktreeFn(
-			wt.RepoRoot, wt.Path, deleteBranch, true,
+			wt.RepoRoot, wt.Path, deleteBranch, !wt.Unsure,
 		)
 	default:
 		// An empty branch is how removeWorktreeBranchFn is told to keep it,
@@ -736,10 +807,13 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 		if !deleteBranch {
 			branch = ""
 		}
-		removed, branchDeleted, err = removeWorktreeBranchFn(wt.Path, branch, true)
+		removed, branchDeleted, err = removeWorktreeBranchFn(wt.Path, branch, !wt.Unsure)
 	}
 	switch {
 	case err != nil:
+		if wt.AskedBy != "" {
+			return "worktree kept: " + withoutGitsWords(wt.AskedBy, "remove the worktree "+wt.Path, err), false
+		}
 		return "worktree removal failed: " + err.Error(), false
 	case removed && branchDeleted:
 		return "worktree + branch " + wt.Branch + " removed", true
@@ -752,8 +826,19 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 	case removed:
 		return "worktree removed", true
 	default:
-		return "worktree already gone", true
+		note := worktreeNotRemoved(wt)
+		return note, note == worktreeGone
 	}
+}
+
+const worktreeGone = "worktree already gone"
+
+// worktreeNotRemoved is for when git knows no worktree there.
+func worktreeNotRemoved(wt agentWorktreeView) string {
+	if _, err := os.Lstat(wt.Path); os.IsNotExist(err) {
+		return worktreeGone
+	}
+	return "worktree kept: " + wt.Path + " isn't registered in its repository"
 }
 
 // retireBranchKeptPrefix starts the note for a retire that removed the
@@ -783,31 +868,8 @@ func retireBranchLabel(branch string) string {
 // branch, a vanished or re-kinded worktree, a new claimant, or an ownership
 // snapshot we could not complete — fails closed and keeps the worktree.
 func retireWorktreeDrift(convID string, wt agentWorktreeView) string {
-	st := inspectWorktreeFn(wt.Path)
-	if st.Kind == "none" && wt.RepoRoot != "" {
-		if wts, err := listWorktreesInFn(wt.RepoRoot); err == nil {
-			for _, registered := range wts {
-				if registered.Path == wt.Path {
-					kind := "linked"
-					if registered.IsMain {
-						kind = "main"
-					}
-					st = worktree.WorktreeStatus{
-						Root: registered.Path, Branch: registered.Branch, Kind: kind,
-					}
-					break
-				}
-			}
-		}
-	}
-	switch {
-	case st.Root != wt.Path || st.Kind != "linked":
-		return "worktree kept — " + wt.Path +
-			" is no longer the confirmed linked worktree"
-	case st.Branch != wt.Branch:
-		return "worktree kept — " + wt.Path + " moved to branch " +
-			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
-			retireBranchLabel(wt.Branch) + ")"
+	if kept := worktreeNotAsSeen(wt); kept != "" {
+		return kept
 	}
 	// The retiring target is no longer a claimant by this point (retired, and
 	// on the deferred path its pane has exited), so anyone else holding the
@@ -832,6 +894,66 @@ func retireWorktreeDrift(convID string, wt agentWorktreeView) string {
 	}
 	if blocked {
 		return sharedKeptNote(note)
+	}
+	return ""
+}
+
+// worktreeNotAsSeen says why wt isn't to be removed: it's no longer the very
+// worktree that was looked at. Whoever asks for a removal, this comes before.
+//
+// Before git is asked, the repository's files have to be its own, if the agent was
+// in a sandbox: it's the one that wrote there.
+func worktreeNotAsSeen(wt agentWorktreeView) string {
+	if kept := worktreeOfOthers(wt); kept != "" {
+		return kept
+	}
+	st := inspectWorktreeFn(wt.Path)
+	if st.Kind == "none" && wt.RepoRoot != "" {
+		if wts, err := listWorktreesInFn(wt.RepoRoot); err == nil {
+			for _, registered := range wts {
+				if registered.Path == wt.Path {
+					kind := "linked"
+					if registered.IsMain {
+						kind = "main"
+					}
+					st = worktree.WorktreeStatus{
+						Root: registered.Path, Branch: registered.Branch, Kind: kind,
+						Identity: worktree.IdentityOf(registered.Path),
+					}
+					break
+				}
+			}
+		}
+	}
+	switch {
+	case st.Root != wt.Path || st.Kind != "linked":
+		return "worktree kept — " + wt.Path +
+			" is no longer the confirmed linked worktree"
+	case !st.Identity.Same(wt.Identity):
+		return "worktree kept — " + wt.Path + " is another folder than the one that was confirmed"
+	case st.Branch != wt.Branch:
+		return "worktree kept — " + wt.Path + " moved to branch " +
+			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
+			retireBranchLabel(wt.Branch) + ")"
+	}
+	return ""
+}
+
+func worktreeOfOthers(wt agentWorktreeView) string {
+	if !wt.Sandboxed {
+		return ""
+	}
+	root := wt.Path
+	if _, err := os.Lstat(root); err != nil {
+		root = wt.RepoRoot
+	}
+	if root == "" {
+		return "" // it's gone, and no repository is asked
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), gitProxyProbeTimeout)
+	defer cancel()
+	if _, _, fault := othersFilesFn(ctx, root); fault != nil {
+		return "worktree kept, remove " + wt.Path + " by hand: " + fault.Msg
 	}
 	return ""
 }
@@ -887,7 +1009,10 @@ func scheduleRetireWorktreeCleanup(convID string, wt agentWorktreeView, shutdown
 		if drift := retireWorktreeDrift(convID, wt); drift != "" {
 			return retireWorktreePlan{Action: "kept", Detail: drift}
 		}
-		note, _ := applyRetireWorktreeCleanup(wt, true)
+		note, ok := applyRetireWorktreeCleanup(wt, true)
+		if !ok {
+			return retireWorktreePlan{Action: "kept", Detail: note}
+		}
 		return retireWorktreePlan{Action: "removed", Detail: note}
 	}
 
@@ -907,6 +1032,7 @@ func scheduleRetireWorktreeCleanup(convID string, wt agentWorktreeView, shutdown
 	// agent never exited so the worktree is still there. A clean delete
 	// matches the toast and stays silent (no Messages-tab noise).
 	title := agentwire.FreshTitle(convID)
+	wt.AskedBy = "" // what follows is told to the operator
 	goBackground(func() {
 		if waitForConvOffline(convID, retireWorktreeExitGrace) {
 			if kept := stopRetiringOpenCodeRuntime(convID); kept != "" {

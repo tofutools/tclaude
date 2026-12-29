@@ -380,6 +380,7 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 	var wt agentWorktreeView
 	if deleteWorktree {
 		wt = resolveRetireWorktree(convID)
+		wt.AskedBy = caller
 		// A Preact opt-in freezes the exact removable identity returned by its
 		// earlier probe — the same path and branch the confirmation row showed.
 		// Re-check it here, before the demotion and every later destructive

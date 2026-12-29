@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func TestAWBReadyCleanupRetiresSettledAgentAfterClose(t *testing.T) {
@@ -98,7 +99,7 @@ func testAWBReadyWorktreeCleanup(t *testing.T, merged bool) []awbReadyRemovedWor
 	t.Setenv("AWB_PASSWORD", "hunter2")
 	installEmptyTmuxForTest(t)
 
-	wtPath := t.TempDir()
+	wtPath := testutil.CanonicalTempDir(t)
 	const convID = "conv-awb-worktree"
 	agentID, err := db.AllocateAgent(convID, "spawn")
 	require.NoError(t, err)

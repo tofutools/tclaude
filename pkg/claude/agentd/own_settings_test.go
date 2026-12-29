@@ -12,6 +12,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
 func TestRequireOwnSettings(t *testing.T) {
@@ -184,6 +185,131 @@ func TestRequireOwnRepository(t *testing.T) {
 	assert.NotNil(t, check("sandboxed"))
 	w.mustGit(w.agent, "config", "--unset", "include.path")
 	assert.Nil(t, check("sandboxed"))
+}
+
+// An agent's worktree is what tclaude started it in or made for it, and that's
+// what is removed.
+func TestAgentsOwnWorktree(t *testing.T) {
+	setupTestDB(t)
+	w := newRealGitFetchWorld(t)
+	add := func(name string) string {
+		at := filepath.Join(w.root, name)
+		w.mustGit(w.agent, "worktree", "add", "-q", "-b", name, at)
+		return at
+	}
+	linked, other := add("linked"), add("other")
+	start := func(id, mode, cwd string) {
+		require.NoError(t, db.SaveSession(&db.SessionRow{ID: id, ConvID: id, Harness: harness.DefaultName, HarnessBuiltinMode: mode, Cwd: cwd}))
+	}
+	start("sandboxed", "", linked)
+	start("open", harness.ClaudeSandboxOff, linked)
+
+	wt := inspectAgentWorktree("sandboxed")
+	assert.Equal(t, linked, wt.Path)
+	assert.Equal(t, "linked", wt.Kind)
+	assert.True(t, wt.Sandboxed)
+	assert.Empty(t, worktreeNotAsSeen(wt))
+
+	require.NoError(t, db.SaveSession(&db.SessionRow{ID: "reads", ConvID: "reads", Harness: harness.CodexName, HarnessBuiltinMode: harness.SandboxReadOnly, Cwd: linked}))
+	assert.Equal(t, "none", inspectAgentWorktree("reads").Kind, "it could only read there")
+
+	// Without its .git it's in the one above, which isn't its own.
+	nested := filepath.Join(other, "nested")
+	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "nested", nested)
+	start("nested", "", nested)
+	require.Equal(t, nested, inspectAgentWorktree("nested").Path)
+	require.NoError(t, os.Remove(filepath.Join(nested, ".git")))
+	assert.Equal(t, "none", inspectAgentWorktree("nested").Kind)
+	require.NoError(t, os.RemoveAll(nested))
+
+	// It can still run, and put a link there after the look for one.
+	inspect := inspectWorktreeFn
+	inspectWorktreeFn = func(string) worktree.WorktreeStatus { return inspect(other) }
+	assert.Equal(t, "none", inspectAgentWorktree("sandboxed").Kind)
+	inspectWorktreeFn = inspect
+
+	// Where it edited last is what it says.
+	for _, id := range []string{"sandboxed", "open"} {
+		require.NoError(t, db.UpsertAgentWorkdir(id, other, other, "other"))
+	}
+	assert.Equal(t, linked, inspectAgentWorktree("sandboxed").Path)
+	open := inspectAgentWorktree("open")
+	assert.Equal(t, other, open.Path)
+	assert.True(t, open.Unsure)
+	require.NoError(t, os.WriteFile(filepath.Join(other, "unsaved"), nil, 0o600))
+	assert.Contains(t, applyWorktreeCleanup(open, true), "removal failed")
+	assert.FileExists(t, filepath.Join(other, "unsaved"))
+	require.NoError(t, db.UpsertAgentWorkdir("open", linked, linked, "linked"))
+	assert.False(t, inspectAgentWorktree("open").Unsure)
+
+	// A repository can say that its work tree is another one.
+	for name, say := range map[string]func(dir string){
+		"config": func(dir string) { w.mustGit(dir, "config", "core.worktree", other) },
+		"config.worktree": func(dir string) {
+			w.mustGit(dir, "config", "extensions.worktreeConfig", "true")
+			w.mustGit(dir, "config", "--worktree", "core.worktree", other)
+		},
+		"include": func(dir string) {
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "settings"), []byte("[core]\n\tworktree = "+other+"\n"), 0o600))
+			w.mustGit(dir, "config", "include.path", "../settings")
+		},
+	} {
+		mine := filepath.Join(w.root, "mine-"+name)
+		w.mustGit(w.root, "init", "-q", mine)
+		start("sandboxed", "", mine)
+		assert.Equal(t, "main", inspectAgentWorktree("sandboxed").Kind)
+		say(mine)
+		assert.NotEqual(t, "linked", inspectAgentWorktree("sandboxed").Kind, name)
+	}
+
+	// A link where it was started leads to what isn't its own, also one in between.
+	within := filepath.Join(w.root, "folder", "start")
+	require.NoError(t, os.MkdirAll(filepath.Dir(within), 0o755))
+	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "start", within)
+	start("sandboxed", "", within)
+	require.Equal(t, within, inspectAgentWorktree("sandboxed").Path)
+	require.NoError(t, os.Rename(within, within+"-aside"))
+	require.NoError(t, os.Symlink(other, within))
+	assert.Equal(t, "none", inspectAgentWorktree("sandboxed").Kind)
+	require.NoError(t, os.Remove(within))
+	require.NoError(t, os.Rename(within+"-aside", within))
+	require.Equal(t, within, inspectAgentWorktree("sandboxed").Path)
+	theirs := filepath.Join(w.root, "theirs")
+	w.mustGit(w.agent, "worktree", "add", "-q", "-b", "theirs", filepath.Join(theirs, "start"))
+	require.NoError(t, os.Rename(filepath.Dir(within), filepath.Join(w.root, "folder-aside")))
+	require.NoError(t, os.Symlink(theirs, filepath.Dir(within)))
+	assert.Equal(t, "none", inspectAgentWorktree("sandboxed").Kind)
+
+	// A folder that git doesn't know is kept, and that's what is said.
+	unknown := agentWorktreeView{Path: t.TempDir(), Kind: "linked"}
+	assert.Contains(t, worktreeNotRemoved(unknown), "worktree kept")
+	unknown.Path = filepath.Join(unknown.Path, "gone")
+	assert.Equal(t, worktreeGone, worktreeNotRemoved(unknown))
+
+	// Another folder at the same path isn't the one that was seen.
+	moved := filepath.Join(w.root, "moved")
+	require.NoError(t, os.Rename(linked, moved))
+	require.NoError(t, os.Mkdir(linked, 0o755))
+	content, err := os.ReadFile(filepath.Join(moved, ".git"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(linked, ".git"), content, 0o600))
+	assert.Contains(t, worktreeNotAsSeen(wt), "another folder")
+	require.NoError(t, os.RemoveAll(linked))
+	require.NoError(t, os.Rename(moved, linked))
+	assert.Empty(t, worktreeNotAsSeen(wt))
+
+	// The files of its repository have to be the repository's own, not what its
+	// settings include.
+	w.mustGit(w.agent, "config", "include.path", filepath.Join(w.root, "elsewhere"))
+	assert.Empty(t, worktreeNotAsSeen(wt))
+	aside, refs := filepath.Join(w.root, "aside"), filepath.Join(w.agent, ".git", "packed-refs")
+	w.mustGit(w.agent, "pack-refs", "--all")
+	require.NoError(t, os.Rename(refs, aside))
+	require.NoError(t, os.Symlink(aside, refs))
+	assert.Contains(t, worktreeNotAsSeen(wt), "worktree kept, remove "+linked+" by hand")
+	wt.Sandboxed = false
+	assert.Empty(t, worktreeNotAsSeen(wt), "an agent without a sandbox")
+	require.NoError(t, os.Remove(refs))
 }
 
 func TestWithoutGitsWords(t *testing.T) {

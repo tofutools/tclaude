@@ -7,7 +7,117 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
+
+// A folder's worktree is the one that it's in, whatever core.worktree names.
+func TestInspectWorktree_itsOwn(t *testing.T) {
+	repo, _ := setupTestRepo(t)
+	runGit := func(dir string, args ...string) {
+		_, err := gitIn(dir, args...)
+		require.NoError(t, err)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	runGit(repo, "worktree", "add", "-q", "-b", "other", other)
+
+	apart, within := filepath.Join(t.TempDir(), "apart"), filepath.Join(other, "within")
+	for _, dir := range []string{apart, within} {
+		runGit(repo, "init", "-q", dir)
+		assert.Equal(t, "main", InspectWorktree(dir).Kind)
+		runGit(dir, "config", "core.worktree", other)
+		assert.Equal(t, "none", InspectWorktree(dir).Kind)
+	}
+	assert.Equal(t, "linked", InspectWorktree(other).Kind)
+
+	link := filepath.Join(t.TempDir(), "link")
+	require.NoError(t, os.Symlink(other, link))
+	assert.Equal(t, "linked", InspectWorktree(link).Kind, "through a link")
+}
+
+// What is removed is what the repository has registered at this very path, and no
+// branch that is checked out elsewhere.
+func TestRemoveLinkedWorktree_onlyItsOwn(t *testing.T) {
+	repo, _ := setupTestRepo(t)
+	at := func(name string) string {
+		path, err := addedPath(repo, name, "", filepath.Join(testutil.CanonicalTempDir(t), name))
+		require.NoError(t, err)
+		return path
+	}
+	one, two := at("one"), at("two")
+	link := func(path string) string {
+		content, err := os.ReadFile(filepath.Join(path, ".git"))
+		require.NoError(t, err)
+		return string(content)
+	}
+	ones := link(one)
+	require.NoError(t, os.WriteFile(filepath.Join(one, ".git"), []byte(link(two)), 0o600))
+	_, err := RemoveLinkedWorktree(one, true)
+	require.ErrorContains(t, err, "don't name each other")
+	assert.DirExists(t, one)
+	assert.DirExists(t, two)
+	require.NoError(t, os.WriteFile(filepath.Join(one, ".git"), []byte(ones), 0o600))
+
+	aside := one + "-aside"
+	require.NoError(t, os.Rename(one, aside))
+	require.NoError(t, os.Symlink(two, one))
+	_, err = RemoveLinkedWorktree(one, true)
+	require.Error(t, err)
+	_, _, _, err = RemoveLinkedWorktreeFrom(repo, one, true, true)
+	require.Error(t, err)
+	assert.DirExists(t, two)
+	require.NoError(t, os.Remove(one))
+	require.NoError(t, os.Rename(aside, one))
+
+	// Also when the link is further up.
+	up := filepath.Join(testutil.CanonicalTempDir(t), "up")
+	require.NoError(t, os.Symlink(filepath.Dir(two), up))
+	_, err = RemoveLinkedWorktree(filepath.Join(up, "two"), true)
+	require.ErrorContains(t, err, "refusing to remove")
+	assert.DirExists(t, two)
+
+	removed, deleted, err := RemoveLinkedWorktreeAndBranch(one, "two", true)
+	require.NoError(t, err)
+	assert.True(t, removed)
+	assert.False(t, deleted)
+	assert.True(t, BranchExistsIn(repo, "two"))
+	assert.True(t, BranchExistsIn(repo, "one"))
+
+	removed, deleted, err = RemoveLinkedWorktreeAndBranch(two, "two", true)
+	require.NoError(t, err)
+	assert.True(t, removed)
+	assert.True(t, deleted)
+}
+
+func TestPhysicalPath(t *testing.T) {
+	repo, _ := setupTestRepo(t)
+	root := testutil.CanonicalTempDir(t)
+	at := func(name string) string {
+		path := filepath.Join(root, name)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+		_, err := addedPath(repo, filepath.Base(name), "", path)
+		require.NoError(t, err)
+		return path
+	}
+	listed, other := at("home/one"), at("other/two")
+	assert.Equal(t, listed, PhysicalPath(listed))
+	assert.Equal(t, filepath.Join(root, "none"), PhysicalPath(filepath.Join(root, "none")))
+
+	// The folder above was moved to another disk.
+	require.NoError(t, os.Rename(filepath.Join(root, "home"), filepath.Join(root, "disk")))
+	require.NoError(t, os.Symlink("disk", filepath.Join(root, "home")))
+	real := filepath.Join(root, "disk", "one")
+	assert.Equal(t, real, PhysicalPath(listed))
+	assert.Equal(t, real, InspectWorktree(real).Root)
+	removed, err := RemoveLinkedWorktree(real, true)
+	require.NoError(t, err)
+	assert.True(t, removed)
+	assert.NoDirExists(t, real)
+
+	// Another worktree is there.
+	require.NoError(t, os.Symlink(other, listed))
+	assert.Equal(t, listed, PhysicalPath(listed))
+}
 
 func TestInspectWorktree(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
@@ -301,7 +411,9 @@ func TestRemoveLinkedWorktree_UnforcedKeepsWhatIsNotCommitted(t *testing.T) {
 	repoPath, _ := setupTestRepo(t)
 	for name, change := range map[string]func(dir string) error{
 		"untracked": func(dir string) error { return os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new\n"), 0o644) },
-		"edited":    func(dir string) error { return os.WriteFile(filepath.Join(dir, "README.md"), []byte("# edited\n"), 0o644) },
+		"edited": func(dir string) error {
+			return os.WriteFile(filepath.Join(dir, "README.md"), []byte("# edited\n"), 0o644)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			linkedPath, err := addedPath(repoPath, "feature-"+name, "", "")

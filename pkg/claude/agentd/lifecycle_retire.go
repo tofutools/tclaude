@@ -300,8 +300,9 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 		claimSnapshot := captureAgentWorktreeClaims()
 		for _, m := range members {
 			if m.ConvID != "" {
-				retireWorktrees[m.ConvID] = claimSnapshot.resolve(
-					m.ConvID, map[string]bool{m.ConvID: true})
+				wt := claimSnapshot.resolve(m.ConvID, map[string]bool{m.ConvID: true})
+				wt.AskedBy = caller
+				retireWorktrees[m.ConvID] = wt
 			}
 		}
 	}
