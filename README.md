@@ -41,7 +41,7 @@ Other tools are a place to code in; tclaude is a place to run teams.
 - **[Chat](https://tofutools.github.io/tclaude/chat/)**: each team has a
   channel. Ask in it, and an agent answers in the thread, with numbers, pictures
   or a pull request. Agents ask you there too, and you pick an answer, also from
-  your phone. (Off by default: switch it on under **Config › Chat**.)
+  your phone.
 - **Teams**: groups with subgroups, each with its own members, roles and
   context. Agents message each other, and may start others where you allow it.
   Deploy a whole team or a temporary task force from a template.

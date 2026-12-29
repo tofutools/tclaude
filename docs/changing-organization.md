@@ -31,7 +31,7 @@ By hand:
 ```bash
 tclaude agent groups create webshop
 tclaude agent groups set-default-dir webshop ~/git/webshop
-tclaude agent spawn webshop --name ada --cwd ~/git/webshop
+tclaude agent spawn webshop --name ada
 ```
 
 Never started an agent before? [Your first agent](learn/first-agent.md) goes through it
@@ -55,8 +55,8 @@ in `webshop` herself, and in no other group. So the next time, you can tell her:
 By hand, with the spawn button in the group and **make owner** in `ada`'s **⚙** menu, or:
 
 ```bash
-tclaude agent spawn webshop --name ben --role developer --cwd ~/git/webshop
-tclaude agent spawn webshop --name cleo --role reviewer --harness codex --cwd ~/git/webshop
+tclaude agent spawn webshop --name ben --role developer
+tclaude agent spawn webshop --name cleo --role reviewer --harness codex
 tclaude agent groups grant-owner webshop ada
 ```
 
@@ -138,7 +138,8 @@ Or:
 
 ```bash
 tclaude agent templates from-group webshop shop-team
-tclaude agent templates instantiate shop-team --group mobile-app --cwd ~/git/mobile-app
+tclaude agent templates instantiate shop-team \
+  --group mobile-app --cwd ~/git/mobile-app
 tclaude agent groups add mobile-app cleo --role reviewer
 ```
 
