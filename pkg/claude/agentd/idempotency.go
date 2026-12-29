@@ -223,8 +223,7 @@ func replayIdempotentResponse(w http.ResponseWriter, record db.AgentdIdempotency
 		}
 	}
 	w.Header().Set(idempotencyReplayHeader, "true")
-	w.WriteHeader(record.Status)
-	_, _ = w.Write(record.ResponseBody)
+	writePassedOn(w, headers.Get("Content-Type"), record.Status, record.ResponseBody)
 }
 
 type bufferedResponse struct {
@@ -269,6 +268,5 @@ func writeBufferedResponse(w http.ResponseWriter, rec *bufferedResponse) {
 			w.Header().Add(key, value)
 		}
 	}
-	w.WriteHeader(rec.status)
-	_, _ = w.Write(rec.body.Bytes())
+	writePassedOn(w, rec.header.Get("Content-Type"), rec.status, rec.body.Bytes())
 }

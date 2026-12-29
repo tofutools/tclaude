@@ -160,11 +160,7 @@ func servePeerDrawingBoardList(w http.ResponseWriter, r *http.Request, v *peerVi
 
 // copyRecorded writes a recorded response as it is.
 func copyRecorded(w http.ResponseWriter, rec *httptest.ResponseRecorder) {
-	for k, vals := range rec.Header() {
-		w.Header()[k] = vals
-	}
-	w.WriteHeader(rec.Code)
-	_, _ = w.Write(rec.Body.Bytes())
+	passOn(w, rec.Header(), rec.Code, rec.Body.Bytes())
 }
 
 // servePeerDrawingBoardRead is serveDrawingBoardRead for a restricted peer: no presence, no
