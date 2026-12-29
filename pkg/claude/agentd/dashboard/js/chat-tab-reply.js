@@ -46,7 +46,7 @@ export function addressed(post, people, direct = false) {
 
 // saidLine is the first line with the post's own words, as chatSaidLine is for the daemon: not one
 // that only names people or says whom to tell, nor a quote.
-const saidLine = (body) => postTitle(body.split('\n').filter((line) => !/^\s*>/.test(line) && !/^\s*(@\S+\s*)+$/.test(line)).join('\n')) || postTitle(body);
+const saidLine = (body) => postTitle(body.split('\n').filter((line) => !/^\s*>/.test(line) && !line.trim().split(/\s+/).every((word) => word.startsWith('@'))).join('\n')) || postTitle(body);
 
 // unaddressed is the text of a draft without what startReply began it with.
 const unaddressed = ({ text, replyTo }) => (replyTo?.begin && text.startsWith(replyTo.begin) ? text.slice(replyTo.begin.length) : text);
