@@ -1,15 +1,18 @@
 package flowtest
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"syscall"
 	"testing"
 
@@ -24,7 +27,6 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
 	"github.com/tofutools/tclaude/pkg/testhome"
-	"github.com/tofutools/tclaude/pkg/testpartition"
 )
 
 // HarnessStandInEnv makes the test binary, re-executed, a do-nothing process
@@ -33,6 +35,59 @@ const HarnessStandInEnv = "TCLAUDE_AGENTD_TEST_HARNESS_STANDIN"
 
 // HarnessStandInUp is the line that the stand-in prints first.
 const HarnessStandInUp = "stand-in up"
+
+// agentdTestPartitionEnv names a file listing the top-level tests (one name
+// per line) this process runs. scripts/ci/agentd-tests.py splits the
+// package's `-test.list` output across several concurrent processes of one
+// test binary: most of the suite's wall time is spent waiting on fixtures,
+// not computing, so one runner's cores fit several serial processes. A
+// list file rather than a -test.run argument, because the alternation of a
+// few thousand names exceeds the per-argument length limit (128 KiB on
+// Linux).
+const agentdTestPartitionEnv = "TCLAUDE_AGENTD_TEST_PARTITION"
+
+// applyAgentdTestPartition narrows -test.run to the partition file's names.
+// It unsets the variable before returning so that a test re-executing this
+// binary for a helper child (exec os.Args[0] -test.run=^TestX$) does not have
+// its own selection replaced by the whole partition.
+func applyAgentdTestPartition() error {
+	path, ok := os.LookupEnv(agentdTestPartitionEnv)
+	if !ok {
+		return nil
+	}
+	if err := os.Unsetenv(agentdTestPartitionEnv); err != nil {
+		return err
+	}
+	flag.Parse()
+	explicit := false
+	flag.Visit(func(f *flag.Flag) {
+		if f.Name == "test.run" {
+			explicit = true
+		}
+	})
+	if explicit {
+		return errors.New("-test.run and " + agentdTestPartitionEnv + " both select tests; pass one")
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	var names []string
+	scanner := bufio.NewScanner(file)
+	for scanner.Scan() {
+		if name := strings.TrimSpace(scanner.Text()); name != "" {
+			names = append(names, regexp.QuoteMeta(name))
+		}
+	}
+	if err := scanner.Err(); err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("%s: empty partition %s", agentdTestPartitionEnv, path)
+	}
+	return flag.Set("test.run", "^("+strings.Join(names, "|")+")$")
+}
 
 var TmuxBase string
 
@@ -68,7 +123,7 @@ func Main(m *testing.M) {
 	}
 	hub.RunExecGuardian()
 	daemon.HandIn()
-	if err := testpartition.Apply(); err != nil {
+	if err := applyAgentdTestPartition(); err != nil {
 		panic(fmt.Sprintf("select agentd test partition: %v", err))
 	}
 	// Most tests want each message at once. Those of the gap set their own.

@@ -36,15 +36,10 @@ func TestMigrateV137_FromRealV136FixturePreservesLegacyRowsAndListReads(t *testi
 	ResetForTest()
 	dir := filepath.Join(home, ".tclaude", "data")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
-	legacy, err := sql.Open("sqlite", filepath.Join(dir, "db.sqlite"))
+	path := filepath.Join(dir, "db.sqlite")
+	copyFixture(t, fixtureFileAt(t, 136), path)
+	legacy, err := sql.Open("sqlite", path)
 	require.NoError(t, err)
-	require.NoError(t, createSchema(legacy))
-	for _, step := range migrationSteps {
-		if step.version > 136 {
-			break
-		}
-		require.NoErrorf(t, step.apply(legacy), "migrate fixture to v%d", step.version)
-	}
 	require.Equal(t, 136, schemaVersion(legacy), "fixture is the exact post-main-v136 schema")
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	mustExec(t, legacy, `INSERT INTO sessions (id, tmux_session, conv_id, status, created_at, updated_at)

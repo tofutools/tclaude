@@ -15,7 +15,7 @@ import (
 func v180FixtureDB(t *testing.T) *sql.DB {
 	t.Helper()
 	setupTestDB(t)
-	d := templatedFixtureDB(t, "v180", migratedTo(t, 180))
+	d := fixtureDBAt(t, 180)
 	d.SetMaxOpenConns(1)
 	var version int
 	require.NoError(t, d.QueryRow(`SELECT version FROM schema_version`).Scan(&version))

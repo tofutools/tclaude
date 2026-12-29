@@ -555,6 +555,11 @@ func validRequiredLegacyTimestamp(value string) bool {
 // table rebuild. In particular partial indexes and triggers can carry the old
 // empty-string absence contract even after their column becomes INTEGER.
 func rewriteTimestampSentinelPredicates(statement string, columns []string) string {
+	// Each pattern below has '' in it. Without this, every column of every statement
+	// compiles all four, a tenth and more of the time that a new database takes.
+	if !strings.Contains(statement, `''`) {
+		return statement
+	}
 	for _, column := range columns {
 		identifier := `(?:(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)\.)?(?:"` + regexp.QuoteMeta(column) + `"|\b` + regexp.QuoteMeta(column) + `\b)`
 		for _, rewrite := range []struct {

@@ -13,20 +13,8 @@ import (
 // rebuild, a parked stage is accepted, the triggers still fire, and a
 // second run changes nothing.
 func TestMigrateV337Backlog(t *testing.T) {
-	path := t.TempDir() + "/v336.sqlite"
-	d, err := sql.Open("sqlite", path+"?_pragma=foreign_keys(1)")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = d.Close() })
-	require.NoError(t, createSchema(d))
-	for _, step := range migrationSteps {
-		if step.version > 336 {
-			break
-		}
-		if step.version > 1 {
-			require.NoError(t, step.apply(d), "v%d", step.version)
-		}
-	}
-	_, err = d.Exec(`
+	d := fixtureDBAt(t, 336)
+	_, err := d.Exec(`
 		INSERT INTO agent_groups (id, name, created_at) VALUES (1, 'crew', 1);
 		INSERT INTO group_task_columns (group_id, slug, label, position, created_at) VALUES (1, 'review', 'In review', 0, 1);
 		INSERT INTO group_tasks (id, group_id, title, stage, status, rank, created_by, created_at, updated_at, column_slug, queued_for, queued_at)
