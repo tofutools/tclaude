@@ -16,9 +16,9 @@ export const COLOURS = {
 };
 
 // here: whether the room is there now. shown goes to 1 or 0 after it, width to what its seats need,
-// and dim to 1 in a room that sleeps.
+// and dim to 1 in a room that sleeps. walls: how much of the glass in front is there.
 export const rooms = Object.fromEntries(Object.entries(ROOMS).map(([name, room]) => [name,
-  { ...room, name, here: false, shown: 0, width: 2.5, seats: 1, asleep: false, dim: 0 }]));
+  { ...room, name, here: false, shown: 0, width: 2.5, seats: 1, asleep: false, dim: 0, walls: 0 }]));
 
 // x and y are where an agent stands, room and slot where it belongs. facing goes to 1 when it turns
 // to us, which it does until greets, a time of the clock. mark is a sign over its head: [text, colour].

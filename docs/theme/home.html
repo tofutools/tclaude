@@ -62,8 +62,8 @@
 <link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}">
 <link rel="stylesheet" href="{{ 'home/home.css' | url }}">
 <link rel="stylesheet" href="{{ 'home/question.css' | url }}">
-{%- for name in ["base", "world", "stage", "state", "draw", "terminal", "camera", "story", "question", "steps", "finder"] %}
-<link rel="modulepreload" href="{{ ('home/' ~ name ~ '.js') | url }}">
+{%- for name in ["house/base", "house/world", "house/stage", "house/rooms", "home/state", "home/sky", "home/draw", "home/terminal", "home/camera", "home/story", "home/question", "home/steps", "home/finder"] %}
+<link rel="modulepreload" href="{{ (name ~ '.js') | url }}">
 {%- endfor %}
 <script type="module" src="{{ 'home/home.js' | url }}" onerror="document.documentElement.className = 'no-js'"></script>
 </head>

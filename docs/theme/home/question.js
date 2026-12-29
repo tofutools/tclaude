@@ -1,9 +1,9 @@
 // question.js -- ada's question: the thin line from its screen, the switch between desk and phone,
 // and what happens once it is answered. Its words are in question.html.
 
-import { $, $$, clamp, css, isPhone, lerp, still } from './base.js';
-import { agents } from './world.js';
-import { g } from './stage.js';
+import { $, $$, clamp, css, isPhone, lerp, still } from '../house/base.js';
+import { agents } from '../house/world.js';
+import { g } from '../house/stage.js';
 import { camera, aboveScreen } from './camera.js';
 import { ASK, pins, send, steps, story } from './state.js';
 

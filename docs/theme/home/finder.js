@@ -1,6 +1,6 @@
 // finder.js -- finds a page of the docs by what one wants to do, and copies commands.
 
-import { $, $$ } from './base.js';
+import { $, $$ } from '../house/base.js';
 
 const field = $('#find'), all = $('#search-all'), link = $('a', all);
 const pages = $$('#found li:not(#search-all)').map((row) => {

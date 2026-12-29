@@ -1,6 +1,6 @@
 // state.js -- where the visitor is in the story, for all parts of it.
 
-import { $, $$ } from './base.js';
+import { $, $$ } from '../house/base.js';
 
 export const steps = $$('.step');
 export const pins = steps.map((step) => $('.pin', step));
