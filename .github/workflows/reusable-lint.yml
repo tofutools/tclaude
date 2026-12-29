@@ -25,6 +25,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # Read-only: the linter first has go compile every package and its tests,
+      # and this cache of the daemon's tests holds much of that.
+      - name: Restore agentd test build cache
+        uses: ./.github/actions/test-build-cache
+        with:
+          shard: agentd
+          race: ${{ vars.RUN_RACE }}
+
       # The version, and why it is built here instead of downloaded, are in
       # scripts/ci/golangci-lint/go.mod. main saves the built program; every
       # other run only restores it, or builds it (cold, a minute or two).
