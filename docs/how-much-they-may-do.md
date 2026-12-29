@@ -17,8 +17,9 @@ the rest.
 ## What may it do in tclaude?
 
 **From the start,** an agent looks after itself: it writes in its group's chat, works on its
-tasks on the board, and frees its own memory when that is full. It can't start others in its
-team, retire them, or change another team.
+tasks on the board, and makes room in its context when that is full. With the permissions
+that [Install](install.md) sets up it can also clone itself. It can't start new agents in its
+team, retire others, or change a team.
 
 **You want `ada` to lead.** An owner of a group starts and retires agents in it, and changes its
 settings, in that group only. Use **make owner** in `ada`'s **⚙** menu, or:
@@ -31,9 +32,9 @@ one. It asks, and a card appears in the dashboard with what it wants to do, **Ap
 **Deny**. If you do nothing, the answer is no.
 
 **An agent needs more, for a while.** **+ sudo** in its **⚙** menu gives it what you pick, for
-some minutes and at most an hour. Then it ends by itself.
+some minutes, or up to an hour. Then it ends by itself.
 
-**An agent needs more, for good.** **Permissions…** in the same menu lists what it may do and
+**An agent needs more, for good.** **permissions** in the same menu lists what it may do and
 where each permission comes from. Add one, or deny one: a deny also wins over what its
 groups give.
 
@@ -82,13 +83,14 @@ reach. In a project that's delicate, you may want to be asked more. Save what yo
 > they're doing, and start nobody new.”**
 
 By hand: open **Usage**, and click **Set a limit…** under **Limits**. **＋ Monthly spend cap** and the
-others beside it are a start that you change to your own numbers.
+others beside it are a start that you change to your own numbers. Once you have a limit, the way
+in is **limits & budgets ›** beside the heading.
 
 ![The dialog for a new limit, with its amount and the steps: tell the operator at 50 percent, ask the agents to wrap up at 100, and stop them at 120](assets/usage-limit.png)
 
-A limit counts for everything together, or for one group. With a **usage profile** each agent
-has a budget of its own. If you have a subscription, the amount is an estimate, and you can
-set a limit on its quota instead.
+A limit in money counts for everything together, or for one group. With a **usage profile**
+each agent has a budget of its own. If you have a subscription, the amount is an estimate, and
+you can set a limit on its quota instead, for everything together.
 
 [Usage limits and budgets](usage-and-costs.md#usage-limits-and-budgets) has all of it.
 
@@ -98,9 +100,10 @@ set a limit on its quota instead.
 
 ## And if you change your mind
 
-- **Stop one:** the dot on its row. **Stop a team:** the red button on the group's **Agents**
-  line. The conversations are kept, and you can start them again.
-- **Take a right away:** **Remove** or **Deny** under **Permissions…**. It holds at once.
+- **Stop one:** the dot on its row. **Stop a team:** the red button above its agents. The
+  conversations are kept, and you can start them again.
+- **Take a right away:** **Deny** under **permissions**, or **Remove** if you gave it to this agent
+  alone. It holds as soon as you save.
 - **Take the lead away:** **revoke owner** in `ada`'s **⚙** menu.
 
 <details markdown="1">

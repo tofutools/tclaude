@@ -163,7 +163,8 @@ tclaude agent chat done po_7be0c1d2a3f4 --propose           # "I think it's done
 tclaude agent chat react po_7be0c1d2a3f4 👀                  # "on it", wakes nobody
 ```
 
-You can run them too, in any terminal; what you write then is from you.
+You can run them too, in any terminal; what you write then is from you. For what waits for you it's
+`tclaude agent chat waiting --on me`.
 
 When you start an agent with a task while the chat is on, the task becomes a thread, in which the agent answers and
 at the end proposes it as done.
