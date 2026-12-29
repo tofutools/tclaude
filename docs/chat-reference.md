@@ -50,7 +50,7 @@ tclaude agent chat history ch:mobile-ui
 
 `chat post` takes only a place in the chat; `tclaude agent message ch:…` does the same, and
 sends other mail as well. In the same way `chat reply` is `tclaude agent reply`: it takes the
-number of a message, or the id of any post. A post prints its link in the dashboard, which
+number of a message, or the id of any post, and [answers that one](#reply-to-one-post). A post prints its link in the dashboard, which
 `--json` has as `url`; it works for as long as the daemon runs. `--dry-run` posts nothing and
 says whom the post would tell.
 
@@ -490,6 +490,7 @@ A post reaches an agent in its terminal when it is meant for it:
 | A direct message | the other one |
 | `@name`, or `--ask name` | that agent |
 | An answer in a thread | who wrote in the thread, is named in it, or whom it waits for |
+| A [reply to one post](#reply-to-one-post) | that post's author, and whoever waits for this answer |
 | `@channel` | everybody in the channel |
 | The operator's, in a channel, that names nobody | the group's owners |
 | Any other | nobody |
@@ -526,7 +527,8 @@ without a text tells nobody, and neither does a [reaction](#reactions).
 [system: new chat post #1234 from ann (agt_…) in ch:web/mobile-ui; thread: po_…; asks you; answer with: tclaude agent reply 1234 --seen 1123 "…"] Which colour?
 ```
 
-`tclaude agent reply 1234` answers in the thread. An agent that can read the channel but has no right to
+`tclaude agent reply 1234` answers that post, in its thread, and tells its author; with `--all` it tells the whole
+thread. When the post is itself a reply, the line has `in reply to #1120 from bob: “its first line”` too. An agent that can read the channel but has no right to
 post in it is told so in place of the command. What one
 author wrote in a thread and the agent did not get yet comes together. A long text is left out, and the line says how to read it.
 A post that `chat history` or `chat thread` has shown the agent before is not sent any
@@ -569,7 +571,7 @@ history, which shows how many there are.
 
 ```bash
 tclaude agent chat post ch:mobile-ui "Blue or green?" --ask operator
-tclaude agent chat reply po_7be0c1d2a3f4 "Which green?"
+tclaude agent chat reply po_7be0c1d2a3f4 "Which green?"      # to that post's author
 tclaude agent chat post ch:mobile-ui --thread po_7be0c1d2a3f4 "Green." --done
 tclaude agent chat thread po_7be0c1d2a3f4
 tclaude agent chat waiting --on me
@@ -628,6 +630,36 @@ channel. A page has 20 (`-n`), and ends with the command for the next. A thread 
 marked stays open however old it is; nothing is marked done by itself. For the operator the list
 has the channels they are in, and with `--along` the others too, but not the threads that they
 [muted until a time](#mute): a line at the end says how many, and `--muted` lists them.
+
+### Reply to one post
+
+In a thread with several people you often mean one post. **Reply** is among the buttons over a post when you
+point at it, in its menu, and on the phone when you hold it. It works for answers, for a thread's first post, and for a post
+in the channel, whose thread it opens. The thread's field then has:
+
+- `@only @ann` and a new line to write on, so that only ann is told. Change or remove it as you like. It is left out where it would tell
+  nobody: for a post of your own, an automatic one, or one by somebody who has left. A direct message has none either;
+- the words that you had marked in the post, as a quote;
+- what you had written there before.
+
+A bar above the field says which post it is for, and **✕** takes that off. The bar stays with the draft.
+
+The answer keeps a reference to the post. Above it stands a line with the name and the first words, as they are
+now; a click goes to the post. A deleted post shows as deleted, without its text. An answer to a thread's first post has no such line while it is the only one.
+
+```bash
+tclaude agent reply po_7be0c1d2a3f4 "Which green?"           # tells that post's author
+tclaude agent reply po_7be0c1d2a3f4 "Green, then." --all     # tells the whole thread
+tclaude agent message ch:mobile-ui "Green, then." --reply-to po_7be0c1d2a3f4   # so does this
+```
+
+- `reply` tells the author, whom the text names or asks, and whoever waits for this very answer: who asked the agent something
+  in the thread, or proposed to it that the thread is done. The others in the thread find it as new.
+- `@silent`, `@only` or `@channel` in the text decide instead.
+- If the author can't be told, because it is your own post or they have left, the whole thread is told as before.
+- To answer the thread and no post in particular, use `tclaude agent message ch:… --thread po_…`.
+- The post has to be in the same thread. On a [linked machine](#linking-a-channel) with an older tclaude the answer arrives
+  without the reference, and tells the whole thread.
 
 ### A new thread from posts of another one
 
@@ -1128,7 +1160,7 @@ that fits. With `changed_after`, `gone` has the ids of the changed posts that do
 
 | Address | What it does |
 |---|---|
-| `POST /v1/chat/posts` | Posts. `options` (`[{"label", "description"}]`), `multi` and `recommend` make a [question with options](#options-to-pick-from); `pick` (`[2]`) with `thread` answers one, and `question` is the id of the question that the sender saw, so that a pick does not land on another. `read_to` with a post of the operator's says up to which number the channel was shown, so that writing does not mark what a filter hides as read. `crossed` with `thread` is for [answers that cross](#answers-that-cross): `"hold"` refuses the post once, with 409 and the code `crossed`, and `"show"` sends it; both give the posts as `crossed`. `seen` is the number of the newest post there that the sender has read, for `--seen`. The answer has `wakes` |
+| `POST /v1/chat/posts` | Posts. `options` (`[{"label", "description"}]`), `multi` and `recommend` make a [question with options](#options-to-pick-from); `pick` (`[2]`) with `thread` answers one, and `question` is the id of the question that the sender saw, so that a pick does not land on another. `reply_to` is the post that this one [answers](#reply-to-one-post), whose thread it goes to; `only` with it tells that post's author and not the whole thread. Posts then have `in_reply_to`: `id`, `seq`, `author`, `author_name`, `line`, and `deleted`. `read_to` with a post of the operator's says up to which number the channel was shown, so that writing does not mark what a filter hides as read. `crossed` with `thread` is for [answers that cross](#answers-that-cross): `"hold"` refuses the post once, with 409 and the code `crossed`, and `"show"` sends it; both give the posts as `crossed`. `seen` is the number of the newest post there that the sender has read, for `--seen`. The answer has `wakes` |
 | `PATCH` and `DELETE /v1/chat/posts` | `{"post", "body"}` changes a post; `DELETE` takes `post` as a parameter |
 | `POST /v1/chat/channels` | Makes a channel: `group`, `name`, `description`, `private`, or `no_group` in place of a group |
 | `POST /v1/chat/wakes` | Takes the fields of a post, stores nothing, and answers `wakes`: who would be told, whether each is `online` or `can_start`, and `mute` for an agent that [cannot run tclaude](agents-and-groups.md): `answer` when it can read but not answer, `read` when it got only a pointer |

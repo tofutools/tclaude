@@ -14,7 +14,7 @@ func migrateV409toV410(d *sql.DB) error {
 		return fmt.Errorf("%s: begin: %w", about, err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`ALTER TABLE chat_posts ADD COLUMN in_reply_to TEXT NOT NULL DEFAULT ''`); err != nil {
+	if err := addColumnIfMissing(tx, "chat_posts", "in_reply_to", `ALTER TABLE chat_posts ADD COLUMN in_reply_to TEXT NOT NULL DEFAULT ''`); err != nil {
 		return fmt.Errorf("%s: %w", about, err)
 	}
 	if _, err := tx.Exec(`UPDATE schema_version SET version = 410`); err != nil {
