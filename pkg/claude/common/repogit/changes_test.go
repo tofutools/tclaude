@@ -143,6 +143,28 @@ func TestChanges(t *testing.T) {
 	assert.Equal(t, []string{"in/f ü", "nest/", "nest/n", "new/x", "new/y", "run", "sub", "sub/p", "sub/q"}, files)
 }
 
+// Of files that Git LFS keeps too, also beside one that was stored whole.
+func TestChanges_ofFilesInLFS(t *testing.T) {
+	dir := repo(t)
+	content := func(name string) string { return "content of " + name + "\n" }
+	for _, name := range []string{"a.x", "c.x", "d.x"} {
+		write(t, filepath.Join(dir, name), fmt.Sprintf("version https://git-lfs.github.com/spec/v1\noid sha256:%x\nsize %d\n",
+			sha256.Sum256([]byte(content(name))), len(content(name))))
+	}
+	write(t, filepath.Join(dir, "b.x"), strings.Repeat("whole\n", maxNote))
+	git(t, dir, "add", ".")
+	write(t, filepath.Join(dir, ".gitattributes"), "*.x filter=lfs -text\n")
+	git(t, dir, "add", ".gitattributes")
+	git(t, dir, "commit", "-qm", "x")
+	write(t, filepath.Join(dir, "a.x"), content("a.x"))
+	write(t, filepath.Join(dir, "b.x"), "other\n")
+	write(t, filepath.Join(dir, "c.x"), "other\n")
+	write(t, filepath.Join(dir, "d.x"), content("d.x"))
+	files, err := Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b.x", "c.x"}, files)
+}
+
 // Of files that git converts, only those that changed.
 func TestChanges_ofConvertedFiles(t *testing.T) {
 	dir := repo(t)
