@@ -107,6 +107,19 @@ def wait_for_results(get, repo, ref, commit, languages, sleep=time.sleep, wait=W
     raise Unclear(problem or f"after {wait} seconds GitHub has no result for {', '.join(missing)} at {commit}")
 
 
+def patiently(get, sleep, tries=3):
+    """get, which asks again when GitHub doesn't answer."""
+    def ask(path):
+        for left in reversed(range(tries)):
+            try:
+                return get(path)
+            except Unclear:
+                if not left:
+                    raise
+                sleep(EVERY)
+    return ask
+
+
 def new_reports(get, repo, ref):
     """The reports that are open for ref, and not on main."""
     main = {a["number"] for a in get(f"repos/{repo}/code-scanning/alerts?ref=refs/heads/main&state=open&per_page=100")}
@@ -121,6 +134,11 @@ def escape(text, more=""):
     return text
 
 
+def plain(text):
+    """Text in the log. The runner finds a command also after spaces, and its old form anywhere in a line."""
+    return escape(text).replace("::", ": :").replace("##[", "## [")
+
+
 def show(alert):
     rule, at = alert["rule"], alert["most_recent_instance"]["location"]
     level = rule.get("security_severity_level") or rule.get("severity") or "no level"
@@ -129,9 +147,9 @@ def show(alert):
     said = "\n".join(dict.fromkeys(said.splitlines()))  # once per way that leads there
     where = f"file={escape(at['path'], ',:')},line={at['start_line']}"
     print(f"::error {where},title={escape(title, ',:')}::{escape(rule['description'] + '. ' + said)}")
-    print(f"\n{at['path']}:{at['start_line']}\n  {title}: {escape(rule['description'])}")
+    print(f"\n{plain(at['path'])}:{at['start_line']}\n  {plain(title)}: {plain(rule['description'])}")
     for line in said.splitlines():
-        print(f"  {escape(line)}")
+        print(f"  {plain(line)}")
     print(f"  {alert['html_url']}")
 
 
@@ -149,7 +167,7 @@ def main(argv, get=gh, sleep=time.sleep):
     ref = f"refs/pull/{args.pr}/head"  # where the default setup keeps its results
     try:
         wait_for_results(get, repo, ref, args.commit, LANGUAGES, sleep)
-        reports = new_reports(get, repo, ref)
+        reports = new_reports(patiently(get, sleep), repo, ref)
         for alert in reports:
             show(alert)
     except (Unclear, ValueError, KeyError, TypeError) as err:

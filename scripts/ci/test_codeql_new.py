@@ -97,10 +97,12 @@ class NewReports(unittest.TestCase):
         self.assertEqual(self.run_it(GitHub([every()]), "")[0], 1, "a deleted fork has no name")
 
     def test_text_cannot_give_the_runner_a_command(self):
-        rc, out = self.run_it(GitHub([every()], pr=[alert(4, text="x\n::add-mask::y\r::stop-commands::z")]))
+        rc, out = self.run_it(GitHub([every()], pr=[alert(4, text="x\n::add-mask::y\r::stop-commands::z\nand ##[add-mask]w")]))
         self.assertEqual(rc, 1)
         for line in out.splitlines():
-            self.assertFalse(line.startswith("::") and not line.startswith("::error "), line)
+            # The runner looks after leading spaces, and for ##[ anywhere.
+            self.assertFalse(line.lstrip().startswith("::") and not line.startswith("::error "), line)
+            self.assertTrue("##[" not in line or line.startswith("::error "), line)
 
     def test_it_waits_for_every_language_at_this_commit(self):
         github = GitHub([cn.Unclear("404: no analysis found"), every("b" * 40), every()[:3], every()])
@@ -128,6 +130,19 @@ class NewReports(unittest.TestCase):
             rc, out = self.run_it(github)
             self.assertEqual(rc, 1, name)
             self.assertIn("::error title=CodeQL::It is not known", out, name)
+
+    def test_one_request_that_fails_is_tried_again(self):
+        github = GitHub([every()], pr=[alert(4)])
+        fails, real = ["once", "twice"], github.get
+
+        def get(path):
+            if "/alerts?" in path and fails:
+                raise cn.Unclear(fails.pop())
+            return real(path)
+        github.get = get
+        rc, out = self.run_it(github)
+        self.assertEqual(rc, 1)
+        self.assertIn("1 new CodeQL report.", out)
 
     def test_the_newest_result_of_a_commit_counts(self):
         rc, _ = self.run_it(GitHub([every() + every(go="first try")]))

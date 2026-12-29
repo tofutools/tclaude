@@ -89,7 +89,8 @@ repository, and on `main`. `CI complete` waits for its result and is red when a 
 - if it is a false alarm or meant to be so, somebody with write access dismisses it on GitHub, with the reason. After
   that, run `CI complete` again; nothing else has to run.
 
-A pull request that changes nothing CodeQL reads, only Markdown for example, doesn't wait for it.
+A pull request that changes nothing CodeQL reads, only Markdown for example, doesn't wait for it. One that was opened
+for another branch than `main` and is then moved to `main` needs a new push, so that it is scanned and checked.
 
 **Pull requests from a fork** aren't scanned by the default setup, also not after somebody here pushed to their branch.
 So they aren't merged themselves, unless there is nothing to scan: `CI complete` is red, and its log has the commands
