@@ -200,8 +200,9 @@ Tell your own view as a view.
 
 What helps you there:
 
-- `tclaude usage` and the dashboard show cost and how full an agent's context is.
-  `agent compact` and `agent reincarnate` are there for a full one.
+- `tclaude costs` shows cost, and `tclaude agent context-info` (`--target <agent>` or
+  `--group <g>`) how full a context is. The dashboard shows both. For a full one there
+  are `tclaude agent compact` and `tclaude agent reincarnate`; Codex compacts by itself.
 - `tclaude agent retire` exits with 6 when it did nothing: the agent's worktree has
   unsaved changes, and the answer names them. Have the agent commit what matters, or
   keep the worktree with `--no-delete-worktree`. Use `--discard-changes` only when you
