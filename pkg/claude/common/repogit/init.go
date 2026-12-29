@@ -10,8 +10,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 )
 
-// Init makes an empty repository in an empty folder, whose remote origin has this
-// address. Git writes nowhere else.
+// Init makes an empty repository in a folder with an empty .git, whose remote
+// origin has this address. Git writes nowhere else.
 func Init(ctx context.Context, folder *confine.Folder, address string) error {
 	path, err := folder.RealPath()
 	if err != nil {
@@ -48,14 +48,19 @@ func hasModes(folder *confine.Folder) (bool, error) {
 		return false, err
 	}
 	defer func() { _ = root.Close() }()
-	const name = ".git-modes"
+	const name = ".git/modes"
 	if err := root.WriteFile(name, nil, 0o600); err != nil {
 		return false, err
 	}
-	changed := root.Chmod(name, 0o700)
-	info, err := root.Lstat(name)
+	// Some file systems take the change and keep nothing of it.
+	before, err := root.Lstat(name)
+	if err != nil {
+		return false, err
+	}
+	changed := root.Chmod(name, before.Mode().Perm()^0o100)
+	after, err := root.Lstat(name)
 	if err := errors.Join(err, root.Remove(name)); err != nil {
 		return false, err
 	}
-	return changed == nil && info.Mode()&0o100 != 0, nil
+	return changed == nil && (before.Mode()^after.Mode())&0o100 != 0, nil
 }

@@ -12,9 +12,10 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
-const groupRepositoryCloneTimeout = 10 * time.Minute
+const groupRepositoryCloneTimeout = 20 * time.Minute
 
 var githubRepositoryPattern = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
@@ -116,11 +117,12 @@ func cloneGroupRepository(plan *preparedGroupRepositoryClone) error {
 	if done.NoUpstream != nil {
 		slog.Warn("git: could not set the upstream after a clone", "repo", plan.Destination, "error", done.NoUpstream)
 	}
+	tellOperatorOfGit("the clone of "+plan.Label, gitOutcomeWithoutText(worktree.Added{LeftOut: done.LeftOut, Failed: done.Failed}))
 	err = errors.Join(err, done.NotFetched)
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+	case !done.Begun && errors.Is(ctx.Err(), context.DeadlineExceeded):
 		err = fmt.Errorf("git clone timed out after %s", groupRepositoryCloneTimeout)
 	default:
 		err = fmt.Errorf("git clone failed: %w", err)

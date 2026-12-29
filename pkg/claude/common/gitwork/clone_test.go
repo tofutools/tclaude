@@ -5,9 +5,12 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 func TestClone(t *testing.T) {
@@ -62,4 +65,30 @@ func TestClone_emptyAndFailed(t *testing.T) {
 	_, err = Clone(ctx, empty, there)
 	require.ErrorContains(t, err, "not empty")
 	assert.Equal(t, "mine\n", w.read("there/mine"))
+}
+
+func TestClone_programs(t *testing.T) {
+	w := newWorldWithDB(t)
+	ctx := context.Background()
+	w.write("repo/f", "one\n", 0o644)
+	w.commit()
+	server := w.server()
+	w.write("template/hooks/post-checkout", "#!/bin/sh\necho ran > ran\nexit 3\n", 0o755)
+	w.git("config", "--global", "init.templateDir", filepath.Join(w.root, "template"))
+	done, err := Clone(ctx, server, filepath.Join(w.root, "asks"))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"post-checkout"}, names(done.LeftOut))
+	assert.NoFileExists(t, filepath.Join(w.root, "asks", "ran"))
+
+	// Without asking it's git's own clone, the hook and all.
+	require.NoError(t, db.SetGitProgramsWithoutAsking(true, time.Now()))
+	done, err = Clone(ctx, server, filepath.Join(w.root, "plain"))
+	require.Error(t, err, "the hook's exit is git's")
+	assert.True(t, done.Begun)
+	assert.Equal(t, "one\n", w.read("plain/f"))
+	assert.Equal(t, "ran\n", w.read("plain/ran"))
+	done, err = Clone(ctx, filepath.Join(w.root, "none"), filepath.Join(w.root, "new"))
+	require.Error(t, err)
+	assert.False(t, done.Begun)
+	assert.NoDirExists(t, filepath.Join(w.root, "new"))
 }

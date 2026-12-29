@@ -92,8 +92,8 @@ func defaultPlain(ctx context.Context, root, name string) (string, error) {
 	return defaultOf(said)
 }
 
-func fetchPlain(ctx context.Context, root, name string, prune bool, options ...string) error {
-	args := append([]string{"fetch", "--quiet", "--no-recurse-submodules"}, options...)
+func fetchPlain(ctx context.Context, root, name string, prune bool) error {
+	args := []string{"fetch", "--quiet", "--no-recurse-submodules"}
 	if prune {
 		args = append(args, "--prune")
 	}

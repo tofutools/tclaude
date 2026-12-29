@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 )
 
@@ -68,6 +69,31 @@ func TestCloneGroupRepositoryCreatesMissingParents(t *testing.T) {
 	require.NoError(t, cloneGroupRepository(&preparedGroupRepositoryClone{
 		CloneURL: "git@github.com:acme/repo.git", Destination: destination,
 	}))
+}
+
+func TestCloneGroupRepositoryTellsWhatDidNotRun(t *testing.T) {
+	setupTestDB(t)
+	previous := runGroupRepositoryClone
+	t.Cleanup(func() { runGroupRepositoryClone = previous })
+	done := gitwork.Updated{Begun: true, Fetched: gitwork.Fetched{
+		LeftOut: []gitallow.Note{{ID: "1", Repo: t.TempDir(), Kind: gitallow.Hook, Name: "post-checkout"}},
+		Failed:  []gitwork.ProgramFailed{{Kind: gitallow.Filter, Name: "filter.up.smudge", ExitCode: 3, Output: "private"}},
+	}}
+	runGroupRepositoryClone = func(context.Context, string, string) (gitwork.Updated, error) { return done, nil }
+	plan := &preparedGroupRepositoryClone{Label: "acme/repo", Destination: filepath.Join(t.TempDir(), "repo")}
+	require.NoError(t, cloneGroupRepository(plan))
+	messages, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, db.MaxHumanMessagesPage)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	assert.Contains(t, messages[0].Subject, "acme/repo")
+	assert.Contains(t, messages[0].Body, "post-checkout did not run")
+	assert.Contains(t, messages[0].Body, "filter.up.smudge failed")
+	assert.NotContains(t, messages[0].Body, "private")
+
+	done.NotFetched = errors.New("no large files")
+	err = cloneGroupRepository(plan)
+	assert.ErrorContains(t, err, "no large files")
+	assert.ErrorContains(t, err, plan.Destination)
 }
 
 func TestGroupCloneUsesEditedRepositoryWorkspace(t *testing.T) {

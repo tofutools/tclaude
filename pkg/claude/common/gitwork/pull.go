@@ -69,14 +69,10 @@ func defaultOf(listed string) (branch string, err error) {
 // Fetch gets what is new at a remote, as git fetch does with the repository's
 // own remote.<name>.fetch.
 func Fetch(ctx context.Context, root, name string, prune bool) (Fetched, error) {
-	return fetchWith(ctx, root, name, prune)
-}
-
-func fetchWith(ctx context.Context, root, name string, prune bool, options ...string) (Fetched, error) {
 	if plain() {
-		return Fetched{}, fetchPlain(ctx, root, name, prune, options...)
+		return Fetched{}, fetchPlain(ctx, root, name, prune)
 	}
-	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune, options...) })
+	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune) })
 }
 
 func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool, options ...string) error {
