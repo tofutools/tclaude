@@ -3,6 +3,7 @@ package agentd
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -114,21 +115,36 @@ func cleanDirectoryName(raw string) (string, error) {
 	return name, nil
 }
 
-func selectableDirectory(path string) (os.FileInfo, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
+// openFolder opens a folder to work in it, also one that a link leads to. The
+// slash at the end keeps anything else from being opened: a named pipe would wait.
+func openFolder(path string) (*os.Root, error) {
+	root, err := os.OpenRoot(path + string(filepath.Separator))
+	if errors.Is(err, os.ErrPermission) {
+		return nil, fmt.Errorf("the folder %s can't be read: %w", path, os.ErrPermission)
 	}
-	if info.IsDir() {
-		return info, nil
+	return root, err
+}
+
+// openSelected opens the folder that the directory at path is in: renaming and
+// deleting then name only what is in there. The directory may be a link to one.
+func openSelected(path string) (parent *os.Root, info os.FileInfo, err error) {
+	if parent, err = openFolder(filepath.Dir(path)); err != nil {
+		return nil, nil, err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		target, statErr := os.Stat(path)
-		if statErr == nil && target.IsDir() {
-			return info, nil
+	if info, err = parent.Lstat(filepath.Base(path)); err == nil && !info.IsDir() {
+		err = errors.New("not a directory")
+		if info.Mode()&os.ModeSymlink != 0 {
+			// parent refuses a link that leads out of it, so it isn't asked.
+			var target *os.Root
+			if target, err = openFolder(path); err == nil {
+				err = target.Close()
+			}
 		}
 	}
-	return nil, errors.New("not a directory")
+	if err != nil {
+		return nil, nil, errors.Join(err, parent.Close())
+	}
+	return parent, info, nil
 }
 
 // handleDashboardCreateDirAPI creates one direct child of an existing host
@@ -147,22 +163,18 @@ func handleDashboardCreateDirAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "resolve parent directory: " + err.Error()})
 		return
 	}
-	if info, statErr := os.Stat(parent); statErr != nil || !info.IsDir() {
-		if statErr != nil {
-			err = statErr
-		} else {
-			err = errors.New("not a directory")
-		}
+	root, err := openFolder(parent)
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "open parent directory: " + err.Error()})
 		return
 	}
+	defer func() { _ = root.Close() }()
 	name, err := cleanDirectoryName(body.Name)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: err.Error()})
 		return
 	}
-	path := filepath.Join(parent, name)
-	if err := os.Mkdir(path, 0o755); err != nil {
+	if err := root.Mkdir(name, 0o755); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, os.ErrExist) {
 			status = http.StatusConflict
@@ -172,7 +184,7 @@ func handleDashboardCreateDirAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, status, directoryMutationResp{Error: "create directory: " + err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, directoryMutationResp{Path: path})
+	writeJSON(w, http.StatusOK, directoryMutationResp{Path: filepath.Join(parent, name)})
 }
 
 // handleDashboardRenameDirAPI renames a directory within its existing parent.
@@ -191,15 +203,16 @@ func handleDashboardRenameDirAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "resolve directory: " + err.Error()})
 		return
 	}
-	sourceInfo, err := selectableDirectory(path)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "open directory: " + err.Error()})
-		return
-	}
 	if filepath.Dir(path) == path {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "cannot rename a filesystem root"})
 		return
 	}
+	parent, sourceInfo, err := openSelected(path)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "open directory: " + err.Error()})
+		return
+	}
+	defer func() { _ = parent.Close() }()
 	name, err := cleanDirectoryName(body.Name)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: err.Error()})
@@ -210,7 +223,7 @@ func handleDashboardRenameDirAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, directoryMutationResp{Path: path})
 		return
 	}
-	if destinationInfo, err := os.Lstat(destination); err == nil {
+	if destinationInfo, err := parent.Lstat(name); err == nil {
 		// Case-insensitive filesystems resolve a case-only destination spelling
 		// to the source itself. That is a rename, not a collision.
 		if !os.SameFile(sourceInfo, destinationInfo) {
@@ -221,7 +234,7 @@ func handleDashboardRenameDirAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, directoryMutationResp{Error: "check rename destination: " + err.Error()})
 		return
 	}
-	if err := os.Rename(path, destination); err != nil {
+	if err := parent.Rename(filepath.Base(path), name); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, os.ErrPermission) {
 			status = http.StatusForbidden
@@ -257,16 +270,18 @@ func handleDashboardDeleteDirAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "confirmation must exactly match the directory path"})
 		return
 	}
-	if _, err := selectableDirectory(path); err != nil {
+	parent, _, err := openSelected(path)
+	if err != nil {
 		writeJSON(w, http.StatusBadRequest, directoryMutationResp{Error: "open directory: " + err.Error()})
 		return
 	}
-	if err := os.RemoveAll(path); err != nil {
+	defer func() { _ = parent.Close() }()
+	if err := parent.RemoveAll(filepath.Base(path)); err != nil {
 		status := http.StatusInternalServerError
 		if errors.Is(err, os.ErrPermission) {
 			status = http.StatusForbidden
 		}
-		writeJSON(w, status, directoryMutationResp{Error: "delete directory: " + err.Error()})
+		writeJSON(w, status, directoryMutationResp{Error: "delete directory: " + err.Error() + "; some of what is in it may be deleted already"})
 		return
 	}
 	writeJSON(w, http.StatusOK, directoryMutationResp{Path: path})

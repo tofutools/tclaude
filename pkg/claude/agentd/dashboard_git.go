@@ -583,12 +583,13 @@ func handleDashboardGit(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "repository path required", http.StatusBadRequest)
 			return
 		}
-		canonical, err := canonicalDashboardGitPath(request.Path)
+		canonical, err := canonicalDashboardGitPath(chosenFolder(request.Path))
 		if err != nil {
 			http.Error(w, "repository is unavailable; rescan", http.StatusConflict)
 			return
 		}
-		request.Path = canonical
+		request = dashboardGitRequest{Group: request.Group, Path: canonical, Mode: request.Mode,
+			SwitchDefault: request.SwitchDefault, Discard: request.Discard}
 		setAuditDetail(r, request.Mode+" 1 repository")
 	}
 	started := time.Now()
