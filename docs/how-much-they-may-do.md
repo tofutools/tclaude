@@ -55,7 +55,8 @@ or to all.
 > **“cleo only reviews. Make a sandbox profile for it that sees the webshop's folder, but
 > nothing else in my home folder, and reaches only GitHub and its model.”**
 
-The Steward shows you the profile before it saves it, and asks for the right to do so. By hand:
+The Steward asks you to open the profile editor, and writes a draft into it. You read it and save
+it. By hand:
 **🛡 sandbox profiles…** in the menu of the Groups tab, then **Sandbox profile** in the spawn dialog.
 
 An agent keeps the sandbox that it started with, until it's started anew. The lock **🔒** on its
