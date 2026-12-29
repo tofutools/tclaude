@@ -14,6 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitallow"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 )
 
 func TestPrepareGroupRepositoryCloneNormalizesGitHubForms(t *testing.T) {
@@ -56,17 +58,42 @@ func TestCloneGroupRepositoryCreatesMissingParents(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "one", "two", "repo")
 	previous := runGroupRepositoryClone
 	t.Cleanup(func() { runGroupRepositoryClone = previous })
-	runGroupRepositoryClone = func(_ context.Context, cloneURL, gotDestination string) ([]byte, error) {
+	runGroupRepositoryClone = func(_ context.Context, cloneURL, gotDestination string) (gitwork.Updated, error) {
 		assert.Equal(t, "git@github.com:acme/repo.git", cloneURL)
 		assert.Equal(t, destination, gotDestination)
 		info, err := os.Stat(filepath.Dir(destination))
 		require.NoError(t, err)
 		assert.True(t, info.IsDir())
-		return nil, os.Mkdir(destination, 0o755)
+		return gitwork.Updated{}, os.Mkdir(destination, 0o755)
 	}
 	require.NoError(t, cloneGroupRepository(&preparedGroupRepositoryClone{
 		CloneURL: "git@github.com:acme/repo.git", Destination: destination,
 	}))
+}
+
+func TestCloneGroupRepositoryTellsWhatDidNotRun(t *testing.T) {
+	setupTestDB(t)
+	previous := runGroupRepositoryClone
+	t.Cleanup(func() { runGroupRepositoryClone = previous })
+	done := gitwork.Updated{Begun: true, Fetched: gitwork.Fetched{
+		LeftOut: []gitallow.Note{{ID: "1", Repo: t.TempDir(), Kind: gitallow.Hook, Name: "post-checkout"}},
+		Failed:  []gitwork.ProgramFailed{{Kind: gitallow.Filter, Name: "filter.up.smudge", ExitCode: 3, Output: "private"}},
+	}}
+	runGroupRepositoryClone = func(context.Context, string, string) (gitwork.Updated, error) { return done, nil }
+	plan := &preparedGroupRepositoryClone{Label: "acme/repo", Destination: filepath.Join(t.TempDir(), "repo")}
+	require.NoError(t, cloneGroupRepository(plan))
+	messages, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, db.MaxHumanMessagesPage)
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	assert.Contains(t, messages[0].Subject, "acme/repo")
+	assert.Contains(t, messages[0].Body, "post-checkout did not run")
+	assert.Contains(t, messages[0].Body, "filter.up.smudge failed")
+	assert.NotContains(t, messages[0].Body, "private")
+
+	done.NotFetched = errors.New("no large files")
+	err = cloneGroupRepository(plan)
+	assert.ErrorContains(t, err, "no large files")
+	assert.ErrorContains(t, err, plan.Destination)
 }
 
 func TestGroupCloneUsesEditedRepositoryWorkspace(t *testing.T) {
@@ -78,9 +105,9 @@ func TestGroupCloneUsesEditedRepositoryWorkspace(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "checkout")
 	previous := runGroupRepositoryClone
 	t.Cleanup(func() { runGroupRepositoryClone = previous })
-	runGroupRepositoryClone = func(_ context.Context, _, gotDestination string) ([]byte, error) {
+	runGroupRepositoryClone = func(_ context.Context, _, gotDestination string) (gitwork.Updated, error) {
 		require.Equal(t, destination, gotDestination)
-		return nil, os.Mkdir(gotDestination, 0o755)
+		return gitwork.Updated{}, os.Mkdir(gotDestination, 0o755)
 	}
 	body, err := json.Marshal(map[string]any{
 		"new_name": "copy", "no_clone_members": true,
@@ -106,9 +133,9 @@ func TestDashboardCreateGroupClonesAndAttachesRepository(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "new", "repo")
 	previous := runGroupRepositoryClone
 	t.Cleanup(func() { runGroupRepositoryClone = previous })
-	runGroupRepositoryClone = func(_ context.Context, _, gotDestination string) ([]byte, error) {
+	runGroupRepositoryClone = func(_ context.Context, _, gotDestination string) (gitwork.Updated, error) {
 		require.Equal(t, destination, gotDestination)
-		return nil, os.Mkdir(gotDestination, 0o755)
+		return gitwork.Updated{}, os.Mkdir(gotDestination, 0o755)
 	}
 	body, err := json.Marshal(map[string]any{
 		"name": "repo-team",
@@ -136,8 +163,8 @@ func TestDashboardCreateGroupCloneFailureKeepsGroupUncreated(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "missing-parent", "repo")
 	previous := runGroupRepositoryClone
 	t.Cleanup(func() { runGroupRepositoryClone = previous })
-	runGroupRepositoryClone = func(context.Context, string, string) ([]byte, error) {
-		return []byte("Permission denied (publickey)."), errors.New("exit status 128")
+	runGroupRepositoryClone = func(context.Context, string, string) (gitwork.Updated, error) {
+		return gitwork.Updated{}, errors.New("Permission denied (publickey).")
 	}
 	body, err := json.Marshal(map[string]any{
 		"name": "failed-team",
@@ -164,9 +191,9 @@ func TestDashboardCreateGroupValidatesParentBeforeCloning(t *testing.T) {
 	previous := runGroupRepositoryClone
 	t.Cleanup(func() { runGroupRepositoryClone = previous })
 	cloneCalls := 0
-	runGroupRepositoryClone = func(context.Context, string, string) ([]byte, error) {
+	runGroupRepositoryClone = func(context.Context, string, string) (gitwork.Updated, error) {
 		cloneCalls++
-		return nil, nil
+		return gitwork.Updated{}, nil
 	}
 	body, err := json.Marshal(map[string]any{
 		"name": "orphan-risk", "parent": "missing-parent",
@@ -190,9 +217,9 @@ func TestTemplateInstantiateClonesBeforeCreatingGroup(t *testing.T) {
 	destination := filepath.Join(t.TempDir(), "template", "repo")
 	previous := runGroupRepositoryClone
 	t.Cleanup(func() { runGroupRepositoryClone = previous })
-	runGroupRepositoryClone = func(_ context.Context, _, gotDestination string) ([]byte, error) {
+	runGroupRepositoryClone = func(_ context.Context, _, gotDestination string) (gitwork.Updated, error) {
 		require.Equal(t, destination, gotDestination)
-		return nil, os.Mkdir(gotDestination, 0o755)
+		return gitwork.Updated{}, os.Mkdir(gotDestination, 0o755)
 	}
 	body, err := json.Marshal(map[string]any{
 		"group_name": "template-repo-team",

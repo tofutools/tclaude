@@ -454,7 +454,8 @@ are Open PRs only.
 - **Clone repository** clones from GitHub over SSH or HTTPS, using the daemon's
   own credentials, and makes the checkout the default directory. It creates
   missing parent folders. If a clone fails, the dialog stays open so you can
-  retry. The repository URL can be stored as the group's link.
+  retry. If only some files couldn't be written, the repository stays, and the
+  message says where it is. The repository URL can be stored as the group's link.
 
 The rest is optional: startup context, environment, max members, link.
 

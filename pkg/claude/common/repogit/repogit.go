@@ -124,16 +124,21 @@ func localIn(ctx context.Context, dir string, env []string, input string, args .
 	return out, err
 }
 
-func localAll(ctx context.Context, dir string, env []string, input string, mostSaid int, args ...string) (answer, said string, err error) {
+func localCommand(ctx context.Context, dir string, env []string, args ...string) *exec.Cmd {
 	argv := []string{"--no-pager"}
 	for _, pin := range append(Pins(os.DevNull), "core.sshCommand=false", "core.untrackedCache=false") {
 		argv = append(argv, "-c", pin)
 	}
 	cmd := exec.CommandContext(ctx, "git", append(argv, args...)...)
 	cmd.Dir = dir
-	cmd.Stdin = strings.NewReader(input)
 	cmd.Env = append(append(Env(), noTransport, newerNoFetch, "GIT_OPTIONAL_LOCKS=0"), env...)
 	cmd.WaitDelay = 2 * time.Second
+	return cmd
+}
+
+func localAll(ctx context.Context, dir string, env []string, input string, mostSaid int, args ...string) (answer, said string, err error) {
+	cmd := localCommand(ctx, dir, env, args...)
+	cmd.Stdin = strings.NewReader(input)
 	out, problem := atMost{left: maxOutput}, atMost{left: mostSaid}
 	cmd.Stdout, cmd.Stderr = &out, &problem
 	err = cmd.Run()
