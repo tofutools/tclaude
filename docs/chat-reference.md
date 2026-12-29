@@ -427,7 +427,7 @@ on with something else. Of a mute for good it is told nothing.
 Muting again changes the time. A thread's own mute decides for it: one that is muted for good in a
 channel that is muted until 08:00 keeps its place under **Waiting for you**. After the time of a thread
 that is in a channel muted for good, the message names it once, and then the channel's mute holds for it
-again. Without a mute of its own, of several that cover a channel the one that lasts longest counts.
+again. In a channel that is muted until a later time, it comes back with that channel. Without a mute of its own, of several that cover a channel the one that lasts longest counts.
 
 What is muted on [another machine](chat-machines.md#channels-on-another-machine) stays under **Waiting for you**
 with a mark, or until a time in the folded line. For good, only a question to the operator counts. The other machine isn't

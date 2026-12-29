@@ -233,7 +233,7 @@ func ChatHiddenNew(channelID, reader string, readSeq int64, fit ChatMatches) (n 
 			AND (p.root_id IS NOT NULL OR r.read_at > 0)
 		WHERE p.channel_id = ?2 AND p.seq > ?3 AND p.author <> ?1 AND p.deleted_at IS NULL AND p.source = ''
 		AND p.seq > COALESCE(r.seq, 0) AND COALESCE(r.follows, 0) <> -1 AND NOT `+chatThreadIsDone+`
-		AND (p.root_id IS NULL OR NOT EXISTS (SELECT 1 FROM chat_mutes m WHERE m.channel_id = p.channel_id AND m.root_id = p.root_id))
+		AND NOT EXISTS (SELECT 1 FROM chat_mutes m WHERE m.channel_id = p.channel_id AND m.root_id = COALESCE(p.root_id, p.id))
 		ORDER BY p.seq`, reader, channelID, readSeq)
 	if err != nil || len(fresh) == 0 {
 		return 0, 0, err

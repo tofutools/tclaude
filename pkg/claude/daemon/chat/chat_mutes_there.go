@@ -57,7 +57,7 @@ func chatMuteThereOf(r *http.Request, by chatseam.Caller, channel, thread, machi
 }
 
 // toMute asks the machine which channel or thread it is. When it is silent, an id is enough for a
-// channel, and for a thread that it told the operator of.
+// channel, and for a thread that it told the operator of or that was muted before.
 func (t *chatThere) toMute(r *http.Request, by chatseam.Caller, thread bool) (*db.ChatMuteThere, error) {
 	groups, err := t.groups(r, by, core.PermChatRead)
 	if err != nil {
@@ -102,6 +102,16 @@ func (t *chatThere) toMute(r *http.Request, by chatseam.Caller, thread bool) (*d
 	for _, n := range notices {
 		if thread && n.Peer == t.peer.InstanceID && (n.Thread == t.thing || n.Post == t.thing) {
 			return &db.ChatMuteThere{Peer: n.Peer, Channel: n.Channel, Thread: n.Thread, Address: n.Channel}, nil
+		}
+	}
+	// Or one whose mute is over, to be muted again.
+	over, _, overErr := db.ListChatMutesOver(-1)
+	if overErr != nil {
+		return nil, overErr
+	}
+	for _, m := range over {
+		if thread && m.There.Peer == t.peer.InstanceID && m.There.Thread == t.thing {
+			return &m.There, nil
 		}
 	}
 	return nil, err

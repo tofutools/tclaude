@@ -111,7 +111,7 @@ export function mondayAt8(now = Date.now()) {
 export function timesOf(now = Date.now()) {
   const monday = mondayAt8(now);
   return [
-    { label: 'In 3 hours', at: new Date(now + 3 * 3600_000).toISOString(), when: { for: '3h' } },
+    { label: 'For 3 hours', at: new Date(now + 3 * 3600_000).toISOString(), when: { for: '3h' } },
     { label: 'Tomorrow', at: tomorrowAt8(now), when: { until: tomorrowAt8(now) } },
     ...(monday ? [{ label: 'Monday', at: monday, when: { until: monday } }] : []),
   ];

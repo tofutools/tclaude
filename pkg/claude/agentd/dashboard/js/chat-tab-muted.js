@@ -49,5 +49,8 @@ export const MutedState = ({ text, onFold }) => (onFold
   ? html`<button data-ui-exempt type="button" class="chat-post-mute" title=${`${mutedWhole(text)}. Click: one line`} aria-label=${`${mutedWhole(text)}: make the post one line`} onClick=${onFold}><${BellSign} />${text}</button>`
   : html`<span class="chat-post-mute" title=${mutedWhole(text)}><${BellSign} />${text}</span>`);
 
-// mutedLine is what the line of such a post is headed with (FoldedPost).
-export const mutedLine = (text) => html`<span class="chat-folded-mark chat-folded-muted"><${BellSign} />${text}</span>`;
+// mutedLine is what the line of such a post is headed with (FoldedPost). The phone has no room for "until".
+export const mutedLine = (text) => {
+  const until = text.startsWith('until ') ? 'until ' : '';
+  return html`<span class="chat-folded-mark chat-folded-muted"><${BellSign} /><span>${until && html`<span class="chat-muted-until">${until}</span>`}${text.slice(until.length)}</span></span>`;
+};

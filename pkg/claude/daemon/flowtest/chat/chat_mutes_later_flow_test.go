@@ -141,14 +141,13 @@ func TestChatMuteLater_TheThreadsOwnMuteDecides(t *testing.T) {
 // Scenario: several mutes end while the daemon was off. The operator gets one push and one message
 // for all of them, also for the one in which nothing came.
 func TestChatMuteLater_ComesBackWithOneMessage(t *testing.T) {
-	const main = "ch:alpha/main"
 	h := flowtest.NewChatFlow(t)
 	p := flowtest.NewPushFixtureOn(t, h.F)
 	p.Svc.Subscribe(t, p.Dashboard, "phone")
 	asks, quiet, done, off := h.Say(flowtest.ChatAnn, "a plan"), h.Say(flowtest.ChatAnn, "another"), h.Say(flowtest.ChatAnn, "a third"), h.Say(flowtest.ChatAnn, "a fourth")
 	p.Advance(2 * time.Minute)
 	agentd.DrainPushForTest()
-	before := len(p.Svc.Pushes())
+	p.Svc.Pushes() // of the plans
 	for _, one := range []string{asks.ID, quiet.ID, done.ID, off.ID} {
 		require.Equal(t, http.StatusOK, h.Mute(map[string]any{"thread": one, "for": "3h"}))
 		require.Equal(t, http.StatusOK, h.Mute(map[string]any{"thread": one, "for": "4h"}), "again")
@@ -161,11 +160,11 @@ func TestChatMuteLater_ComesBackWithOneMessage(t *testing.T) {
 
 	p.Advance(2 * time.Minute)
 	agentd.DrainPushForTest()
-	require.Len(t, p.Svc.Pushes(), before)
+	require.Empty(t, p.Svc.Pushes())
 	p.Advance(5 * time.Hour)
 	agentd.DrainPushForTest()
 	agentd.DrainPushForTest()
-	pushes := p.Svc.Pushes()[before:]
+	pushes := p.Svc.Pushes()
 	require.Len(t, pushes, 1)
 	assert.Contains(t, fmt.Sprintf("%+v", pushes[0]), "2 threads that you muted are back")
 	assert.Contains(t, fmt.Sprintf("%+v", pushes[0]), "/chat/waiting")
@@ -215,6 +214,85 @@ func TestChatMuteLater_ShowsAFewOfMany(t *testing.T) {
 	assert.Equal(t, []int{8, 5}, []int{len(all.Back), all.BackMore})
 	require.Equal(t, http.StatusOK, sees(h, map[string]any{"up_to": all.BackLast}))
 	assert.Empty(t, waitingLater(h).Back, "those that were not shown go with it")
+}
+
+// Scenario: a channel is muted until later. The message counts what is new for the operator then:
+// nothing of a private channel that they are not in, of what is done, or of what is still muted.
+func TestChatMuteLater_CountsWhatIsNew(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := flowtest.NewChatFlow(t)
+	h.Private(flowtest.ChatAnn, "hidden")
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"group": "alpha", "for": "3h"}))
+	h.MustPost(flowtest.ChatAnn, "ch:alpha/hidden", "among us")
+	h.MustPost(flowtest.ChatAnn, main, "one")
+	done, good, longer := h.Say(flowtest.ChatAnn, "a plan"), h.Say(flowtest.ChatAnn, "another"), h.Say(flowtest.ChatAnn, "a third")
+	h.Send(flowtest.ChatAnn, map[string]any{"thread": done.ID, "body": "ready"})
+	h.SetDone("", done.ID, true)
+	h.Send(flowtest.ChatAnn, map[string]any{"thread": good.ID, "body": "which?", "ask": "operator"})
+	h.Send(flowtest.ChatAnn, map[string]any{"thread": longer.ID, "body": "and?", "ask": "operator"})
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"thread": good.ID}))
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"thread": longer.ID, "for": "9h"}))
+	require.NoError(t, db.EndChatMutes(time.Now().Add(4*time.Hour)))
+	got := waitingLater(h).Back
+	require.Len(t, got, 1)
+	assert.Equal(t, []int{1, 1}, []int{*got[0].New, got[0].Questions}, "one post, and the question in the thread muted for good")
+}
+
+// Scenario: a thread is muted until later, its channel for longer. It comes back with the channel.
+func TestChatMuteLater_ComesBackWithWhatHidesIt(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := flowtest.NewChatFlow(t)
+	one := h.Send(flowtest.ChatAnn, map[string]any{"channel": main, "body": "which?", "ask": "operator"})
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"thread": one.ID, "for": "1h"}))
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"channel": main, "for": "5h"}))
+	require.NoError(t, db.EndChatMutes(time.Now().Add(2*time.Hour)))
+	assert.Empty(t, waitingLater(h).Back)
+	assert.NotEmpty(t, waitingLater(h).Waiting[0].MutedUntil)
+	require.NoError(t, db.EndChatMutes(time.Now().Add(6*time.Hour)))
+	got := waitingLater(h)
+	require.Len(t, got.Back, 1)
+	assert.Equal(t, []any{"", main, 1}, []any{got.Back[0].Thread, got.Back[0].Channel, got.Back[0].Questions})
+	assert.Empty(t, got.Waiting[0].MutedUntil)
+
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"channel": main}))
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"thread": one.ID, "for": "1h"}))
+	require.NoError(t, db.EndChatMutes(time.Now().Add(2*time.Hour)))
+	got = waitingLater(h)
+	require.Len(t, got.Back, 1, "in a channel muted for good it comes by itself")
+	assert.Equal(t, one.ID, got.Back[0].Thread)
+}
+
+// Scenario: a question comes a moment before the time is over. The message has it, and it makes no
+// push of its own.
+func TestChatMuteLater_OnePushForTheLastMoment(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := flowtest.NewChatFlow(t)
+	p := flowtest.NewPushFixtureOn(t, h.F)
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"group": "alpha", "for": "1h"}))
+	p.Advance(time.Hour - 3*time.Second)
+	h.Send(flowtest.ChatAnn, map[string]any{"channel": main, "body": "which?", "ask": "operator"})
+	p.Advance(time.Minute)
+	agentd.DrainPushForTest()
+	agentd.DrainPushForTest()
+	pushes := p.Svc.Pushes()
+	require.Len(t, pushes, 1)
+	assert.Contains(t, fmt.Sprintf("%+v", pushes[0]), "1 question to you")
+	h.Send(flowtest.ChatAnn, map[string]any{"channel": main, "body": "and?", "ask": "operator"})
+	p.Advance(2 * time.Minute)
+	agentd.DrainPushForTest()
+	assert.Len(t, p.Svc.Pushes(), 1)
+}
+
+// Scenario: questions between agents, in what is muted until later, are not the operator's.
+func TestChatMuteLater_OnlyWhatTheOperatorIsAsked(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := flowtest.NewChatFlow(t)
+	h.Send(flowtest.ChatAnn, map[string]any{"channel": main, "body": "which?", "ask": h.AgentID(flowtest.ChatBob)})
+	require.Equal(t, http.StatusOK, h.Mute(map[string]any{"channel": main, "for": "1h"}))
+	got := waitingLater(h).Waiting
+	require.Len(t, got, 1)
+	assert.Empty(t, got[0].MutedUntil)
 }
 
 // Scenario: an agent asks the operator in what is muted.

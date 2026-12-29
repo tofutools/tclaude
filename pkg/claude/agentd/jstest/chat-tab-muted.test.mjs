@@ -85,8 +85,8 @@ test('the phone shows the same', async (t) => {
 test('the times come first, Monday only when it is not tomorrow', async (t) => {
   const { timesOf } = await (await createPreactHarness(t)).importDashboardModule('js/chat-tab-mute.js');
   const labels = (day) => timesOf(new Date(2026, 11, day, 15).getTime()).map(({ label }) => label);
-  assert.deepEqual(labels(30), ['In 3 hours', 'Tomorrow', 'Monday'], 'a Wednesday');
-  assert.deepEqual(labels(27), ['In 3 hours', 'Tomorrow'], 'a Sunday');
+  assert.deepEqual(labels(30), ['For 3 hours', 'Tomorrow', 'Monday'], 'a Wednesday');
+  assert.deepEqual(labels(27), ['For 3 hours', 'Tomorrow'], 'a Sunday');
   assert.deepEqual(timesOf(new Date(2026, 11, 28, 6).getTime())[2].at, new Date(2027, 0, 4, 8).toISOString(), 'on a Monday the next one');
 });
 

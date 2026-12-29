@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -110,6 +112,18 @@ func (b chatBackThere) of(m db.ChatMuteThere) (ref string, questions int, err er
 		}
 	}
 	return ref, questions, nil
+}
+
+// chatCameMutedThere: n came while something there was muted that is back now, so that the message
+// has it.
+func chatCameMutedThere(n db.ChatNoticeThere, came time.Time) bool {
+	over, _, err := db.ListChatMutesOver(-1)
+	if err != nil {
+		slog.Warn("push: what was muted and is back", "err", err)
+	}
+	return slices.ContainsFunc(over, func(m db.ChatMuteOver) bool {
+		return m.There.Peer != "" && m.Ended.After(came) && m.There.Covers(n.Peer, n.Channel, n.Thread)
+	})
 }
 
 // addChatBack puts the message into what waits for the operator.
@@ -237,6 +251,7 @@ func pushChatBack(over []db.ChatMuteOver) error {
 	} else if questions > 1 {
 		says = append(says, fmt.Sprintf("%d questions to you", questions))
 	}
-	notify.SendChatPost("back", what, strings.Join(says, " · "), "/chat/waiting")
+	// Not one push with those that came back a little earlier.
+	notify.SendChatPost(fmt.Sprintf("back:%d", over[len(over)-1].ID), what, strings.Join(says, " · "), "/chat/waiting")
 	return nil
 }

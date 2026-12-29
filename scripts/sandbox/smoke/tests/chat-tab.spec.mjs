@@ -1944,14 +1944,14 @@ test('a muted channel says until when, a muted group mutes all its channels, and
     await expect(form).toHaveCount(0);
   };
   await open(page, 'webshop');
-  await mute('releases', 'Until tomorrow 08:00');
+  await mute('releases', /^Tomorrow/);
   await expect(bell('releases')).toHaveAttribute('title', /^Muted until tomorrow /);
   await expect(bell('webshop')).toHaveCount(0);
   await channel(page, 'releases').click({ button: 'right' });
   await page.locator('.chat-card').getByText('Unmute', { exact: true }).click();
   await expect(bell('releases')).toHaveCount(0);
 
-  await mute('webshop', 'Until I unmute it', 'All of webshop');
+  await mute('webshop', 'For good', 'All of webshop');
   for (const name of ['webshop', 'releases']) await expect(bell(name)).toHaveAttribute('title', 'Muted with webshop until you unmute it');
   await page.reload();
   await expect(bell('releases')).toHaveCount(1);

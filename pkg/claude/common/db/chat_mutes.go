@@ -42,8 +42,8 @@ const (
 	// chatMuteOf is NULL when the channel c is not muted for ?1, by itself or with its group. Else it
 	// is 1 when that is until a time, and 0 when anything mutes it for good.
 	chatMuteOf = `(SELECT MIN(y.later) FROM muted_groups y WHERE y.channel = c.id OR y.id = c.group_id)`
-	// chatThreadIsMuted: the thread that the post p is an answer in is muted for ?1.
-	chatThreadIsMuted = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = p.channel_id AND q.root_id = p.root_id))`
+	// chatThreadIsMuted: the thread of the post p is muted for ?1.
+	chatThreadIsMuted = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = p.channel_id AND q.root_id = COALESCE(p.root_id, p.id)))`
 )
 
 const chatMuteSelect = `SELECT q.id, COALESCE(q.channel_id, ''), q.root_id, COALESCE(q.group_id, 0), COALESCE(g.name, ''), q.ends_at, q.created_at
@@ -154,15 +154,19 @@ func (l ChatLater) Thread(root string) *ChatMute {
 	return nil
 }
 
-// ChatPostMuted reports whether the operator muted the post's thread, channel or group.
-func ChatPostMuted(p *ChatPost) (muted bool, err error) {
+// ChatPostMuted reports whether the operator muted the post's thread, channel or group, or had when
+// it came: then the message that this is back counts it.
+func ChatPostMuted(p *ChatPost, came time.Time) (muted bool, err error) {
 	d, err := Open()
 	if err != nil {
 		return false, err
 	}
-	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+`
-		SELECT `+chatMuteOf+` IS NOT NULL OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = ?3) FROM chat_channels c WHERE c.id = ?2`,
-		ChatOperator, p.ChannelID, p.Thread()).Scan(&muted)
+	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+`, above(id) AS (
+			SELECT group_id FROM chat_channels WHERE id = ?2 UNION SELECT g.parent_id FROM above a JOIN agent_groups g ON g.id = a.id)
+		SELECT `+chatMuteOf+` IS NOT NULL OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = ?3)
+			OR EXISTS (SELECT 1 FROM chat_mutes_over o WHERE o.ended_at > ?4 AND (o.channel_id = c.id AND o.root_id IN ('', ?3) OR o.group_id IN (SELECT id FROM above)))
+		FROM chat_channels c WHERE c.id = ?2`,
+		ChatOperator, p.ChannelID, p.Thread(), dbTime(came)).Scan(&muted)
 	return muted, err
 }
 

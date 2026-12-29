@@ -1247,7 +1247,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 		Proposal *chatPostJSON `json:"proposal,omitempty"`
 		// Last is the newest answer, when it came after the proposal.
 		Last *chatPostJSON `json:"last,omitempty"`
-		// MutedUntil is for the operator, who muted it until then.
+		// MutedUntil is for the operator, who is asked in what they muted until then.
 		MutedUntil string `json:"muted_until,omitempty"`
 	}
 	list := func(threads []db.ChatThread, whom func(db.ChatThread) string, second func(db.ChatThread) (*db.ChatPost, error)) (out []waiting, more bool, err error) {
@@ -1328,7 +1328,7 @@ func handleChatWaiting(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 					row.Question = &views[1]
 				}
 			}
-			if by.Operator() {
+			if by.Operator() && who == by.ID {
 				row.MutedUntil = core.Rfc3339(later.Until(t.ChannelID, t.RootID))
 			}
 			if len(views) > 2 {

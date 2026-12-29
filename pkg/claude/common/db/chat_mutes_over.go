@@ -36,7 +36,7 @@ func scanChatMuteOver(s rowScanner) (m ChatMuteOver, err error) {
 	return m, err
 }
 
-// ListChatMutesOver returns the newest limit of them, and how many there are.
+// ListChatMutesOver returns the newest limit of them, all for -1, and how many there are.
 func ListChatMutesOver(limit int) (out []ChatMuteOver, total int, err error) {
 	d, err := Open()
 	if err != nil {
@@ -108,32 +108,43 @@ func moveChatMutesOverTx(tx *sql.Tx, now time.Time) (ended int64, err error) {
 		if _, err := tx.Exec(`DELETE FROM chat_mutes_over WHERE id NOT IN (SELECT o.id` + chatMutesOverShown + `)`); err != nil {
 			return 0, err
 		}
+		// Nor what is still hidden, as something around it is muted for longer: it comes back with that.
+		if _, err := tx.Exec(`WITH RECURSIVE `+chatMutedGroups+` DELETE FROM chat_mutes_over AS o WHERE told = 0 AND 1 = CASE WHEN o.peer IS NULL
+			THEN (SELECT MIN(y.later) FROM muted_groups y WHERE y.channel = o.channel_id OR y.id = COALESCE(o.group_id, (SELECT group_id FROM chat_channels WHERE id = o.channel_id)))
+			ELSE (SELECT MIN(q.ends_at IS NOT NULL) FROM chat_mutes_there q WHERE q.peer = o.peer AND (q.channel = '' OR q.channel = o.channel AND q.thread = '')) END`, ChatOperator); err != nil {
+			return 0, err
+		}
 	}
 	return ended, nil
 }
 
-// CameWhileMuted counts what others wrote here while m held, as far as the operator has not read
-// it, and the open questions and proposals there that wait for them.
+// CameWhileMuted counts what others wrote here while m held that is new for the operator now, and
+// the open questions and proposals there that wait for them. Of a channel or a group that is
+// without what they are not in, left, or still have muted.
 func (m ChatMuteOver) CameWhileMuted() (posts, questions int, err error) {
 	d, err := Open()
 	if err != nil {
 		return 0, 0, err
 	}
-	with, of, id := ``, `c.id = ?1`, any(m.Mute.ChannelID)
+	of, id := `c.id = ?2`, any(m.Mute.ChannelID)
 	if m.Mute.GroupID != 0 {
-		with, id = `WITH RECURSIVE within(id) AS (SELECT ?1 UNION SELECT g.id FROM within w JOIN agent_groups g ON g.parent_id = w.id) `, m.Mute.GroupID
-		of = `c.group_id IN (SELECT id FROM within)`
+		of, id = `c.group_id IN (SELECT id FROM within)`, m.Mute.GroupID
 	}
-	// Whoever read the whole channel has not read a muted thread by that (KeepNamed).
-	read := `p.seq > COALESCE((SELECT r.seq FROM chat_read r WHERE r.participant = ?2 AND r.channel_id = c.id AND r.root_id = COALESCE(p.root_id, p.id)), 0)`
-	inPosts, inThreads := ` AND p.seq > COALESCE((SELECT r.seq FROM chat_read r WHERE r.participant = ?2 AND r.channel_id = c.id AND r.root_id = ''), 0)`, ` AND ?4 = ''`
+	inPosts, inThreads := ` AND `+chatMuteOf+` IS NULL AND NOT `+chatThreadIsMuted+` AND NOT `+chatThreadIsDone+`
+			AND c.archived_at IS NULL AND NOT EXISTS (SELECT 1 FROM agent_groups g WHERE g.id = c.group_id AND g.archived_at IS NOT NULL)
+			AND (c.private = 0 OR EXISTS (SELECT 1 FROM chat_members m WHERE m.channel_id = c.id AND m.participant = ?1))
+			AND NOT EXISTS (SELECT 1 FROM chat_read r WHERE r.participant = ?1 AND r.channel_id = c.id AND r.root_id IN ('', COALESCE(p.root_id, p.id)) AND r.follows = -1)
+			AND p.seq > COALESCE((SELECT r.seq FROM chat_read r WHERE r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''), 0)`, ``
 	if m.Mute.RootID != "" {
+		// Whoever read the whole channel has not read a muted thread by that (KeepNamed).
 		inPosts, inThreads = ` AND (p.root_id = ?4 OR p.id = ?4)`, ` AND t.root_id = ?4`
 	}
-	err = d.QueryRow(with+`SELECT (SELECT COUNT(*) FROM chat_channels c CROSS JOIN chat_posts p ON p.channel_id = c.id
-			WHERE `+of+` AND p.created_at >= ?3 AND p.author <> ?2 AND p.deleted_at IS NULL AND p.source = '' AND `+read+inPosts+`),
-		(SELECT COUNT(*) FROM chat_channels c CROSS JOIN chat_threads t ON t.channel_id = c.id
-			WHERE `+of+` AND t.state = 'open' AND (t.waits_for = ?2 OR t.proposed_to = ?2)`+inThreads+`)`,
-		id, ChatOperator, dbTime(m.Since), m.Mute.RootID).Scan(&posts, &questions)
+	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+`, within(id) AS (SELECT ?2 UNION SELECT g.id FROM within w JOIN agent_groups g ON g.parent_id = w.id)
+		SELECT (SELECT COUNT(*) FROM chat_channels c CROSS JOIN chat_posts p ON p.channel_id = c.id
+			WHERE `+of+` AND p.created_at >= ?3 AND p.author <> ?1 AND p.deleted_at IS NULL AND p.source = ''
+			AND p.seq > COALESCE((SELECT r.seq FROM chat_read r WHERE r.participant = ?1 AND r.channel_id = c.id AND r.root_id = COALESCE(p.root_id, p.id)), 0)`+inPosts+`),
+		(SELECT COUNT(*) FROM chat_channels c CROSS JOIN chat_threads t ON t.channel_id = c.id LEFT JOIN agent_groups g ON g.id = c.group_id
+			WHERE `+of+` AND c.archived_at IS NULL AND g.archived_at IS NULL AND t.state = 'open' AND (t.waits_for = ?1 OR t.proposed_to = ?1) AND ?4 = ?4`+chatNotLater+inThreads+`)`,
+		ChatOperator, id, dbTime(m.Since), m.Mute.RootID).Scan(&posts, &questions)
 	return posts, questions, err
 }

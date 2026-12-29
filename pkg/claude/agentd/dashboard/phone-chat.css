@@ -83,6 +83,8 @@
 :root[data-layout="phone"] .phone-chat .chat-post-head > .chat-short { position: relative; z-index: 1; }
 :root[data-layout="phone"] .phone-chat :is(.chat-folded-line, .chat-folded-replies) { min-height: 44px; font-size: 15px; }
 :root[data-layout="phone"] .phone-chat .chat-folded-line { align-items: center; }
+/* What it is about, before who wrote it. */
+:root[data-layout="phone"] .phone-chat .chat-post-mutedline :is(.chat-muted-until, .chat-folded-author) { display: none; }
 /* The text is worth more than the time here; unfolded it is there. */
 :root[data-layout="phone"] .phone-chat .chat-post-folded > .chat-time { display: none; }
 :root[data-layout="phone"] .phone-chat .chat-words-buttons > button { min-height: 44px; padding-inline: 14px; }
