@@ -274,7 +274,7 @@ func DeleteConvByID(convID string) (db.AgentDeletionCounts, error) {
 
 	// 4. Drop the ~/.claude/session-env/<convID> env file written by
 	//    the spawn flow. Best-effort.
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := os.UserHomeDir(); err == nil && plain {
 		envFile := filepath.Join(home, ".claude", "session-env", fullID)
 		_ = os.Remove(envFile)
 	}

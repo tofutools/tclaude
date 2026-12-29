@@ -315,13 +315,20 @@ func TestDeleteConvByID_AnIDThatIsAPathLeadsNowhereElse(t *testing.T) {
 	kept := filepath.Join(other, "kept.jsonl")
 	require.NoError(t, os.WriteFile(kept, []byte("{}"), 0o600))
 
-	for _, id := range []string{"../two", "../two/kept", ".", ".."} {
+	sessionEnv := filepath.Join(os.Getenv("HOME"), ".claude", "session-env")
+	require.NoError(t, os.MkdirAll(sessionEnv, 0o755))
+	beside := filepath.Join(os.Getenv("HOME"), ".claude", "beside")
+	require.NoError(t, os.WriteFile(beside, []byte("x"), 0o600))
+
+	for _, id := range []string{"../two", "../two/kept", "../beside", ".", ".."} {
 		require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: id, ProjectDir: project, FullPath: filepath.Join(project, "gone.jsonl")}))
 		_, err := DeleteConvByID(id)
 		require.NoError(t, err)
 		_, err = DeleteConvByID(id) // now without its row
 		require.NoError(t, err)
 		assert.FileExists(t, kept, id)
+		assert.FileExists(t, beside, id)
+		assert.DirExists(t, sessionEnv, id)
 		assert.DirExists(t, project, id)
 	}
 }
