@@ -21,7 +21,6 @@ import (
 
 const (
 	openCodeServerUsername    = opencodeapi.ServerUsername
-	openCodeStartupTimeout    = 12 * time.Second
 	openCodeHealthAttempts    = 3
 	openCodeHealthRetryDelay  = 250 * time.Millisecond
 	openCodeProcessStopWait   = 2 * time.Second
@@ -102,6 +101,10 @@ var (
 	openCodeProjectorApplyLocks   = map[string]*openCodeProjectorApplyLock{}
 	openCodeProjectorApplyLocksMu sync.Mutex // guards the map, not the per-key tokens
 )
+
+// openCodeStartupTimeout is how long one try to start a server waits for each of
+// its steps; launchOpenCodeServer tries three times. A test shortens it.
+var openCodeStartupTimeout = 12 * time.Second
 
 var errOpenCodeResourceCgroup = errors.New("OpenCode resource cgroup placement failed")
 

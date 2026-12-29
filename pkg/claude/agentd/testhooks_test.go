@@ -105,6 +105,15 @@ func SetOpenCodePromptErrorForTest(err error) func() {
 	return func() { sendOpenCodePromptForSpawn = previous }
 }
 
+// UseRealOpenCodeStartForTest starts the `opencode` on PATH, as in production,
+// where newFlow puts a fixture. Each step of the start waits for perStep.
+func UseRealOpenCodeStartForTest(t *testing.T, perStep time.Duration) {
+	t.Helper()
+	start, timeout := startOpenCodeRuntimeForSpawn, openCodeStartupTimeout
+	startOpenCodeRuntimeForSpawn, openCodeStartupTimeout = startOpenCodeRuntime, perStep
+	t.Cleanup(func() { startOpenCodeRuntimeForSpawn, openCodeStartupTimeout = start, timeout })
+}
+
 // ServeRemoteListenerForTest serves the REAL remote listener (its TLS with
 // HTTP/2, its serve path, its handler) for m on a loopback port, and returns
 // its address. The dashboard sandbox uses it (TCLAUDE_SANDBOX_REMOTE).

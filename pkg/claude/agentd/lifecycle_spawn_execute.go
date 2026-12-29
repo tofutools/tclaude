@@ -1357,7 +1357,8 @@ func prepareManagedServer(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.
 // a fast launch (warm server reuse) returns its real outcome inline; past the
 // grace the caller gets a Pending outcome (empty conv-id) and the continuation
 // finishes on its own — claiming the reservation on success, or deleting it
-// and surfacing the failure to the operator on error.
+// and surfacing the failure to the operator on error. A launch from the capacity
+// queue has no grace: it waits for the outcome.
 //
 // syncProofCleanup is executeSpawn's proof-marker ownership flag: it is
 // cleared the moment the continuation is scheduled, because the continuation
@@ -1503,12 +1504,20 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 		}
 		return r.out, r.fail
 	}
-	timer := time.NewTimer(openCodeAsyncSpawnResponseGrace)
-	defer timer.Stop()
+	// The capacity queue waits for the launch itself, as it does for any other
+	// harness: nobody holds a dialog open for it, and it tells the requester what
+	// came of the spawn. Its entry stays launching meanwhile, so a daemon that
+	// starts after a stop settles it (reconcileSpawnQueue).
+	var grace <-chan time.Time
+	if !p.capacityQueueHead {
+		timer := time.NewTimer(openCodeAsyncSpawnResponseGrace)
+		defer timer.Stop()
+		grace = timer.C
+	}
 	select {
 	case r := <-done:
 		return inline(r)
-	case <-timer.C:
+	case <-grace:
 	}
 	mu.Lock()
 	// Final drain under the lock: a continuation that finished right at the

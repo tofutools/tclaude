@@ -2,10 +2,14 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
+	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -450,6 +454,110 @@ func TestSpawnQueue_UnconfirmedLaunchIsNotRecordedAsRefused(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, db.SpawnQueueLaunched, entry.State, "reason=%q", entry.Reason)
 	assert.Contains(t, entry.Reason, "launch unconfirmed")
+}
+
+// Scenario: an OpenCode agent's server takes longer to start than an answer to the
+// dashboard waits. The queued spawn is launching for as long, so that a restart of the
+// daemon would settle it, and the agent that asked hears what came of it.
+func TestSpawnQueue_OpenCodeIsLaunchedOnceItsServerIsUp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		fails          error
+		state, subject string
+	}{
+		"up":    {nil, db.SpawnQueueLaunched, "[spawn queue] Queued spawn launched"},
+		"fails": {errors.New("no server today"), db.SpawnQueueFailed, "[spawn queue] Queued spawn failed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFlow(t)
+			f.HaveGroup("team")
+			setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1, WhenFull: config.CapacityWhenFullQueue})
+			const requester = "req00000-aaaa-bbbb-cccc-333333333333"
+			haveLineageParent(t, f, "team", requester, "claude", "off", "", "bypassPermissions")
+			first := f.AsHuman().Spawn("team", "first")
+			require.Equal(t, http.StatusOK, first.Code, "%s", first.Raw)
+			queued := queuedResp(t, f.AsAgent(requester).SpawnWith("team", map[string]any{"name": "second", "harness": "opencode", "sandbox": "off"}))
+
+			t.Cleanup(agentd.SetOpenCodeAsyncSpawnResponseGraceForTest(20 * time.Millisecond))
+			release := make(chan struct{})
+			start := sync.OnceFunc(func() { close(release) })
+			t.Cleanup(start)
+			blockedOpenCodeRuntime(t, release, tc.fails)
+			f.MarkOffline(first.TmuxSession)
+			ran := make(chan struct{})
+			go func() { defer close(ran); agentd.RunSpawnQueueForTest() }()
+
+			entry := func() *db.SpawnQueueEntry {
+				e, err := db.GetSpawnQueueEntry(queued.QueueID)
+				require.NoError(t, err)
+				return e
+			}
+			require.Eventually(t, func() bool { return entry().State != db.SpawnQueueQueued }, 10*time.Second, 5*time.Millisecond, "the queue never launched it")
+			assert.Never(t, func() bool { return entry().State != db.SpawnQueueLaunching }, 300*time.Millisecond, 10*time.Millisecond,
+				"its server isn't up yet")
+
+			start()
+			select {
+			case <-ran:
+			case <-time.After(20 * time.Second):
+				require.Fail(t, "the queue's pass did not end")
+			}
+			assert.Equal(t, tc.state, entry().State, "reason=%q", entry().Reason)
+			mails, err := db.ListAgentMessagesForConv(requester, 100)
+			require.NoError(t, err)
+			var told []string
+			for _, m := range mails {
+				if strings.HasPrefix(m.Subject, "[spawn queue]") {
+					told = append(told, m.Subject)
+					if tc.fails != nil {
+						assert.Contains(t, m.Body, tc.fails.Error(), "the reason")
+					}
+				}
+			}
+			assert.Equal(t, []string{tc.subject}, told)
+		})
+	}
+}
+
+// Scenario: an OpenCode server that starts and never answers. Its launch ends by itself,
+// the agent that asked hears why, and the queue goes on to the next spawn.
+func TestSpawnQueue_AnOpenCodeServerThatNeverAnswersDoesNotHoldTheQueue(t *testing.T) {
+	f := newFlow(t)
+	f.HaveGroup("team")
+	setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1, WhenFull: config.CapacityWhenFullQueue})
+	const requester = "req00000-aaaa-bbbb-cccc-444444444444"
+	haveLineageParent(t, f, "team", requester, "claude", "off", "", "bypassPermissions")
+	first := f.AsHuman().Spawn("team", "first")
+	require.Equal(t, http.StatusOK, first.Code, "%s", first.Raw)
+	silent := queuedResp(t, f.AsAgent(requester).SpawnWith("team", map[string]any{"name": "silent", "harness": "opencode", "sandbox": "off"}))
+	next := queuedResp(t, f.AsHuman().SpawnWith("team", map[string]any{"name": "next"}))
+
+	bin := testutil.CanonicalTempDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "opencode"), []byte("#!/bin/sh\ncase \" $* \" in *\" serve \"*) exec sleep 60;; esac\nexit 1\n"), 0o755))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv(session.ResourceDelegationDirEnv, "")
+	t.Setenv("TMUX", "")
+	agentd.UseRealOpenCodeStartForTest(t, 100*time.Millisecond)
+	f.MarkOffline(first.TmuxSession)
+	ran := make(chan struct{})
+	go func() { defer close(ran); agentd.RunSpawnQueueForTest() }()
+	select {
+	case <-ran:
+	case <-time.After(60 * time.Second):
+		require.Fail(t, "the launch did not end by itself")
+	}
+
+	e, err := db.GetSpawnQueueEntry(silent.QueueID)
+	require.NoError(t, err)
+	assert.Equal(t, db.SpawnQueueFailed, e.State, "reason=%q", e.Reason)
+	assert.Contains(t, e.Reason, "did not become healthy")
+	mails, err := db.ListAgentMessagesForConv(requester, 100)
+	require.NoError(t, err)
+	assert.True(t, slices.ContainsFunc(mails, func(m *db.AgentMessage) bool {
+		return m.Subject == "[spawn queue] Queued spawn failed" && strings.Contains(m.Body, "did not become healthy")
+	}), "the one that asked hears the reason")
+	e, err = db.GetSpawnQueueEntry(next.QueueID)
+	require.NoError(t, err)
+	assert.Equal(t, db.SpawnQueueLaunched, e.State, "reason=%q", e.Reason)
 }
 
 // Scenario: the request and the group leave cwd blank, so the spawner falls
