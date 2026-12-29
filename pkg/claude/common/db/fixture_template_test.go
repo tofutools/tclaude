@@ -2,7 +2,6 @@ package db
 
 import (
 	"database/sql"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/testhome"
-	"github.com/tofutools/tclaude/pkg/testpartition"
 )
 
 // Migrated fixture databases are expensive to build: a fresh database at the
@@ -29,10 +27,6 @@ var (
 )
 
 func TestMain(m *testing.M) {
-	if err := testpartition.Apply(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
 	code := testhome.Run(m.Run)
 	if fixtureTemplateDir != "" {
 		_ = os.RemoveAll(fixtureTemplateDir)
