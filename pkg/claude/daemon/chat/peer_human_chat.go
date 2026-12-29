@@ -223,7 +223,7 @@ func peerHumanChatRowOf(peer string, by chatseam.Caller, t db.ChatThread, c *db.
 	}
 	for i := range views {
 		peerHumanChatStrip(&views[i])
-		views[i] = chatShorten(views[i], peerHumanChatLine)
+		views[i] = chatShort(by, views[i], peerHumanChatLine)
 	}
 	row = peerHumanChatRow{chatThreadJSON: chatThreadView(t), Channel: peerHumanChatChannel(c, by), First: views[0],
 		Answerable: need.Machines.HumanChat(peer, core.PermHumanChatAnswer, c)}

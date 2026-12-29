@@ -9,6 +9,7 @@ import { fileIcon, formatAttachmentSize, middleCut } from './attachment-files.js
 import { messageFileSource } from './attachment-source.js';
 import { AttachmentViewer, viewerKind } from './attachment-viewer.js';
 import { isThere, PictureThere, useAskFirst, whyNot } from './chat-tab-files-there.js';
+import { spoilersOf } from './chat-spoiler-text.js';
 import { downloadURL } from './download.js';
 import { FileLink, ownFileLinks } from './message-text.js';
 import { Button } from './ui-components.js';
@@ -74,7 +75,9 @@ export function PostFiles({ post, names = false }) {
 // what the author calls it is in the text, and can be anything. After an edit it is another
 // link, which forgets that the file had changed.
 export function PostLinks({ post }) {
-  const links = ownFileLinks(post.file_links).filter(({ path }, at, all) => all.findIndex((one) => one.path === path) === at);
+  // One that is named in what is covered would give it away.
+  const covered = spoilersOf(post.body);
+  const links = ownFileLinks(post.file_links).filter(({ start }) => !covered.some(({ from, to }) => start >= from && start < to)).filter(({ path }, at, all) => all.findIndex((one) => one.path === path) === at);
   if (!links.length) return null;
   return html`<div class="chat-links">${links.map((link) => html`<div key=${`${post.edited_at || ''} ${link.path}`}><${FileLink} link=${{ ...link, label: '' }} written=${link.filename} /></div>`)}</div>`;
 }

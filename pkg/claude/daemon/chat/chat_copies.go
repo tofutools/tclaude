@@ -503,6 +503,9 @@ func chatCopyHead(p *db.ChatPost) string {
 
 // chatCopyPiece is a stretch of the post's text for a reader who gets no Copied with it.
 func chatCopyPiece(by chatseam.Caller, p *db.ChatPost, piece []db.ChatPiece) []db.ChatPiece {
+	if !by.Agent() {
+		piece = chatUncoveredPiece(p.Body, piece)
+	}
 	if by.Here() {
 		return piece
 	}
@@ -517,4 +520,59 @@ func chatCopyPiece(by chatseam.Caller, p *db.ChatPost, piece []db.ChatPiece) []d
 		return piece
 	}
 	return append([]db.ChatPiece{{Text: chatCopyHead(p) + " "}}, piece...)
+}
+
+// chatUncoveredPiece is the piece of the text without what the text covers. What was found in
+// there is only said to be in a spoiler.
+func chatUncoveredPiece(body string, piece []db.ChatPiece) []db.ChatPiece {
+	covered := agentwire.ChatSpoilers(body)
+	if len(covered) == 0 || len(piece) == 0 {
+		return piece
+	}
+	// The dots at its ends are not the text's.
+	piece = slices.Clone(piece)
+	first, last := &piece[0], &piece[len(piece)-1]
+	before, after := strings.HasPrefix(first.Text, "…"), strings.HasSuffix(last.Text, "…")
+	first.Text = strings.TrimPrefix(first.Text, "…")
+	last.Text = strings.TrimSuffix(last.Text, "…")
+	var all strings.Builder
+	for _, one := range piece {
+		all.WriteString(one.Text)
+	}
+	at := strings.Index(body, all.String())
+	if at < 0 {
+		return []db.ChatPiece{{Text: agentwire.ChatSpoilerWord}}
+	}
+	var out []db.ChatPiece
+	said := -1 // the last one that is named in out
+	for _, one := range piece {
+		from, to := at, at+len(one.Text)
+		at = to
+		for i, s := range covered {
+			if s.To <= from || s.From >= to {
+				continue
+			}
+			if s.From > from {
+				out = append(out, db.ChatPiece{Text: one.Text[:s.From-from], Match: one.Match})
+				one.Text, from = one.Text[s.From-from:], s.From
+			}
+			if said != i {
+				out, said = append(out, db.ChatPiece{Text: s.Shown(), Match: one.Match}), i
+			} else if one.Match {
+				out[len(out)-1].Match = true
+			}
+			cut := min(s.To, to) - from
+			one.Text, from = one.Text[cut:], from+cut
+		}
+		if one.Text != "" {
+			out = append(out, one)
+		}
+	}
+	if before && len(out) > 0 {
+		out[0].Text = "…" + out[0].Text
+	}
+	if after && len(out) > 0 {
+		out[len(out)-1].Text += "…"
+	}
+	return out
 }

@@ -1,6 +1,7 @@
 // mail-labels.js — how the Messages views name a message's parties and
 // preview it. Shared by this node's mail client (mail.js) and the fused
 // Messages view (fused-mail.js), so a message reads the same in both.
+import { withoutSpoilers } from './chat-spoiler-text.js';
 import { shortAgentId } from './helpers.js';
 
 // HUMAN_SENDER labels mail the human/operator sent to an agent. Those rows
@@ -47,7 +48,7 @@ export function allRecipientLabel(m) {
 
 export function msgPreview(m) {
   if (m.subject) return m.subject;
-  const firstNonBlank = (m.body || '').split('\n').find(l => l.trim() !== '');
+  const firstNonBlank = withoutSpoilers(m.body || '').split('\n').find(l => l.trim() !== '');
   return firstNonBlank || '(no subject)';
 }
 
