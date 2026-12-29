@@ -23,7 +23,7 @@ func trustedMachineQueues(t *testing.T, fh *fedHarness) (occupant string) {
 	fh.F.HaveGroup("crew")
 	setFedTrustLevel(t, fh, db.FederationTrustUnrestricted)
 	_, err := config.Update(func(c *config.Config, e error) error {
-		c.Features = &config.FeaturesConfig{Chat: true}
+		c.Features = &config.FeaturesConfig{Chat: new(true)}
 		return e
 	})
 	require.NoError(t, err)

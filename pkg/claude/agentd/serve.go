@@ -735,6 +735,7 @@ func runServe(p *serveParams) error {
 	// the hold (restore_hold.go).
 	startWork := func() error {
 		// Before the first link is up, so that nothing is asked of this machine meanwhile.
+		theChat.Upkeep.Decide()
 		theChat.Upkeep.TellOfLinks()
 		go theChat.Upkeep.RunLinksNotice(cronStop)
 		startFederation()

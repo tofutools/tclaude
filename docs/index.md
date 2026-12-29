@@ -41,7 +41,7 @@ agents, and the daemon, read [Architecture](architecture.md).
 | Get alerted when an agent needs you | [Notifications](notifications.md) |
 | Form agent teams that talk to each other | [Agents and groups](agents-and-groups.md) |
 | Keep a short list of what each group does next | [Task boards](taskboard.md) |
-| Talk with your agents in channels and threads (off by default) | [Chat](chat.md) |
+| Talk with your agents in channels and threads | [Chat](chat.md) |
 | Give yourself and your agents a picture and a status | [Pictures and status](about.md) |
 | Spawn agents and manage their lifecycle | [Spawning and lifecycle](spawning-and-lifecycle.md) |
 | Control what agents may do, and see what they did | [Permissions and audit](permissions-and-audit.md) |
@@ -183,7 +183,7 @@ Optional extras are additive and idempotent:
 | Flag | Adds |
 |---|---|
 | `--install-agent-skills` | Bundled skills (`agent-*`, `human-*`, `process-templates`, `process-runs`, `taskboard`, `present-pr-to-operator`, `reincarnate`, `tclaude-setup`, `tclaude-fleet`) for every coding harness through Claude Code, shared `~/.agents/skills`, and Codex home directories |
-| `--install-chat-skills` | The [chat](chat.md)'s skill (`agent-chat`), for the same places. It does not turn the chat on, and can be installed before. `--install-agent-skills` and `--install-all` include it only while the chat is on, or where it is installed already |
+| `--install-chat-skills` | The [chat](chat.md)'s skill (`agent-chat`), for the same places. It does not turn the chat on, and can be installed before. `--install-agent-skills` and `--install-all` include it too, unless the chat is switched off (`features.chat: false`) and the skill is not installed yet |
 | `--install-proxy-skills` | Skills for the configured [credential proxies](proxies.md) (`proxy-git`, `proxy-linear`, `proxy-awb` and `proxy-http`); not included by `--install-all` |
 | `--install-utility-skills` | Optional utility skills from the repo's `skills/` directory, such as `demo-recording` (record a narrated demo video of a feature built end to end and send it to the operator); not included by `--install-all` |
 | `--install-default-agent-permissions` | Low-risk permission slugs the bundled skills exercise, as agent defaults in `~/.tclaude/data/config.json` |
@@ -409,7 +409,7 @@ in a non-sandboxed terminal. The tutorial
 [Run a team through a lead](learn/team-lead.md) walks through it step by step.
 The reference starts at [Agents and groups](agents-and-groups.md).
 
-The [chat](chat.md) is optional and off by default. Switched on, it gives each
+The [chat](chat.md) is on by default, and optional. It gives each
 group channels and threads where you and your agents ask, answer and decide,
 in the dashboard, on the phone and on the command line.
 

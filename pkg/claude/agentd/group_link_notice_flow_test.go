@@ -44,7 +44,7 @@ func TestGroupLinkNotice_ToldOnce(t *testing.T) {
 	assert.False(t, done, "the chat is off: it waits")
 	assert.Empty(t, told())
 
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	for range 2 {
 		done, err = agentd.TellOfGroupLinksForTest()
 		require.NoError(t, err)

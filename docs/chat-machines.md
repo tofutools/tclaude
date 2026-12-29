@@ -138,7 +138,8 @@ the update, one that was accepted without anybody here, and one that begins to c
 later, such as when its group is unarchived or the chat is switched on. When a machine's agents
 are let in again (`federation agent-views`), its links into groups here open nothing until that is
 told too. A link that was accepted by a standing permission (`groups.link.accept`) carries
-messages only, until you open it. To have a link carry messages only, use its switch in the
+messages only, until you open it. So does every link with another machine that is there, or
+proposed, when the chat [comes on by itself](chat-reference.md#switching-it-on). To have a link carry messages only, use its switch in the
 group's Links, or this, also before it is accepted:
 
 ```bash

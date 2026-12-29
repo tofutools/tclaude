@@ -1248,7 +1248,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
         <${Setting} title="Chat" forId="cfg-feature-chat" k="features.chat" badges=${['refresh']}
           summary=${html`Channels, threads and direct messages for you and the agents, in a <strong>Chat</strong> tab.
             Agents learn it from their skill: install that below.`}
-          more="Off by default. It needs no restart: the tab comes and goes a moment after you save. New agents of a group are told of the chat when they start, and those already running after their next compaction. Turning it off hides the chat and keeps what was written.">
+          more="On by default. It needs no restart: the tab comes and goes a moment after you save. New agents of a group are told of the chat when they start, and those already running after their next compaction. Turning it off hides the chat and keeps what was written.">
           <${Toggle} id="cfg-feature-chat" />
         </${Setting}>
         <${Setting} title=${html`<${ChatSkillTitle} />`} summary=${html`<${ChatSkillStatus} open=${shown === 'chat'} loads=${loads} />`}>

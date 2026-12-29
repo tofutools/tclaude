@@ -364,6 +364,12 @@ const LinkRemoteGroup = "grp_88888888888888888888888888888888"
 // directions, the peer accepting everything, and returns the two edges.
 func OpenTwoWayLink(t *testing.T, fh *FedHarness, group string, body map[string]any) (out, in XlinkRow) {
 	t.Helper()
+	return ProposeTwoWayLink(t, fh, group, body)()
+}
+
+// ProposeTwoWayLink is OpenTwoWayLink up to the other machine's answer, which accept gives.
+func ProposeTwoWayLink(t *testing.T, fh *FedHarness, group string, body map[string]any) (accept func() (out, in XlinkRow)) {
+	t.Helper()
 	f, p := fh.F, fh.Peer
 	SendProposalControl(p, proto.KindCatalog, proto.CatalogPayload{PeerProposals: true, Groups: []proto.CatalogGroup{{ID: LinkRemoteGroup, Name: "counterslop", Caps: []string{proto.CapGroupVisibility, proto.CapGroupLinkAccept}}}})
 	FedEventually(t, "link capable catalog", func() bool {
@@ -386,23 +392,26 @@ func OpenTwoWayLink(t *testing.T, fh *FedHarness, group string, body map[string]
 		require.NoError(t, envs[len(envs)-1].DecodePayload(&proposal))
 		return true
 	})
-	all, applied := []string{}, []string{}
-	for _, item := range proposal.Items {
-		all = append(all, item.ID)
-		if item.Kind == proto.ProposalGroupLink {
-			applied = append(applied, item.ID)
+	return func() (out, in XlinkRow) {
+		t.Helper()
+		all, applied := []string{}, []string{}
+		for _, item := range proposal.Items {
+			all = append(all, item.ID)
+			if item.Kind == proto.ProposalGroupLink {
+				applied = append(applied, item.ID)
+			}
 		}
-	}
-	decision := proto.PeerProposalDecisionPayload{ID: proposal.ID, Revision: 1, RevisionHash: ProposalDigest(t, proposal), Decision: "accept", ItemIDs: all, AppliedIDs: applied}
-	id := SendProposalControl(p, proto.KindPeerProposalDecision, decision)
-	require.Equal(t, proto.AckAccepted, FedAckOf(t, p, id).Status)
-	FedEventually(t, "both directions active", func() bool {
+		decision := proto.PeerProposalDecisionPayload{ID: proposal.ID, Revision: 1, RevisionHash: ProposalDigest(t, proposal), Decision: "accept", ItemIDs: all, AppliedIDs: applied}
+		id := SendProposalControl(p, proto.KindPeerProposalDecision, decision)
+		require.Equal(t, proto.AckAccepted, FedAckOf(t, p, id).Status)
+		FedEventually(t, "both directions active", func() bool {
+			links := GroupXLinks(t, f, group)
+			return links["out"].LocalState == "active" && links["out"].RemoteState == "active" &&
+				links["in"].LocalState == "active" && links["in"].RemoteState == "active"
+		})
 		links := GroupXLinks(t, f, group)
-		return links["out"].LocalState == "active" && links["out"].RemoteState == "active" &&
-			links["in"].LocalState == "active" && links["in"].RemoteState == "active"
-	})
-	links := GroupXLinks(t, f, group)
-	return links["out"], links["in"]
+		return links["out"], links["in"]
+	}
 }
 
 func LinkChannelsOff(t *testing.T, id string) bool {

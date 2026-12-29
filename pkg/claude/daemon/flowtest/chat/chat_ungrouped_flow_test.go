@@ -156,7 +156,7 @@ func TestChatSteward_IsTheRole(t *testing.T) {
 	if cfg.Features == nil {
 		cfg.Features = &config.FeaturesConfig{}
 	}
-	cfg.Features.Chat = true
+	cfg.Features.Chat = new(true)
 	require.NoError(t, config.Save(cfg))
 	h := &flowtest.ChatFlow{T: t, F: s.F}
 	first := s.Summon()

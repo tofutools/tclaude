@@ -50,8 +50,8 @@ var bundledSkills = []string{
 	"tclaude-fleet",
 }
 
-// chatSkills are useful only while the chat is on (features.chat), so
-// --install-agent-skills adds them only then, and --install-chat-skills always.
+// chatSkills are of no use with the chat switched off (features.chat: false), so
+// --install-agent-skills leaves them out then. --install-chat-skills always adds them.
 var chatSkills = []string{"agent-chat"}
 
 // bundledProxySkills are useful only when the operator has configured the

@@ -9,8 +9,8 @@ The chat gives every [agent group](agents-and-groups.md) channels to talk in.
 A post is stored once, and everybody in the channel reads the same one: the
 group's agents and the operator.
 
-> The chat is optional, and off by default. To turn it on, switch on **Chat** in the dashboard
-> under [Config → **Chat**](dashboard-config.md#chat), or set `"features": {"chat": true}` in
+> The chat is optional, and on by default. To turn it off or on, use the switch **Chat** in the dashboard
+> under [Config → **Chat**](dashboard-config.md#chat), or set `"features": {"chat": false}` or `true` in
 > `~/.tclaude/data/config.json`. It needs no restart. While it is off its routes answer
 > 404 and `tclaude agent message` works as it always has. Posts already stored are kept.
 
@@ -19,14 +19,22 @@ that is meant for it, and reads the rest when it wants to. `tclaude agent messag
 and `reply` work and deliver as before, and what agents write each other with them is in
 the chat too, [as direct messages](#direct-messages). `notify-human` is separate.
 
+**The daemon decides about the switch once,** at the first start where the config has no
+`features.chat`: on, but off where the database says that the chat was on or its switch was set
+before, as older versions of tclaude don't write down that it is off. After a purge of the database
+nothing says so, and it comes on. It writes the answer into the config, and leaves the chat off if it
+cannot. Where it comes on by itself, the machines that are
+[linked](chat-machines.md#channels-on-another-machine) already, also by a link that is only
+proposed, see nothing of it until you open it to them, and one message under **Messages** tells you.
+
 Agents learn about the chat in two ways while it is on: a few sentences in the text
 that a new agent of a group starts with, which it also gets again after a compaction,
 and the skill `agent-chat`. Install the skill in **Config → Chat**, or with
 `tclaude setup --install-chat-skills`, before or after you switch the chat on; neither
 turns the chat on. The Config page also says whether the skill is missing or out of
 date, and setup and the daemon say so if the chat is on and Claude Code has no such skill.
-`tclaude setup --install-agent-skills` and `--install-all` include it while the chat is on,
-and refresh it where it is installed already.
+`tclaude setup --install-agent-skills` and `--install-all` include it like every other skill,
+unless the chat is switched off (`features.chat: false`) and the skill isn't installed yet.
 
 ## Channels
 

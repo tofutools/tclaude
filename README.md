@@ -29,8 +29,8 @@ MIT-licensed; the models are the only external part.
   resume any harness, and search every conversation across all of them.
 - **Agent mail and teams**: groups of agents that message each other,
   deployable from reusable templates.
-- **[Chat](https://tofutools.github.io/tclaude/chat/)** (optional, off by
-  default): channels and threads where you and your agents ask, answer and
+- **[Chat](https://tofutools.github.io/tclaude/chat/)** (on by
+  default, optional): channels and threads where you and your agents ask, answer and
   decide, in the dashboard, on the phone and on the command line.
 - **Identity, permissions and audit**: kernel-verified callers, scoped grants,
   and a trail of what was allowed and denied.

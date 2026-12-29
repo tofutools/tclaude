@@ -337,7 +337,7 @@ func seedDocChat(t *testing.T, f *testharness.Flow, fixture string) {
 	if err != nil {
 		t.Fatalf("config: %v", err)
 	}
-	cfg.Features = &config.FeaturesConfig{Taskboard: new(true), Chat: true}
+	cfg.Features = &config.FeaturesConfig{Taskboard: new(true), Chat: new(true)}
 	if err := config.Save(cfg); err != nil {
 		t.Fatalf("config: %v", err)
 	}

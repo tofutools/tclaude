@@ -1219,7 +1219,8 @@ function assembleConfig() {
   // Processes and Triggers graduated: their old flags go on the next save.
   delete feats.processes;
   delete feats.triggers;
-  if ($('#cfg-feature-chat').checked) feats.chat = true; else delete feats.chat;
+  // Off is written too: without the key it is not decided, and the daemon would switch it on.
+  if ($('#cfg-feature-chat').checked) feats.chat = true; else if ('chat' in feats) feats.chat = false;
   if ($('#cfg-feature-groups-route-map').checked) feats.groups_route_map = true; else delete feats.groups_route_map;
   // Collab is always on; a features.collab left by an older build goes.
   delete feats.collab;
