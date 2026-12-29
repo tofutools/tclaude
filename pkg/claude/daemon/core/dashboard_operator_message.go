@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"unicode"
+	"regexp"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/testhome"
@@ -17,16 +17,10 @@ import (
 // /v1/messages/{id}/attachments/{attachment}.
 var OperatorMessageAttachmentsBase = filepath.Join(testhome.AtLoad(config.DataDir), "message-files")
 
+var attachmentToken = regexp.MustCompile(`\A[\p{L}\p{Nd}_-]+\z`)
+
 func ValidAttachmentToken(token string) bool {
-	if token == "" || len(token) > 80 || filepath.Base(token) != token {
-		return false
-	}
-	for _, r := range token {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' && r != '_' {
-			return false
-		}
-	}
-	return true
+	return len(token) <= 80 && attachmentToken.MatchString(token)
 }
 
 func CopyOperatorAttachment(src, dst string) error {

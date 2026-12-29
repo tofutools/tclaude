@@ -530,26 +530,18 @@ func childSandboxGrantsDirWrite(
 
 // requireDirWriteProof gates a dir-granting request behind the write-proof.
 //
-// Returns (mapping, true) when the request may proceed: mapping is
+// Returns (mapping, verified token, true) when the request may proceed: mapping is
 // raw-dir → symlink-resolved dir for a verified proof (the caller MUST
 // substitute these so the spawn is pinned to the verified paths), or nil for
-// an exempt caller (no substitution, no behaviour change).
+// an exempt caller (no substitution, no behaviour change). The token is the
+// daemon-held value of the challenge the request matched, not the request's echo
+// of it ("" for an exempt caller): marker paths are built from this one.
 //
-// Returns (nil, false) after writing the HTTP response itself: a 403
+// Returns (nil, "", false) after writing the HTTP response itself: a 403
 // challenge (code "write_proof_required", with token / filename / dirs for
 // the client to act on), a 403 refusal when the proof file is missing, or a
 // 400/500 on resolution errors.
-func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, token string, rawDirs []string) (map[string]string, bool) {
-	mapping, _, ok := requireDirWriteProofToken(w, r, callerConvID, token, rawDirs)
-	return mapping, ok
-}
-
-// requireDirWriteProofToken is requireDirWriteProof that also returns the
-// verified token: the daemon-held value of the challenge the request matched,
-// not the request's echo of it ("" for an exempt caller). Callers that build
-// marker paths from the token after verification use this one, so those paths
-// visibly carry only daemon-minted data.
-func requireDirWriteProofToken(w http.ResponseWriter, r *http.Request, callerConvID, token string, rawDirs []string) (map[string]string, string, bool) {
+func requireDirWriteProof(w http.ResponseWriter, r *http.Request, callerConvID, token string, rawDirs []string) (map[string]string, string, bool) {
 	exempt, err := dirWriteProofCallerExempt(callerConvID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "dir write-proof: "+err.Error())
@@ -814,7 +806,7 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 			dirs = appendUniqueDirs(dirs, harness.GitWorktreeWriteDirs(repo, repoCommon)...)
 		}
 	}
-	resolved, verifiedToken, proofOK := requireDirWriteProofToken(w, r, caller, token, dirs)
+	resolved, verifiedToken, proofOK := requireDirWriteProof(w, r, caller, token, dirs)
 	if !proofOK {
 		return "", "", "", "", nil, "", false
 	}

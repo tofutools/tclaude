@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -155,8 +154,7 @@ func handleChatSending(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 // stays where it is, for a second try. done is for when it is over.
 func (f *chatPostFiles) toSend(w http.ResponseWriter) (files []chatFileToSend, done func(sent bool), ok bool) {
 	if f.token != "" {
-		// The second check is in the first already, for CodeQL to see.
-		if !core.ValidAttachmentToken(f.token) || strings.Contains(f.token, "..") {
+		if !core.ValidAttachmentToken(f.token) {
 			core.WriteError(w, http.StatusBadRequest, "attachments", "invalid attachment token")
 			return nil, nil, false
 		}
@@ -222,8 +220,7 @@ func sendChatFilesThere(w http.ResponseWriter, r *http.Request, by chatseam.Call
 	answer := func(out map[string]any) {
 		core.WriteJSON(w, http.StatusOK, out)
 	}
-	// The last check is in the one before already, for CodeQL to see.
-	if files.token != "" && core.ValidAttachmentToken(files.token) && !strings.Contains(files.token, "..") {
+	if core.ValidAttachmentToken(files.token) {
 		// The upload went with the post, whose answer may not have come through.
 		if _, err := os.Lstat(filepath.Join(core.SpawnAttachmentsBaseDir(), files.token)); err != nil {
 			if out := arrivedChatSending(by, body.Key); out != nil {

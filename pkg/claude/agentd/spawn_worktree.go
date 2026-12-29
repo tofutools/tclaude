@@ -328,12 +328,12 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		dirs := []string{root}
-		resolved, proofOK := requireDirWriteProof(w, r, caller, body.WriteProofToken, dirs)
+		resolved, verifiedToken, proofOK := requireDirWriteProof(w, r, caller, body.WriteProofToken, dirs)
 		if !proofOK || !borrowShown(w, resolved != nil, borrow) {
 			return
 		}
 		if resolved != nil {
-			proofToken = strings.TrimSpace(body.WriteProofToken)
+			proofToken = verifiedToken
 			if v := resolved[root]; v != "" {
 				root = v
 			}

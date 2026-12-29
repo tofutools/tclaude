@@ -116,3 +116,19 @@ func TestAttachmentReconcilePreservesFreshUnreferencedCopy(t *testing.T) {
 	_, err = os.Stat(stale)
 	assert.ErrorIs(t, err, os.ErrNotExist, "aged crash orphan should be removed")
 }
+
+func TestDropOperatorAttachmentBatch_OnlyABatchOfItsOwn(t *testing.T) {
+	isolateSpawnAttachmentsBase(t)
+	base := spawnAttachmentsBaseDir()
+	batch, other := filepath.Join(base, "batch-1"), filepath.Join(base, "batch-2")
+	require.NoError(t, os.MkdirAll(batch, 0o700))
+	require.NoError(t, os.MkdirAll(other, 0o700))
+	for _, token := range []string{"", ".", "..", "batch-1/../batch-2", "../" + filepath.Base(base)} {
+		dropOperatorAttachmentBatch(token)
+		assert.DirExists(t, batch, "%q", token)
+		assert.DirExists(t, other, "%q", token)
+	}
+	dropOperatorAttachmentBatch("batch-1")
+	assert.NoDirExists(t, batch)
+	assert.DirExists(t, other)
+}
