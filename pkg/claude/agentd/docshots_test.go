@@ -186,6 +186,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	} else {
 		seedLearnTeam(t, f)
 	}
+	enableDocFeatures(t) // after the teams, which write a config of their own
 	switch fixture {
 	case "steward":
 		seedDocSteward(t, f)
@@ -216,6 +217,20 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	_ = fetchDashSnapshot(t, mux)
 	restorePopup()
 	return mux, page
+}
+
+// enableDocFeatures switches on what a new installation has on, so that every picture shows
+// the same tabs as the reader's own dashboard.
+func enableDocFeatures(t *testing.T) {
+	t.Helper()
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	cfg.Features = &config.FeaturesConfig{Taskboard: new(true), Chat: new(true)}
+	if err := config.Save(cfg); err != nil {
+		t.Fatalf("config: %v", err)
+	}
 }
 
 // serveDocFixture serves mux on ln (nil: a random loopback port), writes the
@@ -323,7 +338,7 @@ func seedDocFleet(t *testing.T, f *testharness.Flow) {
 	seedDocProcess(t, f)
 }
 
-// seedDocChat switches the chat on and has the team talk in it, as the sandbox does. In
+// seedDocChat has the team talk in the chat, as the sandbox does. In
 // "chat" all is calm; in "chat-asks" two questions wait for the operator, and in "chat-stuck" an
 // agent is stuck in its terminal too.
 func seedDocChat(t *testing.T, f *testharness.Flow, fixture string) {
@@ -341,14 +356,6 @@ func seedDocChat(t *testing.T, f *testharness.Flow, fixture string) {
 		if err := db.SaveSession(row); err != nil {
 			t.Fatalf("payments-fix: %v", err)
 		}
-	}
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatalf("config: %v", err)
-	}
-	cfg.Features = &config.FeaturesConfig{Taskboard: new(true), Chat: new(true)}
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("config: %v", err)
 	}
 	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
 	seedSandboxDrawingBoards(s) // the board's tasks have some
@@ -897,14 +904,6 @@ func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 // hello, and alice come back with two pull requests and a question.
 func seedLearnChat(t *testing.T, f *testharness.Flow) {
 	t.Helper()
-	cfg, err := config.Load()
-	if err != nil {
-		t.Fatalf("config: %v", err)
-	}
-	cfg.Features = &config.FeaturesConfig{Chat: new(true)}
-	if err := config.Save(cfg); err != nil {
-		t.Fatalf("config: %v", err)
-	}
 	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
 	var asked struct {
 		ID string `json:"id"`
