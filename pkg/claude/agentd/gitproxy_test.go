@@ -530,3 +530,18 @@ func TestResolvedGitProxy_Defaults(t *testing.T) {
 	require.NotNil(t, off.ResolvedGitProxy().ProtectedRefs)
 	assert.Empty(t, *off.ResolvedGitProxy().ProtectedRefs)
 }
+
+// An address that git, ssh or curl could read in another way isn't a remote.
+func TestParseRemoteURL_OneReading(t *testing.T) {
+	for _, address := range []string{
+		"~/x@github.com:some/repo", "~x@github.com:some/repo", "x/y@github.com:some/repo", "./x@github.com:some/repo",
+		"[localhost]@github.com:some/repo", "x@[localhost]@github.com:some/repo", "a@localhost@github.com:some/repo", "-oX@github.com:some/repo",
+		"ssh://localhost%2Fx@github.com/some/repo", "ssh://x%40%5Blocalhost%5D@github.com/some/repo", "ssh://a%3Ab@github.com/some/repo",
+		"ssh://a@localhost@github.com/some/repo", "ssh://-oX@github.com/some/repo", "ssh://github.com/some/repo?/../../other/repo",
+		"ssh://git@github.com/some/repo%3F/../x", "https://a@localhost@github.com/some/repo", "https://localhost%2Fx@github.com/some/repo",
+		`https://localhost\@github.com/some/repo`, `https://github.com/some\repo/x`, "https://github.com/some/%2e%2e/x/y",
+	} {
+		_, err := parseRemoteURLFor(address, config.GitProxyConfig{})
+		assert.Error(t, err, address)
+	}
+}
