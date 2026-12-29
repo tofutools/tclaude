@@ -41,10 +41,12 @@ func waveStepsPinGroup(t *testing.T) *db.AgentGroup {
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
 	db.ResetForTest()
-	t.Cleanup(db.ResetForTest)
+	cleanupAgentdTestDB(t)
 	previous := Spawn
 	Spawn = noSpawnExpected{t}
 	t.Cleanup(func() { Spawn = previous })
+	// Runs first: what still writes in this home is done before it goes.
+	t.Cleanup(WaitForBackgroundForTest)
 	groupID, err := db.CreateAgentGroup("crew", "")
 	require.NoError(t, err)
 	g, err := db.GetAgentGroupByID(groupID)

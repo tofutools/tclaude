@@ -9,6 +9,9 @@ import (
 	"strings"
 )
 
+// maxPath bounds a file of git's that holds one path.
+const maxPath = 64 << 10
+
 // Find is the common git directory, without links, of the repository whose work
 // tree root or git directory dir is. It's asked of the files and not of git,
 // which believes what a .git says, and looks further up where there is none:
@@ -52,10 +55,10 @@ func findElsewhere(ctx context.Context, root string) (string, error) {
 			return "", err
 		}
 	}
-	commonDir, err := os.ReadFile(filepath.Join(gitDir, "commondir"))
+	commonDir, err := readPlain(filepath.Join(gitDir, "commondir"), maxPath, 0)
 	if err == nil {
 		common := canonical(below(gitDir, strings.TrimRight(string(commonDir), "\r\n")))
-		registered, err := os.ReadFile(filepath.Join(gitDir, "gitdir"))
+		registered, err := readPlain(filepath.Join(gitDir, "gitdir"), maxPath, 0)
 		_, more := os.Lstat(filepath.Join(common, "commondir"))
 		if err == nil && errors.Is(more, os.ErrNotExist) && isGitFolder(common) && NamesGitDir(root, gitDir) &&
 			canonical(filepath.Join(common, "worktrees", filepath.Base(gitDir))) == gitDir &&
@@ -94,7 +97,7 @@ func shellQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\'
 
 // namedGitDir is what the .git file of the work tree root names, without links.
 func namedGitDir(root string) (string, error) {
-	content, err := os.ReadFile(filepath.Join(root, ".git"))
+	content, err := readPlain(filepath.Join(root, ".git"), maxPath, 0)
 	if err != nil {
 		return "", err
 	}

@@ -352,11 +352,10 @@ func Head(ctx context.Context, d Definition) (string, error) {
 	return ref, nil
 }
 
-// OriginHint reads local metadata only. Credentials and unsupported URLs are
+// OriginHint is raw, the address of a repository's remote. Credentials and unsupported URLs are
 // discarded rather than embedded in a transferable agent bundle.
-func OriginHint(ctx context.Context, cwd string) string {
-	raw, err := git(ctx, cwd, "config", "--get", "remote.origin.url")
-	if err != nil || len(raw) > 4096 || ValidateURL(raw) != nil {
+func OriginHint(raw string) string {
+	if raw == "" || len(raw) > 4096 || ValidateURL(raw) != nil {
 		return ""
 	}
 	if strings.Contains(raw, "://") {
