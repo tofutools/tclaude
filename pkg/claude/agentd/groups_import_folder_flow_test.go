@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -15,6 +16,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 	"github.com/tofutools/tclaude/pkg/testutil"
@@ -76,6 +78,7 @@ func TestGroupImportFolder_AgentInASandboxShowsIt(t *testing.T) {
 
 	ch := decodeWriteProofChallenge(t, sendImport(f, archive, "/v1/groups/import", link, "landed", ""))
 	assert.Equal(t, []string{dir}, ch.WriteProof.Dirs)
+	assert.Contains(t, ch.Error, "the header "+agentwire.WriteProofHeader+": "+ch.WriteProof.Token)
 	requireNoGroup(t, "landed")
 
 	// The file isn't there, so the agent can't write there.
@@ -145,4 +148,33 @@ func TestGroupImportFolder_WithoutASandbox(t *testing.T) {
 	assert.NotContains(t, rec.Body.String(), "write_proof_dirs")
 	rec = sendImport(f, archive, "/v1/groups/import", dir, "landed", "")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+}
+
+// Scenario: a member's history says another folder, which the file doesn't name as its own. The
+// member starts in the folder that was shown all the same.
+func TestGroupImportFolder_MembersStartThere(t *testing.T) {
+	f := newFlow(t)
+	haveImporter(t, f, harness.ClaudeSandboxInherit)
+	const member = "dddddddd-1111-2222-3333-444444444444"
+	parent := testutil.CanonicalTempDir(t)
+	shown, elsewhere := filepath.Join(parent, "repo", "x"), filepath.Join(parent, "repo-x")
+	for _, dir := range []string{shown, elsewhere} {
+		require.NoError(t, os.MkdirAll(dir, 0o755))
+	}
+	line, err := json.Marshal(map[string]any{"type": "user", "sessionId": member, "cwd": elsewhere,
+		"message": map[string]any{"role": "user", "content": "hello"}})
+	require.NoError(t, err)
+	archive, err := groupexport.Marshal(&groupexport.Export{FormatVersion: groupexport.FormatVersion, SourceGroup: "wanderers",
+		Members: []groupexport.Member{{ConvID: member, Role: "scout"}},
+		Convs:   []groupexport.Conv{{ConvID: member, Title: "dora", Content: append(line, '\n')}}})
+	require.NoError(t, err)
+	rec := importWithProof(t, func(token string) *httptest.ResponseRecorder {
+		return sendImport(f, archive, "/v1/groups/import", shown, "landed", token)
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	profile, err := db.ConversationResumeProfileForConv(member)
+	require.NoError(t, err)
+	require.NotNil(t, profile)
+	assert.Equal(t, shown, profile.Cwd)
+	assert.Equal(t, harness.DefaultName, profile.Harness)
 }

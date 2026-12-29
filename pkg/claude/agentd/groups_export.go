@@ -1041,6 +1041,12 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 			return nil, http.StatusInternalServerError, err
 		}
 	}
+	// The history says where it was written, and a member resumes there. After a proof it's the
+	// folder that was shown.
+	resumeIn := ""
+	if proof != nil {
+		resumeIn = targetCwd
+	}
 	installed := map[string]bool{}
 	var uninstall []func()
 	defer func() {
@@ -1238,7 +1244,7 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		ConvRemap:                   convRemap,
 		ClaimedConversationPaths:    claimedConversationPaths,
 		InstalledConversations:      installed,
-		MemberPostures:              memberPostures(landings, exp, convRemap),
+		MemberPostures:              memberPostures(landings, exp, convRemap, resumeIn),
 		ByConv:                      caller,
 		CanonicalizePermissionScope: canonicalImportedPermissionScopeForSlug,
 	})

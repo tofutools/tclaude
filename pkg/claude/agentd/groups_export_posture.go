@@ -312,8 +312,9 @@ func installPrivateOpenCodeLanding(l *groupMemberLanding, cwd string) (string, f
 	}, nil
 }
 
-// memberPostures is what the import transaction records for each member.
-func memberPostures(ls []*groupMemberLanding, exp *groupexport.Export, convRemap map[string]string) map[string]db.GroupImportMemberPosture {
+// memberPostures is what the import transaction records for each member. Those with a history start in
+// resumeIn, if given.
+func memberPostures(ls []*groupMemberLanding, exp *groupexport.Export, convRemap map[string]string, resumeIn string) map[string]db.GroupImportMemberPosture {
 	out := make(map[string]db.GroupImportMemberPosture, len(ls))
 	for i, l := range ls {
 		relaunch := baselineRelaunchProfile(l.Harness)
@@ -321,9 +322,11 @@ func memberPostures(ls []*groupMemberLanding, exp *groupexport.Export, convRemap
 		relaunch.SandboxImplementation = &implementation
 		relaunch.HarnessBuiltinMode = &mode
 		relaunch.HarnessBuiltinModeSource = &source
-		out[convRemap[exp.Convs[i].ConvID]] = db.GroupImportMemberPosture{
-			AgentID: l.Posture.privateAgentID, Relaunch: relaunch, Sandbox: l.Posture.snapshot,
+		posture := db.GroupImportMemberPosture{AgentID: l.Posture.privateAgentID, Relaunch: relaunch, Sandbox: l.Posture.snapshot}
+		if !exp.Convs[i].Missing {
+			posture.ResumeIn, posture.Harness = resumeIn, harnessOrDefault(l.Harness)
 		}
+		out[convRemap[exp.Convs[i].ConvID]] = posture
 	}
 	return out
 }

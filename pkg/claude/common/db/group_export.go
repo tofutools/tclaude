@@ -639,6 +639,11 @@ type GroupImportMemberPosture struct {
 	// Sandbox gets the new group as its resolution group here, because the
 	// group does not exist until this transaction creates it.
 	Sandbox sandboxpolicy.Snapshot
+	// ResumeIn, when set, is the folder in which the conversation starts here, whatever its
+	// history says.
+	ResumeIn string
+	// Harness goes with ResumeIn.
+	Harness string
 }
 
 // GroupImportResult summarises a completed import.
@@ -882,6 +887,14 @@ func (c *importCtx) run() error {
 // memberPostures records each member's launch posture on its actor.
 func (c *importCtx) memberPostures() error {
 	for conv, posture := range c.plan.MemberPostures {
+		if posture.ResumeIn != "" {
+			relaunch := posture.Relaunch
+			if err := setConversationResumeProfile(c.tx, conv, ConversationResumeProfile{
+				Version: RelaunchProfileVersion, Harness: posture.Harness, Cwd: posture.ResumeIn, FallbackRelaunch: &relaunch,
+			}); err != nil {
+				return fmt.Errorf("import: record where a member starts: %w", err)
+			}
+		}
 		agentID, err := agentIDForConvTx(c.tx, conv)
 		if err != nil {
 			return fmt.Errorf("import: member posture actor: %w", err)

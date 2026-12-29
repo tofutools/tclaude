@@ -252,8 +252,8 @@ func operatorApprovedRequest(r *http.Request, convID string) bool {
 // a proof. It takes the approval, see requestApprovals, and leaves the token: the
 // proof gate later consumes and validates that and the files.
 func hasWriteProofApprovalContinuation(r *http.Request, convID, perm, authTarget string) bool {
-	if proofComesInHeader(r) && r.Header.Get(agentwire.WriteProofHeader) == "" {
-		return false // not worth reading the whole file for
+	if proofComesInHeader(r) && !approvalsWait(r.Header.Get(agentwire.WriteProofHeader), convID) {
+		return false // before the whole file is read
 	}
 	continuation, token, ok := writeProofContinuationForRequest(r, perm, authTarget)
 	if !ok {
@@ -344,6 +344,14 @@ func writeProofContinuationForRequest(r *http.Request, perm, authTarget string) 
 // is in agentwire.WriteProofHeader.
 func proofComesInHeader(r *http.Request) bool {
 	return r != nil && r.Method == http.MethodPost && r.URL.Path == "/v1/groups/import"
+}
+
+// approvalsWait: the question with this token is convID's and has approvals of the operator's.
+func approvalsWait(token, convID string) bool {
+	dirWriteChallengeMu.Lock()
+	defer dirWriteChallengeMu.Unlock()
+	challenge, ok := dirWriteChallenges[strings.TrimSpace(token)]
+	return ok && challenge.convID == convID && time.Now().Before(challenge.expires) && len(challenge.approvals.list) > 0
 }
 
 // uploadContinuation is writeProofContinuationForRequest for such a request. What comes after it
@@ -881,14 +889,18 @@ func writeDirWriteProofChallenge(w http.ResponseWriter, r *http.Request, convID 
 	}
 	dirs = callerDirs
 	filename := dirWriteProofFilePrefix + token
+	with := fmt.Sprintf("write_proof_token=%q", token)
+	if proofComesInHeader(r) {
+		with = fmt.Sprintf("the header %s: %s", agentwire.WriteProofHeader, token)
+	}
 	if len(dirs) == 0 {
 		writeJSON(w, http.StatusForbidden, map[string]any{
 			"code": dirWriteProofCode,
 			"error": fmt.Sprintf(
 				"write-permission proof required: every directory this request launches into was "+
 					"created by tclaude for you, so there is nothing to write; retry the same request "+
-					"with write_proof_token=%q. The token is single-use and expires in %s.",
-				token, dirWriteProofTTL),
+					"with %s. The token is single-use and expires in %s.",
+				with, dirWriteProofTTL),
 			"write_proof": map[string]any{
 				"token":    token,
 				"filename": filename,
@@ -904,8 +916,8 @@ func writeDirWriteProofChallenge(w http.ResponseWriter, r *http.Request, convID 
 				"under [%s], and the caller has not proven it can write there itself. Create an "+
 				"empty file named %q in each of those directories (you must create it yourself, "+
 				"from inside your own sandbox), then retry the same request with "+
-				"write_proof_token=%q. The token is single-use and expires in %s.",
-			strings.Join(dirs, ", "), filename, token, dirWriteProofTTL),
+				"%s. The token is single-use and expires in %s.",
+			strings.Join(dirs, ", "), filename, with, dirWriteProofTTL),
 		"write_proof": map[string]any{
 			"token":    token,
 			"filename": filename,
