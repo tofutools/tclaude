@@ -40,6 +40,18 @@ jobs:
           shard: agentd
           race: ${{ vars.RUN_RACE }}
 
+      # Beside the installs below, which mostly wait for the network. The two
+      # test programs are compiled once and run by each step that needs them.
+      - name: Start compiling tclaude and the smoke tests
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/smoke-tests"
+          scripts/ci/background-step.sh start compile bash -euxc '
+            go build -o "$RUNNER_TEMP/tclaude-sandbox-v2" .
+            go test -c -o "$RUNNER_TEMP/smoke-tests/session.test" ./pkg/claude/session
+            go test -c -o "$RUNNER_TEMP/smoke-tests/agentd.test" ./pkg/claude/agentd
+          '
+
       - name: Set up Node for OpenCode smoke
         uses: actions/setup-node@v7
         with:
@@ -67,7 +79,7 @@ jobs:
         run: |
           source "$GITHUB_WORKSPACE/scripts/lib/smoke/common.sh"
           if declare -F smoke::apt_update >/dev/null 2>&1; then
-            smoke::apt_update bubblewrap iproute2 nftables passt ripgrep socat
+            smoke::apt_update bubblewrap iproute2 nftables passt ripgrep socat tmux
           else
             echo "::warning title=Missing smoke helper::smoke::apt_update was not found after sourcing common.sh. This checkout may predate the helper; rebase onto main is the likely fix. Falling back to plain apt-get update without Microsoft-source isolation."
             if ! sudo apt-get update; then
@@ -79,7 +91,7 @@ jobs:
           # embedded sandbox runtime discovers rg and socat at runtime; keep
           # both explicit so a runner-image change cannot turn a real-engine
           # smoke into an accidental dependency check.
-          sudo apt-get install --yes bubblewrap iproute2 nftables passt ripgrep socat
+          sudo apt-get install --yes bubblewrap iproute2 nftables passt ripgrep socat tmux
           # Ubuntu's packaged pasta predates the synthetic host-loopback
           # controls required by the filtered gateway. Build a reproducible
           # smoke prerequisite from the exact upstream release exercised here.
@@ -237,8 +249,9 @@ jobs:
             exit 1
           fi
 
-      - name: Build tclaude for authenticated smoke
-        run: go build -o "$RUNNER_TEMP/tclaude-sandbox-v2" .
+      # Before the first test: some of them measure times.
+      - name: Wait for tclaude and the smoke tests
+        run: scripts/ci/background-step.sh wait compile
 
       - name: Run bubblewrap platform assumptions
         env:
@@ -300,13 +313,29 @@ jobs:
             exit 1
           fi
 
+      # Ubuntu 24.04's tmux 3.4 prints some values unlike all newer ones.
+      - name: Run the tmux tests with Ubuntu 24.04's tmux
+        if: matrix.os == 'ubuntu-24.04'
+        shell: bash
+        run: |
+          tmux -V
+          go test ./pkg/claude/common -run 'Tmux|PaneCwd' -count=1 -v -timeout=120s | tee "$RUNNER_TEMP/tmux.log"
+          for name in TestTmuxRouteMatchesExec TestLivePaneCwdOfAFolderWithADollar; do
+            if ! grep -q "^--- PASS: $name " "$RUNNER_TEMP/tmux.log"; then
+              echo "::error::$name did not report an explicit pass"
+              exit 1
+            fi
+          done
+
       - name: Run sandbox v2 bubblewrap smoke
         env:
           TCLAUDE_SANDBOX_V2_SMOKE: "1"
           TCLAUDE_SANDBOX_V2_TCLAUDE_BINARY: ${{ runner.temp }}/tclaude-sandbox-v2
         run: |
           smoke_log="$RUNNER_TEMP/tclaude-layer-bubblewrap-smoke.log"
-          go test ./pkg/claude/session -run '^(TestTclaudeLayerHostSmoke|TestTclaudeLayerTerminalInterruptSmoke|TestTclaudeLayerShellInterruptSmoke)$' -count=1 -v -timeout=180s |
+          (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
+            -test.run '^(TestTclaudeLayerHostSmoke|TestTclaudeLayerTerminalInterruptSmoke|TestTclaudeLayerShellInterruptSmoke)$' \
+            -test.count=1 -test.v -test.timeout=180s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestTclaudeLayerHostSmoke ' "$smoke_log"; then
             {
@@ -348,6 +377,17 @@ jobs:
             echo "::error::TestTclaudeLayerShellInterruptSmoke did not report an explicit pass"
             exit 1
           fi
+
+      # Beside the gateway smoke: it needs no network of its own, and nearly all
+      # of its time is Codex's retries until it gives up.
+      - name: Start pinned filtered model endpoint evidence
+        env:
+          TCLAUDE_FILTERED_MODEL_ENDPOINT_SMOKE: "1"
+        run: >-
+          scripts/ci/background-step.sh start model-endpoints
+          env -C pkg/claude/session "$RUNNER_TEMP/smoke-tests/session.test"
+          -test.run '^TestPinnedFilteredModelEndpointEvidence$'
+          -test.count=1 -test.v -test.timeout=180s
 
       - name: Run filtered-network gateway smoke
         shell: bash
@@ -498,9 +538,9 @@ jobs:
           done
 
           smoke_log="$RUNNER_TEMP/tclaude-filtered-network-smoke.log"
-          go test ./pkg/claude/session \
-            -run '^(TestTclaudeLayerFilteredNetwork(DNS)?(Deny)?Smoke|TestCopilotTclaudeLayerNetworkSmoke|TestPiTclaudeLayerSmoke)$' \
-            -count=1 -v -timeout=180s |
+          (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
+            -test.run '^(TestTclaudeLayerFilteredNetwork(DNS)?(Deny)?Smoke|TestCopilotTclaudeLayerNetworkSmoke|TestPiTclaudeLayerSmoke)$' \
+            -test.count=1 -test.v -test.timeout=180s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestTclaudeLayerFilteredNetworkSmoke ' "$smoke_log"; then
             {
@@ -567,14 +607,11 @@ jobs:
             exit 1
           fi
 
-      - name: Run pinned filtered model endpoint evidence
-        env:
-          TCLAUDE_FILTERED_MODEL_ENDPOINT_SMOKE: "1"
+      - name: Finish pinned filtered model endpoint evidence
+        shell: bash
         run: |
           smoke_log="$RUNNER_TEMP/tclaude-filtered-model-endpoints.log"
-          go test ./pkg/claude/session \
-            -run '^TestPinnedFilteredModelEndpointEvidence$' \
-            -count=1 -v -timeout=180s |
+          scripts/ci/background-step.sh wait model-endpoints |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestPinnedFilteredModelEndpointEvidence ' "$smoke_log"; then
             {
@@ -593,9 +630,9 @@ jobs:
           TCLAUDE_FILTERED_MODEL_ENDPOINT_SMOKE: "1"
         run: |
           smoke_log="$RUNNER_TEMP/tclaude-codex-effective-config.log"
-          go test ./pkg/claude/session \
-            -run '^TestPinnedCodexEffectiveConfigSeam$' \
-            -count=1 -v -timeout=120s |
+          (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
+            -test.run '^TestPinnedCodexEffectiveConfigSeam$' \
+            -test.count=1 -test.v -test.timeout=120s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestPinnedCodexEffectiveConfigSeam ' "$smoke_log"; then
             {
@@ -621,9 +658,9 @@ jobs:
             sudo tee /etc/codex/config.toml >/dev/null
           smoke_log="$RUNNER_TEMP/tclaude-codex-system-layer.log"
           set +e
-          go test ./pkg/claude/session \
-            -run '^TestPinnedCodexSystemConfigLayerEvidence$' \
-            -count=1 -v -timeout=120s |
+          (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
+            -test.run '^TestPinnedCodexSystemConfigLayerEvidence$' \
+            -test.count=1 -test.v -test.timeout=120s) |
             tee "$smoke_log"
           status=${PIPESTATUS[0]}
           set -e
@@ -646,7 +683,9 @@ jobs:
           TCLAUDE_SANDBOX_V2_TCLAUDE_BINARY: ${{ runner.temp }}/tclaude-sandbox-v2
         run: |
           smoke_log="$RUNNER_TEMP/opencode-tclaude-layer-smoke.log"
-          go test ./pkg/claude/agentd -run '^TestOpenCodeTclaudeLayerExecutorSmoke$' -count=1 -v -timeout=120s |
+          (cd pkg/claude/agentd && "$RUNNER_TEMP/smoke-tests/agentd.test" \
+            -test.run '^TestOpenCodeTclaudeLayerExecutorSmoke$' \
+            -test.count=1 -test.v -test.timeout=120s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestOpenCodeTclaudeLayerExecutorSmoke ' "$smoke_log"; then
             {
@@ -783,7 +822,9 @@ jobs:
           done
 
           smoke_log="$RUNNER_TEMP/opencode-filtered-network-smoke.log"
-          go test ./pkg/claude/agentd -run '^TestOpenCodeFilteredNetworkExecutorSmoke$' -count=1 -v -timeout=240s |
+          (cd pkg/claude/agentd && "$RUNNER_TEMP/smoke-tests/agentd.test" \
+            -test.run '^TestOpenCodeFilteredNetworkExecutorSmoke$' \
+            -test.count=1 -test.v -test.timeout=240s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestOpenCodeFilteredNetworkExecutorSmoke ' "$smoke_log"; then
             {
