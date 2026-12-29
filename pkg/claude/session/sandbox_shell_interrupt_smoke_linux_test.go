@@ -91,12 +91,18 @@ func (p *smokePane) write(s string) {
 	require.NoError(p.t, err)
 }
 
-// interrupt presses ^C and waits until the pane has echoed the nth one.
-func (p *smokePane) interrupt(nth int) {
+// smokePrompt is what the shell shows for the prompt smokeSetPrompt, which
+// the echo of the typed line doesn't contain.
+const (
+	smokeSetPrompt = "PS1='PROMPT-$((6*7))> '\r"
+	smokePrompt    = "PROMPT-42> "
+)
+
+// waitPrompt waits for the nth prompt: the shell is done with all before it.
+func (p *smokePane) waitPrompt(nth int) {
 	p.t.Helper()
-	p.write("\x03")
-	require.Eventually(p.t, func() bool { return strings.Count(p.output(), "^C") >= nth },
-		15*time.Second, 20*time.Millisecond, "waiting for ^C #%d to land; pane output:\n%s", nth, p.output())
+	require.Eventually(p.t, func() bool { return strings.Count(p.output(), smokePrompt) >= nth },
+		15*time.Second, 20*time.Millisecond, "waiting for prompt #%d; pane output:\n%s", nth, p.output())
 }
 
 func (p *smokePane) waitOutput(what string) {
@@ -142,18 +148,22 @@ func TestTclaudeLayerShellInterruptSmoke(t *testing.T) {
 	t.Run("interactive", func(t *testing.T) {
 		inner := shell.Spawn.BuildCommand(harness.SpawnSpec{})
 		p := startSmokePane(t, root, flags, nil, inner)
-		p.write("echo READY-$((20+1))\r")
-		p.waitOutput("READY-21")
-		p.write("sleep 30; echo SLEEP-FINISHED\r")
-		p.waitOutput("SLEEP-FINISHED\r\n")
-		// A terminal discards typed-ahead input on an interrupt, as any
-		// terminal does: let each ^C land (the shell echoes it) before typing on.
-		p.interrupt(1)
+		p.write(smokeSetPrompt)
+		p.waitPrompt(1)
+		// The child itself says that it runs. Until its exec it still has the
+		// shell's own handler for ^C, which is then lost, in any terminal.
+		p.write("sh -c 'echo RUNNING-$((1+1)); exec sleep 30'; echo SLEEP-FINISHED\r")
+		p.waitOutput("RUNNING-2")
+		p.write("\x03")
+		// The shell discards what was typed before it got to the ^C.
+		p.waitPrompt(2)
 		p.write("echo ALIVE-$((40+2))\r")
 		p.waitOutput("ALIVE-42")
 		// As a line of its own: the shell echoes the typed command line too.
 		require.NotContains(t, p.output(), "\nSLEEP-FINISHED", "^C interrupted the command")
-		p.interrupt(2) // at an empty prompt: harmless
+		p.waitPrompt(3)
+		p.write("\x03") // at an empty prompt: harmless
+		p.waitPrompt(4)
 		p.write("echo STILL-$((1+1))\r")
 		p.waitOutput("STILL-2")
 		p.write("exit\r")
@@ -169,7 +179,7 @@ func TestTclaudeLayerShellInterruptSmoke(t *testing.T) {
 		flags []string
 	}{{"one-shot command", nil}, {"one-shot command, own PID namespace", []string{"--unshare-pid"}}} {
 		t.Run(posture.name, func(t *testing.T) {
-			inner := shell.Spawn.BuildCommand(harness.SpawnSpec{InitialPrompt: "echo STARTED; sleep 30; echo ONESHOT-DONE"})
+			inner := shell.Spawn.BuildCommand(harness.SpawnSpec{InitialPrompt: "sh -c 'echo STARTED; exec sleep 30'; echo ONESHOT-DONE"})
 			p := startSmokePane(t, root, flags, posture.flags, inner)
 			p.waitOutput("STARTED")
 			p.write("\x03")
