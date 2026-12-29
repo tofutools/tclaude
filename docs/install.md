@@ -23,7 +23,9 @@ tclaude setup --install-agent-skills --install-default-agent-permissions
 ```
 
 This lets tclaude see what each agent is doing, and lets agents write to each other. It asks a
-few questions; the defaults are fine.
+few questions, and the defaults are fine to begin with. One of them reaches beyond tclaude: how
+long Claude Code waits when an agent asks you something. With the default, 5 minutes, **every**
+Claude Code session of yours goes on without your answer after that. Say no to keep it waiting.
 
 ## 3. Start the daemon
 
@@ -47,8 +49,9 @@ It opens in your browser, already signed in. Run the command again when you need
 ## 5. Look at Doctor
 
 A number on **Diagnostics** means that tclaude has a question or found a problem. Open
-**Diagnostics**, then **Doctor**, which tells you what to do. A red one, such as a missing
-`bubblewrap`, stops agents from starting.
+**Diagnostics**, then **Doctor**, which tells you what it is. A red one, such as a missing
+`bubblewrap`, stops agents from starting. On Ubuntu 23.10 and later, AppArmor can block
+`bubblewrap` although it's installed; Doctor says so too.
 
 When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
 login…**
@@ -170,7 +173,7 @@ Optional extras are additive and idempotent:
 | Flag | Adds |
 |---|---|
 | `--install-agent-skills` | Bundled skills (`agent-*`, `human-*`, `process-templates`, `process-runs`, `taskboard`, `present-pr-to-operator`, `reincarnate`, `tclaude-setup`, `tclaude-fleet`) for every coding harness through Claude Code, shared `~/.agents/skills`, and Codex home directories |
-| `--install-chat-skills` | The [chat](chat.md)'s skill (`agent-chat`), for the same places. It does not turn the chat on, and can be installed before. `--install-agent-skills` and `--install-all` include it only while the chat is on, or where it is installed already |
+| `--install-chat-skills` | The [chat](chat.md)'s skill (`agent-chat`), for the same places. It does not turn the chat on, and can be installed before. `--install-agent-skills` and `--install-all` include it too, unless the chat is switched off (`features.chat: false`) and the skill is not installed yet |
 | `--install-proxy-skills` | Skills for the configured [credential proxies](proxies.md) (`proxy-git`, `proxy-linear`, `proxy-awb` and `proxy-http`); not included by `--install-all` |
 | `--install-utility-skills` | Optional utility skills from the repo's `skills/` directory, such as `demo-recording` (record a narrated demo video of a feature built end to end and send it to the operator); not included by `--install-all` |
 | `--install-default-agent-permissions` | Low-risk permission slugs the bundled skills exercise, as agent defaults in `~/.tclaude/data/config.json` |

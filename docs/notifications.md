@@ -18,7 +18,7 @@ introduced by newer versions. To change your mind later, edit
 tclaude setup
 ```
 
-Along with its other work (see [the setup overview](index.md)), setup
+Along with its other work (see [what setup does](install.md#what-setup-does)), setup
 installs the harness hooks that make status transitions visible, registers
 the `tclaude://` protocol handler on WSL so notifications are clickable, and
 offers the first-run notification enable prompt. On macOS it offers to
