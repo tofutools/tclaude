@@ -588,11 +588,13 @@ test('the dialog for a peer has its channels, and says who reads the brief', asy
   await open(null);
   assert.equal(q('#agent-spawn-chat-thread'), null, 'nothing to choose without channels');
   await open(PLACES, { thread: { id: 'po_here', title: 'A thread of this machine' } });
-  const field = q('#agent-spawn-chat-thread');
+  const field = q('#agent-spawn-chat-thread-input');
   assert.equal(field.disabled, false);
-  assert.deepEqual([...field.querySelectorAll('option')].map((o) => o.getAttribute('value') || ''), ['', 'none', 'ch_plans'], 'no thread of this machine');
+  await harness.act(() => harness.fireEvent(field, 'click'));
+  const row = (key) => q(`#agent-spawn-chat-thread [data-key="${key}"]`);
+  assert.deepEqual([...q('#agent-spawn-chat-thread').querySelectorAll('[role=option]')].map((o) => o.dataset.key), ['ch_main', 'none', 'ch_plans'], 'no thread of this machine');
   assert.match(q('.chat-start-readers').textContent, /Everybody who can read the channel can read the message/);
-  setValue(field, 'ch_plans'); await harness.act(() => harness.fireEvent(field, 'change'));
+  await harness.act(() => harness.fireEvent(row('ch_plans'), 'mousedown'));
   const brief = q('#agent-spawn-init-msg'); setValue(brief, 'port the parser'); await harness.act(() => harness.fireEvent(brief, 'input'));
   const name = q('#agent-spawn-name'); setValue(name, 'parser'); await harness.act(() => harness.fireEvent(name, 'input'));
   await harness.act(() => q('#agent-spawn-submit').click());

@@ -34,6 +34,35 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
   ];
 }
 
+// OWN is the key of the group's own choice when its channel is not among the places.
+export const OWN = 'own';
+// The channels that are listed before anything is typed: of the group itself, of a linked one, and
+// of all. PLACES_SHOWN is more than all rows are then.
+const CHANNELS_FIRST = { own: 12, linked: 5, all: 30 };
+export const PLACES_SHOWN = 60;
+
+// placeItems are the choices as rows of a field with search, in the same order, and then the threads
+// ([{ id, title, channel }]). The row of '' has the key of what it stands for, or OWN. names are
+// the titles of threads by their ids, for the chosen one. all is once something is typed.
+export function placeItems(answer, { thread = null, threads = [], names = new Map(), value = '', all = false } = {}) {
+  const own = answer.default || OWN;
+  let left = CHANNELS_FIRST.all;
+  let hidden = 0;
+  const rows = placeOptions(answer, { thread }).flatMap((entry) => {
+    if (!entry.options) return [{ key: entry.value || own, label: entry.label, hint: '' }];
+    const most = Math.min(left, entry.label === answer.group ? CHANNELS_FIRST.own : CHANNELS_FIRST.linked);
+    const some = entry.options.filter((option, at) => all || at < most || option.value === value);
+    left = Math.max(0, left - some.length);
+    hidden += entry.options.length - some.length;
+    return some.map((option) => ({ key: option.value, label: option.label, hint: '', group: entry.label }));
+  });
+  if (hidden) rows.push({ key: 'more', label: `${hidden} more: type to find ${hidden === 1 ? 'it' : 'them'}`, hint: '', group: 'Other channels', disabled: true });
+  const where = new Map(answer.places.map((place) => [place.id, placeName(place)]));
+  const listed = threads.filter((one) => one.id !== thread?.id);
+  if (isThreadID(value) && value !== thread?.id && names.has(value) && !listed.some((one) => one.id === value)) listed.unshift({ id: value });
+  return [...rows, ...listed.map((one) => ({ key: one.id, label: names.get(one.id) || one.title, title: names.get(one.id) || one.title, hint: where.get(one.channel) || '', keywords: one.title || '', group: 'Open threads' }))];
+}
+
 // A start that failed keeps its thread, and what was sent with it stands there. The form stays
 // open on that thread, { id, title, sent: { text, files } }, for another try, which posts only
 // what is new.
@@ -57,7 +86,7 @@ export const newFiles = (files, value, thread) => files.filter((file) => !sentIn
 
 // noThread is whether nothing would be posted, wherever the choice points: there is no message
 // and no file.
-export const noThread = (value, hasText, again = false) => !again && !hasText && !isThreadID(value);
+const noThread = (value, hasText, again = false) => !again && !hasText && !isThreadID(value);
 
 // files is how many are attached. again is for a form with nothing new after a start that failed.
 export const chatStartHint = (value, hasText, answer, files = 0, again = false) => {
@@ -78,10 +107,9 @@ export const chatStartBody = (value, answer = null) => (!value ? (answer?.there 
 // or { place }. chosen is what was picked in a form before, '' for the group's channel.
 export const carriedStart = (from, chosen) => chosen ?? (from?.thread?.id || from?.place || '');
 
-// startNow is the choice as it counts for a group: a channel is only one of the group it was
-// chosen in. A thread is one for every group, and so is the channel that the form was opened in
-// (thread).
-export const startNow = (value, sameGroup, thread = null) => (sameGroup || value === NO_THREAD || isThreadID(value) || (value && value === thread?.id) ? value : '');
+// startNow is the choice as it counts for a group: a channel or a thread is only one of the group
+// it was chosen in. What the form was opened in (thread) is one for every group.
+export const startNow = (value, sameGroup, thread = null) => (sameGroup || value === NO_THREAD || (value && value === thread?.id) ? value : '');
 
 // nothingNew is whether a form that failed would only try again.
 export const nothingNew = (text, files, value, thread) => !!sentIn(value, thread) && !newText(text, value, thread).trim() && !newFiles(files, value, thread).length;

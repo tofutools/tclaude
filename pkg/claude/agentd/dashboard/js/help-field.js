@@ -1,5 +1,5 @@
 import { h, Fragment } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { useDismissablePopover } from './hover-popover.js';
 import { Select } from './ui-components.js';
@@ -38,16 +38,15 @@ export function helpCaveat(help) {
    `warn` swaps the glyph to [!] and colours the trigger, for help that carries
    a caveat rather than a description. It is what lets a caveat come out of the
    dialog body without becoming invisible: the operator still sees at a glance
-   that this control has something to say, and one click says it.
-
-   `hover` shows the text under the mouse and on keyboard focus too, for one short
-   line that covers little. Its mark is an "i". */
+   that this control has something to say, and one click says it. */
 export function HelpDisclosure({
-  id, descriptionID = `${id}-hint`, label, help, content = null, open, setOpen, warn = false, hover = false,
+  id, descriptionID = `${id}-hint`, label, help, content = null, open, setOpen, warn = false,
 }) {
   const triggerRef = useRef(null);
   const descriptionRef = useRef(null);
   useDismissablePopover([triggerRef, descriptionRef], open, () => setOpen(''), { escape: false });
+  /* A dialog that scrolls cuts off what opens past its edge. */
+  useEffect(() => { if (open) descriptionRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [open]);
   if (!help && !content) return null;
   /* Focus alone is passive form traversal, not a request to cover the dialog
      with help. Once explicitly opened, however, the trigger and description
@@ -75,11 +74,11 @@ export function HelpDisclosure({
      has a caveat" cue the colour gives a sighted one. */
   const name = warn ? `Show ${label} warning` : `Show ${label} help`;
   return html`<${Fragment}>
-    <button data-ui-exempt ref=${triggerRef} type="button" class=${`spawn-field-help-trigger${warn ? ' warn' : ''}${hover ? ' spawn-field-help-hover' : ''}`}
+    <button data-ui-exempt ref=${triggerRef} type="button" class=${`spawn-field-help-trigger${warn ? ' warn' : ''}`}
       aria-label=${name}
-      data-capture-text="none" aria-controls=${descriptionID} aria-expanded=${open ? 'true' : 'false'} title=${hover ? null : name}
+      data-capture-text="none" aria-controls=${descriptionID} aria-expanded=${open ? 'true' : 'false'} title=${name}
       onClick=${() => setOpen(open ? '' : id)}
-      onBlur=${closeAfterTrigger} onKeyDown=${closeOnEscape}>${warn ? '!' : hover ? 'i' : '?'}</button>
+      onBlur=${closeAfterTrigger} onKeyDown=${closeOnEscape}>${warn ? '!' : '?'}</button>
     <span ref=${descriptionRef} id=${descriptionID} class="spawn-field-description" role="tooltip" tabindex=${open ? '0' : '-1'}
       aria-live="polite" onBlur=${closeAfterDescription} onKeyDown=${closeOnEscape}>${content || help}</span>
   <//>`;

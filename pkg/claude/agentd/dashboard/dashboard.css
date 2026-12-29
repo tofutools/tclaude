@@ -7025,8 +7025,9 @@ body.wizard .perm-may-row { border-bottom-color: rgba(122, 93, 176, 0.2); }
    still grows to fill like the inputs. */
 .sbx-section textarea,
 .cron-create-row textarea { flex: 1 1 auto; }
-/* The choice of a chat thread, and the mark that says what comes of it. */
-.chat-start-field { flex: 1 1 auto; min-width: 0; }
+/* The choice of a chat thread, and the line that says what comes of it. */
+.chat-start-field { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.chat-start-field .filter-combobox-option .rowname { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cron-create-row select { text-overflow: ellipsis; }
 /* A standard select in a form row takes the row's flex sizing; its skin is
    ui.css's. */
@@ -7737,17 +7738,6 @@ body.wizard .perm-may-row { border-bottom-color: rgba(122, 93, 176, 0.2); }
   right: auto;
   width: min(32rem, calc(100vw - 64px));
 }
-/* Not on a touch screen, where it would stay after the tap that hides the text. */
-@media (hover: hover) {
-.spawn-field-help-hover:hover + .spawn-field-description {
-  /* Below the legend, not above: section legends sit near the top of the
-     scrollable dialog, where an upward popover clips against the dialog edge. */
-  top: calc(100% + 4px);
-  bottom: auto;
-  right: auto;
-  width: min(32rem, calc(100vw - 64px));
-}
-}
 .sbx-section-help.sbx-rule-help .spawn-field-help-trigger[aria-expanded="true"] + .spawn-field-description,
 .sbx-section-help.sbx-rule-help .spawn-field-description:focus {
   left: auto;
@@ -8342,7 +8332,6 @@ body.wizard #agent-spawn-role-add .filter-combobox-input { background: #140f28; 
   overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 .spawn-field-help-trigger[aria-expanded="true"] + .spawn-field-description,
-.spawn-field-help-hover:focus-visible + .spawn-field-description,
 .spawn-field-description:focus {
   z-index: var(--z-popover); bottom: calc(100% + 4px); left: 0; right: 0;
   width: auto; height: auto; max-height: min(180px, 30vh); overflow: auto;

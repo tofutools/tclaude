@@ -237,6 +237,25 @@ test('HelpDisclosure marks a caveat in colour, glyph, and accessible name', asyn
   assertAbsent(host.querySelector('#demo-impl-help'));
 });
 
+test('an opened explanation, and an opened list, scroll into view', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { HelpDisclosure } = await harness.importDashboardModule('js/help-field.js');
+  const { FilterCombobox } = await harness.importDashboardModule('js/filter-combobox.js');
+  const seen = [];
+  harness.window.Element.prototype.scrollIntoView = function scrollIntoView() { seen.push(this.id); };
+  const props = { id: 'demo', label: 'Demo', help: 'What it does.', open: false, setOpen() {} };
+  const help = await harness.mount(harness.preact.h(HelpDisclosure, props));
+  assert.deepEqual(seen, []);
+  await help.rerender(harness.preact.h(HelpDisclosure, { ...props, open: true }));
+  assert.deepEqual(seen, ['demo-hint']);
+  await help.unmount();
+  const list = await harness.mount(harness.preact.h(FilterCombobox, { id: 'list', items: [{ key: 'a' }], multi: false, value: '', selectedLabel: '', overlay: true, onChange() {} }));
+  assert.ok(!seen.includes('list'));
+  await harness.act(() => harness.fireEvent(list.container.querySelector('input'), 'click'));
+  assert.ok(seen.includes('list'));
+  await list.unmount();
+});
+
 test('Copilot and Gemini yolo caveats follow explicit or resolved confinement and preserve help', async (t) => {
   const harness = await createPreactHarness(t);
   const { HelpField } = await harness.importDashboardModule('js/help-field.js');

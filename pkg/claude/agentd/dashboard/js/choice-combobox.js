@@ -29,6 +29,9 @@
 //               empty (a "Start in group…" picker)
 //   missing     the word after a value the list lacks (default "missing")
 //   placeholder, emptyHint, ariaLabel, disabled, cap
+//   onQuery     (text) → void, the typed text as it changes, to load what fits
+//   offers      what a form fill can choose and a capture of the page tells, when that is not
+//               the items: those change with what is typed
 //   attrs       more attributes on the wrapper (a data-* hook)
 //   inputAttrs  more attributes on the box itself (aria-invalid, aria-describedby)
 //
@@ -55,7 +58,7 @@ export const CHOICE_CAP = 30;
 
 export function ChoiceCombobox({
   id, value = '', onChange, items = [], noneLabel = '', clearable = false, className = '', action = false, missing = 'missing', floating = true,
-  placeholder = 'Type to find…', emptyHint = 'No matches.', ariaLabel = 'Find', disabled = false, cap = CHOICE_CAP, attrs = {}, inputAttrs = {},
+  placeholder = 'Type to find…', emptyHint = 'No matches.', ariaLabel = 'Find', disabled = false, cap = CHOICE_CAP, attrs = {}, inputAttrs = {}, onQuery = null, offers = items,
 }) {
   const chosen = !action && value ? items.find((item) => item.key === value) : null;
   // What the box shows while it is not being typed in, as a <select> shows
@@ -64,12 +67,12 @@ export function ChoiceCombobox({
   const wrapper = useRef(null);
   // This render's, for the fill listener bound once.
   const latest = useRef(null);
-  latest.current = { items, onChange, value, disabled };
+  latest.current = { offers, onChange, value, disabled };
   const fillable = !action && !!id;
   useEffect(() => {
     const el = wrapper.current;
     if (!el) return;
-    el.choiceItems = fillable ? items : undefined;
+    el.choiceItems = fillable ? offers : undefined;
     el.choiceClearable = fillable && !!(noneLabel || clearable);
   });
   useEffect(() => {
@@ -81,7 +84,7 @@ export function ChoiceCombobox({
       const now = latest.current;
       const key = String(event.detail ?? '');
       if (now.disabled || key === now.value) return;
-      if (key && !now.items.some((item) => item.key === key && !item.disabled)) return;
+      if (key && !now.offers.some((item) => item.key === key && !item.disabled)) return;
       now.onChange(key);
     };
     el.addEventListener(CHOICE_FILL_EVENT, onFill);
@@ -101,7 +104,7 @@ export function ChoiceCombobox({
     onKeyDown=${(event) => { if (event.key === 'Enter') event.preventDefault(); }}>
     <${FilterCombobox} id=${id ? `${id}-list` : undefined} inputId=${id ? `${id}-input` : undefined} items=${items}
       value=${action ? '' : value || ''} multi=${false} cap=${cap} ariaLabel=${ariaLabel} disabled=${disabled}
-      selectedLabel=${selectedLabel} overlay=${floating} placeholder=${placeholder} emptyHint=${emptyHint} inputAttrs=${inputAttrs}
+      selectedLabel=${selectedLabel} overlay=${floating} placeholder=${placeholder} emptyHint=${emptyHint} inputAttrs=${inputAttrs} onQuery=${onQuery}
       onChange=${(key) => {
         // Picking the chosen row again keeps it, as a <select> does: only ×
         // empties a choice, and only where none is one.
