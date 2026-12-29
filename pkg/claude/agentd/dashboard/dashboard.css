@@ -9299,6 +9299,8 @@ body.wizard .directory-picker-action-modal .modal-buttons { border-top-color: rg
   min-width: 0; overflow: visible; white-space: normal;
   text-overflow: clip; overflow-wrap: anywhere;
 }
+.cleanup-row:has(> .cleanup-why) { flex-wrap: wrap; row-gap: 2px; }
+.cleanup-row .cleanup-why { flex: 1 0 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .cleanup-row .seen { color: var(--ui-muted-text); font-size: 11px; flex: 0 0 auto; }
 .cleanup-badge { flex: 0 0 auto; }
 .cleanup-badge.owner { color: #d29922; border-color: #4d3c12; }

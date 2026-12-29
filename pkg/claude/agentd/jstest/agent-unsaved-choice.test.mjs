@@ -11,6 +11,7 @@ async function open(t, descriptor, unsavedOf) {
     ['state', 'actions', 'island'].map((part) => harness.importDashboardModule(`js/transaction-dialog-${part}.js`)));
   const state = createTransactionDialogState();
   const asked = [], sent = [];
+  let answer = { outcomes: [] };
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const actions = createTransactionDialogActions({
     state,
@@ -19,7 +20,7 @@ async function open(t, descriptor, unsavedOf) {
       const said = JSON.parse(body);
       if (path === '/api/cleanup/unsaved') { asked.push(said); return unsavedOf(said, asked.length); }
       sent.push({ path, ...said });
-      return Response.json({ outcomes: [] });
+      return Response.json(answer);
     },
   });
   const { container: root } = await harness.mount(harness.html`<${island.TransactionDialogApp} state=${state} actions=${actions} confirmDiscard=${async () => true} />`);
@@ -29,7 +30,7 @@ async function open(t, descriptor, unsavedOf) {
   await rest();
   const set = async (input, checked) => { input.checked = checked; await harness.act(() => input.dispatchEvent(new harness.window.Event('change', { bubbles: true }))); };
   const click = async (id) => { await harness.act(() => root.querySelector(id).click()); await settle(); };
-  return { root, asked, sent, set, click, rest, row: () => root.querySelector('.unsaved-choice'), tick: () => root.querySelector('.unsaved-choice input'),
+  return { answers: (next) => { answer = next; }, root, asked, sent, set, click, rest, row: () => root.querySelector('.unsaved-choice'), tick: () => root.querySelector('.unsaved-choice input'),
     ticked: () => { const box = root.querySelector('.unsaved-choice input'); return box.checked ?? box.hasAttribute('checked'); } };
 }
 const answers = (...ns) => ({ agents }) => Response.json({ unsaved: ns.map((n) => lost(n)).filter((one) => agents.includes(one.agent_id)) });
@@ -138,4 +139,23 @@ test('the cleanup asks when it deletes, not when it retires', async (t) => {
   await at.set(at.tick(), true);
   await at.click('#cleanup-submit');
   assert.deepEqual(at.sent[0].discard_changes, ['id-1']);
+});
+
+test('why a worktree is still there can be read whole in the results', async (t) => {
+  const kept = 'worktree kept — /r-1 has unsaved changes that weren’t there when it was asked: 1 file (later.md)';
+  for (const { descriptor, ok, path } of DIALOGS) {
+    await t.test(path + descriptor.kind, async (t) => {
+      const at = await open(t, descriptor, answers());
+      const row = (n, detail) => ({ conv_id: `conv-${n}`, title: `agent ${n}`, action: 'retired', result: 'retired', detail });
+      at.answers(descriptor.group
+        ? { members: [{ ...row(1, 'left 1 group'), worktree: { action: 'kept', detail: kept } }, { ...row(2, 'left 1 group'), worktree: { action: 'removed', detail: 'worktree removed' } }] }
+        : { outcomes: [row(1, `left 1 group · ${kept}`), row(2, 'left 1 group · worktree removed (branch b2 kept)')] });
+      await at.click(ok);
+      const why = [...at.root.querySelectorAll('.cleanup-why')];
+      assert.equal(why.length, 1);
+      assert.ok(why[0].textContent.endsWith(kept));
+      assert.match(why[0].closest('.cleanup-row').textContent, /agent 1/);
+      assert.match([...at.root.querySelectorAll('.cleanup-row')][1].querySelector('.meta').getAttribute('title'), /left 1 group/);
+    });
+  }
 });

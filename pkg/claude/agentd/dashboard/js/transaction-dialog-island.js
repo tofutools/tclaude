@@ -358,6 +358,13 @@ function cleanupGroupSearchText(candidate) {
   return candidate.groups.length ? candidate.groups.join(' ') : 'ungrouped unbound';
 }
 
+// Detail is what became of one agent, cut to the row, or whole on lines of its own when it says why
+// a worktree is still there.
+const STILL_THERE = /worktree (?:kept|removal failed)/;
+function Detail({ text = '', whole = STILL_THERE.test(text) }) {
+  return html`<span class=${whole ? 'meta cleanup-why' : 'meta'} title=${whole || !text ? null : text}>${text}</span>`;
+}
+
 function CleanupResult({ response }) {
   const outcomes = response?.outcomes || [];
   return html`<div class="cleanup-list" id="cleanup-list">
@@ -366,7 +373,7 @@ function CleanupResult({ response }) {
         <span class=${`ui-tag cleanup-badge ${outcome.result || ''}`}>${outcome.result || 'unknown'}</span>
         <span class="title">${outcome.title || String(outcome.conv_id || '').slice(0, 8)}</span>
         <span class="id">${String(outcome.conv_id || '').slice(0, 8)}</span>
-        <span class="meta">${outcome.detail || ''}</span>
+        <${Detail} text=${outcome.detail} />
       </div>
     `) : html`<div class="ui-empty-block">Nothing to do.</div>`}
   </div>`;
@@ -898,10 +905,10 @@ function BulkRetireResult({ descriptor, response }) {
         <span class=${`ui-tag cleanup-badge ${status || ''}`}>${status || 'unknown'}</span>
         <span class="title">${row.title || row.conv_id || '(untitled)'}</span>
         <span class="id">${String(row.conv_id || '').slice(0, 8)}</span>
-        <span class="meta">${row.detail || ''}</span>
+        <${Detail} text=${row.detail} />
         ${worktree ? html`<span class=${`ui-tag cleanup-badge ${worktree.action || ''}`}>
           worktree ${worktree.action || 'unknown'}
-        </span><span class="meta">${worktree.detail || ''}</span>` : null}
+        </span><${Detail} text=${worktree.detail} />` : null}
       </div>`;
     }) : html`<div class="ui-empty-block">Nothing to do.</div>`}
   </div>`;
@@ -1215,7 +1222,7 @@ function DeleteRetiredResult({ response }) {
         <span class=${`ui-tag cleanup-badge ${outcome.result || ''}`}>${outcome.result || 'unknown'}</span>
         <span class="title">${outcome.title || String(outcome.conv_id || '').slice(0, 8)}</span>
         <span class="id">${String(outcome.conv_id || '').slice(0, 8)}</span>
-        <span class="meta">${outcome.detail || ''}</span>
+        <${Detail} text=${outcome.detail} />
       </div>
     `) : html`<div class="ui-empty-block">Nothing to do.</div>`}
   </div>`;
