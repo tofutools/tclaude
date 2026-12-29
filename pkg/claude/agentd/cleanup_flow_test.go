@@ -82,8 +82,8 @@ func TestCleanup_Group_RemovesOfflineKeepsOnline(t *testing.T) {
 	const onlineConv = "onln-1111-2222-3333-4444"
 	f.HaveConvWithTitle(offlineConv, "stale-worker")
 	f.HaveConvWithTitle(onlineConv, "live-worker")
-	f.HaveAliveSession(offlineConv, "spwn-offl", "tmux-offl", f.TestCwd("offl"))
-	f.HaveAliveSession(onlineConv, "spwn-onln", "tmux-onln", f.TestCwd("onln"))
+	f.HaveAliveSession(offlineConv, "spwn-offl", "tmux-offl", physicalCwd(t, f, "offl"))
+	f.HaveAliveSession(onlineConv, "spwn-onln", "tmux-onln", physicalCwd(t, f, "onln"))
 	f.HaveGroup("squad")
 	f.HaveMember("squad", offlineConv)
 	f.HaveMember("squad", onlineConv)
@@ -110,7 +110,7 @@ func TestCleanup_Group_OwnerExcludedUnlessOptedIn(t *testing.T) {
 
 	const ownerConv = "ownr-1111-2222-3333-4444"
 	f.HaveConvWithTitle(ownerConv, "boss")
-	f.HaveAliveSession(ownerConv, "spwn-ownr", "tmux-ownr", f.TestCwd("ownr"))
+	f.HaveAliveSession(ownerConv, "spwn-ownr", "tmux-ownr", physicalCwd(t, f, "ownr"))
 	g := f.HaveGroup("squad")
 	f.HaveMember("squad", ownerConv)
 	require.NoError(t, db.AddAgentGroupOwner(g.ID, ownerConv, "test"), "seed owner")
@@ -147,8 +147,8 @@ func TestCleanup_Agents_DeleteOfflineSkipsOnline(t *testing.T) {
 	const onlineConv = "onln-1111-2222-3333-4444"
 	f.HaveConvWithTitle(offlineConv, "stale-worker")
 	f.HaveConvWithTitle(onlineConv, "live-worker")
-	f.HaveAliveSession(offlineConv, "spwn-offl", "tmux-offl", f.TestCwd("offl"))
-	f.HaveAliveSession(onlineConv, "spwn-onln", "tmux-onln", f.TestCwd("onln"))
+	f.HaveAliveSession(offlineConv, "spwn-offl", "tmux-offl", physicalCwd(t, f, "offl"))
+	f.HaveAliveSession(onlineConv, "spwn-onln", "tmux-onln", physicalCwd(t, f, "onln"))
 	f.HaveGroup("squad")
 	f.HaveMember("squad", offlineConv)
 	f.HaveMember("squad", onlineConv)
@@ -175,7 +175,7 @@ func TestCleanup_Agents_RemoveFromAllGroupsKeepsConv(t *testing.T) {
 
 	const conv = "many-1111-2222-3333-4444"
 	f.HaveConvWithTitle(conv, "rover")
-	f.HaveAliveSession(conv, "spwn-many", "tmux-many", f.TestCwd("many"))
+	f.HaveAliveSession(conv, "spwn-many", "tmux-many", physicalCwd(t, f, "many"))
 	f.HaveGroup("alpha")
 	f.HaveGroup("beta")
 	f.HaveMember("alpha", conv)
@@ -365,7 +365,7 @@ func TestCleanup_Agents_DeleteRemovesLinkedWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "wtre-1111-2222-3333-4444"
-	cwd := f.TestCwd("wt-linked")
+	cwd := physicalCwd(t, f, "wt-linked")
 	f.HaveConvWithTitle(conv, "worktree-worker")
 	f.HaveAliveSession(conv, "spwn-wtre", "tmux-wtre", cwd)
 	f.MarkOffline("tmux-wtre")
@@ -382,6 +382,15 @@ func TestCleanup_Agents_DeleteRemovesLinkedWorktree(t *testing.T) {
 	require.Len(t, resp.Outcomes, 1)
 	assert.Contains(t, resp.Outcomes[0].Detail, "worktree removed")
 	f.AssertDeleted(conv)
+}
+
+// physicalCwd is a TestCwd without links in it, as git names a worktree. The
+// folder for temporary files is a link on macOS and in scripts/test.sh.
+func physicalCwd(t *testing.T, f *testharness.Flow, name string) string {
+	t.Helper()
+	home, err := filepath.EvalSymlinks(f.World.HomeDir)
+	require.NoError(t, err)
+	return filepath.Join(home, "cwd", name)
 }
 
 func ranWithoutSandbox(t *testing.T, conv string) {
@@ -401,7 +410,7 @@ func TestCleanup_Agents_InspectsLexicalWorktreePath(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "wtlx-1111-2222-3333-4444"
-	target := f.TestCwd("wt-lexical-target")
+	target := physicalCwd(t, f, "wt-lexical-target")
 	require.NoError(t, os.MkdirAll(target, 0o755))
 	alias := filepath.Join(filepath.Dir(target), "wt-lexical-alias")
 	require.NoError(t, os.Symlink(target, alias))
@@ -440,7 +449,7 @@ func TestCleanup_Agents_DeleteRemovesMissingRegisteredWorktree(t *testing.T) {
 			f := newFlow(t)
 
 			const conv = "wmrg-1111-2222-3333-4444"
-			repo := f.TestCwd("wt-registered-main")
+			repo := physicalCwd(t, f, "wt-registered-main")
 			missing := filepath.Join(filepath.Dir(repo), "wt-registered-missing")
 			f.HaveConvWithTitle(conv, "missing-worktree-worker")
 			f.HaveAliveSession(conv, "spwn-wmrg", "tmux-wmrg",
@@ -506,8 +515,8 @@ func TestCleanup_Agents_MissingRegisteredFallbackIsPerAgent(t *testing.T) {
 		convA = "wmfa-1111-2222-3333-4444"
 		convB = "wmfb-1111-2222-3333-4444"
 	)
-	repo := f.TestCwd("wt-fallback-main")
-	scratch := f.TestCwd("wt-shared-non-git-current")
+	repo := physicalCwd(t, f, "wt-fallback-main")
+	scratch := physicalCwd(t, f, "wt-shared-non-git-current")
 	missingA := filepath.Join(filepath.Dir(repo), "wt-fallback-missing-a")
 	missingB := filepath.Join(filepath.Dir(repo), "wt-fallback-missing-b")
 	for _, row := range []struct {
@@ -566,7 +575,7 @@ func TestCleanup_Agents_KeepsSharedWorktree(t *testing.T) {
 
 	const leaving = "wdel-1111-2222-3333-4444"
 	const staying = "wsur-1111-2222-3333-4444"
-	shared := f.TestCwd("wt-shared")
+	shared := physicalCwd(t, f, "wt-shared")
 	f.HaveConvWithTitle(leaving, "leaving")
 	f.HaveConvWithTitle(staying, "staying")
 	f.HaveAliveSession(leaving, "spwn-wdel", "tmux-wdel", shared)
@@ -637,7 +646,7 @@ func TestCleanup_Agents_KeepsMainWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "wmai-1111-2222-3333-4444"
-	cwd := f.TestCwd("wt-main")
+	cwd := physicalCwd(t, f, "wt-main")
 	f.HaveConvWithTitle(conv, "main-repo-worker")
 	f.HaveAliveSession(conv, "spwn-wmai", "tmux-wmai", cwd)
 	f.MarkOffline("tmux-wmai")
@@ -661,7 +670,7 @@ func TestCleanup_Agents_DeleteWorktreesOptIn(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "wopt-1111-2222-3333-4444"
-	cwd := f.TestCwd("wt-opt")
+	cwd := physicalCwd(t, f, "wt-opt")
 	f.HaveConvWithTitle(conv, "opt-worker")
 	f.HaveAliveSession(conv, "spwn-wopt", "tmux-wopt", cwd)
 	f.MarkOffline("tmux-wopt")
@@ -687,7 +696,7 @@ func TestCleanup_Agents_RetireRemovesLinkedWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwtr-1111-2222-3333-4444"
-	cwd := f.TestCwd("wt-retire")
+	cwd := physicalCwd(t, f, "wt-retire")
 	f.HaveConvWithTitle(conv, "loose-worker")
 	f.HaveEnrolledAgent(conv) // retire acts only on an active agent
 	f.HaveAliveSession(conv, "spwn-rwtr", "tmux-rwtr", cwd)
@@ -723,7 +732,7 @@ func TestCleanup_Agents_RetireBatchKeepsCoSharedWorktree(t *testing.T) {
 
 	const convA = "rwba-1111-2222-3333-4444"
 	const convB = "rwbb-1111-2222-3333-4444"
-	shared := f.TestCwd("wt-retire-batch-shared")
+	shared := physicalCwd(t, f, "wt-retire-batch-shared")
 	for _, c := range []struct {
 		conv, label, tmux string
 	}{
@@ -806,7 +815,7 @@ func TestCleanup_Agents_RetireKeepsWorktreeWithoutFlag(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "rwtk-1111-2222-3333-4444"
-	cwd := f.TestCwd("wt-retire-keep")
+	cwd := physicalCwd(t, f, "wt-retire-keep")
 	f.HaveConvWithTitle(conv, "loose-worker")
 	f.HaveEnrolledAgent(conv)
 	f.HaveAliveSession(conv, "spwn-rwtk", "tmux-rwtk", cwd)
@@ -832,7 +841,7 @@ func TestDeleteAgent_WithWorktree(t *testing.T) {
 	f := newFlow(t)
 
 	const conv = "wsng-1111-2222-3333-4444"
-	cwd := f.TestCwd("wt-single")
+	cwd := physicalCwd(t, f, "wt-single")
 	f.HaveConvWithTitle(conv, "solo")
 	f.HaveAliveSession(conv, "spwn-wsng", "tmux-wsng", cwd)
 	f.MarkOffline("tmux-wsng")
@@ -878,8 +887,8 @@ func TestDeleteAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "wtpc-1111-2222-3333-4444"
-		pathA := f.TestCwd("wt-precondition-a")
-		pathB := f.TestCwd("wt-precondition-b")
+		pathA := physicalCwd(t, f, "wt-precondition-a")
+		pathB := physicalCwd(t, f, "wt-precondition-b")
 		f.HaveConvWithTitle(conv, "moving-worker")
 		f.HaveAliveSession(conv, "spwn-wtpc", "tmux-wtpc", pathA)
 		f.MarkOffline("tmux-wtpc")
@@ -922,7 +931,7 @@ func TestDeleteAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "wtpd-1111-2222-3333-4444"
-		cwd := f.TestCwd("wt precondition & exact?#")
+		cwd := physicalCwd(t, f, "wt precondition & exact?#")
 		f.HaveConvWithTitle(conv, "steady-worker")
 		f.HaveAliveSession(conv, "spwn-wtpd", "tmux-wtpd", cwd)
 		f.MarkOffline("tmux-wtpd")
@@ -948,7 +957,7 @@ func TestDeleteAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "wtpu-1111-2222-3333-4444"
-		cwd := f.TestCwd("wt-unexpected-precondition")
+		cwd := physicalCwd(t, f, "wt-unexpected-precondition")
 		f.HaveConvWithTitle(conv, "guarded-worker")
 		f.HaveAliveSession(conv, "spwn-wtpu", "tmux-wtpu", cwd)
 		f.MarkOffline("tmux-wtpu")
@@ -1048,7 +1057,7 @@ func TestCleanup_Agents_DeleteRetiredAgent(t *testing.T) {
 	const conv = "retd-1111-2222-3333-4444"
 	f.HaveConvWithTitle(conv, "demoted-worker")
 	f.HaveRetiredAgent(conv)
-	f.HaveAliveSession(conv, "spwn-retd", "tmux-retd", f.TestCwd("retd"))
+	f.HaveAliveSession(conv, "spwn-retd", "tmux-retd", physicalCwd(t, f, "retd"))
 	f.MarkOffline("tmux-retd")
 
 	mux := agentd.BuildDashboardHandlerForTest()
@@ -1070,7 +1079,7 @@ func TestCleanup_Agents_DeletePlainConversation(t *testing.T) {
 
 	const conv = "plan-1111-2222-3333-4444"
 	f.HaveConvWithTitle(conv, "just-a-chat")
-	f.HaveAliveSession(conv, "spwn-plan", "tmux-plan", f.TestCwd("plan"))
+	f.HaveAliveSession(conv, "spwn-plan", "tmux-plan", physicalCwd(t, f, "plan"))
 	f.MarkOffline("tmux-plan")
 
 	mux := agentd.BuildDashboardHandlerForTest()
@@ -1153,7 +1162,7 @@ func TestCleanup_Agents_IncludeOnlineDeletesRunning(t *testing.T) {
 
 	const conv = "live-1111-2222-3333-4444"
 	f.HaveConvWithTitle(conv, "running-chat")
-	f.HaveAliveSession(conv, "spwn-live", "tmux-live", f.TestCwd("live"))
+	f.HaveAliveSession(conv, "spwn-live", "tmux-live", physicalCwd(t, f, "live"))
 
 	mux := agentd.BuildDashboardHandlerForTest()
 
@@ -1184,9 +1193,9 @@ func TestCleanup_Agents_MixedCategoriesDelete(t *testing.T) {
 	f.HaveConvWithTitle(plain, "plain-one")
 	f.HaveEnrolledAgent(active)
 	f.HaveRetiredAgent(retired)
-	f.HaveAliveSession(active, "spwn-amix", "tmux-amix", f.TestCwd("amix"))
-	f.HaveAliveSession(retired, "spwn-rmix", "tmux-rmix", f.TestCwd("rmix"))
-	f.HaveAliveSession(plain, "spwn-pmix", "tmux-pmix", f.TestCwd("pmix"))
+	f.HaveAliveSession(active, "spwn-amix", "tmux-amix", physicalCwd(t, f, "amix"))
+	f.HaveAliveSession(retired, "spwn-rmix", "tmux-rmix", physicalCwd(t, f, "rmix"))
+	f.HaveAliveSession(plain, "spwn-pmix", "tmux-pmix", physicalCwd(t, f, "pmix"))
 	f.MarkOffline("tmux-amix")
 	f.MarkOffline("tmux-rmix")
 	f.MarkOffline("tmux-pmix")
@@ -1225,7 +1234,7 @@ func TestCleanupDelete_RefusesATargetItCouldNotStop(t *testing.T) {
 		normal     = "cdok-1111-2222-3333-4444"
 	)
 	f.HaveConvWithTitle(unkillable, "unkillable-worker")
-	f.HaveAliveSession(unkillable, "spwn-cdun", "tmux-cdun", f.TestCwd("cd-unkillable"))
+	f.HaveAliveSession(unkillable, "spwn-cdun", "tmux-cdun", physicalCwd(t, f, "cd-unkillable"))
 	f.HaveConvWithTitle(normal, "offline-worker")
 	f.World.Tmux.SetKillResistantForTest("tmux-cdun", true)
 

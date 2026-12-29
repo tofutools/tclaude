@@ -26,8 +26,8 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpc-1111-2222-3333-4444"
-		pathA := f.TestCwd("retire-precondition-a")
-		pathB := f.TestCwd("retire-precondition-b")
+		pathA := physicalCwd(t, f, "retire-precondition-a")
+		pathB := physicalCwd(t, f, "retire-precondition-b")
 		f.HaveConvWithTitle(conv, "moving-worker")
 		f.HaveAliveSession(conv, "spwn-rwpc", "tmux-rwpc", pathA)
 		f.MarkOffline("tmux-rwpc")
@@ -72,7 +72,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpm-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire precondition & exact?#")
+		cwd := physicalCwd(t, f, "retire precondition & exact?#")
 		f.HaveConvWithTitle(conv, "steady-worker")
 		f.HaveAliveSession(conv, "spwn-rwpm", "tmux-rwpm", cwd)
 		f.MarkOffline("tmux-rwpm")
@@ -108,7 +108,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpb-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire-branch-switch")
+		cwd := physicalCwd(t, f, "retire-branch-switch")
 		f.HaveConvWithTitle(conv, "branch-switching-worker")
 		f.HaveAliveSession(conv, "spwn-rwpb", "tmux-rwpb", cwd)
 		f.MarkOffline("tmux-rwpb")
@@ -154,7 +154,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpd-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire-detached-head")
+		cwd := physicalCwd(t, f, "retire-detached-head")
 		f.HaveConvWithTitle(conv, "detached-worker")
 		f.HaveAliveSession(conv, "spwn-rwpd", "tmux-rwpd", cwd)
 		f.MarkOffline("tmux-rwpd")
@@ -187,7 +187,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpg-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire-detached-gained")
+		cwd := physicalCwd(t, f, "retire-detached-gained")
 		f.HaveConvWithTitle(conv, "detached-gained-worker")
 		f.HaveAliveSession(conv, "spwn-rwpg", "tmux-rwpg", cwd)
 		f.MarkOffline("tmux-rwpg")
@@ -237,7 +237,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 				f := newFlow(t)
 
 				const conv = "rwph-1111-2222-3333-4444"
-				cwd := f.TestCwd("retire-half-pair")
+				cwd := physicalCwd(t, f, "retire-half-pair")
 				if row.query.Has("expected_worktree") {
 					row.query.Set("expected_worktree", cwd)
 				}
@@ -269,7 +269,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpu-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire-unexpected-precondition")
+		cwd := physicalCwd(t, f, "retire-unexpected-precondition")
 		f.HaveConvWithTitle(conv, "guarded-worker")
 		f.HaveAliveSession(conv, "spwn-rwpu", "tmux-rwpu", cwd)
 		f.MarkOffline("tmux-rwpu")
@@ -300,7 +300,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpe-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire-empty-precondition")
+		cwd := physicalCwd(t, f, "retire-empty-precondition")
 		f.HaveConvWithTitle(conv, "empty-precondition-worker")
 		f.HaveAliveSession(conv, "spwn-rwpe", "tmux-rwpe", cwd)
 		f.MarkOffline("tmux-rwpe")
@@ -335,7 +335,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 			f := newFlow(t)
 
 			const conv = "rwpk-1111-2222-3333-4444"
-			cwd := f.TestCwd("retire-keep-worktree")
+			cwd := physicalCwd(t, f, "retire-keep-worktree")
 			f.HaveConvWithTitle(conv, "keeper-worker")
 			f.HaveAliveSession(conv, "spwn-rwpk", "tmux-rwpk", cwd)
 			f.MarkOffline("tmux-rwpk")
@@ -360,7 +360,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 			f := newFlow(t)
 
 			const conv = "rwpl-1111-2222-3333-4444"
-			cwd := f.TestCwd("retire-legacy-optin")
+			cwd := physicalCwd(t, f, "retire-legacy-optin")
 			f.HaveConvWithTitle(conv, "legacy-worker")
 			f.HaveAliveSession(conv, "spwn-rwpl", "tmux-rwpl", cwd)
 			f.MarkOffline("tmux-rwpl")
@@ -389,7 +389,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 			f := newFlow(t)
 
 			const conv = "rwpx-1111-2222-3333-4444"
-			cwd := f.TestCwd("retire-deferred-drift")
+			cwd := physicalCwd(t, f, "retire-deferred-drift")
 			f.HaveConvWithTitle(conv, "drifting-worker")
 			f.HaveAliveSession(conv, "spwn-rwpx", "tmux-rwpx", cwd)
 			f.HaveEnrolledAgent(conv)
@@ -442,7 +442,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 
 			const conv = "rwps-1111-2222-3333-4444"
 			const other = "rwpo-1111-2222-3333-4444"
-			cwd := f.TestCwd("retire-deferred-sharer")
+			cwd := physicalCwd(t, f, "retire-deferred-sharer")
 			f.HaveConvWithTitle(conv, "retiring-worker")
 			f.HaveAliveSession(conv, "spwn-rwps", "tmux-rwps", cwd)
 			f.HaveEnrolledAgent(conv)
@@ -490,7 +490,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 			f := newFlow(t)
 
 			const conv = "rwpi-1111-2222-3333-4444"
-			cwd := f.TestCwd("retire-inline-drift")
+			cwd := physicalCwd(t, f, "retire-inline-drift")
 			f.HaveConvWithTitle(conv, "inline-drift-worker")
 			f.HaveAliveSession(conv, "spwn-rwpi", "tmux-rwpi", cwd)
 			f.MarkOffline("tmux-rwpi")
@@ -553,7 +553,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f := newFlow(t)
 
 		const conv = "rwpn-1111-2222-3333-4444"
-		cwd := f.TestCwd("retire-main-repo")
+		cwd := physicalCwd(t, f, "retire-main-repo")
 		f.HaveConvWithTitle(conv, "main-repo-worker")
 		f.HaveAliveSession(conv, "spwn-rwpn", "tmux-rwpn", cwd)
 		f.MarkOffline("tmux-rwpn")
