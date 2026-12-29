@@ -10,7 +10,7 @@ let the rest follow the work: add a team, split it, move an agent to where it's
 needed, clone one that knows the subject, set up a task force for a week, and
 retire what you no longer need. Across all your projects, up and down.
 
-![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](assets/chat-channel.png)
+![The dashboard with the chat open: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](assets/dashboard-chat.png)
 
 Work at the level that suits you right now:
 

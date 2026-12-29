@@ -6,7 +6,7 @@ agent's terminal. For the rest of the dashboard see the
 [dashboard tour](dashboard.md). For what groups mean, see
 [Agents and groups](agents-and-groups.md).
 
-![The Groups home view: a mixed-harness group with per-agent state, cost, branches with PR and CI status, roles, task links, the open-PRs popover, and the library on the right](assets/dashboard-groups.png)
+![The Groups home view: a mixed-harness group with per-agent state, cost, branches with PR and CI status, roles and task links, the task board below, and the library on the right](assets/dashboard-groups.png)
 
 *The Groups tab, with the library panel on the right*
 
