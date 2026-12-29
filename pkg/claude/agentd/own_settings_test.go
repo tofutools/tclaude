@@ -98,6 +98,7 @@ func TestRequireOwnSettings(t *testing.T) {
 	assert.Nil(t, check("sandboxed", w.agent), "it's the other work tree's")
 	require.NoError(t, db.SaveSession(&db.SessionRow{ID: "open", ConvID: "open", Harness: harness.DefaultName, HarnessBuiltinMode: harness.ClaudeSandboxOff}))
 	assert.Nil(t, check("open", linked), "an agent without a sandbox")
+	w.mustGit(linked, "config", "--worktree", "--unset-all", "include.path")
 
 	for _, name := range []string{"remotes", "branches"} {
 		folder := filepath.Join(w.agent, ".git", name)
@@ -124,7 +125,6 @@ func TestRequireOwnSettings(t *testing.T) {
 	require.NoError(t, os.Remove(info))
 
 	// The common directory's settings count, wherever the work tree's own folder is.
-	w.mustGit(linked, "config", "--worktree", "--unset-all", "include.path")
 	admin, moved := filepath.Join(w.agent, ".git", "worktrees", "linked"), filepath.Join(w.root, "e", "w", "linked")
 	require.NoError(t, os.MkdirAll(filepath.Dir(moved), 0o755))
 	require.NoError(t, os.Rename(admin, moved))
