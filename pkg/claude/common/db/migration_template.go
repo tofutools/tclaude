@@ -1,7 +1,9 @@
 package db
 
 import (
+	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -96,7 +98,7 @@ func maybeCaptureTemplate(d *sql.DB) {
 	tmpPath := tmp.Name()
 	_ = tmp.Close()
 	_ = os.Remove(tmpPath) // VACUUM INTO requires the target not to exist
-	if _, err := d.Exec("VACUUM INTO ?", tmpPath); err != nil {
+	if err := vacuumTemplateInto(d, tmpPath); err != nil {
 		_ = os.Remove(tmpPath)
 		return
 	}
@@ -105,6 +107,33 @@ func maybeCaptureTemplate(d *sql.DB) {
 	if err == nil {
 		testTemplateBytes = b
 	}
+}
+
+// testTemplatePageSize is the page size of the databases tests start from. Each
+// table and index takes a page of its own even when it is empty, and SQLite writes
+// whole pages, to the WAL and at the checkpoint. With hundreds of empty tables and
+// thousands of tests, SQLite's usual 4096 made a run of the daemon's tests write tens
+// of GB. No query depends on it. This package's own tests, which are about the
+// database itself, keep 4096 (migration_template_test.go).
+var testTemplatePageSize = 512
+
+// vacuumTemplateInto writes d's content to path with the template's page size. The
+// setting belongs to the connection, which is not used again afterwards.
+func vacuumTemplateInto(d *sql.DB, path string) error {
+	ctx := context.Background()
+	conn, err := d.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+		_ = conn.Close()
+	}()
+	if _, err := conn.ExecContext(ctx, fmt.Sprintf("PRAGMA page_size = %d", testTemplatePageSize)); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "VACUUM INTO ?", path)
+	return err
 }
 
 // PrepareMigrationTemplateForTest builds one empty migrated database before
