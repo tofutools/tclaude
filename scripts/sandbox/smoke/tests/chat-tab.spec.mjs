@@ -2314,7 +2314,7 @@ test('the open thread is marked on the scroll bar, and its title and the mark le
   const mark = page.locator('.chat-channel-pane .chat-marks-open');
   const toEnd = () => box.evaluate((one) => { one.dispatchEvent(new WheelEvent('wheel')); one.scrollTop = one.scrollHeight; });
   await page.goto(`/chat/${root.channel_id}/${root.id}`);
-  await expect(thread.getByText('The thread that is looked for')).toBeVisible();
+  await expect(thread.getByRole('paragraph').filter({ hasText: 'The thread that is looked for' })).toBeVisible();
   await expect(mark).toHaveCount(1);
   const title = thread.getByRole('button', { name: 'Thread: show in the channel' });
   await title.click();
