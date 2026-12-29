@@ -710,6 +710,12 @@ only when it is merged: a branch with commits that main or master (locally
 or on origin) does not reach is kept, and the outcome says how many. `--reason` is
 recorded.
 
+For an agent in a sandbox, the worktree is deleted with no more access than the
+agent had: only when the agent could write in it, and by a program that can write
+in that one folder and nowhere else. If something in it can't be deleted, the
+worktree stays registered, and the answer says so. On a machine that can't confine
+a program (Linux before 5.19, or without Landlock), it's removed as any other.
+
 Retire also takes what exists only for the agent and repairs what it
 shares:
 

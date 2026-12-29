@@ -14,6 +14,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
@@ -153,6 +154,7 @@ func inspectAgentWorktree(convID string) agentWorktreeView {
 			continue
 		}
 		wt.Sandboxed = agentSandboxed(convID)
+		wt.OutOfReach = wt.Sandboxed && wt.RepoRoot == "" && !agentCouldWriteIn(convID, agent, wt.Path)
 		return wt
 	}
 	return none
@@ -162,6 +164,49 @@ func inspectAgentWorktree(convID string) agentWorktreeView {
 func agentSandboxed(convID string) bool {
 	exempt, err := dirWriteProofCallerExempt(convID)
 	return err != nil || !exempt
+}
+
+// agentCouldWriteIn: an agent in a sandbox could write in the worktree at path that
+// was made for it, by what was recorded at its last start: where it started, the
+// worktree it was given, and its sandbox profiles as they were then. Its session can
+// be pruned; then that it was made for it is what is known, and it's enough.
+func agentCouldWriteIn(convID, agentID, path string) bool {
+	sess, err := db.FindSessionByConvID(convID)
+	if err != nil {
+		return false
+	}
+	if sess == nil {
+		return true
+	}
+	if !childSandboxGrantsDirWrite(sess.Harness, sess.HarnessBuiltinMode, sess.SandboxImplementation) {
+		return false
+	}
+	started, err := recordedStartupDir(sess)
+	if err != nil {
+		return false
+	}
+	started = cleanClaimDir(started)
+	given, err := db.GetAgentStartupSnapshot(agentID)
+	if err != nil {
+		return false
+	}
+	// Every launch opens these two, whatever its profiles say.
+	if started == path || given != nil && cleanClaimDir(given.WorktreePath) == path {
+		return true
+	}
+	policy, err := db.AgentEffectiveSandboxConfigForConv(convID)
+	if err != nil {
+		return false
+	}
+	var grants []sandboxpolicy.FilesystemGrant
+	if policy != nil {
+		grants = slices.Clone(policy.Effective.Filesystem)
+	}
+	if started != "" {
+		grants = append(grants, sandboxpolicy.FilesystemGrant{Path: started, Access: sandboxpolicy.AccessWrite})
+	}
+	access, _ := sandboxpolicy.EffectiveHostAccessAt(grants, path)
+	return access == sandboxpolicy.AccessWrite
 }
 
 // Why another worktree is offered with an agent.

@@ -1173,10 +1173,13 @@ func SetWorktreeFnsForTest(
 	removeWorktreeFn = remove
 	prevOthers := othersFilesFn
 	othersFilesFn = func(context.Context, string) (string, string, *proxyFault) { return "", "", nil } // there are none
+	prevEmpty := emptyWorktreeFn
+	emptyWorktreeFn = func(string, worktree.Identity, bool) (string, error) { return "", nil } // all is left to remove
 	return func() {
 		inspectWorktreeFn = prevInspect
 		removeWorktreeFn = prevRemove
 		othersFilesFn = prevOthers
+		emptyWorktreeFn = prevEmpty
 	}
 }
 
