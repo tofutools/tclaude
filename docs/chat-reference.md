@@ -657,6 +657,8 @@ through within ten minutes, whatever has come since, so nobody is kept out of a 
 - At most the ten newest are printed, long ones shortened. What was printed in full counts as read.
   The rest stays unread, but the agent is not held for it again.
 - Only posts with words count, not reactions or automatic posts.
+- A post that was typed into the agent's terminal counts too, until the agent can have seen it: an
+  agent at work sees it when its current command has ended.
 - A direct message is sent at once, with what is new after it. You, the operator, are never held.
 - It holds for `chat post`, `chat reply`, `tclaude agent message` and `tclaude agent reply`, not for a
   thread on another machine.
