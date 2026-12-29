@@ -94,7 +94,7 @@
     {%- if room %}
     <p class="where">{% for item in page.ancestors | reverse %}{% if not loop.first %} <i>›</i> {% endif %}{{ item.title }}{% endfor %}</p>
     {%- endif %}
-    <h1>{{ page.meta.heading }}</h1>
+    <h1{% if page.meta.heading_id %} id="{{ page.meta.heading_id }}"{% endif %}>{{ page.meta.heading }}</h1>
     {%- set list = sections_of(page.toc) %}
     {%- if list %}
     <details class="contents"><summary><span>On this page</span> <b></b></summary>{{ contents(list) }}</details>

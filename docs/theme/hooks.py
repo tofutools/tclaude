@@ -55,10 +55,11 @@ def on_page_markdown(markdown, page, config, files):
 
 def on_page_content(html, page, config, files):
     # The template has the title, and puts the list of sections between it and the text.
-    title = re.match(r"\s*<h1[^>]*>(.*?)</h1>", html, flags=re.S)
+    title = re.match(r'\s*<h1(?: id="([^"]*)")?[^>]*>(.*?)</h1>', html, flags=re.S)
     if title:
         html = html[title.end():]
-    page.meta["heading"] = plain(title[1]) if title else page.title
+    page.meta["heading"] = plain(title[2]) if title else page.title
+    page.meta["heading_id"] = title[1] if title else ""
     if page.ancestors:
         searched[page.url] = (page, html)
     return html

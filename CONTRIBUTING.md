@@ -565,9 +565,29 @@ the skill.
 ### The website
 
 https://tofutools.github.io/tclaude/ is built from `docs/` with mkdocs. A push to
-`main` that touches `docs/` or `mkdocs.yml` publishes it. The home page has a source
-of its own in `docs/theme/`: its words are in `home.html`, and the house that follows
-the story is in `home/`. `docs/index.md` is what GitHub and the Steward show instead.
+`main` that touches `docs/` or `mkdocs.yml` publishes it. The theme is our own, in
+`docs/theme/`:
+
+- **The home page:** its words are in `home.html`, and the house that follows the story
+  is in `home/`. `docs/index.md` is what GitHub and the Steward show instead.
+- **The docs:** `docs.html` is their first page, at `/docs/`, `main.html` all others,
+  and `docs/` has their styles and scripts. The sections and groups of the menu are in
+  `mkdocs.yml`.
+- **`house/`** draws the rooms and agents for both.
+
+Write a page as plain Markdown, for GitHub and the Steward too. `hooks.py` makes more of
+some of it on the website:
+
+- **Tabs "Say it, Click it, Type it":** in one `##` section, a quote that begins with
+  `**You, to the Steward:**`, a paragraph that begins with `In the dashboard:`, and
+  a `<details markdown="1">` whose summary is `With commands`. The quote and one of the
+  others are enough.
+- **A scene in the house:** a picture `name.svg` for which `docs/theme/docs/scenes.js`
+  has a scene called `name`.
+
+Long lists belong on a reference page, and a guide stays short: details that few readers
+need go into a fold (`<details markdown="1">`). The search finds them there too.
+
 To look at a change: `mkdocs serve`, with `pip install mkdocs-material` in a virtual
 environment.
 
