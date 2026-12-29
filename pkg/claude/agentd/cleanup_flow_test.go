@@ -789,6 +789,9 @@ func TestCleanup_Agents_RetireBatchKeepsCoSharedWorktree(t *testing.T) {
 	for _, out := range resp.Outcomes {
 		assert.Contains(t, out.Detail, "worktree kept", "each cohort member must hear that it stays")
 	}
+	// It was made for the first of them; what that means is said once.
+	assert.Contains(t, resp.Outcomes[1].Detail, "not created for it: "+shared)
+	assert.Contains(t, strings.Join(resp.Warnings, "\n"), "1 worktree stays")
 }
 
 // Scenario: a global cleanup-backed retire spans several groups, including a

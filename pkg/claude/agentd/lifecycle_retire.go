@@ -301,7 +301,7 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 		for _, m := range members {
 			if m.ConvID != "" {
 				wt := claimSnapshot.resolve(m.ConvID, map[string]bool{m.ConvID: true})
-				wt.AskedBy = caller
+				wt.AskedBy, wt.OfMany = caller, true
 				retireWorktrees[m.ConvID] = wt
 			}
 		}
@@ -350,7 +350,11 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 			ownerless[gid] = true
 		}
 	}
-	out.Warnings = warnOwnerlessGroups(ownerless)
+	var details []string
+	for _, m := range out.Members {
+		details = append(details, m.Detail)
+	}
+	out.Warnings = append(warnOwnerlessGroups(ownerless), warnNotMadeForThem(details)...)
 	return out, nil
 }
 

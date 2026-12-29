@@ -118,6 +118,8 @@ type agentWorktreeView struct {
 	Others []agentWorktreeView `json:"-"`
 	// NotMade is one that the agent worked in, when none was made for it.
 	NotMade string `json:"-"`
+	// OfMany: the answer is for many agents, and says that only once.
+	OfMany bool `json:"-"`
 	// Identity is of the folder that was looked at, to be the same at its removal.
 	Identity worktree.Identity `json:"-"`
 }
@@ -595,7 +597,7 @@ func applyOneWorktreeCleanup(wt agentWorktreeView) string {
 	defer forgetIfGone(wt.Path)
 	switch {
 	case wt.Kind == "none" && wt.NotMade != "":
-		return notMadeForIt(wt.NotMade)
+		return notMadeForIt(wt)
 	case wt.Kind == "none":
 		return "" // no worktree — nothing to report
 	case wt.Kind == "main":
@@ -903,7 +905,7 @@ func scheduleRetireWorktreeCleanup(convID string, wt agentWorktreeView, shutdown
 func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownRequested bool) retireWorktreePlan {
 	switch {
 	case wt.NotMade != "":
-		return retireWorktreePlan{Action: "kept", Detail: notMadeForIt(wt.NotMade)}
+		return retireWorktreePlan{Action: "kept", Detail: notMadeForIt(wt)}
 	case wt.Kind == "none" || wt.Path == "":
 		return retireWorktreePlan{Action: "none", Detail: "no worktree"}
 	case wt.Kind == "main":

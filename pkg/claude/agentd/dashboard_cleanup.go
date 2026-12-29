@@ -365,8 +365,9 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 	if mode == "retire" && body.DeleteWorktrees {
 		for _, tg := range targets {
 			if tg.ok {
-				retireWorktrees[tg.convID] = claimSnapshot.resolve(
-					tg.convID, map[string]bool{tg.convID: true})
+				wt := claimSnapshot.resolve(tg.convID, map[string]bool{tg.convID: true})
+				wt.OfMany = true
+				retireWorktrees[tg.convID] = wt
 			}
 		}
 	}
@@ -481,6 +482,7 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 			// Resolve the worktree BEFORE the purge — DeleteConvByID
 			// wipes the session rows the resolution reads from.
 			wt := claimSnapshot.resolve(tg.convID, willDelete)
+			wt.OfMany = true
 			// Capture owned groups before the purge so the warning
 			// sweep can tell which ones lose their last owner.
 			ownedBefore, _ := db.ListGroupsOwnedBy(tg.convID)
@@ -583,7 +585,11 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 	for _, g := range retiredGroups {
 		resp.RhythmsDisabled += disableGroupRhythmsIfEmptied(g)
 	}
-	resp.Warnings = append(resp.Warnings, warnOwnerlessGroups(ownerless)...)
+	var details []string
+	for _, out := range resp.Outcomes {
+		details = append(details, out.Detail)
+	}
+	resp.Warnings = append(resp.Warnings, append(warnOwnerlessGroups(ownerless), warnNotMadeForThem(details)...)...)
 	writeJSON(w, http.StatusOK, resp)
 }
 

@@ -290,8 +290,15 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	forgetWorktreesGone()
 	assert.Equal(t, w.agent, inspectAgentWorktree("gone").RepoRoot)
 	w.mustGit(w.agent, "worktree", "prune")
+	away := w.agent + "-away" // the disk with the repository isn't there
+	require.NoError(t, os.Rename(w.agent, away))
 	forgetWorktreesGone()
 	made, err := db.WorktreeMadeAt(gone)
+	require.NoError(t, err)
+	assert.NotNil(t, made)
+	require.NoError(t, os.Rename(away, w.agent))
+	forgetWorktreesGone()
+	made, err = db.WorktreeMadeAt(gone)
 	require.NoError(t, err)
 	assert.Nil(t, made)
 

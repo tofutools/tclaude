@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
@@ -78,7 +79,8 @@ func forgetWorktreeMade(made db.WorktreeMade) {
 }
 
 // forgetWorktreesGone drops the records of the worktrees that are gone, whoever
-// removed them.
+// removed them. Only their repository says so: a folder that is missing can be on a
+// disk that isn't there for the moment.
 func forgetWorktreesGone() {
 	all, err := db.WorktreesMade()
 	if err != nil {
@@ -87,7 +89,7 @@ func forgetWorktreesGone() {
 	}
 	for _, made := range all {
 		if _, err := os.Lstat(made.Path); os.IsNotExist(err) {
-			if _, registered := registeredWorktree(made.Repo, made.Path); !registered {
+			if wts, err := listWorktreesInFn(made.Repo); err == nil && !slices.ContainsFunc(wts, func(wt worktree.WorktreeInfo) bool { return wt.Path == made.Path }) {
 				forgetWorktreeMade(made)
 			}
 		}
@@ -247,8 +249,29 @@ func (s agentWorktreeClaimSnapshot) resolveOthers(convID string, own agentWorktr
 const otherWorktreeChanged = "a worktree changed since it was shown; look again and retry"
 
 // notMadeForIt is the note for a worktree that stays because nobody picked it.
-func notMadeForIt(path string) string {
-	return "worktree kept — " + path + " wasn't created for this agent; the dashboard's worktree cleanup can remove it"
+func notMadeForIt(wt agentWorktreeView) string {
+	if wt.OfMany {
+		return notMadeForThem + wt.NotMade
+	}
+	return "worktree kept — " + wt.NotMade + " wasn't created for this agent; the dashboard's worktree cleanup can remove it"
+}
+
+const notMadeForThem = "worktree kept, not created for it: "
+
+// warnNotMadeForThem says once for many agents, by their notes, what can be done
+// about the worktrees that stay.
+func warnNotMadeForThem(details []string) []string {
+	n := 0
+	for _, detail := range details {
+		n += strings.Count(detail, notMadeForThem)
+	}
+	switch n {
+	case 0:
+		return nil
+	case 1:
+		return []string{"1 worktree stays, as it wasn't created for its agent; the dashboard's worktree cleanup can remove it"}
+	}
+	return []string{fmt.Sprintf("%d worktrees stay, as they weren't created for their agents; the dashboard's worktree cleanup can remove them", n)}
 }
 
 // forgetIfGone drops the record of a worktree that was just removed.
