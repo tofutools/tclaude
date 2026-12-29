@@ -2,6 +2,7 @@ package proto
 
 import (
 	"crypto/ed25519"
+	"regexp"
 	"time"
 )
 
@@ -145,15 +146,7 @@ func VerifyHello(f *Frame, hubID, nonce string) bool {
 	return ed25519.Verify(pub, HelloMessage(hubID, nonce, f.InstanceID), f.Sig)
 }
 
+var streamIDForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
 // ValidStreamID reports whether s has the shape of a stream id (128-bit hex).
-func ValidStreamID(s string) bool {
-	if len(s) != 32 {
-		return false
-	}
-	for _, c := range s {
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
+func ValidStreamID(s string) bool { return streamIDForm.MatchString(s) }

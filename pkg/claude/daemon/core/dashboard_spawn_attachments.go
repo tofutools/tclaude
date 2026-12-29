@@ -65,7 +65,7 @@ func SanitizeAttachmentFilename(name string) string {
 		}
 		name = stem + ext
 	}
-	if name == "" || name == "." || name == ".." {
+	if name == "." || !filepath.IsLocal(name) {
 		return "attachment"
 	}
 	return name
