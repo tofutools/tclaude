@@ -96,13 +96,19 @@ class CachePolicyTests(unittest.TestCase):
                 path.write_bytes(b"x" * size)
                 os.utime(path, (since - age, since - age))
                 return path
-            used_now = put("0a/aa-d", -60)          # written or bumped during the run
-            used_recent = put("0b/bb-a", 3000)      # under an hour old: Go does not bump it on use
-            stale = put("0c/cc-d", 3 * 3600, 7)     # restored, never used this run
+            written = put("0a/aa-d", 0)
+            used = put("0b/bb-a", 60)               # restored, written by the release before
+            stale = put("0c/cc-d", 60, 7)           # the same, but never used this run
             trim = put("trim.txt", 30 * 86400)      # bookkeeping, whatever its age
             other = put("fuzz/x", 30 * 86400)       # not a hashed entry directory
+            written.unlink()
+            cache.age(root, since)
+            # Go bumps an entry on use when it is more than an hour old.
+            self.assertLess(used.stat().st_mtime, since - 3600)
+            os.utime(used, (since + 5, since + 5))
+            put("0a/aa-d", -60)
             kept, removed = cache.trim_unused(root, since)
-            self.assertTrue(used_now.exists() and used_recent.exists())
+            self.assertTrue(written.exists() and used.exists())
             self.assertFalse(stale.exists())
             self.assertTrue(trim.exists() and other.exists())
             self.assertEqual((kept, removed), (20, 7))

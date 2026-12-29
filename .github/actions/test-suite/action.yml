@@ -73,7 +73,8 @@ runs:
         shard: ${{ inputs.shard == 'sandbox' && 'sandbox' || 'agentd' }}
         race: ${{ inputs.race }}
 
-    # The start of this shard's use of the build cache. On a main release
+    # The start of this shard's use of the build cache: ages all that was
+    # restored, so that Go marks what the tests use. On a main release
     # push, build-cache.py prepare deletes the entries the tests did not use
     # before measuring and saving the snapshot: without that, the snapshot
     # also carried everything setup-go restored, and the macOS agentd one
@@ -81,7 +82,7 @@ runs:
     - name: Mark build cache use
       if: inputs.save-build-cache == 'true' && (inputs.shard == 'agentd' || inputs.shard == 'sandbox')
       shell: bash
-      run: echo "BUILD_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
+      run: python3 scripts/ci/build-cache.py mark
 
     # The dashboard's JS is unit-tested with Node's built-in test runner.
     # Only `all`, `agentd` (dashboard_process_graph_node_test.go), and `jstest` need it;

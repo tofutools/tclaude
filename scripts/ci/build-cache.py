@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 LIMIT = 10 * 1024**3
 HEADROOM = 512 * 1024**2
@@ -100,36 +101,42 @@ def delete(repo, entry):
     return True
 
 
-# Go marks a build-cache entry used by bumping its mtime, but only once the
-# mtime is older than this (cmd/go/internal/cache: mtimeInterval), so an
-# entry used this run may carry an mtime up to an hour before the run.
-GO_CACHE_MTIME_INTERVAL = 3600
-# Slack for clock granularity between the marker and the cache's writes.
-TRIM_SLACK = 300
+# Go marks a build-cache entry used by bumping its mtime, but only when the
+# mtime is older than an hour (cmd/go/internal/cache: mtimeInterval). So the
+# restored entries are aged well past that before the run: each one that the
+# run uses is then marked, and the others stay old. Without it, what the last
+# hour's releases had written stayed in every snapshot, used or not, until the
+# snapshots were too big to be saved.
+AGED = 24 * 3600
+
+
+def entry_files(gocache):
+    """The hashed entry files (00/ .. ff/); the cache's own bookkeeping files
+    are not among them."""
+    for sub in Path(gocache).iterdir():
+        if sub.is_dir() and len(sub.name) == 2 and all(c in "0123456789abcdef" for c in sub.name):
+            yield from (entry for entry in sub.iterdir() if entry.is_file())
+
+
+def age(gocache, now):
+    """Mark every entry as last used a day ago, before the run."""
+    for entry in entry_files(gocache):
+        os.utime(entry, (now - AGED, now - AGED))
 
 
 def trim_unused(gocache, used_since):
-    """Delete the Go build-cache entries this run did not use, so the saved
-    snapshot holds the shard's working set rather than everything setup-go
-    restored before it. An entry is kept when its mtime is within
-    GO_CACHE_MTIME_INTERVAL (+ slack) of used_since: Go would have bumped
-    an older one on use. Only the hashed entry files (00/ .. ff/) are
-    candidates; the cache's own bookkeeping files stay. Returns
-    (kept_bytes, removed_bytes)."""
-    cutoff = used_since - GO_CACHE_MTIME_INTERVAL - TRIM_SLACK
+    """Delete the Go build-cache entries that the run since used_since neither
+    wrote nor used, after age(), so the saved snapshot holds the shard's
+    working set only. Returns (kept_bytes, removed_bytes)."""
+    cutoff = used_since - AGED / 2
     kept = removed = 0
-    for sub in Path(gocache).iterdir():
-        if not (sub.is_dir() and len(sub.name) == 2 and all(c in "0123456789abcdef" for c in sub.name)):
-            continue
-        for entry in sub.iterdir():
-            if not entry.is_file():
-                continue
-            info = entry.stat()
-            if info.st_mtime < cutoff:
-                entry.unlink()
-                removed += info.st_size
-            else:
-                kept += info.st_size
+    for entry in entry_files(gocache):
+        info = entry.stat()
+        if info.st_mtime < cutoff:
+            entry.unlink()
+            removed += info.st_size
+        else:
+            kept += info.st_size
     return kept, removed
 
 
@@ -138,6 +145,12 @@ def obsolete(entries, prefix, keep):
 
 
 def main():
+    if sys.argv[1:] == ["mark"]:
+        now = int(time.time())
+        age(os.environ["GOCACHE"], now)
+        with open(os.environ["GITHUB_ENV"], "a") as output:
+            output.write(f"BUILD_CACHE_USED_SINCE={now}\n")
+        return
     operation, prefix, key = sys.argv[1:]
     if os.environ["GITHUB_REF"] != "refs/heads/main":
         raise SystemExit("build cache mutations require main")
