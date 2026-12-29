@@ -90,7 +90,7 @@ Then open **Chat**, click the channel `hello`, and write:
 - **What's next?** The group's [task board](../taskboard.md) lists it, if you or `alice`
   put it there.
 
-[Chat](../chat.md) goes on from here.
+[Working with your agents](../working-with-agents.md) goes on from here.
 
 ## Where to go now
 

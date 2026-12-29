@@ -284,5 +284,6 @@ decides on each step.
 | Groups, members, rights and links | [Agents and groups](agents-and-groups.md) |
 | Starting, cloning, changing and retiring agents | [Spawning and lifecycle](spawning-and-lifecycle.md) |
 | Templates and task forces | [Teams at scale](teams-at-scale.md) |
-| Talking with your teams | [Chat](chat.md) |
+| A day with your teams | [Working with your agents](working-with-agents.md) |
+| What your agents may do, touch and spend | [How much they may do](how-much-they-may-do.md) |
 | Teams on several machines | [Federation](federation.md) |

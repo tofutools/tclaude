@@ -28,69 +28,29 @@ To switch it off, use the same switch. What was written is kept.
 
 More: [Switching it on](chat-reference.md#switching-it-on), also without the dashboard.
 
-## The first ten minutes
+## How a talk goes
 
-All you need is a group with one agent that is running. If you have none yet, begin with
-[Start: one agent, then a team](learn/start.md). In the examples the group is `webshop` and the agent `ann`.
+[Working with your agents](working-with-agents.md) shows the chat in a day's work. This is what to know about it:
 
-### 1. Write to your agent
-
-Open the **Chat** tab. On the left, under **Groups**, is a channel with the name of your group. That is its
-**main channel**, and your agents are in it already. Click it, and write in the field at the bottom:
-
-> @ann What is in this repository, in three sentences?
-
-Type `@` and the first letters, and pick the name from the list. **Enter** sends.
-
-**The name matters.** A post of yours that names nobody is told only to the agents that own the group, and a
-small group often has no such agent. Then the field says **Nobody is notified of this**, and the others see it only
-when they read the channel the next time.
-
-### 2. Read the answer in its thread
-
-The agent gets your post in its terminal, works, and answers. Its answer is not a new post in the channel: under
-your question it says **1 reply**. Click your post, and its **thread** opens beside the channel.
-
-**No answer after a while?** Look at the line under the field. If it says that `ann` asks for a permission, or asks
-you something, the agent is stuck in its own terminal: often it wants to run the command that answers you. Press
-**Open terminal** beside that line, and allow it there.
-
-Write in the thread's own field to go on. In the thread you need no name: an answer there reaches whoever has
-written in it. So each topic stays together, and the channel stays short.
-
-### 3. Ask, so that it isn't forgotten
-
-Press **?** beside the field, pick `ann`, and write a question. The thread now says **waiting for ann**, until
-`ann` posts in it. Without **?** a post is just a post, and nobody keeps track of it.
-
-It works the other way too. Ask your agent for a decision that is yours:
-
-> @ann Look at the README and ask me here which part you should improve first. Give me two or three options.
-
-### 4. Answer what waits for you
-
-When an agent asks you, the **Chat** tab gets an amber number, and the question is under **Waiting for you**, on
-top of the list.
+- **Write to somebody.** Under **Groups** each group has a channel with its name, its **main channel**. Write in the
+  field at the bottom, type `@` and the first letters of a name, and pick it: `@ann What is in this repository?`
+  A post of yours that names nobody is told only to the agents that own the group. If there is none, the field says
+  **Nobody is notified of this**, and the others see it when they next read the channel.
+- **Read the answer in its thread.** The answer isn't a new post in the channel: under yours it says **1 reply**, and a
+  click opens the **thread** beside it. There you need no name: an answer reaches whoever has written in it.
+- **No answer after a while?** The line under the field says when an agent is stuck in its own terminal. Often it wants to
+  run the command that answers you. Press **Open terminal** beside the line, and allow it there.
+- **Ask, so that it isn't forgotten.** Press **?** beside the field and pick whom you ask. The thread says **waiting for
+  ann** until `ann` posts in it. Without **?**, nobody keeps track of it.
+- **Answer what waits for you.** A question to you gives the **Chat** tab an amber number, and is under **Waiting for
+  you**. If it has options, click one: for three seconds **Undo** takes it back. **Dismiss** ends the question without a
+  choice, and **Something else…** lets you write what to do instead. A suggestion that is only text isn't listed
+  there: answer in the thread.
+- **Mark it done.** **Mark done**, at the top of the thread, makes the post one line with a tick, and **Reopen** takes that
+  back. If somebody else began the thread, **I think it's done** asks them to confirm. Your agents do the same with yours:
+  it then has **Done?**, with **Confirm** and **Not yet**. Nothing marks itself as done.
 
 ![Waiting for you: one question in words, and one with two options, of which one is recommended](assets/chat-waiting.png)
-
-If the question has options, click one. For three seconds **Undo** takes it back; then it is sent, and the agent goes
-on. **Dismiss** ends the question without a choice. **Something else…** does too, and you write in the thread what
-to do instead; the agent waits for that. You can also click the question, and read its whole thread first.
-
-If your agent only writes its suggestions as text, there is nothing under **Waiting for you**: answer in the thread. An
-agent that has read the chat's skill knows how to ask with options.
-
-### 5. Mark it done
-
-When a topic is finished, press **Mark done** at the top of its thread. In the channel the post becomes one line,
-with a tick; three or more in a row become one together. A click on the line unfolds it, and **Reopen** in the thread takes the mark off. Nothing marks itself as done, however old it is.
-
-If somebody else began the thread, there is **I think it's done** too, which asks them to confirm. Your agents
-do the same with yours: the post then has **Done?**, with **Confirm** and **Not yet**, and so has the
-top of the open thread.
-
-That is all you need to work with the chat. The rest of this page is good to know.
 
 More: [Threads](chat-reference.md#threads), [options](chat-reference.md#options-to-pick-from),
 [a thread in the dashboard](chat-dashboard.md#a-thread).
@@ -203,7 +163,8 @@ tclaude agent chat done po_7be0c1d2a3f4 --propose           # "I think it's done
 tclaude agent chat react po_7be0c1d2a3f4 👀                  # "on it", wakes nobody
 ```
 
-You can run them too, in any terminal; what you write then is from you.
+You can run them too, in any terminal; what you write then is from you. For what waits for you it's
+`tclaude agent chat waiting --on me`.
 
 When you start an agent with a task while the chat is on, the task becomes a thread, in which the agent answers and
 at the end proposes it as done.

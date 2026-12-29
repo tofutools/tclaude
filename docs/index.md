@@ -40,6 +40,9 @@ Other tools are a place to code in; tclaude is a place to run teams.
    team that you follow in the chat.
 3. **[Your organization changes](changing-organization.md):** grow, split, move, clone, shrink, and
    bring back, with one example all the way.
+4. **[Working with your agents](working-with-agents.md):** a day with a team: what needs you, what you
+   say, and what goes on without you.
+5. **[How much they may do](how-much-they-may-do.md):** what your agents may do, touch and spend.
 
 ![The dashboard with several groups of agents, on different coding CLIs](assets/dashboard-groups.png)
 

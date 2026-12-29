@@ -9,24 +9,12 @@ has one board. The operator and the group's agents read and change it with
 > `"features": {"taskboard": false}` in `~/.tclaude/data/config.json`. While it
 > is off, its routes answer 404 and its sweeps stop, but stored tasks are kept.
 
-## What the board is for, and what it is not
+## The board and your tracker
 
-The board is **short-term and volatile**. It shows right now and the next few
-tasks, rarely more than about ten per group. It is **not the backlog**:
-
-- The durable backlog lives in an external tracker: awb, Linear, GitHub or
-  similar. A task on the board may link to its item there with `--ref`.
-- New work comes onto the board in one of two ways. Either you create it
-  directly, as a quick capture of an idea, or you pull it in from the tracker.
-- When work is paused for longer, it goes back to the tracker and comes off the
-  board. Make sure the tracker item exists, then `drop` the task. Its ref and
-  its history stay, so you can still find it.
-- Work that is deliberately deferred but should stay in view, such as a task
-  that waits on time rather than on work, can be parked in the board's
-  [backlog](#the-backlog) instead. It is hidden by default.
-
-Agents should treat the board the same way. Don't use it to keep long-term
-items or as a record of everything planned. Park those in the tracker.
+The board is made for what a group does now and next. If you have a tracker, such as awb, Linear or
+GitHub Issues, you can keep the long list there: import a task from it, or link one with `--ref`. When a
+task goes back to the tracker, `drop` it: its ref and history stay, so you can still find it. If you have
+no tracker, the board's own [backlog](#the-backlog) keeps what is for later out of the way.
 
 ## Stages and statuses
 

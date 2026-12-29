@@ -40,6 +40,8 @@ nav:
   - Install: install.md
   - "Start: one agent, then a team": learn/start.md
   - Your organization changes: changing-organization.md
+  - Working with your agents: working-with-agents.md
+  - How much they may do: how-much-they-may-do.md
   - Learn:
       - Learning path: learn/index.md
       - Set up your team: learn/team-setup.md

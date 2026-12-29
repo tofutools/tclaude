@@ -1,9 +1,9 @@
 # Permissions and audit
 
-Running many agents seriously means giving them real autonomy without losing the
-ability to answer, later, exactly who did what and under which authority.
-tclaude's answer is a single choke point: every mutating `tclaude agent` action
-— from the CLI or the dashboard — goes through the `agentd` daemon, which
+This page has all the details of what agents may do in tclaude. For the short version, with
+examples, see [How much they may do](how-much-they-may-do.md).
+
+Every mutating `tclaude agent` action, from the CLI or the dashboard, goes through the `agentd` daemon, which
 decides the request against a permission model and records most commands in an
 audit trail (see [what it leaves out](#the-audit-trail)). The daemon is
 fail-closed: the CLI refuses to fall back to direct database access when
