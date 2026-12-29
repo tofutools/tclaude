@@ -85,6 +85,11 @@ type Probes struct {
 	// GitAttributes says why that leaves out files' modes, owners and times.
 	GitAttributes func() error
 	OSRelease     func() map[string]string
+	// AppArmorRestrictsUserns says whether only programs with an AppArmor
+	// profile of their own may create a user namespace (Ubuntu 23.10+).
+	AppArmorRestrictsUserns func() bool
+	// BwrapProfileInstalled says whether that profile is there for bwrap.
+	BwrapProfileInstalled func() bool
 }
 
 // HostProbes are the real predicates.
@@ -101,6 +106,9 @@ func HostProbes() Probes {
 		GitConfinement:     confine.Available,
 		GitAttributes:      confine.AttributesAvailable,
 		OSRelease:          readOSRelease,
+
+		AppArmorRestrictsUserns: appArmorRestrictsUserns,
+		BwrapProfileInstalled:   bwrapProfileInstalled,
 	}
 }
 
@@ -173,12 +181,10 @@ func sandboxChecks(p Probes) []Check {
 			break
 		}
 		if err := p.TclaudeLayerAvailability(); err != nil {
-			checks = append(checks, Check{
-				ID: "tclaude-layer", Category: CategorySandbox, Severity: missing,
-				Title: "bubblewrap is installed but cannot create a sandbox",
-				Detail: err.Error() + ". This usually means unprivileged user namespaces are disabled — on Ubuntu 23.10+ " +
-					"by AppArmor (kernel.apparmor_restrict_unprivileged_userns). See docs/sandboxing.md. " + consequence,
-			})
+			check := blockedBwrapCheck(p, err)
+			check.ID, check.Category, check.Severity = "tclaude-layer", CategorySandbox, missing
+			check.Detail += " " + consequence
+			checks = append(checks, check)
 			break
 		}
 		checks = append(checks, Check{ID: "tclaude-layer", Category: CategorySandbox, Severity: SeverityOK,

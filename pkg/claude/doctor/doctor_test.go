@@ -26,6 +26,8 @@ func fakeProbes(onPath map[string]bool, sandboxDefault string, decided bool) Pro
 		GitConfinement:           func() error { return nil },
 		GitAttributes:            func() error { return nil },
 		OSRelease:                func() map[string]string { return map[string]string{"ID": "ubuntu"} },
+		AppArmorRestrictsUserns:  func() bool { return false },
+		BwrapProfileInstalled:    func() bool { return false },
 	}
 }
 
