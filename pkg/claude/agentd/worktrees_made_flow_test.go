@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -179,7 +180,11 @@ func TestRetireAsksAboutUnsavedChanges(t *testing.T) {
 		return is
 	}
 	post := func(h http.Handler, path string, body any) (int, string) {
-		rec := testharness.Serve(h, testharness.JSONRequest(t, http.MethodPost, path, body))
+		req := testharness.JSONRequest(t, http.MethodPost, path, body)
+		if strings.HasPrefix(path, "/v1/") {
+			req = agentd.AsHumanPeer(req)
+		}
+		rec := testharness.Serve(h, req)
 		return rec.Code, rec.Body.String()
 	}
 
