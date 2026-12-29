@@ -1,14 +1,8 @@
 ---
 name: present-pr-to-operator
 description: >-
-  Present a pull request intentionally in the tclaude operator dashboard via
-  `tclaude agent present-pr <url>`. Use when you have opened or updated a PR
-  and want the human/operator to see it even if branch/statusline PR detection
-  has not picked it up. Requires `self.pr` for your own PR (default-granted by
-  `tclaude setup --install-default-agent-permissions`); manager pattern:
-  `tclaude agent present-pr <url> --target <peer>` requires global `agent.pr`,
-  or `groups.members.pr` covering every current active group containing the
-  target; ownership contributes the latter for owned groups.
+  Show a pull request in the operator's dashboard via `tclaude agent present-pr <url>`. Use
+  when you have opened or updated a PR that the operator should see.
 ---
 
 # Present PR To Operator

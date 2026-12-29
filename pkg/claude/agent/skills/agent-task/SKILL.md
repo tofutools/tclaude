@@ -1,15 +1,9 @@
 ---
 name: agent-task
 description: >-
-  Set, clear, or show an agent's task-reference link — the clickable URL
-  (a Linear issue, GitHub issue/PR, ticket, …) shown in the dashboard's Task
-  column next to each agent — via `tclaude agent task set|clear|show`. Use to
-  record what work item YOU are on (`self.task`, default-granted), or, when
-  spawning workers, to point each one at its issue: `tclaude agent spawn --task
-  <url>`. Manager pattern: `tclaude agent task set <url> --target <peer>` sets
-  ANOTHER agent's link (requires global `agent.task`, or `groups.members.task`
-  covering every current active group containing the target; ownership
-  contributes the latter for owned groups).
+  Set, clear or show the link to the issue or ticket that an agent works on, shown in the
+  dashboard's Task column, via `tclaude agent task`. Use to record your own work item, or to
+  point a worker at its issue. For the group's Task board use taskboard.
 ---
 
 # Task-reference links

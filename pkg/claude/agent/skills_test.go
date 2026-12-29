@@ -71,7 +71,9 @@ func TestInstallProxySkillsEmptySelectionDoesNotResolveRoots(t *testing.T) {
 }
 
 func TestBundledSkillFrontmatterIsValidYAML(t *testing.T) {
-	const maxCodexDescriptionChars = 1024
+	// Every agent gets all descriptions at its start, and a harness cuts a list that is
+	// too long: they say what a skill is for and when to use it. Codex allows 1024.
+	const maxDescriptionChars = 400
 
 	type frontmatter struct {
 		Name        string `yaml:"name"`
@@ -90,7 +92,7 @@ func TestBundledSkillFrontmatterIsValidYAML(t *testing.T) {
 			require.NoError(t, yaml.Unmarshal([]byte(raw), &got))
 			assert.Equal(t, name, got.Name)
 			assert.NotEmpty(t, got.Description)
-			assert.LessOrEqual(t, utf8.RuneCountInString(got.Description), maxCodexDescriptionChars)
+			assert.LessOrEqual(t, utf8.RuneCountInString(got.Description), maxDescriptionChars)
 		})
 	}
 }

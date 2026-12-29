@@ -1,13 +1,9 @@
 ---
 name: process-templates
 description: >-
-  Create, inspect, validate, and safely CAS-edit tclaude ProcessTemplate YAML
-  through `tclaude agent process-templates`. Use when a human asks an agent to
-  design a process from scratch, change an existing process flow, add or revise
-  nodes/performers/params/edges, preserve editor layout during conversational
-  edits, or resolve a stale process-template save conflict. Covers the complete
-  authoring shape, distinct process.templates.read/manage permissions, the
-  show-edit-validate-save workflow, and execution-safety boundaries.
+  Create, check and safely edit tclaude process templates (YAML) via `tclaude agent
+  process-templates`. Use when asked to design or change a process, or to resolve a conflict
+  when saving one.
 ---
 
 # Author process templates

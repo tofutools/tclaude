@@ -1,19 +1,10 @@
 ---
 name: proxy-git
 description: >-
-  Fetch, push, open GitHub pull requests or GitLab merge requests, and read
-  back their review comments, CI failure logs and build artifacts through
-  `tclaude proxy git`, `tclaude proxy github` and `tclaude proxy gitlab` when
-  your own sandbox has no credentials — the `tclaude agentd` daemon runs git on
-  the host with ITS SSH key and calls the forge with ITS token, so you never
-  hold either. Use when a plain `git push`, `git fetch`, `gh pr create`, `glab
-  mr create`, `gh pr view --comments`, `gh run view --log-failed`, or `gh run
-  download` fails with a permission, authentication, or network error, or when
-  you have been told the daemon holds the credentials. Gated on the
-  `proxy.git.read` / `proxy.git.push` / `proxy.github.read` /
-  `proxy.github.write` / `proxy.github.merge` / `proxy.gitlab.read` /
-  `proxy.gitlab.write` / `proxy.gitlab.merge` slugs, none of which is granted
-  by default, and bounded by an operator allow-list of remotes.
+  Fetch, push, and work with GitHub pull requests and GitLab merge requests, their reviews, CI
+  logs and artifacts, through `tclaude proxy git|github|gitlab`, with the daemon's
+  credentials. Use when `git push`, `git fetch`, `gh` or `glab` fails for lack of permission,
+  login or network, or when told that the daemon holds the credentials.
 ---
 
 # Git, GitHub and GitLab without holding the credential

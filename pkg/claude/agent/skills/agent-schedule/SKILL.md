@@ -1,16 +1,8 @@
 ---
 name: agent-schedule
 description: >-
-  Schedule recurring nudges and check-ins via `tclaude agent cron {ls, add, rm,
-  logs, enable, disable, run-now}`. The agentd scheduler ticks every 30s, discards offline ticks by
-  default, and can opt jobs into durable offline delivery. Use
-  to set up periodic status pings to peer agents (e.g. a
-  Product Owner agent pinging workers every 10 minutes), self-check-ins, or any
-  task that's currently a `/loop` or external cron. Self-targeted scheduling
-  needs `self.schedule` (default-granted alongside the other self-lifecycle
-  slugs); cross-agent scheduling needs global `agent.schedule`, or
-  `groups.members.schedule` covering every current active group containing the
-  target. Ownership contributes the latter for owned groups.
+  Schedule recurring messages to agents, or to yourself, via `tclaude agent cron`. Use for
+  regular check-ins and status pings, or in place of a `/loop` or an external cron.
 ---
 
 # Recurring scheduled jobs

@@ -1,16 +1,9 @@
 ---
 name: proxy-awb
 description: >-
-  Read and update AWB (Agent Work Board) issues through `tclaude proxy awb`
-  when your own sandbox holds no tracker credentials — the `tclaude agentd`
-  daemon calls the operator's AWB server with THEIR account, so you never hold
-  one. Use when you need to find what to work on next (`ready`), read the issue
-  you were spawned against, claim it, read its history or add comments on it,
-  record what you found, close it, decompose it into children, relate it to a
-  blocker, or attach a file to it. Gated on the
-  `proxy.awb.read` / `proxy.awb.write` slugs, neither granted by default, and
-  bounded by an operator allow-list of AWB workspaces, an `awb_workspace` scope on
-  your own grant, or both.
+  Read and update AWB (Agent Work Board) issues through `tclaude proxy awb`, with the
+  operator's account held by the daemon. Use to find, read, claim, comment on, create or close
+  AWB issues when your sandbox has no login for the tracker.
 ---
 
 # AWB without holding the credentials

@@ -1,14 +1,8 @@
 ---
 name: human-clipboard
 description: >-
-  Copy text to the HUMAN's system clipboard via `tclaude agent clipboard` — for
-  when the human asks you to put a draft, command, or snippet on their
-  clipboard. The `tclaude agentd` daemon runs the platform copy tool on the
-  host (your sandbox can't reach the display). Permission-gated on the
-  `human.clipboard` slug: NOT granted by default and NOT implied by group
-  ownership, so you need an explicit grant or a per-call `--ask-human` popup
-  approval. Use when the human says "copy this to my clipboard / put X on my
-  clipboard". NOT for agent-to-agent data passing — that is `agent-coord`.
+  Copy text to the human's clipboard via `tclaude agent clipboard`. Use when they say "copy
+  this to my clipboard". Needs the `human.clipboard` permission or `--ask-human`.
 ---
 
 # Copying to the human's clipboard

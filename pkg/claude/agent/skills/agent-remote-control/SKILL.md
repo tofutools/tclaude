@@ -1,17 +1,9 @@
 ---
 name: agent-remote-control
 description: >-
-  Toggle your own Claude Code Remote Access on/off via `tclaude agent
-  remote-control [on|off|toggle|status]`. tclaude agentd injects Claude Code's
-  `/remote-control` toggle into your pane, exposing the running session to
-  claude.ai/code + the Claude mobile app (after a claude.ai login), gated on the
-  `self.remote-control` permission. Use when the user asks to enable/disable
-  remote access, reach this session from their phone or the Claude app, or check
-  whether it's currently reachable (`status`). Codex CLI has no built-in remote
-  access, so this is Claude-Code-only. Manager pattern: `--target <peer>` toggles
-  ANOTHER agent's remote access (requires global `agent.remote-control`, or
-  `groups.members.remote-control` covering every current active group
-  containing the target; ownership contributes the latter for owned groups).
+  Turn Claude Code's Remote Access on or off, or check it, via `tclaude agent remote-control`.
+  Use when the user wants to reach a session from their phone, claude.ai/code or the Claude
+  app. Claude Code only.
 ---
 
 # Remote access: reach your session from the Claude app

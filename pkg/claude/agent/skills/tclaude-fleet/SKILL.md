@@ -1,14 +1,10 @@
 ---
 name: tclaude-fleet
 description: >-
-  Run the operator's agent fleet as their chief of staff: brief them on what
-  needs them (`tclaude agent fleet`), hand them the agent that is waiting,
-  turn an idea into a brief and the right agents working on it (one worker or
-  a task force), follow the work through to presented PRs, and put taste
-  decisions to the operator as one-click choices. Use when acting as the
-  companion Steward (or any coordinating agent) and the operator says "brief
-  me", "what needs me", "I have an idea", "get someone on this", "how is X
-  going", or asks how to run a fleet well.
+  Run the operator's agents as their chief of staff: brief them, get the right agents on an
+  idea, follow work through to PRs, and bring decisions as one-click choices. Use as Steward
+  or coordinator, when the operator says "brief me", "what needs me", "get someone on this" or
+  "how is X going".
 ---
 
 # Running the fleet

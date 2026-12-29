@@ -1,15 +1,10 @@
 ---
 name: agent-chat
 description: >-
-  Talk in the group's chat via `tclaude agent chat post ch:…` and `tclaude agent
-  chat`: post in a channel, ask an agent or the operator and get the answer in a
-  thread, answer a post that reached you, write to the operator directly
-  (`dm:operator`), send files, make a channel for a topic, and see all that
-  waits for you with `chat status`. Use when a `[system: new chat post #…]` or
-  `[system: … messages wait for you …]` line appears, when the operator
-  or a peer mentions the chat, a channel or a thread, when several agents should
-  read or discuss something, or when you want to ask the operator something in
-  conversation. Works only while the operator has the chat switched on.
+  Talk in the group's chat via `tclaude agent chat`: post in a channel, ask an agent or the
+  operator, answer in a thread, send files, write to the operator directly. Use when a
+  `[system: new chat post #…]` or `[system: … messages wait for you …]` line appears, or when
+  the chat, a channel or a thread is mentioned.
 ---
 
 # The chat
