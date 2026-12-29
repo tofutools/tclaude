@@ -468,8 +468,7 @@ func storeDashboardAttachmentBatch(w http.ResponseWriter, r *http.Request, base 
 			source = io.MultiReader(bytes.NewReader(peek[:n]), part)
 		}
 		name := core.UniqueAttachmentName(core.SanitizeAttachmentFilename(part.FileName()), used)
-		dest := filepath.Join(dir, name)
-		size, werr := writeSpawnAttachmentPart(dest, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxTotalBytes-total)
+		size, werr := writeSpawnAttachmentPart(dir, name, source, core.SpawnAttachmentMaxFileBytes, core.SpawnAttachmentMaxTotalBytes-total)
 		_ = part.Close()
 		if werr != nil {
 			cleanup()
@@ -478,7 +477,7 @@ func storeDashboardAttachmentBatch(w http.ResponseWriter, r *http.Request, base 
 		}
 		used[name] = true
 		total += size
-		files = append(files, spawnAttachmentFile{Name: name, Path: dest, Size: size})
+		files = append(files, spawnAttachmentFile{Name: name, Path: filepath.Join(dir, name), Size: size})
 	}
 
 	if len(files) == 0 {
@@ -503,13 +502,18 @@ type attachmentWriteError struct {
 	msg    string
 }
 
-// writeSpawnAttachmentPart streams one multipart part to dest, enforcing both
+// writeSpawnAttachmentPart streams one multipart part to a new file in dir, enforcing both
 // the per-file cap (perFileMax) and the batch's remaining budget (remaining).
 // It reads one byte past the smaller limit so it can tell "exactly at the cap"
 // from "over it", and removes the partial file on any failure. Returns the
 // bytes written on success.
-func writeSpawnAttachmentPart(dest string, src io.Reader, perFileMax, remaining int64) (int64, *attachmentWriteError) {
-	f, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+func writeSpawnAttachmentPart(dir, name string, src io.Reader, perFileMax, remaining int64) (int64, *attachmentWriteError) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return 0, &attachmentWriteError{http.StatusInternalServerError, "io", "open attachment dir: " + err.Error()}
+	}
+	defer func() { _ = root.Close() }()
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return 0, &attachmentWriteError{http.StatusInternalServerError, "io", "create file: " + err.Error()}
 	}
@@ -519,15 +523,15 @@ func writeSpawnAttachmentPart(dest string, src io.Reader, perFileMax, remaining 
 	n, copyErr := io.Copy(f, io.LimitReader(src, limit+1))
 	closeErr := f.Close()
 	if copyErr != nil {
-		_ = os.Remove(dest)
+		_ = root.Remove(name)
 		return 0, &attachmentWriteError{http.StatusInternalServerError, "io", "write file: " + copyErr.Error()}
 	}
 	if closeErr != nil {
-		_ = os.Remove(dest)
+		_ = root.Remove(name)
 		return 0, &attachmentWriteError{http.StatusInternalServerError, "io", "close file: " + closeErr.Error()}
 	}
 	if n > limit {
-		_ = os.Remove(dest)
+		_ = root.Remove(name)
 		if limit == remaining && remaining < perFileMax {
 			return 0, &attachmentWriteError{http.StatusBadRequest, "too_large",
 				fmt.Sprintf("upload exceeds the %d MiB total cap", core.SpawnAttachmentMaxTotalBytes>>20)}
