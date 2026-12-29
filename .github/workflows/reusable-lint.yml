@@ -37,10 +37,9 @@ jobs:
 
       - name: Build golangci-lint
         if: steps.linter.outputs.cache-hit != 'true'
-        run: |
-          version="$(go -C scripts/ci/golangci-lint list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)"
-          go -C scripts/ci/golangci-lint build -trimpath -ldflags "-X main.version=${version#v}" \
-            -o ~/golangci-lint-bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+        run: >-
+          go -C scripts/ci/golangci-lint build -trimpath -o ~/golangci-lint-bin/golangci-lint
+          github.com/golangci/golangci-lint/v2/cmd/golangci-lint
 
       - name: Save golangci-lint
         if: steps.linter.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
