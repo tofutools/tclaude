@@ -20,7 +20,7 @@ export function cameText({ new: posts, questions = 0 }) {
   return parts.length ? parts.join(' · ') : posts === 0 ? 'nothing new' : '';
 }
 
-const placeText = (channel = '') => channel.replace(/^ch:/, '# ');
+const placeText = (channel = '') => channel.replace(/^ch:/, '# ').replace(/\/main(?=@|$)/, '');
 
 // backOf is what the row is of: its words, what the form mutes again, and where it opens.
 export function backOf(row) {
