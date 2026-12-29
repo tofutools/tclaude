@@ -4,12 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/gitwork"
 )
 
 const groupRepositoryCloneTimeout = 10 * time.Minute
@@ -95,20 +97,12 @@ func prepareGroupRepositoryClone(raw *groupRepositoryClone) (*preparedGroupRepos
 	}, nil
 }
 
-var runGroupRepositoryClone = func(ctx context.Context, cloneURL, destination string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", "clone", "--", cloneURL, destination)
-	// agentd has no interactive terminal in which to answer a credential
-	// prompt. Use credentials already available through helpers, keychains, or
-	// SSH agents, and fail promptly when none are configured.
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GCM_INTERACTIVE=Never")
-	return cmd.CombinedOutput()
-}
+var runGroupRepositoryClone = gitwork.Clone
 
-// cloneGroupRepository creates missing parent directories, then lets git clone
-// create the final repository directory (or populate an existing empty one).
-// A failed clone may leave that directory behind (git's normal behaviour); the
-// error names it so the human can inspect partial data rather than agentd
-// deleting it silently. An empty leftover is accepted on retry.
+// cloneGroupRepository creates missing parent directories and clones. When
+// nothing could be fetched, the destination is as it was, for another try. When
+// the files couldn't all be written, the repository stays, and the error says
+// where it is.
 func cloneGroupRepository(plan *preparedGroupRepositoryClone) error {
 	if plan == nil {
 		return nil
@@ -118,19 +112,21 @@ func cloneGroupRepository(plan *preparedGroupRepositoryClone) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), groupRepositoryCloneTimeout)
 	defer cancel()
-	output, err := runGroupRepositoryClone(ctx, plan.CloneURL, plan.Destination)
-	if err == nil {
+	done, err := runGroupRepositoryClone(ctx, plan.CloneURL, plan.Destination)
+	if done.NoUpstream != nil {
+		slog.Warn("git: could not set the upstream after a clone", "repo", plan.Destination, "error", done.NoUpstream)
+	}
+	err = errors.Join(err, done.NotFetched)
+	switch {
+	case err == nil:
 		return nil
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		err = fmt.Errorf("git clone timed out after %s", groupRepositoryCloneTimeout)
+	default:
+		err = fmt.Errorf("git clone failed: %w", err)
 	}
-	detail := strings.TrimSpace(string(output))
-	if len(detail) > 4000 {
-		detail = detail[len(detail)-4000:]
+	if done.Begun {
+		return fmt.Errorf("%w. The repository is in %s, but not all of its files; put that right there, and use it as an existing directory", err, plan.Destination)
 	}
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return fmt.Errorf("git clone timed out after %s", groupRepositoryCloneTimeout)
-	}
-	if detail == "" {
-		return fmt.Errorf("git clone failed: %w", err)
-	}
-	return fmt.Errorf("git clone failed: %s", detail)
+	return err
 }

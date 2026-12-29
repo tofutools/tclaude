@@ -69,13 +69,17 @@ func defaultOf(listed string) (branch string, err error) {
 // Fetch gets what is new at a remote, as git fetch does with the repository's
 // own remote.<name>.fetch.
 func Fetch(ctx context.Context, root, name string, prune bool) (Fetched, error) {
-	if plain() {
-		return Fetched{}, fetchPlain(ctx, root, name, prune)
-	}
-	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune) })
+	return fetchWith(ctx, root, name, prune)
 }
 
-func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool) error {
+func fetchWith(ctx context.Context, root, name string, prune bool, options ...string) (Fetched, error) {
+	if plain() {
+		return Fetched{}, fetchPlain(ctx, root, name, prune, options...)
+	}
+	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune, options...) })
+}
+
+func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool, options ...string) error {
 	more := []repogit.Setting{{Key: "fetch.unpackLimit", Value: "1"}} // packs, never single objects
 	for _, s := range l.settings {
 		setting, isRemotes := strings.CutPrefix(s.Key, "remote."+name+".")
@@ -102,7 +106,7 @@ func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool
 	}
 	ends, _ := os.ReadFile(shallow)
 
-	args := []string{"fetch", "--quiet", "--no-write-fetch-head", "--no-recurse-submodules"}
+	args := append([]string{"fetch", "--quiet", "--no-write-fetch-head", "--no-recurse-submodules"}, options...)
 	if prune {
 		args = append(args, "--prune")
 	}
