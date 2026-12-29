@@ -17,8 +17,8 @@ import (
 
 type chatMuteParams struct {
 	What  string `pos:"true" help:"A channel (ch:…), a direct message (dm:…), any post of a thread (po_…), a group's name, or @machine for all of a linked one"`
-	For   string `long:"for" optional:"true" help:"For how long: 30m, 4h, 2d or 1w"`
-	Until string `long:"until" optional:"true" help:"Until when: 08:00 (the next time it is that), tomorrow (08:00), 2026-12-27, or 2026-12-27T09:00"`
+	For   string `long:"for" optional:"true" help:"For how long: 20m, 3h45m, 2d or 1w"`
+	Until string `long:"until" optional:"true" help:"Until when: 08:00 (the next time it is that), tomorrow (08:00), 'tomorrow 9:00', 2026-12-27, or 2026-12-27T09:00"`
 }
 
 func chatMuteCmd() *cobra.Command {
@@ -80,20 +80,13 @@ func chatMuteTarget(what string) string {
 
 // parseUntil reads a time to come. One without a day is the next that comes.
 func parseUntil(s string, now time.Time) (time.Time, error) {
-	if s == "tomorrow" {
-		return time.Date(now.Year(), now.Month(), now.Day()+1, 8, 0, 0, 0, now.Location()), nil
-	}
-	if t, err := time.Parse("15:04", s); err == nil {
-		at := time.Date(now.Year(), now.Month(), now.Day(), t.Hour(), t.Minute(), 0, 0, now.Location())
-		if !at.After(now) {
-			at = time.Date(now.Year(), now.Month(), now.Day()+1, t.Hour(), t.Minute(), 0, 0, now.Location())
-		}
+	if at, ok := agentwire.MuteClock(s, now); ok {
 		return at, nil
 	}
 	if at, err := parseWhen(s, now); err == nil && at.After(now) {
 		return at, nil
 	}
-	return time.Time{}, fmt.Errorf("%q is no time to come: write 08:00, tomorrow, a day (2026-12-27) or a day and time (2026-12-27T09:00), or use --for 4h", s)
+	return time.Time{}, fmt.Errorf("%q is no time to come: write how long (20m, 3h45m, 2d), a time (16:30, tomorrow 9:00), a day (2026-12-27) or a day and time (2026-12-27T09:00)", s)
 }
 
 func chatMutedUntil(until string) string {
@@ -104,14 +97,21 @@ func chatMutedUntil(until string) string {
 }
 
 func runChatMute(p *chatMuteParams, stdout, stderr io.Writer) int {
-	body := map[string]any{chatMuteTarget(p.What): p.What, "for": p.For}
-	if p.Until != "" {
-		at, err := parseUntil(p.Until, time.Now())
-		if err != nil {
-			fmt.Fprintf(stderr, "Error: --until: %v\n", err)
+	body := map[string]any{chatMuteTarget(p.What): p.What}
+	if p.For != "" && p.Until != "" {
+		fmt.Fprintln(stderr, "Error: give --for or --until, not both")
+		return rcInvalidArg
+	}
+	// Either takes what is written for the other.
+	if words := p.For + p.Until; words != "" {
+		if _, ok := agentwire.MuteLength(words); ok {
+			body["for"] = words
+		} else if at, err := parseUntil(words, time.Now()); err != nil {
+			fmt.Fprintf(stderr, "Error: %v\n", err)
 			return rcInvalidArg
+		} else {
+			body["until"] = at.Format(time.RFC3339)
 		}
-		body["until"] = at.Format(time.RFC3339)
 	}
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc

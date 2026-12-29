@@ -2,11 +2,10 @@ package chat
 
 import (
 	"net/http"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
@@ -163,9 +162,7 @@ func chatMuteHere(w http.ResponseWriter, r *http.Request, by chatseam.Caller, ch
 	return m, true
 }
 
-var chatMuteFor = regexp.MustCompile(`^([1-9][0-9]{0,3})([mhdw])$`)
-
-// chatMuteUntil is when a mute ends: at a time, or after a while such as 30m, 4h, 2d or 1w.
+// chatMuteUntil is when a mute ends: at a time, or after a while (agentwire.MuteLength).
 // Zero is for good.
 func chatMuteUntil(until, length string) (at time.Time, wrong string) {
 	now := core.PushClock()
@@ -173,13 +170,11 @@ func chatMuteUntil(until, length string) (at time.Time, wrong string) {
 	case until != "" && length != "":
 		return at, "send until or for, not both"
 	case length != "":
-		m := chatMuteFor.FindStringSubmatch(length)
-		if m == nil {
-			return at, "for is a time such as 30m, 4h, 2d or 1w"
+		lasts, ok := agentwire.MuteLength(length)
+		if !ok {
+			return at, "for is a time such as 30m, 3h45m, 2d or 1w"
 		}
-		n, _ := strconv.Atoi(m[1])
-		unit := map[string]time.Duration{"m": time.Minute, "h": time.Hour, "d": 24 * time.Hour, "w": 7 * 24 * time.Hour}[m[2]]
-		at = now.Add(time.Duration(n) * unit)
+		at = now.Add(lasts)
 	case until != "":
 		var err error
 		if at, err = time.Parse(time.RFC3339, until); err != nil {

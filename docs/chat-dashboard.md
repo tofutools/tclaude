@@ -517,8 +517,9 @@ small marks. A click opens it where it is hosted, and **✕** takes it off.
 
 **Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a
 channel. On a phone it is in what opens when a row is held, and in the channel's **ⓘ**. A thread
-has it at its top and in its menu. Choose the channel or all of its group, and for how long: 3 hours, until tomorrow
-08:00, until Monday 08:00, a time of your own, or, at the end, for good.
+has it at its top and in its menu. Choose the channel or all of its group, and for how long. Write it, `20m`,
+`3h45m`, `2d`, `16:30` or `tomorrow 9:00`: the line below says until when that is, and Enter mutes. Or press 3 hours,
+tomorrow 08:00 or Monday 08:00, pick a day and time, or, at the end, for good.
 
 - **Until a time** hides: the thread is not in **Threads**, nothing in it counts, and its questions are one line
   under **Waiting for you**, *2 in threads muted until later · next: 08:00*, which opens with a click. It
@@ -532,8 +533,8 @@ Your phone gets no push for what is muted, either way.
 how much is new in each, and your phone gets one push. **Mute again…** and **Open** are beside each, and **Got it** takes the message away.
 
 **In its channel** a muted thread keeps its place and is dimmed. After its replies it says *until 08:00*
-or *muted*; a click on that makes the post one line, as done ones are, and a click on the line has it back. That
-is kept in every browser. The **▾** beside the time is still there for a long text. **▽ Filter** → **Hide muted until later** hides such threads in the channel, and is
+or *muted*; a click on that, or **Fold to one line** in the post's menu, makes the post one line, as done ones are. A click on the
+line, or **Unfold** in its menu, has it back. That is kept in every browser. The **▾** beside the time is still there for a long text. **▽ Filter** → **Hide muted until later** hides such threads in the channel, and is
 remembered for it. In **Threads** there are two switches, both off at first: **Muted until later** shows those too,
 and **Hide muted for good** hides the others, each with their number.
 
