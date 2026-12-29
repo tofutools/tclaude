@@ -399,6 +399,17 @@ get live status without touching the user's configuration:
 - Once it exists, the same extension is the natural home for other per-launch
   behaviour the harness has no flag for: pi's `ask` posture gate, managed
   rules on the system prompt, and tclaude's footer segment.
+- The harness needs no extension flag of its own. Mistral Vibe has none, but
+  it loads the plugins under any directory added with `--add-dir`, so
+  `vibe_status.go` materializes a plugin directory (`plugin.json` and a
+  `hooks.toml` whose hooks run the callback) and its spawner adds it. Its
+  native event names are translated where the payload is decoded
+  (`session/vibe_hook_events.go`), as Gemini's are. Vibe runs every hook
+  command through `sh -c`, so this one cannot meet the no-shell rule above.
+  Its command is therefore a fixed string that only expands the quoted
+  callback path from the environment, never payload data, and it always
+  exits 0. A callback that overruns the 10-second hook timeout is killed
+  and shows as a hook warning in the pane.
 
 ### The catalogs — launch-time safety *(optional)*
 

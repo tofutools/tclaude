@@ -1,0 +1,65 @@
+# Every hook hands its payload to tclaude's hook callback, which maps it onto
+# tclaude's status. Outside a tclaude launch the variable is unset and the
+# hook exits at once. The callback's output is discarded and the hook exits 0,
+# so it can never deny or rewrite anything in the turn; only a callback that
+# overruns its timeout surfaces as a hook failure in Vibe.
+
+[[hooks]]
+name = "session-start"
+type = "session_start"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report the session idle, with its model"
+
+[[hooks]]
+name = "turn-start"
+type = "pre_agent"
+match = "main"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report working when a turn starts"
+
+[[hooks]]
+name = "model-done"
+type = "post_llm"
+match = "main"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report how much of the context the main agent uses, and its model"
+
+[[hooks]]
+name = "tool-start"
+type = "pre_tool"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report working, with the tool's name"
+
+[[hooks]]
+name = "tool-done"
+type = "post_tool"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report working when a tool finishes"
+
+[[hooks]]
+name = "needs-user"
+type = "notification"
+match = "re:approval_requested|question_asked|turn_failed"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report waiting on an approval or a question, idle when a turn fails"
+
+[[hooks]]
+name = "turn-end"
+type = "post_agent"
+match = "main"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report idle when the main agent's turn ends"
+
+[[hooks]]
+name = "exit"
+type = "session_end"
+command = '[ -n "$TCLAUDE_VIBE_HOOK_BIN" ] || exit 0; "$TCLAUDE_VIBE_HOOK_BIN" session hook-callback >/dev/null 2>&1; exit 0'
+timeout = 10.0
+description = "Report the session closing"

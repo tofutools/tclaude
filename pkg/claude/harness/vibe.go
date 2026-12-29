@@ -27,10 +27,11 @@ const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its ow
 // the executable's basename are `vibe-rs`; only argv[0] still reads `vibe`.
 const vibeRuntimeProcess = "vibe-rs"
 
-// The first Vibe wave is the MINIMUM BAR from docs/adding-a-harness.md: a
+// The first Vibe wave was the MINIMUM BAR from docs/adding-a-harness.md: a
 // Spawner, a ModelCatalog and the lifecycle tokens, plus LaunchEnrollment.
-// ConvStore, Ask, Hooks (Vibe plugins can ship a hooks.toml), Approval and
-// Sandbox stay nil until each is backed by its own fixture-backed slice.
+// Live status followed as tclaude's own Vibe plugin (vibe_status.go).
+// ConvStore, Ask, Approval and Sandbox stay nil until each is backed by its
+// own fixture-backed slice.
 func init() {
 	Register(&Harness{
 		Name:                      VibeName,
@@ -42,6 +43,14 @@ func init() {
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},
 		ResumeKeepsModel:          true,
+		// Live status, model and context use come from tclaude's Vibe plugin,
+		// loaded per launch with --add-dir. See vibe_status.go.
+		StatusExtension: MaterializeVibeStatusPlugin,
+		// Vibe runs session_end in the background as a session closes, and
+		// waits at most two seconds for hooks when its server shuts down; a
+		// killed process never reports it. Exit detection stays with the
+		// reaper.
+		SessionEndBestEffort: true,
 		// No sandbox of any kind, and no reviewed posture to record inside
 		// tclaude's wall yet (TclaudeLayerMode), so a Vibe launch runs with
 		// the sandbox off. The install default skips it with a disclosure.

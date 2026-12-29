@@ -181,3 +181,26 @@ func TestPiSpawnerAskLoadsThePermissionExtension(t *testing.T) {
 		t.Fatalf("auto loads the permission extension: %s", cmd)
 	}
 }
+
+// pi loads its extensions by path, so whatever else sits in the cache is
+// left alone: an older tclaude's in-flight write there must be able to finish,
+// and a launch must not depend on cleaning up files pi never reads.
+func TestMaterializePiExtensionLeavesOtherFilesAlone(t *testing.T) {
+	withPiExtensionCache(t)
+	path, err := MaterializePiExtension()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Dir(path)
+	legacy := filepath.Join(dir, ".tclaude-pi-4242.ts")
+	if err := os.WriteFile(legacy, []byte("partial"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := MaterializePiExtension(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(legacy); err != nil {
+		t.Fatalf("the older writer's in-flight file is its own to finish: %v", err)
+	}
+}

@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestVibeDescriptor pins the first Vibe wave's capability surface. The
+// TestVibeDescriptor pins Vibe's capability surface. The
 // negative half matters as much as the positive one: a contract that quietly
 // appeared here would make callers act on a capability nobody backed.
 func TestVibeDescriptor(t *testing.T) {
@@ -35,6 +35,9 @@ func TestVibeDescriptor(t *testing.T) {
 	assert.True(t, h.SupportsSoftExit())
 	assert.False(t, h.SupportsRemoteControl())
 	assert.NotEmpty(t, h.SignalExitKeys())
+
+	require.NotNil(t, h.StatusExtension, "live status comes from tclaude's Vibe plugin")
+	assert.True(t, h.SessionEndBestEffort, "a killed Vibe never reports session_end")
 
 	assert.False(t, h.SupportsAsk())
 	assert.False(t, h.SupportsHooks())

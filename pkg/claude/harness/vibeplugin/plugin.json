@@ -1,0 +1,17 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "tclaude-status",
+  "version": "1.0.0",
+  "description": "Reports a tclaude-managed Vibe session to tclaude: working, idle or waiting on the human, its model and its context use.",
+  "author": {
+    "name": "tofutools"
+  },
+  "homepage": "https://github.com/tofutools/tclaude",
+  "extensions": {
+    "ai.mistral.vibe": {
+      "schemaVersion": 1,
+      "displayName": "tclaude status",
+      "defaultEnabled": true
+    }
+  }
+}

@@ -21,6 +21,9 @@ import (
 //   - The first turn is the positional INITIAL_PROMPT. It is emitted after a
 //     bare `--`, so a prompt starting with `-` is never read as an option.
 //     On a resume the prompt lands in the resumed conversation.
+//   - `--add-dir <dir>` adds a working directory, and Vibe loads the plugins
+//     under its .vibe/ as project plugins. That is how tclaude's status
+//     plugin is loaded (vibe_status.go), on a resume as on a fresh launch.
 //
 // Working directory is not passed: the pane is started with
 // `tmux new-session -c <cwd>` and Vibe uses the process cwd.
@@ -52,7 +55,14 @@ func (vibeSpawner) BuildCommand(spec SpawnSpec) string {
 			binary = clcommon.ShellQuoteArg(spec.ExecutableInterpreter) + " " + binary
 		}
 	}
-	cmd := spec.EnvExports + spec.PreLaunchScript + vibePrivateAppServerEnv + binary
+	prefix := ""
+	if spec.StatusExtensionPath != "" && spec.TclaudeExecutable != "" {
+		prefix = "export " + VibeHookBinEnvVar + "=" + clcommon.ShellQuoteArg(spec.TclaudeExecutable) + "; "
+	}
+	cmd := spec.EnvExports + prefix + spec.PreLaunchScript + vibePrivateAppServerEnv + binary
+	if spec.StatusExtensionPath != "" {
+		cmd += " --add-dir " + clcommon.ShellQuoteArg(VibeStatusAddDir(spec.StatusExtensionPath))
+	}
 	if spec.ResumeID != "" {
 		cmd += " --resume " + clcommon.ShellQuoteArg(spec.ResumeID)
 	} else {

@@ -555,8 +555,8 @@ func waitClearInjectPaneReady(tmuxSession string) bool {
 func isValidRenameTitle(t string) bool { return renametitle.Valid(t) }
 
 // DecodeHookCallbackInput parses one hook payload as the callback receives it
-// on stdin, including the translation of Gemini CLI's event vocabulary (see
-// normalizeGeminiHookEvent). Simulators that replay harness-shaped payloads
+// on stdin, including the translation of Gemini CLI's and Mistral Vibe's
+// event vocabularies (see normalizeGeminiHookEvent, normalizeVibeHookEvent). Simulators that replay harness-shaped payloads
 // go through here so they exercise the same decode the binary does.
 func DecodeHookCallbackInput(raw []byte) (HookCallbackInput, error) {
 	var input HookCallbackInput
@@ -564,6 +564,20 @@ func DecodeHookCallbackInput(raw []byte) (HookCallbackInput, error) {
 		return HookCallbackInput{}, fmt.Errorf("failed to parse hook input: %w", err)
 	}
 	normalizeGeminiHookEvent(&input, raw)
+	normalizeVibeHookEvent(&input, raw)
+	return input, nil
+}
+
+// DecodePaneHookInput is DecodeHookCallbackInput plus what only the pane's
+// own callback can add, before any brokering: the context limits Mistral
+// Vibe keeps in its session store (enrichVibeHookContext). Simulators of a
+// pane-side callback go through here.
+func DecodePaneHookInput(raw []byte) (HookCallbackInput, error) {
+	input, err := DecodeHookCallbackInput(raw)
+	if err != nil {
+		return input, err
+	}
+	enrichVibeHookContext(&input)
 	return input, nil
 }
 
@@ -600,7 +614,7 @@ func runHookCallback() error {
 	if len(stdinData) == 0 {
 		return fmt.Errorf("no input received on stdin")
 	}
-	input, err := DecodeHookCallbackInput(stdinData)
+	input, err := DecodePaneHookInput(stdinData)
 	if err != nil {
 		slog.Error("failed to parse hook input", "error", err, "input_bytes", len(stdinData), "module", "hooks")
 		return err
@@ -825,6 +839,7 @@ func applyHook(ctx context.Context, input HookCallbackInput, envSessionID string
 
 	state.Updated = time.Now()
 
+	previousConv := state.ConvID
 	advanceHookConv(state, input, envSessionID, amb)
 	refreshHookIdentity(state, input, envSessionID, amb, adoptingConv)
 
@@ -832,6 +847,13 @@ func applyHook(ctx context.Context, input HookCallbackInput, envSessionID string
 	slog.Debug("updating session", "session_id", state.ID, "status", state.Status, "subagent_count", state.SubagentCount, "module", "hooks")
 	if err := SaveSessionState(state); err != nil {
 		return err
+	}
+	if previousConv != "" && state.ConvID != previousConv {
+		resetHookTelemetryForNewConv(state)
+		// The hook that announced the switch may already carry the new
+		// conversation's figures, which the pre-move write skipped as
+		// foreign. The writes set values rather than add, so this is safe.
+		persistPiHookTelemetry(state, input, amb)
 	}
 	afterHookSaved(state, input, prevStatus, stopped, amb)
 	return nil
@@ -1277,7 +1299,7 @@ func harnessUsesSlashContextControls(name string) bool {
 
 // persistHookWorkspaceSnapshot replaces Claude Code's command-backed
 // statusline workspace write for harnesses without that surface. Codex,
-// Copilot, OpenCode, Gemini, and pi (its extension) all carry the session cwd on every hook, so resolve git there at
+// Copilot, OpenCode, Gemini, pi (its extension) and Vibe (its plugin) all carry the session cwd on every hook, so resolve git there at
 // hook time and publish the same agent_workspace row the dashboard already
 // reads. The first branch observed also seeds conv_index.git_branch_startup;
 // later observations update only the current branch so the UI can keep showing
@@ -1287,7 +1309,7 @@ func persistHookWorkspaceSnapshot(state *SessionState, input HookCallbackInput) 
 	if state == nil || state.ConvID == "" ||
 		(state.Harness != harness.CodexName && state.Harness != harness.CopilotName &&
 			state.Harness != harness.OpenCodeName && state.Harness != harness.GeminiName &&
-			state.Harness != harness.PiName) {
+			state.Harness != harness.PiName && state.Harness != harness.VibeName) {
 		return
 	}
 	if input.ConvID != "" && input.ConvID != state.ConvID {
