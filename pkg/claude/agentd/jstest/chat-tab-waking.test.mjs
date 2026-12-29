@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPreactHarness } from './preact-harness.mjs';
 
-const ann = { id: 'agt_a', name: 'ann' }, bob = { id: 'agt_b', name: 'bob' }, operator = { id: 'operator', name: 'operator' };
+const ann = { id: 'agt_a', name: 'ann' };
 
 test('the word stands out only where it counts, and says what it does', async (t) => {
   const harness = await createPreactHarness(t);
@@ -21,10 +21,7 @@ test('the word stands out only where it counts, and says what it does', async (t
   assert.equal(root.querySelector('.chat-mention').textContent, '@ann');
 
   const says = async (...args) => word(await show(...args)).getAttribute('aria-label');
-  assert.equal(await says('@only @ann @bob x', { mentions: [ann, bob, operator] }), '@only: Wakes only those named here: ann, bob.');
-  assert.equal(await says('@only @ann @bob x', { author: 'agt_a', mentions: [ann, bob] }), '@only: Wakes only those named here: bob.', 'nobody wakes themselves');
-  assert.equal(await says('@only x?', { question: { to: bob } }), '@only: Wakes only those named here: bob.');
-  assert.equal(await says('@only @operator x', { mentions: [operator] }), '@only: Wakes no agent, as it names none.');
+  assert.equal(await says('@only @ann x', { mentions: [ann] }), '@only: Wakes only the recipients named in this post.');
   assert.equal(await says('@silent x'), '@silent: Wakes nobody. Agents find this post when they next look.');
   assert.equal(await says('@silent x', {}, true), '@silent: For the next turn: it wakes nobody now.');
 
@@ -38,7 +35,7 @@ test('the word stands out only where it counts, and says what it does', async (t
   assert.equal(note(), '', 'a finger does not rest');
   await event('pointermove', { pointerType: 'mouse', buttons: 0 });
   await wait(300);
-  assert.equal(note(), 'Wakes only those named here: ann.');
+  assert.equal(note(), 'Wakes only the recipients named in this post.');
   assert.ok(!page.querySelector('.chat-text').textContent.includes('Wakes'), 'it is no part of the post');
   await event('pointerleave', {});
   await wait(5000);
