@@ -23,13 +23,16 @@ import (
 // release wait for a runner. Before you add a job, join two others or drop one:
 // more often than not a step in an existing job, or a faster test, does it. When
 // the count goes down, lower the number with it.
-const maxPRJobs = 30
+const maxPRJobs = 29
 
 // codeQLJobs are those of GitHub's default setup, which no file here names.
 const codeQLJobs = 4
 
-// notOnGitHubsLinux are the jobs that a PR has to ask for, and that run on a Mac.
-var notOnGitHubsLinux = map[string]bool{"ci.yml/sandbox-v2-seatbelt-smoke": true}
+// macJobs run on a Mac, and only when a PR asks for it or somebody starts them by hand.
+var macJobs = map[string]bool{
+	"ci.yml/sandbox-v2-seatbelt-smoke":   true,
+	"group-route-feasibility.yml/darwin": true,
+}
 
 // computedMatrix are the matrices that a workflow works out when it runs, with how
 // many jobs they come to in a PR at most.
@@ -98,7 +101,7 @@ func (w ciWorkflow) jobs(t *testing.T, root string) int {
 	total := 0
 	for name, job := range w.Jobs {
 		id := w.name + "/" + name
-		if notOnGitHubsLinux[id] {
+		if macJobs[id] {
 			continue
 		}
 		each := 1
