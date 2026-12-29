@@ -10,9 +10,16 @@ let the rest follow the work: add a team, split it, move an agent to where it's
 needed, clone one that knows the subject, set up a task force for a week, and
 retire what you no longer need. Across all your projects, up and down.
 
-You set the direction and make the decisions. The agents write the code, review
-each other's work, and tell you when they need you. Other tools are a place to
-code in; tclaude is a place to run teams.
+Work at the level that suits you right now:
+
+- **Lead the organization:** say what you want, decide, and let the teams do it.
+- **Work with one agent:** open its terminal and type, as in any coding CLI.
+- **Anywhere in between:** follow a team's channel, or step into one thread.
+
+Change level whenever you like. Your tools, your teams and their work stay as
+they are.
+
+Other tools are a place to code in; tclaude is a place to run teams.
 
 ![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](assets/chat-channel.png)
 
