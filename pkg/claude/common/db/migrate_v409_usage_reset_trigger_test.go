@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -33,16 +35,23 @@ func TestMigrateV408toV409_KeepsTriggers(t *testing.T) {
 		require.NotEmpty(t, before[table], table)
 	}
 
-	// As migrate runs it, with the foreign keys on as in a real database.
-	var enforced int
-	require.NoError(t, d.QueryRow(`PRAGMA foreign_keys`).Scan(&enforced))
-	require.Equal(t, 1, enforced)
-	require.NoError(t, runAtomically(d, 408, migrateV408toV409))
-	require.NoError(t, runAtomically(d, 409, migrateV408toV409), "again")
-	require.NoError(t, d.QueryRow(`PRAGMA foreign_keys`).Scan(&enforced))
-	assert.Equal(t, 1, enforced, "on again")
-	require.NoError(t, d.QueryRow(`PRAGMA legacy_alter_table`).Scan(&enforced))
-	assert.Zero(t, enforced)
+	// The file is updated as any installation's is: put where it belongs, and opened.
+	var seq int
+	var file string
+	require.NoError(t, d.QueryRow(`SELECT seq, file FROM pragma_database_list WHERE name = 'main'`).Scan(&seq, &file))
+	require.NoError(t, d.Close())
+	setupTestDB(t)
+	require.NoError(t, os.MkdirAll(filepath.Dir(DBPath()), 0o700))
+	copyFixture(t, file, DBPath())
+	d, err := Open()
+	require.NoError(t, err)
+	var version int
+	require.NoError(t, d.QueryRow(`SELECT version FROM schema_version`).Scan(&version))
+	require.Equal(t, currentVersion, version)
+	require.NoError(t, runAtomically(d, currentVersion, func(d *sql.DB) error {
+		defer mustExec(t, d, fmt.Sprintf(`UPDATE schema_version SET version = %d`, currentVersion))
+		return migrateV408toV409(d)
+	}), "again")
 	for _, table := range tables {
 		assert.Equal(t, before[table], tableText(t, d, table, columns[table]), table)
 	}
@@ -62,6 +71,28 @@ func TestMigrateV408toV409_KeepsTriggers(t *testing.T) {
 	var rule sql.NullInt64
 	require.NoError(t, d.QueryRow(`SELECT rule_id FROM trigger_firings WHERE id = 31`).Scan(&rule))
 	assert.False(t, rule.Valid, "the firing stays, without its rule")
+}
+
+// A step that fails halfway leaves the rows and the connection as they were.
+func TestMigrateV408toV409_FailureChangesNothing(t *testing.T) {
+	d := fixtureDBAt(t, 408)
+	d.SetMaxOpenConns(1) // the pragmas are the connection's
+	mustExec(t, d, `INSERT INTO trigger_rules(id, name, scope_kind, source, actions_json, created_at, updated_at) VALUES (5, 'idle', 'global', 'agent.idle', '[]', 1, 1)`)
+	mustExec(t, d, `INSERT INTO trigger_pr_events(id, origin_rule_id, source, event_ref, occurred_at, updated_at) VALUES (22, 5, 'agent.idle', 'b', 1, 1)`)
+	mustExec(t, d, `INSERT INTO trigger_firings(id, rule_id, rule_revision, event_id, event_ref, outcome, started_at) VALUES (31, 5, 1, 22, 'b', 'ok', 1)`)
+	mustExec(t, d, `CREATE TABLE trigger_pr_events_v409 (id INTEGER)`) // in the way of the second rebuild
+	require.Error(t, runAtomically(d, 408, migrateV408toV409))
+	for query, want := range map[string]int{
+		`PRAGMA foreign_keys`:                                     1,
+		`PRAGMA legacy_alter_table`:                               0,
+		`SELECT version FROM schema_version`:                      408,
+		`SELECT rule_id FROM trigger_firings WHERE event_id = 22`: 5,
+		`SELECT COUNT(*) FROM pragma_table_info('trigger_rules') WHERE name LIKE 'usage_%'`: 0,
+	} {
+		var got int
+		require.NoError(t, d.QueryRow(query).Scan(&got), query)
+		assert.Equal(t, want, got, query)
+	}
 }
 
 // Set together with something else, the foreign keys would silently stay on.
