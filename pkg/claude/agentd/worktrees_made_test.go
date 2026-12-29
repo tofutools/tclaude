@@ -57,6 +57,27 @@ func TestRemoveWorktreeWithTheAgentsAccess(t *testing.T) {
 	assert.NoDirExists(t, wt.Path)
 	assert.Equal(t, 1, bounded, "without a sandbox it's as before")
 
+	// Its session was pruned.
+	made("pruned", harness.DefaultName, "", "")
+	require.NoError(t, db.DeleteSession("pruned"))
+	wt = inspectAgentWorktree("pruned")
+	assert.False(t, wt.OutOfReach)
+	note, ok = applyRetireWorktreeCleanup(wt, true)
+	assert.True(t, ok, note)
+	assert.NoDirExists(t, wt.Path)
+	assert.Equal(t, 2, bounded)
+
+	// It was switched to another branch after the look at the first one.
+	wt = made("switched", harness.DefaultName, "", "")
+	w.mustGit(wt.Path, "switch", "-q", "-c", "later")
+	note, ok = applyRetireWorktreeCleanup(wt, true)
+	assert.True(t, ok, note)
+	assert.Contains(t, note, "branch later kept")
+	assert.NoDirExists(t, wt.Path)
+	w.mustGit(w.agent, "rev-parse", "--verify", "later")
+	w.mustGit(w.agent, "rev-parse", "--verify", "switched")
+	assert.Equal(t, 3, bounded)
+
 	for name, wt := range map[string]agentWorktreeView{
 		"reader": made("reader", harness.CodexName, harness.SandboxReadOnly, ""),
 		"away":   made("away", harness.DefaultName, "", w.root+"-elsewhere"),
@@ -66,8 +87,10 @@ func TestRemoveWorktreeWithTheAgentsAccess(t *testing.T) {
 		assert.False(t, ok)
 		assert.Contains(t, note, "couldn't write in "+wt.Path)
 		assert.DirExists(t, wt.Path)
+		plan := scheduleOneWorktreeCleanup(name, wt, true)
+		assert.Equal(t, retireWorktreePlan{Action: "kept", Detail: note}, plan)
 	}
-	assert.Equal(t, 1, bounded)
+	assert.Equal(t, 3, bounded)
 
 	// Its sandbox profiles count as they were at its start, the closest rule first.
 	agentID, err := db.AgentIDForConv("away")

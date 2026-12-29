@@ -3,8 +3,10 @@ package worktree
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
@@ -62,15 +64,21 @@ func EmptyLinkedWorktree(root string, id Identity, force bool) (mainPath string,
 	if err := confine.Command(find, folder); err != nil {
 		return "", err
 	}
-	if said, err := find.CombinedOutput(); err != nil {
-		first, _, _ := strings.Cut(strings.TrimSpace(string(said)), "\n")
-		return "", fmt.Errorf("not all of %s could be deleted: %w: %s", root, err, first)
-	}
+	said, findErr := find.CombinedOutput()
 	in, err := folder.Root()
 	if err != nil {
 		return "", err
 	}
 	defer func() { _ = in.Close() }()
+	left, err := fs.ReadDir(in.FS(), ".")
+	if err != nil {
+		return "", err
+	}
+	// The Mac's find doesn't say with its exit code that something is left.
+	if findErr != nil || slices.ContainsFunc(left, func(e fs.DirEntry) bool { return e.Name() != ".git" }) {
+		first, _, _ := strings.Cut(strings.TrimSpace(string(said)), "\n")
+		return "", errors.Join(fmt.Errorf("not all of %s could be deleted: %s", root, first), findErr)
+	}
 	if err := in.Remove(".git"); err != nil {
 		return "", err
 	}

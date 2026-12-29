@@ -89,6 +89,13 @@ func TestEmptyLinkedWorktree(t *testing.T) {
 	t.Cleanup(func() { _ = os.Chmod(closed, 0o755) })
 	_, err = EmptyLinkedWorktree(kept, IdentityOf(kept), true)
 	assert.ErrorContains(t, err, "not all of")
+	silent := testutil.CanonicalTempDir(t) // as the Mac's find: its exit code says nothing
+	require.NoError(t, os.WriteFile(filepath.Join(silent, "find"), []byte("#!/bin/sh\nexit 0\n"), 0o755))
+	path := os.Getenv("PATH")
+	t.Setenv("PATH", silent+string(os.PathListSeparator)+path)
+	_, err = EmptyLinkedWorktree(kept, IdentityOf(kept), true)
+	assert.ErrorContains(t, err, "not all of")
+	t.Setenv("PATH", path)
 	assert.Equal(t, "linked", InspectWorktree(kept).Kind)
 	assert.True(t, registered(kept))
 	require.NoError(t, os.Chmod(closed, 0o755))

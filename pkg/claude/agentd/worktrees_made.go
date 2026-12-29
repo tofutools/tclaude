@@ -154,7 +154,7 @@ func inspectAgentWorktree(convID string) agentWorktreeView {
 			continue
 		}
 		wt.Sandboxed = agentSandboxed(convID)
-		wt.OutOfReach = wt.Sandboxed && !agentCouldWriteIn(convID, agent, wt.Path)
+		wt.OutOfReach = wt.Sandboxed && wt.RepoRoot == "" && !agentCouldWriteIn(convID, agent, wt.Path)
 		return wt
 	}
 	return none
@@ -166,24 +166,26 @@ func agentSandboxed(convID string) bool {
 	return err != nil || !exempt
 }
 
-// agentCouldWriteIn: an agent in a sandbox could write in the folder at path, by
-// what was recorded at its last start: where it started, the worktree it was given,
-// and its sandbox profiles as they were then.
+// agentCouldWriteIn: an agent in a sandbox could write in the worktree at path that
+// was made for it, by what was recorded at its last start: where it started, the
+// worktree it was given, and its sandbox profiles as they were then. Its session can
+// be pruned; then that it was made for it is what is known, and it's enough.
 func agentCouldWriteIn(convID, agentID, path string) bool {
 	sess, err := db.FindSessionByConvID(convID)
 	if err != nil {
 		return false
 	}
-	var started string
-	if sess != nil {
-		if !childSandboxGrantsDirWrite(sess.Harness, sess.HarnessBuiltinMode, sess.SandboxImplementation) {
-			return false
-		}
-		if started, err = recordedStartupDir(sess); err != nil {
-			return false
-		}
-		started = cleanClaimDir(started)
+	if sess == nil {
+		return true
 	}
+	if !childSandboxGrantsDirWrite(sess.Harness, sess.HarnessBuiltinMode, sess.SandboxImplementation) {
+		return false
+	}
+	started, err := recordedStartupDir(sess)
+	if err != nil {
+		return false
+	}
+	started = cleanClaimDir(started)
 	given, err := db.GetAgentStartupSnapshot(agentID)
 	if err != nil {
 		return false

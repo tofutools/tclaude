@@ -711,8 +711,15 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 			deleteBranch, keptWhy = false, fmt.Sprintf("%d unmerged commit%s", n, pluralSuffix(n))
 		}
 	}
+	checked, hadFolder := wt.Branch, wt.RepoRoot == ""
 	if kept := wt.deleteFolder(); kept != "" {
 		return kept, false
+	}
+	// Only the branch that was looked at, not one that it was switched to meanwhile.
+	if deleteBranch && hadFolder && wt.RepoRoot != "" {
+		if reg, ok := registeredWorktree(wt.RepoRoot, wt.Path); !ok || reg.Branch != checked {
+			deleteBranch, keptWhy = false, "it isn't the one that was looked at"
+		}
 	}
 	switch {
 	case deleteBranch && wt.BranchTip != "":
@@ -767,7 +774,7 @@ func (v *agentWorktreeView) deleteFolder() string {
 		return ""
 	}
 	if v.OutOfReach {
-		return "worktree kept: the agent couldn't write in " + v.Path + "; the dashboard's worktree cleanup can remove it"
+		return outOfReachNote(*v)
 	}
 	mainPath, err := emptyWorktreeFn(v.Path, v.Identity, !v.Unsure)
 	if errors.Is(err, confine.ErrUnavailable) {
@@ -779,6 +786,10 @@ func (v *agentWorktreeView) deleteFolder() string {
 	}
 	v.RepoRoot = mainPath
 	return ""
+}
+
+func outOfReachNote(wt agentWorktreeView) string {
+	return "worktree kept: the agent couldn't write in " + wt.Path + "; the dashboard's worktree cleanup can remove it"
 }
 
 func worktreeRemovalFailed(wt agentWorktreeView, err error) string {
@@ -960,6 +971,8 @@ func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownReq
 		return retireWorktreePlan{Action: "kept", Detail: "worktree kept (main repo)"}
 	case wt.Shared:
 		return retireWorktreePlan{Action: "kept", Detail: sharedKeptNote(wt.SharedNote)}
+	case wt.OutOfReach:
+		return retireWorktreePlan{Action: "kept", Detail: outOfReachNote(wt)}
 	}
 
 	// Already offline → safe to remove right now, inline. The outcome
