@@ -37,6 +37,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# A fetch that stands still is given up after 30 seconds, and actions/checkout tries it
+# again, up to three times in all. Called workflows do not get their caller's env.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: "30"
+
 jobs:
   smoke:
     name: OpenCode group import (real binary)

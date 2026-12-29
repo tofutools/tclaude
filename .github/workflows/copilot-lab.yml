@@ -45,9 +45,8 @@ on:
       - 'pkg/claude/harness/copilotfixture/**'
       - 'pkg/claude/harness/copilot*.go'
       - '.github/workflows/copilot-lab.yml'
-      # The smoke job's npm spec lives here. Bumping it without running the lab
-      # is how the two pins drift apart, so a change to it earns a lab run.
-      - '.github/workflows/ci.yml'
+      # Not ci.yml, whose smoke installs the same version: test_classify_changes.py
+      # holds the two pins together, so a bump there changes this file too.
       # Sourced by the Linux arm's sandbox provisioning, which degrades to a
       # warning rather than a failure when its helper goes missing.
       - 'scripts/lib/smoke/common.sh'
@@ -58,6 +57,12 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# A fetch that stands still is given up after 30 seconds, and actions/checkout tries it
+# again, up to three times in all. Called workflows do not get their caller's env.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: "30"
 
 jobs:
   # Two platforms, with DIFFERENT scopes, and the asymmetry is deliberate.
@@ -141,7 +146,7 @@ jobs:
       # and re-asserted by the suite itself in lab mode, so an install drift
       # cannot pass silently. Keep the two in sync when bumping — and note that
       # ci.yml's smoke job pins independently and does NOT assert the pin,
-      # because its scenarios are behavioural.
+      # because its scenarios are behavioural; test_classify_changes.py keeps the two alike.
       - name: Install pinned Copilot CLI
         shell: bash
         run: |

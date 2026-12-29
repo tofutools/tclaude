@@ -119,6 +119,12 @@ concurrency:
   # A run on main is what tells of a fault there: the next merge does not end it.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
+# A fetch that stands still is given up after 30 seconds, and actions/checkout tries it
+# again, up to three times in all. Called workflows do not get their caller's env.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: "30"
+
 jobs:
   chat:
     # The tests are split over jobs, each with a server of its own, so that none takes

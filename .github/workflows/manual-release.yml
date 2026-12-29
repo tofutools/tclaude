@@ -25,6 +25,12 @@ concurrency:
   group: release
   cancel-in-progress: false
 
+# A fetch that stands still is given up after 30 seconds, and actions/checkout tries it
+# again, up to three times in all. Called workflows do not get their caller's env.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: "30"
+
 jobs:
   sandbox-v2-smoke:
     permissions:
