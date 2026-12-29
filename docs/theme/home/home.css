@@ -198,7 +198,7 @@ main { position: relative; z-index: 5; pointer-events: none; }
 
 /* ---- without JavaScript ---- */
 
-.no-js .step { height: auto; }
+.no-js :is(.step, #one, #closer) { height: auto; }
 .no-js .pin { position: static; height: auto; padding-top: 60px; padding-bottom: 60px; }
 .no-js #one .pin { padding-top: 150px; }
 .no-js .stop + .stop { margin-top: 60px; }
