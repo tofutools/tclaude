@@ -562,6 +562,15 @@ each page in `scripts/docs/tour.json` from a seeded throwaway server, and
 UI or a running daemon. To run it on a schedule, opt in with the `cron` command in
 the skill.
 
+### The website
+
+https://tofutools.github.io/tclaude/ is built from `docs/` with mkdocs. A push to
+`main` that touches `docs/` or `mkdocs.yml` publishes it. The home page has a source
+of its own in `docs/theme/`: its words are in `home.html`, and the house that follows
+the story is in `home/`. `docs/index.md` is what GitHub and the Steward show instead.
+To look at a change: `mkdocs serve`, with `pip install mkdocs-material` in a virtual
+environment.
+
 ### Documentation screenshots
 
 Every dashboard image in `docs/assets/` comes from one command:

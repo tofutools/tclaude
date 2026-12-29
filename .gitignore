@@ -96,3 +96,6 @@ docshots-out/
 
 # scripts/sandbox/ui.sh state and Playwright results
 sandbox-out/
+
+# Python (docs/theme/hooks.py)
+__pycache__/

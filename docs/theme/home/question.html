@@ -1,0 +1,40 @@
+{#- The step in which ada asks something. On a wide page the panel hangs on ada's screen, or is a
+    phone: the switch chooses (question.js). On a phone it is only the post. -#}
+{%- set robot = '<svg viewBox="0 0 16 16" fill="#e6edf3" aria-hidden="true"><path d="M3 4h10v7H3zM1 6h1.5v3H1zM13.5 6H15v3h-1.5zM4.5 11.5H6V14H4.5zM10 11.5h1.5V14H10z"/><path fill="#0d1117" d="M5 6h1.5v2H5zM9.5 6H11v2H9.5z"/></svg>' -%}
+<h2>And now one of them needs you.</h2>
+<p>It’s two in the morning. Go on, answer ada. It’s one click<span class="at-desk">.</span><span class="in-bed">, also from bed.</span></p>
+<div class="where" role="radiogroup" aria-label="Where you answer">
+  <label><input type="radio" name="where" value="desk" checked><span>At your desk</span></label>
+  <label><input type="radio" name="where" value="phone"><span>On your phone</span></label>
+</div>
+<div id="question">
+  <div class="clock phone-only" aria-hidden="true"><span>02:04</span><span>41 %</span></div>
+  <div class="head phone-only"><span aria-hidden="true">‹</span><span>Thread<small># webshop</small></span><b>waits for you</b></div>
+  <div class="posts" aria-live="polite">
+    <div class="post phone-only">
+      <span class="picture you" aria-hidden="true">You</span>
+      <div><div class="who"><b>You</b> <small>22:41</small></div><p>The checkout has too many steps. Make it shorter.</p></div>
+    </div>
+    <div class="post">
+      <span class="picture ada" aria-hidden="true">AD{{ robot }}</span>
+      <div>
+        <div class="who"><b>ada</b><i></i><small>02:03 · # webshop</small></div>
+        <p>The new address form: both versions are built, and the tests pass. Which one goes in?</p>
+        <div class="choices">
+          <button type="button" class="choice"><b>One form </b><em>recommended</em><span>All on one page</span></button>
+          <button type="button" class="choice"><b>Two steps</b><span>Address first, then payment</span></button>
+        </div>
+      </div>
+    </div>
+    {# What they write once you have answered. question.js shows one after the other. #}
+    <div class="post later" hidden>
+      <span class="picture ada" aria-hidden="true">AD{{ robot }}</span>
+      <div><div class="who"><b>ada</b><i></i><small>02:04</small></div><p>Thanks. ben puts it in, and cleo reviews.</p></div>
+    </div>
+    <div class="post later" hidden>
+      <span class="picture ben" aria-hidden="true">BE{{ robot }}</span>
+      <div><div class="who"><b>ben</b><i></i><small>02:09</small></div><p>It’s up, and cleo is happy with it.</p></div>
+    </div>
+  </div>
+  <div class="write phone-only" aria-hidden="true">Reply in thread</div>
+</div>

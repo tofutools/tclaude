@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+
+{% block extrahead %}
+  {# The theme keeps the colours of a visitor's last visit, also of one who never chose. Those of
+     the old purple site are forgotten once, so that everybody begins with the new ones. #}
+  <script>if (__md_get("__palette")?.color?.primary === "deep-purple" || __md_get("__palette")?.color?.primary === "deep purple") localStorage.removeItem(new URL(".", __md_scope).pathname + ".__palette")</script>
+{% endblock %}
