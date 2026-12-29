@@ -33,7 +33,7 @@ func (m tuiModel) renderSpawnForm() string {
 	}
 	b.WriteString(tuiChoiceLine("  Harness:   ", harnessChoice,
 		tuiHint(harnessChoice == tuiHarnessDefault,
-			"  (the profile chain decides — "+harness.DefaultName+" if nothing pins one)"),
+			"  (the profile chain decides — if nothing pins one, "+harness.DefaultName+", or the first installed)"),
 		m.form.field == tuiFieldHarness))
 	b.WriteString(m.form.model.View() + tuiHint(m.form.model.Value() == "", "  (blank = profile or harness default)") + "\n")
 	b.WriteString(m.form.effort.View() + tuiHint(m.form.effort.Value() == "", "  (blank = profile or harness default)") + "\n")

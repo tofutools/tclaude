@@ -1356,9 +1356,10 @@ func applyDefaultProfile(g *db.AgentGroup, p *spawnParams) *spawnFailure {
 	// launch nobody steered gets the harness default — never a blank, which reads
 	// as "unknown" on a field that is always decided by somebody.
 	if strings.TrimSpace(p.HarnessSource) == "" {
-		p.HarnessSource = agentwire.ProvHarnessDefault
 		if harnessWasPinned {
 			p.HarnessSource = agentwire.ProvExplicit
+		} else {
+			p.Harness, p.HarnessSource = defaultHarness()
 		}
 	}
 	h, err := resolveSpawnHarness(p.Harness)

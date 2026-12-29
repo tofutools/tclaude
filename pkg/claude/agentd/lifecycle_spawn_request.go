@@ -516,7 +516,7 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 	g := req.g
 	// Resolve the harness independently through the complete chain. Other launch
 	// fields never pin it: explicit request > named CLI profile > group default
-	// profile > global default profile > Claude. Field candidates are validated
+	// profile > global default profile > defaultHarness. Field candidates are validated
 	// against this resolved harness below.
 	var namedProfile *db.SpawnProfile
 	namedProfileHandle := ""
@@ -553,7 +553,8 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 	}
 	harnessSource := agentwire.ProvExplicit
 	if strings.TrimSpace(body.Harness) == "" {
-		harnessSource = agentwire.ProvHarnessDefault
+		var fallback string
+		fallback, harnessSource = defaultHarness()
 		for _, tier := range profileTiers {
 			if tier.profile != nil {
 				body.Harness = harnessOrDefault(tier.profile.Harness)
@@ -561,9 +562,9 @@ func (req *spawnRequest) resolveProfileTiers() *spawnFailure {
 				break
 			}
 		}
-	}
-	if strings.TrimSpace(body.Harness) == "" {
-		body.Harness = harness.DefaultName
+		if strings.TrimSpace(body.Harness) == "" {
+			body.Harness = fallback
+		}
 	}
 	req.namedProfile = namedProfile
 	req.namedProfileHandle = namedProfileHandle

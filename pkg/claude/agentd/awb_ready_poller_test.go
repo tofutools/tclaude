@@ -829,6 +829,9 @@ func TestAWBReadySpawnHarnessCandidatesResolveThroughProfileTiers(t *testing.T) 
 		config: config.AWBReadyPollingConfig{Workspace: "tcl", Group: "builders"}}
 	assert.Equal(t, []string{harness.DefaultName}, worker.spawnHarnessCandidates(),
 		"a process that pins nothing spawns the default harness")
+	restore := SetInstalledHarnessesForTest(harness.CodexName)
+	assert.Equal(t, []string{harness.CodexName}, worker.spawnHarnessCandidates(), "which is one that is installed")
+	restore()
 
 	worker.config.Profile = "codex-worker"
 	assert.Equal(t, []string{harness.CodexName}, worker.spawnHarnessCandidates(),
