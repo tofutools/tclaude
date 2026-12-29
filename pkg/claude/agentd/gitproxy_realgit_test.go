@@ -1079,6 +1079,46 @@ func TestRealGit_FetchIsolatesTheCredentialedHalfAndImportsRefs(t *testing.T) {
 		"the agent's own branches are never touched by a fetch")
 }
 
+// A repository's object format is its own, whatever the user has as the default.
+func TestRealGit_ObjectFormats(t *testing.T) {
+	for format, other := range map[string]string{"sha1": "sha256", "sha256": "sha1"} {
+		for bounds, borrow := range map[string][]string{"operator": nil, "agent": {}} {
+			t.Run(format+" "+bounds, func(t *testing.T) {
+				ctx := context.Background()
+				w := newRealGitFetchWorldOf(t, format)
+				w.mustGit(w.root, "config", "--file", filepath.Join(w.root, ".gitconfig"), "init.defaultObjectFormat", other) // the proxy's HOME
+				s := w.session
+				s.borrow = borrow
+				second := w.advanceUpstream("two")
+				require.Len(t, second, map[string]int{"sha1": 40, "sha256": 64}[format])
+				w.mustGit(w.seed, "-c", "protocol.file.allow=always", "push", "-q", w.upstream, "main:main")
+
+				fetch, fault := newGitProxyXfer(ctx, s, xferShareObjects)
+				require.Nil(t, fault, "%+v", fault)
+				defer fetch.cleanup()
+				require.Nil(t, fetch.seedRefs(ctx, s, "origin"))
+				res, err := fetch.git(ctx, s, w.fetchArgs("", false, false)...)
+				require.NoError(t, err)
+				require.Equal(t, 0, res.ExitCode, res.Stderr)
+				imported, fault := fetch.importRefs(ctx, s, "origin", false)
+				require.Nil(t, fault, "%+v", fault)
+				require.Equal(t, 0, imported.ExitCode, imported.Stderr)
+				assert.Equal(t, second, w.mustGit(w.agent, "rev-parse", "refs/remotes/origin/main"))
+
+				w.mustGit(w.agent, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "own")
+				own := w.mustGit(w.agent, "rev-parse", "HEAD")
+				push, fault := newGitProxyXfer(ctx, s, xferBorrowObjects)
+				require.Nil(t, fault, "%+v", fault)
+				defer push.cleanup()
+				res, err = push.git(ctx, s, "-c", "protocol.file.allow=always", "push", "--", "file://"+w.upstream, own+":refs/heads/own")
+				require.NoError(t, err)
+				require.Equal(t, 0, res.ExitCode, res.Stderr)
+				assert.Equal(t, own, w.mustGit(w.root, "--git-dir", w.upstream, "rev-parse", "refs/heads/own"))
+			})
+		}
+	}
+}
+
 // A repository that borrows objects works as any other with the ones that the agent
 // can read, and git gets those of no other.
 func TestRealGit_BorrowedObjects(t *testing.T) {
@@ -1320,6 +1360,11 @@ type realGitFetchWorld struct {
 
 func newRealGitFetchWorld(t *testing.T) *realGitFetchWorld {
 	t.Helper()
+	return newRealGitFetchWorldOf(t, "sha1")
+}
+
+func newRealGitFetchWorldOf(t *testing.T, objectFormat string) *realGitFetchWorld {
+	t.Helper()
 	gitPath := gitAvailable(t)
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
@@ -1339,7 +1384,8 @@ func newRealGitFetchWorld(t *testing.T) *realGitFetchWorld {
 		c.Dir = dir
 		// No git that tidies up in the background while the folder is removed.
 		c.Env = append(realGitEnv(root), "GIT_CONFIG_COUNT=2", "GIT_CONFIG_KEY_0=maintenance.auto", "GIT_CONFIG_VALUE_0=false",
-			"GIT_CONFIG_KEY_1=gc.auto", "GIT_CONFIG_VALUE_1=0")
+			"GIT_CONFIG_KEY_1=gc.auto", "GIT_CONFIG_VALUE_1=0",
+			"GIT_DEFAULT_HASH="+objectFormat)
 		out, err := c.CombinedOutput()
 		return string(out), err
 	}

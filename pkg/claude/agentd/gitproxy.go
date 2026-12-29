@@ -597,9 +597,14 @@ func newGitProxyXfer(ctx context.Context, s *gitProxySession, mode xferObjectMod
 			return nil, fault
 		}
 	}
+	// The repository's own, whatever the user's default for new ones is.
+	format := "sha1"
+	if s.gitProbe(ctx, "rev-parse", "--show-object-format") == "sha256" {
+		format = "sha256"
+	}
 	res, err := proxyExec(ctx, ProxyCommand{
 		Tool: "git", Path: s.gitPath,
-		Args: []string{"init", "--bare", "-q", dir},
+		Args: []string{"init", "--bare", "-q", "--object-format=" + format, dir},
 		Dir:  root, Env: gitProxyEnv(),
 	})
 	if err != nil || res.ExitCode != 0 {
