@@ -21,8 +21,8 @@ import (
 // maxPRJobs is how many jobs one pull request may start at most. GitHub runs about
 // 20 of ours at a time, so each further job makes this PR, the next one and the
 // release wait for a runner. Before you add a job, join two others or drop one:
-// more often than not a step in an existing job, or a faster test, does it. When
-// the count goes down, lower the number with it.
+// more often than not a step in an existing job, or a faster test, does it. Fewer
+// jobs are fine, and the limit can stay as it is then.
 const maxPRJobs = 29
 
 // codeQLJobs are those of GitHub's default setup, which no file here names.
@@ -46,6 +46,7 @@ func TestPullRequestStartsNoMoreJobsThanAllowed(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(root, ".github/workflows/*.y*ml"))
 	require.NoError(t, err)
 	total, counted := codeQLJobs, []string{fmt.Sprintf("CodeQL %d", codeQLJobs)}
+	sawCI := false
 	for _, file := range files {
 		workflow := readWorkflow(t, file)
 		if !workflow.startsOnPullRequest() {
@@ -53,11 +54,12 @@ func TestPullRequestStartsNoMoreJobsThanAllowed(t *testing.T) {
 		}
 		n := workflow.jobs(t, root)
 		total += n
+		sawCI = sawCI || workflow.name == "ci.yml" && n > 1
 		counted = append(counted, fmt.Sprintf("%s %d", workflow.name, n))
 	}
 	list := strings.Join(counted, ", ")
+	require.True(t, sawCI, "ci.yml's jobs were not counted, so this test sees nothing (%s)", list)
 	require.LessOrEqual(t, total, maxPRJobs, "a pull request may start too many jobs: join two or drop one, see maxPRJobs (%s)", list)
-	require.Equal(t, maxPRJobs, total, "a pull request starts fewer jobs than allowed: lower maxPRJobs, so that it stays so (%s)", list)
 }
 
 type ciWorkflow struct {

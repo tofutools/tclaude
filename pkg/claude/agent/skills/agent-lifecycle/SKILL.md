@@ -58,26 +58,21 @@ full context and auto-compact. Reincarnate it only when the human explicitly
 asks or there is another deliberate reason to replace the agent, not as routine
 context maintenance.
 
-For a Claude Code agent, the exact threshold or cadence remains a policy
-decision. Apply guidance in roughly this order:
+For a Claude Code agent, there is no fixed threshold or cadence. When to act
+is a judgement, by these in roughly this order:
 
 - a **direct instruction from the human** at the moment ("reincarnate
   and pick up from X"),
 - your **project's** conventions (`AGENTS.md`, `CLAUDE.md`, the group's norms),
 - the operator's **global settings / context**,
-- and the **task at hand** — a tight, focused task tolerates a fuller
-  window than a sprawling exploratory one.
+- the **task at hand** — a tight, focused task tolerates a fuller
+  window than a sprawling exploratory one, and the end of a piece of work
+  is a better moment than its middle,
+- and what a **restart costs**: writing the handoff, the successor reading
+  itself in again, and whatever the handoff leaves out.
 
-Baking a single threshold into a bundled tool's skill would impose one
-project's policy on every project, so we don't.
-
-For **Claude Code**, if you want a concrete anchor and nothing above gave you one:
-**reincarnating around ~300–400k tokens (≈30–40% on a 1M-window model)
-is one reasonable rhythm.** Take that as *one illustrative option, not a
-recommendation* — lighter or heavier both work, and because
-`reincarnate` is cheap and lets you *choose* what carries forward (see
-below) you can comfortably do it early and often rather than nursing a
-fat, rotting window.
+A number here would impose one project's policy on every project, so there is
+none.
 
 Steady defaults:
 

@@ -14,10 +14,13 @@ so every setup follows the same loop:
 1. **Inspect** what exists (read commands below). Never guess at names, dirs
    or profiles that already exist.
 2. **Ask** only what you cannot infer: which repos, where they live, which
-   harness/model they want by default. Offer a sensible default for each.
+   harness/model they want by default. Offer a sensible default for each. What
+   the operator has already decided or allowed, don't ask again.
 3. **Plan**: write the plan as numbered steps, each one exact command, and the
    permission slugs those commands need (table below).
-4. **Request** the slugs once, for the whole plan, bounded in time:
+4. **Request** the slugs that you don't have yet once, for the whole plan, bounded
+   in time. `tclaude agent permissions ls .` shows yours; one for another group,
+   or that runs out before you are done, is missing too:
    ```bash
    tclaude agent sudo request groups.create groups.settings.default-dir \
      --duration 30m --reason "Set up your repos:
@@ -34,6 +37,8 @@ so every setup follows the same loop:
    of a group that isn't yours, or a spawn, role or profile that gives permissions
    you lack, add `--ask-human 120s` to that command: its popup lists what is
    given. Never retry a denied request; ask what to change.
+   If no slug is missing, there is no card: show the operator the plan and go on
+   when they agree, unless they already have.
 5. **Execute** the plan step by step, stopping at the first error and saying
    what happened.
 6. **Verify** with the read commands, then point the operator at the result in
@@ -50,7 +55,7 @@ tclaude agent profiles show <name> --json  # one profile's full JSON
 tclaude agent profiles default show        # the global default profile
 tclaude agent sandbox-profiles ls          # needs sandbox-profiles.manage for payloads
 tclaude agent cron ls
-tclaude agent permissions ls               # your effective slugs
+tclaude agent permissions ls .             # your effective slugs, with scope and expiry
 tclaude agent guide view                   # the operator's dashboard view; needs dashboard.view.read (Stewards have it)
 tclaude agent guide capture -o /tmp/v.png  # what their dashboard shows right now
 ```
