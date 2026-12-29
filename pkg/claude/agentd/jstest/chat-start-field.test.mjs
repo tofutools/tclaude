@@ -97,11 +97,40 @@ test('many channels are few at first, and all are found', async (t) => {
   const many = { ...answer, places: [MAIN, ...Array.from({ length: 40 }, (_, n) => place(`ch_c${n}`))] };
   const one = await field(harness, { answer: many });
   await one.use();
-  assert.equal(one.rows().length, 14);
-  assert.match(one.q('[role=listbox]').textContent, /12 of 40 channels: type to find the others/);
+  assert.equal(one.rows().length, 15);
+  assert.equal(one.rows().at(-1), '28 more: type to find them');
   await one.type('c39', () => one.rows().length === 1);
   assert.deepEqual(one.rows(), ['# c39']);
   await one.unmount();
+
+  const linked = Array.from({ length: 9 }, (_, g) => Array.from({ length: 12 }, (_, n) => place(`ch_g${g}n${n}`, { group: `g${g}`, linked: true }))).flat();
+  const all = await field(harness, { answer: { ...answer, places: [MAIN, ...linked] } }, THREADS);
+  await all.use();
+  assert.equal(all.rows().length, 2 + 30 + 1 + 2, 'rows, not a summary of the groups');
+  assert.ok(all.rows().includes('Paint the shed'));
+  await all.unmount();
+});
+
+test('what Tab fills in still finds the thread, and a search that is not through does not say there is none', async (t) => {
+  const harness = await createPreactHarness(t);
+  const long = { id: 'po_5', title: `Investigate ${'something '.repeat(30)}`, channel: 'ch_web' };
+  const one = await field(harness, {}, [long]);
+  await one.use();
+  await one.type('invest', () => one.asked.includes('invest'));
+  await one.key('Tab');
+  await one.type(one.shown(), () => one.asked.length > 2);
+  assert.match(one.shown(), /…$/);
+  assert.doesNotMatch(one.asked.at(-1), /…/);
+  assert.equal(one.rows().length, 1);
+  await one.unmount();
+  const fails = await field(harness, { loadThreads: async (_, words) => { if (words) throw new Error('gone'); return { threads: [] }; } });
+  await fails.use();
+  const said = () => fails.q('[role=listbox]').textContent;
+  await harness.input(fails.q('#x-input'), 'zzz');
+  assert.match(said(), /Searching/);
+  await fails.type('zzzz', () => /could not/.test(said()));
+  assert.match(said(), /could not be searched/);
+  await fails.unmount();
 });
 
 test('the line under the field says what comes of it', async (t) => {
@@ -138,5 +167,6 @@ test('the request has the choice only where there is a chat to post in', async (
   assert.match(validateSpawnDraft({ ...draft, chatThread: '' }, context), /name or an initial/);
   assert.equal(validateSpawnDraft({ ...draft, chatThread: '' }, context, 1), '', 'so is a file');
   const moved = (chatThread, to) => selectSpawnGroup({ ...draft, chatThread }, to, context).chatThread;
-  assert.deepEqual([moved('ch_ui', 'design'), moved('ch_ui', 'web'), moved('none', 'design'), moved('po_1', 'design')], ['', 'ch_ui', 'none', 'po_1']);
+  assert.deepEqual([moved('ch_ui', 'design'), moved('ch_ui', 'web'), moved('none', 'design'), moved('po_1', 'design'), moved('po_1', 'web')], ['', 'ch_ui', 'none', '', 'po_1']);
+  assert.equal(selectSpawnGroup({ ...draft, chatIn: { id: 'po_1', title: 'Paint' } }, 'design', context).chatThread, 'po_1', 'the thread that it was opened in is one for every group');
 });

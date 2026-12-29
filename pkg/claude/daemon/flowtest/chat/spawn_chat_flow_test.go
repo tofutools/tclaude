@@ -372,11 +372,24 @@ func TestChatPlaces_FindsThreads(t *testing.T) {
 	assert.Equal(t, []string{shed}, ids)
 	ids, _, _ = find(flowtest.ChatAnn, shed)
 	assert.Equal(t, []string{shed}, ids, "by its id")
+	ids, _, _ = find(flowtest.ChatAnn, done)
+	assert.Equal(t, []string{done}, ids, "so also a done one, to show its name")
+	ids, _, _ = find(flowtest.ChatBob, hush)
+	assert.Empty(t, ids)
 	for _, q := range []string{"crimson", "zebras", "something"} {
 		ids, _, _ = find(flowtest.ChatAnn, q)
 		assert.Empty(t, ids, "%s stands elsewhere in it", q)
 	}
 	assert.Equal(t, http.StatusNotFound, h.Call(flowtest.ChatEve, http.MethodGet, "/v1/chat/places/threads?group=alpha", nil).Code)
+
+	require.NoError(t, db.SetAgentPermissionOverride(flowtest.ChatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
+	for _, q := range []string{"", "shed", shed} {
+		ids, _, _ = find(flowtest.ChatBob, q)
+		assert.Empty(t, ids, "who must not read is told no names, though he may post")
+	}
+	fence := thread(flowtest.ChatAnn, "ch:alpha/main", "```go\nfmt.Println()\n```\nWhy does it print")
+	_, titles, _ = find(flowtest.ChatAnn, fence)
+	assert.Equal(t, []string{"fmt.Println()"}, titles)
 
 	for range 9 {
 		thread(flowtest.ChatAnn, "ch:alpha/main", "One of many")

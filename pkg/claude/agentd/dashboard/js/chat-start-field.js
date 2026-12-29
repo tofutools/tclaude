@@ -32,6 +32,10 @@ export function useChatPlaces(group, { on = true, load = loadChatPlaces } = {}) 
   return on && answer.group === group ? answer.places : null;
 }
 
+const NOTHING = { searching: 'Searching the threads…', failed: 'No channel has that in its name, and the threads could not be searched.' };
+// The words to search for: a title that Tab filled in is cut in its last word.
+const wordsOf = (text) => text.trim().replace(/\S*…$/, '').trim();
+
 export const loadChatThreads = (group, words, fetchImpl) => requestJSON(`/v1/chat/places/threads?${new URLSearchParams({ group, q: words })}`, { fetchImpl });
 
 // useThreads are the group's open threads for what is typed: the newest few first, and the others
@@ -40,6 +44,7 @@ export const loadChatThreads = (group, words, fetchImpl) => requestJSON(`/v1/cha
 function useThreads(group, { on, load, wanted }) {
   const [asked, setAsked] = useState(null); // the words, null before the field is used
   const [threads, setThreads] = useState([]);
+  const [phase, setPhase] = useState('');
   const names = useRef(new Map()).current;
   const latest = useRef(0);
   useEffect(() => { setThreads([]); setAsked(null); }, [group]);
@@ -47,15 +52,16 @@ function useThreads(group, { on, load, wanted }) {
   useEffect(() => {
     if (!on || words === null) return undefined;
     const mine = ++latest.current;
+    setPhase('searching');
     const timer = setTimeout(() => {
       Promise.resolve(load(group, words)).then((answer) => {
         for (const { id, title } of answer?.threads || []) names.set(id, postTitle(title) || title);
-        if (mine === latest.current) setThreads(answer?.threads || []);
-      }, () => {}); // The channels can be chosen all the same.
+        if (mine === latest.current) { setThreads(answer?.threads || []); setPhase(''); }
+      }, () => { if (mine === latest.current) setPhase('failed'); }); // The channels can be chosen all the same.
     }, words && asked !== null ? 200 : 0);
     return () => clearTimeout(timer);
   }, [group, on, words]);
-  return { threads, names, ask: setAsked };
+  return { threads, names, phase, ask: setAsked };
 }
 
 // ChatStartSelect is a field with search. '' has a row of its own, the first or, in a form that was
@@ -63,7 +69,7 @@ function useThreads(group, { on, load, wanted }) {
 export function ChatStartSelect({ id, answer, value, thread = null, disabled = false, onChange, className = '', describedBy = null, loadThreads = loadChatThreads }) {
   const [typed, setTyped] = useState('');
   const offers = isThreadID(value) && value !== thread?.id;
-  const { threads, names, ask } = useThreads(answer.group, { on: !answer.there, load: loadThreads, wanted: offers ? value : '' });
+  const { threads, names, phase, ask } = useThreads(answer.group, { on: !answer.there, load: loadThreads, wanted: offers ? value : '' });
   const own = answer.default || OWN;
   // What was chosen by its name keeps it, also when a failed start gives the thread another.
   const items = placeItems(answer, { thread: thread && names.has(thread.id) ? { ...thread, title: names.get(thread.id) } : thread, threads, names, value, all: !!typed.trim() });
@@ -73,9 +79,9 @@ export function ChatStartSelect({ id, answer, value, thread = null, disabled = f
   useEffect(() => { if (!known) onChange(''); }, [known]);
   const first = items.find((item) => item.key === own);
   return html`<${ChoiceCombobox} id=${id} className=${className} value=${known ? now : own} items=${items} disabled=${disabled} ariaLabel="Chat thread"
-    noneLabel=${known && now !== own ? first.label : ''} missing="a thread" cap=${PLACES_SHOWN} placeholder="Type to find a channel or a thread…" emptyHint="No channel or open thread has that in its name."
+    noneLabel=${known && now !== own ? first.label : ''} missing="a thread" cap=${PLACES_SHOWN} placeholder="Type to find a channel or a thread…" emptyHint=${NOTHING[phase] || 'No channel or open thread has that in its name.'}
     inputAttrs=${{ 'aria-describedby': describedBy }} attrs=${{ onFocusIn: () => ask((was) => was ?? '') }}
-    onQuery=${(text) => { setTyped(text); ask(text.trim()); }} onChange=${(key) => onChange(key === own ? '' : key)} />`;
+    onQuery=${(text) => { setTyped(text); ask(wordsOf(text)); }} onChange=${(key) => onChange(key === own ? '' : key)} />`;
 }
 
 // files is how many are attached, again whether a form that failed has nothing new.

@@ -191,7 +191,12 @@ export function FilterCombobox({
   useEffect(() => { if (highlightKey && bounded < 0) setHighlightKey(''); }, [highlightKey, bounded]);
   const highlightAt = (index) => setHighlightKey(visible[index]?.key ?? '');
   // Over a form near the bottom of a dialog, the list would be cut off at its edge.
-  useEffect(() => { if (open && overlay) listRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [open, overlay, visible.length]);
+  // The box itself stays in view where not both fit.
+  useEffect(() => {
+    if (!open || !overlay) return;
+    listRef.current?.scrollIntoView?.({ block: 'nearest' });
+    inputRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, overlay, visible.length]);
   useEffect(() => { highlightedRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [bounded, open]);
   useEffect(() => { if (autoFocus) inputRef.current?.focus?.(); }, []);
 

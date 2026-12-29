@@ -33,7 +33,7 @@ type chatPlaceThreadJSON struct {
 
 // handleChatPlaceThreads lists the open threads that the task of a new agent in the group can go
 // in, the newest first: those in the channels of handleChatPlaces whose title has all words of
-// ?q=, or the one that has it as its id.
+// ?q=, or the one that has it as its id, also a done one.
 func handleChatPlaceThreads(w http.ResponseWriter, r *http.Request, by chatseam.Caller) {
 	places, ok := chatPlacesAsked(w, r, by)
 	if !ok {
@@ -46,11 +46,23 @@ func handleChatPlaceThreads(w http.ResponseWriter, r *http.Request, by chatseam.
 	}
 	words, channels := strings.Fields(chatFold(q)), []string{}
 	for _, p := range places.Places {
-		channels = append(channels, p.ID)
+		// Posting alone does not let them read what the threads are called.
+		c, err := db.GetChatChannel(p.ID)
+		if err == nil && c != nil {
+			ok, err = chatReads(r, by, c)
+		}
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		if c != nil && ok {
+			channels = append(channels, p.ID)
+		}
 	}
-	found, more, err := db.ChatThreadLines(channels, chatPlaceThreads, func(t db.ChatThreadLine) bool {
+	id := strings.TrimSpace(q)
+	found, more, err := db.ChatThreadLines(channels, id, chatPlaceThreads, func(t db.ChatThreadLine) bool {
 		line := chatFold(t.Line)
-		return t.RootID == strings.TrimSpace(q) || !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(line, word) })
+		return t.RootID == id || !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(line, word) })
 	})
 	if err != nil {
 		writeChatError(w, err)
