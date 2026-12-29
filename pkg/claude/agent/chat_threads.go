@@ -324,8 +324,10 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 		Replies []chatPost  `json:"replies"`
 		More    bool        `json:"more"`
 		// Whole is how many posts a thread has that --unread shows and the reader was never in.
-		Whole int    `json:"whole,omitempty"`
-		URL   string `json:"url,omitempty"`
+		Whole int `json:"whole,omitempty"`
+		// UnseenBefore: posts that the reader has not seen lie before the end of this page.
+		UnseenBefore bool   `json:"unseen_before,omitempty"`
+		URL          string `json:"url,omitempty"`
 		chatPlace
 		chatOutside
 	}
@@ -361,11 +363,11 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	}
 	if !out.Channel.ReadOnly {
 		seen := (&chatCrossed{Posts: append([]chatPost{out.First}, out.Replies...)}).seq()
-		if len(out.Replies) == 0 && out.Whole == 0 && !out.Newer && (p.Unread || p.After != nil) {
+		if len(out.Replies) == 0 && out.Whole == 0 && !out.Newer && p.Notices == "" && (p.Unread || p.After != nil) {
 			seen = max(seen, out.LastSeq) // nothing is after what they have read
 		}
-		if out.Channel.Kind == "direct" {
-			seen = 0 // no answer is held there
+		if out.UnseenBefore || out.Channel.Kind == "direct" {
+			seen = 0 // they haven't read up to there; and no answer is held in a direct conversation
 		}
 		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s%s \"text\"\n", chatArg(out.Channel.Address), chatArg(out.First.ID), agentwire.ChatSeenFlag(seen))
 	}

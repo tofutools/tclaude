@@ -404,7 +404,7 @@ func (m *chatWakeMessage) Seen() int64 {
 			}
 		}
 	}
-	if unseen.Posts > 0 {
+	if unseen.Posts > 0 || unseen.Whole > 0 {
 		return 0
 	}
 	return newest

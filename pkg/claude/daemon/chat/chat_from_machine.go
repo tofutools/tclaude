@@ -263,9 +263,8 @@ func (c chatMachineCall) answer(reply core.FedPeerViewReply, err error, out any)
 		return nil
 	}
 	var refusal struct {
-		Code  string `json:"code"`
-		Error string `json:"error"`
-		// Crossed is as the machine sent it: chatMachineView.held makes it fit to show.
+		Code    string           `json:"code"`
+		Error   string           `json:"error"`
 		Crossed *chatCrossedJSON `json:"crossed"`
 	}
 	_ = json.Unmarshal(reply.Body, &refusal)
@@ -274,7 +273,7 @@ func (c chatMachineCall) answer(reply core.FedPeerViewReply, err error, out any)
 		return fail(http.StatusNotFound, "not_found", "nothing is open to you there: the chat of "+c.ref+" is off, its side of the link is closed, or its tclaude is too old for this")
 	}
 	if refusal.Code == chatCrossedCode && refusal.Crossed != nil {
-		return &chatRefError{status: http.StatusConflict, code: refusal.Code, message: words, crossed: refusal.Crossed}
+		return &chatRefError{status: chatMachineFailed, code: "peer_refused", message: c.ref + " refuses it: " + words, crossedThere: refusal.Crossed}
 	}
 	status, known := chatMachineCodes[refusal.Code]
 	if !known {

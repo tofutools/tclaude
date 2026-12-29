@@ -262,14 +262,14 @@ func (v *chatMachineView) posts(in []chatPostJSON) ([]chatPostJSON, bool) {
 // held is err, with the posts for which the machine held an answer as they are shown here.
 func (v *chatMachineView) held(err error) error {
 	var ref *chatRefError
-	if !errors.As(err, &ref) || ref.crossed == nil {
+	if !errors.As(err, &ref) || ref.crossedThere == nil {
 		return err
 	}
-	posts, ok := v.posts(ref.crossed.Posts)
-	if !ok || len(posts) == 0 || !db.IsChatPostID(ref.crossed.Thread) {
+	posts, ok := v.posts(ref.crossedThere.Posts)
+	if !ok || len(posts) == 0 || !db.IsChatPostID(ref.crossedThere.Thread) {
 		return v.invalid()
 	}
-	out := &chatCrossedJSON{Count: max(ref.crossed.Count, len(posts)), Posts: posts, Thread: v.at(ref.crossed.Thread)}
+	out := &chatCrossedJSON{Count: max(ref.crossedThere.Count, len(posts)), Posts: posts, Thread: v.at(ref.crossedThere.Thread)}
 	return out.held(out.Thread)
 }
 

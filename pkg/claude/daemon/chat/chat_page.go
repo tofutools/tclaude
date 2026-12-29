@@ -325,6 +325,15 @@ func chatPageAnswer(w http.ResponseWriter, r *http.Request, by chatseam.Caller, 
 		writeChatError(w, err)
 		return
 	}
+	if n := len(found.posts); by.Agent() && rootID != "" && n > 0 {
+		// Whoever answers from this page can't say then that they have read up to its end.
+		unseen, err := db.ChatUnseenIn(by.ID, c.ID, rootID, found.posts[n-1].Seq)
+		if err != nil {
+			writeChatError(w, err)
+			return
+		}
+		out["unseen_before"] = unseen.Posts > 0 || unseen.Whole > 0
+	}
 	view, err := chatChannelWithUnread(c, by)
 	if err != nil {
 		writeChatError(w, err)

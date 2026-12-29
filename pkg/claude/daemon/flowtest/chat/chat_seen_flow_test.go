@@ -167,6 +167,39 @@ func TestAnswerSaysWhatWasRead_NotWithAnOlderOneUnread(t *testing.T) {
 	}
 }
 
+// Scenario: Ann was never in the thread that names her now, and what came before is new to her.
+func TestAnswerSaysWhatWasRead_NotInAThreadNeverRead(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	root, _ := h.Wakes("", "/v1/chat/posts", map[string]any{"channel": "ch:alpha", "body": "which plan?"})
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "plan B"})
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root.ID, "body": "@ann blue?"})
+	mail := flowtest.InboxOf(t, flowtest.ChatAnn)
+	require.Len(t, mail, 1)
+	for range 2 {
+		out, _, rc := h.Cli(flowtest.ChatAnn, "inbox", "read", fmt.Sprint(mail[0].ID))
+		require.Zero(t, rc, out)
+		assert.Contains(t, out, fmt.Sprintf("tclaude agent reply %d \"", mail[0].ID))
+	}
+}
+
+// Scenario: Ann looks at the end of a thread, where a link led her, and has not seen what is before.
+func TestAnswerSaysWhatWasRead_APageFromTheMiddle(t *testing.T) {
+	h, root := crossedThread(t)
+	var last string
+	for i := range 4 {
+		p, _ := h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": fmt.Sprintf("answer %d", i)})
+		last = p.ID
+	}
+	newest, err := db.GetChatPost(last)
+	require.NoError(t, err)
+	for _, args := range [][]string{{"--around", last, "-n", "1"}, {"--after", fmt.Sprint(newest.Seq - 1)}} {
+		out, errOut, rc := h.Cli(flowtest.ChatAnn, append([]string{"thread", root}, args...)...)
+		require.Zero(t, rc, errOut)
+		assert.Contains(t, out, "answer 3")
+		assert.Contains(t, out, "--thread "+root+" \"text\"", "%v", args)
+	}
+}
+
 // Scenario: pages of a thread. The number is of the newest post on the page, or of the thread's
 // newest when nothing is new to her.
 func TestAnswerSaysWhatWasRead_Pages(t *testing.T) {
@@ -278,4 +311,38 @@ func TestAnswerSaysWhatWasRead_OlderMachine(t *testing.T) {
 	assert.Zero(t, rc, "%s%s", out, errOut)
 	assert.Equal(t, 1, refused)
 	h.onLaptop(func() { assert.Equal(t, []string{"plan A"}, answersIn(t, root)) })
+}
+
+// Scenario: the laptop answers the offer of a file as if an answer had been held. Nothing of
+// what it sends is shown, as no post was sent.
+func TestAnswerSaysWhatWasRead_MachineHoldsNoFile(t *testing.T) {
+	h := newChatTwoMachines(t)
+	var root string
+	h.onLaptop(func() {
+		p, _ := h.Wakes(chatBobThere, "/v1/chat/posts", map[string]any{"channel": h.plans, "body": "which plan?"})
+		root = p.ID
+	})
+	offered := 0
+	t.Cleanup(flowtest.SetChatMachine(func(peer string, as *proto.PeerViewAgent, r *http.Request) (rec *httptest.ResponseRecorder) {
+		if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/chat/files") {
+			offered++
+			rec = httptest.NewRecorder()
+			rec.Header().Set("Content-Type", "application/json")
+			rec.WriteHeader(http.StatusConflict)
+			_, _ = rec.WriteString(`{"code":"crossed","error":"x","crossed":{"count":1,"posts":[{"author":"operator","author_name":"operator","seq":7,"body":"made up"}]}}`)
+			return rec
+		}
+		h.onLaptop(func() {
+			rec = testharness.Serve(agentd.PeerAgentViewHandlerForTest(h.desktopID, as.ID, as.Name, as.Groups...), r)
+		})
+		return rec
+	}))
+	file := filepath.Join(t.TempDir(), "plan.txt")
+	require.NoError(t, os.WriteFile(file, []byte("A"), 0o600))
+	out, errOut, rc := h.Cli(flowtest.ChatAnn, "message", "ch:web/plans@laptop", "--thread", root+"@laptop", "plan A", "--attach", file)
+	assert.NotZero(t, rc)
+	assert.NotZero(t, offered)
+	assert.NotContains(t, out+errOut, "made up")
+	assert.NotContains(t, out+errOut, "NOT SENT")
+	assert.Contains(t, errOut, "laptop refuses it")
 }
