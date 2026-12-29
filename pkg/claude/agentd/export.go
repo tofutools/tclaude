@@ -258,13 +258,8 @@ func runExportClone(jobID int64, originalConv, cwd, effort, model string, sameGr
 	// handling (poll for the new conv-id + tmux registration) is shared.
 	srcHarness := harnessForConv(originalConv).Name
 	cloneSandbox := sandboxForHarness(srcHarness)
-	codexGitCommonDir, gerr := spawnGitCommonDir(
+	codexGitCommonDir := spawnGitCommonDir(
 		srcHarness, cloneSandbox, sandboxImplementationForConv(originalConv), cwd)
-	if gerr != nil {
-		slog.Warn("export clone: resolve codex git common dir failed", "job", jobID, "orig", originalConv, "error", gerr)
-		failExportJobAndReap(jobID, "", "could not clone the conversation to export it: "+gerr.Error())
-		return
-	}
 	// The throwaway's name is fixed by the job, not derived from the source, so
 	// it is known up front and can ride the launch argv if the clone is ever
 	// launch-enrolled. Today it never is: the export request reaches the clone

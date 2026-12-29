@@ -3098,17 +3098,14 @@ func describeResumedApproval(h *harness.Harness, state resumedApproval) string {
 	return fmt.Sprintf("Approval: %s %s (recorded)", name, state.Policy)
 }
 
-func resumeGitWorktreeWriteDirs(cwd string, strictHome bool) ([]string, error) {
-	commonDir, err := harness.GitCommonDir(cwd)
-	if err != nil {
-		return nil, err
-	}
+func resumeGitWorktreeWriteDirs(cwd string, strictHome bool) []string {
+	commonDir := harness.GitCommonDir(cwd)
 	if commonDir == "" {
-		return nil, nil
+		return nil
 	}
 	dirs := harness.GitWorktreeWriteDirs(cwd, commonDir)
 	if !strictHome {
-		return dirs, nil
+		return dirs
 	}
 	// Strict Home cannot inherit the main-worktree grant. Retain the active
 	// workspace plus exact Git common/admin descendants only.
@@ -3124,7 +3121,7 @@ func resumeGitWorktreeWriteDirs(cwd string, strictHome bool) ([]string, error) {
 			narrow = session.AppendUniqueDir(narrow, dir)
 		}
 	}
-	return narrow, nil
+	return narrow
 }
 
 func resumeEffectiveSandboxForState(convID string) *sandboxpolicy.Snapshot {
@@ -3209,10 +3206,12 @@ func createSessionForConv(conv *SessionEntry) error {
 	if err != nil {
 		return err
 	}
-	if launchEffectiveSandbox != nil {
-		for _, notice := range launchEffectiveSandbox.Effective.AccessNotices {
-			fmt.Fprintf(cliStdout, "Warning: %s\n", notice.Detail)
-		}
+	notices, err := relaunch.noticesToShow(h, cwd, launchEffectiveSandbox)
+	if err != nil {
+		return err
+	}
+	for _, notice := range notices {
+		fmt.Fprintf(cliStdout, "Warning: %s\n", notice)
 	}
 	// The same gate `tclaude conv resume` applies, for the same reason: this
 	// launch cannot produce the Copilot API channel either. There is no flag

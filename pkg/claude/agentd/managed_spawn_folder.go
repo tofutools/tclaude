@@ -60,16 +60,10 @@ func ownerProvesLaunchDirs(ownerConv string, p *spawnParams) ([]string, *spawnFa
 	}
 	dirs, gitCommonDir := []string{p.Cwd}, ""
 	if spawnUsesPinnedGitCommonDir(p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation) {
-		var err error
-		if gitCommonDir, err = harness.GitCommonDir(p.Cwd); err != nil {
-			return nil, ioFailure(err)
-		}
+		gitCommonDir = harness.GitCommonDir(p.Cwd)
 		dirs = appendUniqueDirs(dirs, spawnRepositoryWriteDirs(p.Cwd, gitCommonDir, "")...)
 	}
-	sibling, err := defaultSiblingWorktreeTrust(p.Harness, p.Cwd, gitCommonDir)
-	if err != nil {
-		return nil, ioFailure(err)
-	}
+	sibling := defaultSiblingWorktreeTrust(p.Harness, p.Cwd, gitCommonDir)
 	trusts := p.TrustDir && !sibling
 	if trusts && !callerOwnedDirTrust(ownerConv, p.Cwd) {
 		return nil, &spawnFailure{Status: http.StatusForbidden, Kind: trustDirRestrictedKind, Msg: fmt.Sprintf(
@@ -223,7 +217,7 @@ func ownerLaunchFolders(sess *db.SessionRow, sandbox spawnLineageSandbox) (cwd s
 		return "", nil, nil
 	}
 	if repository != nil && repository.Dir.Still() && repository.CommonDir.Still() && spawnUsesPinnedGitCommonDir(sandbox.Harness, sandbox.HarnessBuiltinMode, string(sandbox.Implementation)) {
-		for _, dir := range harness.GitWorktreeWriteDirsForIdentity(repository.CommonDir.Path, repository.Dir.Path) {
+		for _, dir := range harness.GitWorktreeWriteDirsForIdentity(launchedIn, repository.CommonDir.Path, repository.Dir.Path) {
 			if still(dir) {
 				gitDirs = append(gitDirs, dir)
 			}

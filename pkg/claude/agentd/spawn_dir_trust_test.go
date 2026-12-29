@@ -72,8 +72,7 @@ func TestDefaultSiblingWorktreeTrust_FollowsHarnessCapability(t *testing.T) {
 		{harness.OpenCodeName, false},
 	} {
 		t.Run(tc.harnessName, func(t *testing.T) {
-			got, err := defaultSiblingWorktreeTrust(tc.harnessName, sibling, "")
-			require.NoError(t, err)
+			got := defaultSiblingWorktreeTrust(tc.harnessName, sibling, "")
 			assert.Equal(t, tc.want, got,
 				"%s SupportsDirTrust=%v must decide sibling-worktree auto-trust",
 				tc.harnessName, tc.want)
@@ -86,8 +85,7 @@ func TestDefaultSiblingWorktreeTrust_FollowsHarnessCapability(t *testing.T) {
 func TestDefaultSiblingWorktreeTrust_MainWorktreeIsNotAutoTrusted(t *testing.T) {
 	repo, _ := initSiblingWorktreeRepo(t)
 	for _, name := range []string{harness.DefaultName, harness.CodexName} {
-		got, err := defaultSiblingWorktreeTrust(name, repo, "")
-		require.NoError(t, err)
+		got := defaultSiblingWorktreeTrust(name, repo, "")
 		assert.False(t, got, "%s: the main worktree must not be auto-trusted", name)
 	}
 }
@@ -95,7 +93,6 @@ func TestDefaultSiblingWorktreeTrust_MainWorktreeIsNotAutoTrusted(t *testing.T) 
 // A directory that is not a worktree at all resolves no Git common dir, so it
 // falls through to false rather than erroring the spawn.
 func TestDefaultSiblingWorktreeTrust_NonRepoDirIsNotAutoTrusted(t *testing.T) {
-	got, err := defaultSiblingWorktreeTrust(harness.DefaultName, t.TempDir(), "")
-	require.NoError(t, err)
+	got := defaultSiblingWorktreeTrust(harness.DefaultName, t.TempDir(), "")
 	assert.False(t, got)
 }

@@ -52,14 +52,8 @@ func Capture(cwd string) (Provenance, error) {
 	if err != nil {
 		return Provenance{}, fmt.Errorf("capture cwd identity: %w", err)
 	}
-	commonDir, err := harness.GitCommonDir(cwdID.Path)
-	if err != nil {
-		return Provenance{}, err
-	}
-	gitDir, err := harness.GitDir(cwdID.Path)
-	if err != nil {
-		return Provenance{}, err
-	}
+	repository := harness.RepositoryOf(cwdID.Path)
+	commonDir, gitDir := repository.CommonDir, repository.GitDir
 	p := Provenance{Version: Version, Cwd: cwdID, RepositoryState: RepositoryNone}
 	if commonDir == "" && gitDir == "" {
 		return p, nil

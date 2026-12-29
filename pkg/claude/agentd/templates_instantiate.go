@@ -485,11 +485,7 @@ func handleTemplateInstantiate(w http.ResponseWriter, r *http.Request) {
 	var proofDirs []string
 	var codexGitCommonDir string
 	if repositoryPlan == nil {
-		codexGitCommonDir, err = templateCodexGitCommonDir(cwd, perAgentWorktrees)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "io", err.Error())
-			return
-		}
+		codexGitCommonDir = templateCodexGitCommonDir(cwd, perAgentWorktrees)
 	}
 	var verifiedProofToken string
 	cwd, worktreePath, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateProofs(w, r, caller, body.WriteProofToken, cwd, worktreePath,
@@ -577,7 +573,7 @@ func templateRepoAnchor(perAgent *db.WavePerAgentWorktrees) string {
 	return strings.TrimSpace(perAgent.Repo)
 }
 
-func templateCodexGitCommonDir(cwd string, perAgent *db.WavePerAgentWorktrees) (string, error) {
+func templateCodexGitCommonDir(cwd string, perAgent *db.WavePerAgentWorktrees) string {
 	if perAgent != nil && perAgent.WorktreeAsCwd {
 		return spawnGitCommonDir(
 			harness.CodexName, harness.SandboxManagedProfile, "", perAgent.Repo)
@@ -939,14 +935,7 @@ func runInstantiation(w http.ResponseWriter, spec instantiateSpec) {
 				return
 			}
 			spec.cwd = spec.repositoryClone.Destination
-			if spec.codexGitCommonDir, err = templateCodexGitCommonDir(spec.cwd, spec.perAgentWorktrees); err != nil {
-				if deleteErr := db.DeleteAgentGroup(spec.groupName); deleteErr != nil {
-					slog.Error("instantiate: git metadata failed and empty group rollback failed",
-						"group", spec.groupName, "error", deleteErr)
-				}
-				writeError(w, http.StatusInternalServerError, "io", err.Error())
-				return
-			}
+			spec.codexGitCommonDir = templateCodexGitCommonDir(spec.cwd, spec.perAgentWorktrees)
 		}
 		// Best-effort post-create config — a failure here is logged, not
 		// fatal: the group exists and the human can adjust it on the

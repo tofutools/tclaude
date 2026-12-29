@@ -1392,6 +1392,7 @@ func (req *spawnRequest) resolveSandboxPolicy() *spawnFailure {
 	// Persist the resolved posture in the audit request as an explicit boolean,
 	// including the default-on case and an operator's opt-out.
 	body.SSHWorkaround = &sshWorkaround
+	session.NoteRepository(h, harnessBuiltinMode, sandboxpolicy.Implementation(body.SandboxImplementation), cwd, &effectiveSandbox)
 	for _, notice := range effectiveSandbox.Effective.AccessNotices {
 		resolvedLaunch.Warnings = append(resolvedLaunch.Warnings, notice.Detail)
 	}
@@ -1441,18 +1442,11 @@ func (req *spawnRequest) proveLaunchDirs(w http.ResponseWriter, r *http.Request)
 		h.Name, harnessBuiltinMode, body.SandboxImplementation)
 	var gitWorktreeWriteDirs []string
 	if codexGitCommonDirPinned {
-		var gerr error
-		codexGitCommonDir, gerr = spawnGitCommonDir(
+		codexGitCommonDir = spawnGitCommonDir(
 			h.Name, harnessBuiltinMode, body.SandboxImplementation, cwd)
-		if gerr != nil {
-			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: gerr.Error()}
-		}
 		gitWorktreeWriteDirs = spawnRepositoryWriteDirs(cwd, codexGitCommonDir, worktreePath)
 	}
-	autoTrustSiblingWorktree, trustLayoutErr := defaultSiblingWorktreeTrust(h.Name, cwd, codexGitCommonDir)
-	if trustLayoutErr != nil {
-		return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: trustLayoutErr.Error()}
-	}
+	autoTrustSiblingWorktree := defaultSiblingWorktreeTrust(h.Name, cwd, codexGitCommonDir)
 	// A child with no cwd write (Codex read-only) normally needs no proof — it
 	// receives no write access to anchor. But the caller-owned trust exemption
 	// (spawn_dir_trust.go) justifies itself with a write capability: pre-trust

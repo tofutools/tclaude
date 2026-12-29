@@ -1068,6 +1068,9 @@ func resolveCloneLaunch(p cloneSpawnParams) (cloneLaunch, []string, *cloneSpawnE
 		return cloneLaunch{}, nil, fail
 	}
 	warn = append(warn, sandboxWarn...)
+	if note := noteRelaunchRepository(relaunch.Harness, cloneSandbox, relaunch.SandboxImplementation, p.Cwd, effectiveSandbox); note != "" {
+		warn = append(warn, note)
+	}
 	// Clone under the same harness the source ran on — a Codex agent's
 	// clone must relaunch as Codex. "" for an untagged/claude source omits
 	// the flag (the default).
@@ -1974,13 +1977,8 @@ func (co *cloneOrchestration) resolveCwdAuthority(w http.ResponseWriter) bool {
 		}
 		co.cwd = resolved
 	}
-	var gerr error
-	co.codexGitCommonDir, gerr = spawnGitCommonDir(
+	co.codexGitCommonDir = spawnGitCommonDir(
 		co.srcHarness, cloneSandbox, co.relaunch.SandboxImplementation, co.cwd)
-	if gerr != nil {
-		writeError(w, http.StatusInternalServerError, "io", gerr.Error())
-		return false
-	}
 	if spawnUsesPinnedGitCommonDir(
 		co.srcHarness, cloneSandbox, co.relaunch.SandboxImplementation) {
 		co.gitWriteDirs = harness.GitWorktreeWriteDirs(co.cwd, co.codexGitCommonDir)

@@ -394,7 +394,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	// may be a gitfile pointing into another repository, whose metadata the
 	// caller never proved.
 	var resolvedGitDir string
-	if gitDir, gerr := harness.GitDir(path); gerr == nil && gitDir != "" {
+	if gitDir := harness.GitDir(path); gitDir != "" {
 		if real, rerr := filepath.EvalSymlinks(gitDir); rerr == nil && pathWithin(real, root) {
 			resolvedGitDir = real
 		}

@@ -184,6 +184,7 @@ func planLaunchDirs(in launchDirsInput) (launchDirs, error) {
 	if sandboxDenyCoversPath(in.launchSandbox, in.cwd) {
 		launchGitWriteDirs = denyNarrowedGitWriteDirs(in.cwd, in.params.CodexGitCommonDir, launchGitWriteDirs)
 	}
+	launchGitWriteDirs = RepositoryDirs(snapshotRules(in.launchSandbox), in.cwd, launchGitWriteDirs)
 	launchContractReadDirs := sandboxLaunchContractReadDirs(in.launchSandbox, append([]string{in.cwd}, launchGitWriteDirs...)...)
 	launchWriteDirs := append(launchGitWriteDirs, sandboxSnapshotDirs(in.launchSandbox, sandboxpolicy.AccessWrite)...)
 	if codexRuntimeDir != nil {

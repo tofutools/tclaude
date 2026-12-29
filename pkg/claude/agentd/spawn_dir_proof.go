@@ -695,9 +695,9 @@ func appendUniqueDirs(dirs []string, candidates ...string) []string {
 	return dirs
 }
 
-func spawnGitCommonDir(harnessName, harnessBuiltinMode, sandboxImplementation, cwd string) (string, error) {
+func spawnGitCommonDir(harnessName, harnessBuiltinMode, sandboxImplementation, cwd string) string {
 	if !spawnUsesPinnedGitCommonDir(harnessName, harnessBuiltinMode, sandboxImplementation) {
-		return "", nil
+		return ""
 	}
 	return harness.GitCommonDir(cwd)
 }
@@ -753,34 +753,27 @@ func spawnUsesPinnedGitCommonDir(harnessName, harnessBuiltinMode, sandboxImpleme
 // lifecycle_spawn_handler.go and lifecycle_spawn_execute.go).
 //
 // Read what this actually guarantees. IsDefaultSiblingWorktree verifies LAYOUT
-// (naming, sibling position, a gitCommonDir resolved FROM cwd), not provenance
-// — nothing records that tclaude created the checkout, and a hand-written .git
-// file can point at a neighbouring repo and satisfy the predicate. The guard
+// (naming, sibling position, a repository that has cwd entered as its worktree),
+// not provenance — nothing records that tclaude created the checkout. The guard
 // that makes this safe for an agent caller is therefore not this function
 // alone but its pairing with the dir write-proof: an agent must prove write
 // access to every path the child receives, which for a pinned Git common dir
 // includes GitDir(cwd). For a genuine linked worktree that is
-// <repo>/.git/worktrees/<name> (which `git worktree add` already required); for
-// a forged one it is the whole neighbouring <repo>/.git, so forging is strictly
-// HARDER than doing it legitimately. Keep that pairing in mind before narrowing
+// <repo>/.git/worktrees/<name> (which `git worktree add` already required). Keep that pairing in mind before narrowing
 // the proven-dir set for any harness — this exemption leans on it.
 //
 // Gated on SupportsDirTrust rather than a harness name: both Claude Code and
 // Codex block an unattended pane on a trust dialog for a fresh worktree. A
 // harness with no trust store returns false — there is nothing to pre-trust.
-func defaultSiblingWorktreeTrust(harnessName, cwd, gitCommonDir string) (bool, error) {
+func defaultSiblingWorktreeTrust(harnessName, cwd, gitCommonDir string) bool {
 	h, err := harness.Resolve(harnessOrDefault(harnessName))
 	if err != nil || !h.SupportsDirTrust() {
-		return false, nil
+		return false
 	}
 	if strings.TrimSpace(gitCommonDir) == "" {
-		var err error
-		gitCommonDir, err = harness.GitCommonDir(cwd)
-		if err != nil {
-			return false, err
-		}
+		gitCommonDir = harness.GitCommonDir(cwd)
 	}
-	return harness.IsDefaultSiblingWorktree(cwd, gitCommonDir), nil
+	return harness.IsDefaultSiblingWorktree(cwd, gitCommonDir)
 }
 
 // requireTemplateDirWriteProof gates the template spawn surfaces (instantiate
@@ -817,7 +810,7 @@ func requireTemplateDirWriteProof(w http.ResponseWriter, r *http.Request, caller
 	// linked-worktree source), the members' worktrees are granted that
 	// metadata at launch, so it must be proved before any worktree is cut.
 	if repo != "" {
-		if repoCommon, err := harness.GitCommonDir(repo); err == nil && repoCommon != "" {
+		if repoCommon := harness.GitCommonDir(repo); repoCommon != "" {
 			dirs = appendUniqueDirs(dirs, harness.GitWorktreeWriteDirs(repo, repoCommon)...)
 		}
 	}
@@ -962,8 +955,8 @@ func spawnRepositoryWriteDirs(cwd, gitCommonDir, worktreePath string) []string {
 	if wt == "" || wt == cwd {
 		return dirs
 	}
-	wtCommon, err := harness.GitCommonDir(wt)
-	if err != nil || wtCommon == "" {
+	wtCommon := harness.GitCommonDir(wt)
+	if wtCommon == "" {
 		return dirs
 	}
 	dirs = appendUniqueDirs(dirs, wt)

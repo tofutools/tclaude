@@ -876,6 +876,9 @@ func runNew(params *NewParams) error {
 	if err != nil {
 		return err
 	}
+	if note := NoteRepository(h, harnessBuiltinMode, sandboxImplementation, cwd, launchSandbox, effectiveSandbox); note != "" {
+		fmt.Fprintln(cliStderr, note)
+	}
 	codexRuntimeDir, launchGitWriteDirs := dirs.codexRuntime, dirs.gitWrite
 	launchWriteDirs, launchReadDirs, launchDenyDirs := dirs.write, dirs.read, dirs.deny
 	// Rendered from the same snapshot ShellEnvironment reads, so what the pane
@@ -1098,11 +1101,7 @@ func gitWorktreeWriteDirs(params *NewParams, harnessName, harnessBuiltinMode, cw
 	}
 	commonDir := params.CodexGitCommonDir
 	if !params.CodexGitCommonDirPinned {
-		var err error
-		commonDir, err = harness.GitCommonDir(cwd)
-		if err != nil {
-			return nil
-		}
+		commonDir = harness.GitCommonDir(cwd)
 	}
 	return harness.GitWorktreeWriteDirs(cwd, commonDir)
 }
@@ -1235,6 +1234,7 @@ func OneShotLaunchPosture(
 	if sandboxDenyCoversPath(effectiveSandbox, cwd) {
 		launchGitWriteDirs = denyNarrowedGitWriteDirs(cwd, "", launchGitWriteDirs)
 	}
+	launchGitWriteDirs = RepositoryDirs(snapshotRules(effectiveSandbox), cwd, launchGitWriteDirs)
 	launchContractReadDirs := sandboxLaunchContractReadDirs(
 		effectiveSandbox, append([]string{cwd}, launchGitWriteDirs...)...)
 	launchWriteDirs := append(launchGitWriteDirs,
@@ -1280,12 +1280,8 @@ func ensureCodexManagedProfileWithSnapshot(params *NewParams, cwd, launchID stri
 	} else if params.CodexGitCommonDirPinned {
 		writeDirs = nil
 	} else {
-		commonDir, err := harness.GitCommonDir(cwd)
-		if err != nil {
-			return "", "", nil, err
-		}
-		gitCommonDir = commonDir
-		writeDirs = harness.GitWorktreeWriteDirs(cwd, commonDir)
+		gitCommonDir = harness.GitCommonDir(cwd)
+		writeDirs = harness.GitWorktreeWriteDirs(cwd, gitCommonDir)
 	}
 	if sandboxDenyCoversPath(effectiveSandbox, cwd) {
 		// The repository grant is the main worktree, which is incompatible with
@@ -1294,6 +1290,7 @@ func ensureCodexManagedProfileWithSnapshot(params *NewParams, cwd, launchID stri
 		// daemon-verified Git common/admin identities.
 		writeDirs = denyNarrowedGitWriteDirs(cwd, gitCommonDir, writeDirs)
 	}
+	writeDirs = RepositoryDirs(snapshotRules(effectiveSandbox), cwd, writeDirs)
 	launchContractReadDirs := sandboxLaunchContractReadDirs(effectiveSandbox, append([]string{cwd}, writeDirs...)...)
 	writeDirs = append(writeDirs, sandboxSnapshotDirs(effectiveSandbox, sandboxpolicy.AccessWrite)...)
 	readDirs := append(sandboxSnapshotDirs(effectiveSandbox, sandboxpolicy.AccessRead), launchContractReadDirs...)
@@ -1380,6 +1377,9 @@ func denyNarrowedGitWriteDirs(cwd, gitCommonDir string, candidates []string) []s
 	var out []string
 	if workspace := CanonicalLaunchWorkspace(cwd); workspace != "" {
 		out = AppendUniqueDir(out, workspace)
+	}
+	if gitCommonDir == "" && len(candidates) > 0 {
+		gitCommonDir = harness.GitCommonDir(cwd)
 	}
 	common := filepath.Clean(strings.TrimSpace(gitCommonDir))
 	if common == "." || !filepath.IsAbs(common) {

@@ -44,6 +44,40 @@ func Find(ctx context.Context, dir string) (common string, err error) {
 	return common, nil
 }
 
+// ElsewhereError: the .git of the work tree Root leads to GitDir, whose repository
+// doesn't say that Root belongs to it.
+type ElsewhereError struct {
+	Root, GitDir string
+	// Linked: GitDir is a linked work tree's, of the repository Common.
+	Linked bool
+	Common string
+	// Bare: a bare repository can't name a work tree.
+	Bare bool
+}
+
+func (e *ElsewhereError) Error() string {
+	if e.Linked {
+		return fmt.Sprintf("%s isn't registered as a work tree of the repository that its .git names", e.Root)
+	}
+	problem := fmt.Sprintf("the .git of %s leads to %s, which doesn't name this work tree", e.Root, e.GitDir)
+	if !e.Bare {
+		problem += "; if it belongs here, say so once: " + e.SayOnce()
+	}
+	return problem
+}
+
+// SayOnce is the command with which the work tree's owner says that it belongs
+// there, or "".
+func (e *ElsewhereError) SayOnce() string {
+	switch {
+	case e.Linked:
+		return "git --git-dir=" + shellQuoted(e.Common) + " worktree repair " + shellQuoted(e.Root)
+	case e.Bare:
+		return ""
+	}
+	return "git -C " + shellQuoted(e.Root) + " config core.worktree " + shellQuoted(e.Root)
+}
+
 // findElsewhere is for the work tree root, whose .git is a file or a link.
 func findElsewhere(ctx context.Context, root string) (string, error) {
 	gitDir, err := filepath.EvalSymlinks(filepath.Join(root, ".git"))
@@ -65,32 +99,29 @@ func findElsewhere(ctx context.Context, root string) (string, error) {
 			RegistersWorkTree(string(registered), gitDir, root) {
 			return common, nil
 		}
-		return "", fmt.Errorf("%s isn't registered as a work tree of the repository that its .git names", root)
+		return "", &ElsewhereError{Root: root, GitDir: gitDir, Linked: true, Common: common}
 	}
 	if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if isGitFolder(gitDir) {
-		if strings.HasPrefix(gitDir, root+"/") {
+	if !isGitFolder(gitDir) {
+		return "", fmt.Errorf("the .git of %s leads to %s, and no git directory is there", root, gitDir)
+	}
+	if strings.HasPrefix(gitDir, root+"/") {
+		return gitDir, nil
+	}
+	for _, name := range []string{"config", "config.worktree"} {
+		path := filepath.Join(gitDir, name)
+		if !isFile(path) {
+			continue
+		}
+		value, _ := local(ctx, gitDir, "config", "--file", path, "--get", "core.worktree")
+		if value = strings.TrimSuffix(value, "\n"); value != "" && isRoot(gitDir, value, root) {
 			return gitDir, nil
 		}
-		for _, name := range []string{"config", "config.worktree"} {
-			path := filepath.Join(gitDir, name)
-			if !isFile(path) {
-				continue
-			}
-			value, _ := local(ctx, gitDir, "config", "--file", path, "--get", "core.worktree")
-			if value = strings.TrimSuffix(value, "\n"); value != "" && canonical(below(gitDir, value)) == root {
-				return gitDir, nil
-			}
-		}
 	}
-	problem := fmt.Sprintf("the .git of %s leads to %s, which doesn't name this work tree", root, gitDir)
-	// A bare one can't name any.
-	if bare, _ := local(ctx, gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--type=bool", "--get", "core.bare"); strings.TrimSpace(bare) != "true" {
-		problem += "; if it belongs here, say so once: git -C " + shellQuoted(root) + " config core.worktree " + shellQuoted(root)
-	}
-	return "", errors.New(problem)
+	bare, _ := local(ctx, gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--type=bool", "--get", "core.bare")
+	return "", &ElsewhereError{Root: root, GitDir: gitDir, Bare: strings.TrimSpace(bare) == "true"}
 }
 
 func shellQuoted(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -155,7 +186,14 @@ func NamesGitDir(root, gitDir string) bool {
 // links.
 func RegistersWorkTree(registered, admin, root string) bool {
 	folder, found := strings.CutSuffix(below(admin, strings.TrimRight(registered, "\r\n")), "/.git")
-	return found && canonical(folder) == root
+	return found && isRoot(admin, folder, root)
+}
+
+// isRoot: path, as it's meant in folder, is the work tree root. macOS may spell the
+// same folder in another case.
+func isRoot(folder, path, root string) bool {
+	path = canonical(below(folder, path))
+	return path == root || sameFolder(path, root)
 }
 
 // below is path as it's meant in folder. It isn't cleaned: that would drop a

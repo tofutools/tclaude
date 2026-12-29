@@ -535,13 +535,6 @@ func CleanupStaleCodexAgentLaunchProfiles(maxAge time.Duration) error {
 	return nil
 }
 
-// CodexGitCommonDir resolves the Git common dir for cwd. Daemon spawn paths use
-// this before dir write-proof verification so linked-worktree metadata grants
-// are proven and pinned instead of being recomputed after launch.
-func CodexGitCommonDir(cwd string) (string, error) {
-	return GitCommonDir(cwd)
-}
-
 // codexAgentSandboxPaths resolves the paths the managed Codex profile pins: the
 // agent-reachable agentd socket (allowlisted), the private-state dir
 // ~/.tclaude/data (denied).
@@ -610,10 +603,6 @@ func writeCodexAgentProfile(profileName, content string) (string, error) {
 	return path, nil
 }
 
-func codexGitCommonDir(cwd string) (string, error) {
-	return GitCommonDir(cwd)
-}
-
 // CodexAgentProfileStatus reports the managed profile's on-disk state WITHOUT
 // writing — for `tclaude setup --check`, which must stay read-only. It returns
 // the file path, whether it exists (present), and whether its bytes match the
@@ -631,7 +620,7 @@ func CodexAgentProfileStatus() (path string, present, current bool, err error) {
 	var acceptable []string
 	acceptable = append(acceptable, baseWant)
 	if cwd, gerr := os.Getwd(); gerr == nil {
-		if gitCommonDir, gerr := codexGitCommonDir(cwd); gerr == nil && gitCommonDir != "" {
+		if gitCommonDir := GitCommonDir(cwd); gitCommonDir != "" {
 			if want, gerr := codexAgentProfileContent(sock, privateStateDir, gitCommonDir); gerr == nil {
 				acceptable = append(acceptable, want)
 			}

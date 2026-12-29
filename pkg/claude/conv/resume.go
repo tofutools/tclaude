@@ -248,10 +248,13 @@ func runResumeWithSession(rc *resolvedConv, attach, sendKeys bool, stdout, stder
 		fmt.Fprintf(stderr, "%v\n", err)
 		return 1
 	}
-	if launchEffectiveSandbox != nil {
-		for _, notice := range launchEffectiveSandbox.Effective.AccessNotices {
-			fmt.Fprintf(stdout, "Warning: %s\n", notice.Detail)
-		}
+	notices, err := relaunch.noticesToShow(h, rc.ProjectPath, launchEffectiveSandbox)
+	if err != nil {
+		fmt.Fprintf(stderr, "%v\n", err)
+		return 1
+	}
+	for _, notice := range notices {
+		fmt.Fprintf(stdout, "Warning: %s\n", notice)
 	}
 	// Before anything is launched: a conversation that chose the Copilot API
 	// drive cannot get it from here, so this either refuses with the daemon

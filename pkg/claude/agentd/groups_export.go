@@ -673,9 +673,7 @@ func inspectGroupImport(archive []byte, asName, into, caller string, landing gro
 	}
 	insp.Landings = landings
 	if asks && insp.TargetDirError == "" {
-		if insp.WriteProofDirs, err = importWriteDirs(cwd, landings); err != nil {
-			return nil, http.StatusInternalServerError, fmt.Errorf("import: %w", err)
-		}
+		insp.WriteProofDirs = importWriteDirs(cwd, landings)
 	}
 	if decoded.Archive != nil {
 		insp.Findings, err = privacy.ScanArchive(decoded.Archive, core.AgentRecordLimit())

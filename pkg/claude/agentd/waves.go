@@ -673,7 +673,7 @@ func preparePerAgentWorktreeWriteProof(token string, proofDirs []string, repo, w
 		return "", nil, nil, fmt.Errorf("worktree %s does not belong to repository %s", resolvedCwd, resolvedRepo)
 	}
 	vouched := []string{resolvedCwd}
-	if gitDir, gerr := harness.GitDir(resolvedCwd); gerr == nil && gitDir != "" {
+	if gitDir := harness.GitDir(resolvedCwd); gitDir != "" {
 		if resolvedGitDir, rerr := filepath.EvalSymlinks(gitDir); rerr == nil &&
 			slices.ContainsFunc(proofDirs, func(dir string) bool { return pathWithin(resolvedGitDir, dir) }) {
 			vouched = appendUniqueDirs(vouched, resolvedGitDir)
@@ -1248,8 +1248,8 @@ func templateRolesExplicit(label string, roles []*db.Role, at time.Time) map[str
 // both resolve to the same, symlink-resolved Git common dir.
 func sameGitCommonDir(a, b string) bool {
 	resolve := func(dir string) string {
-		common, err := harness.GitCommonDir(dir)
-		if err != nil || common == "" {
+		common := harness.GitCommonDir(dir)
+		if common == "" {
 			return ""
 		}
 		real, err := filepath.EvalSymlinks(common)

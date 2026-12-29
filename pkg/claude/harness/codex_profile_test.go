@@ -536,10 +536,7 @@ func TestCodexGitCommonDir_LinkedWorktree(t *testing.T) {
 		"commit", "-m", "init")
 	runGit(repo, "worktree", "add", "-b", "wt", wt)
 
-	got, err := codexGitCommonDir(wt)
-	if err != nil {
-		t.Fatalf("codexGitCommonDir: %v", err)
-	}
+	got := GitCommonDir(wt)
 	want := filepath.Join(repo, ".git")
 	if got != want {
 		t.Fatalf("git common dir = %q, want %q", got, want)

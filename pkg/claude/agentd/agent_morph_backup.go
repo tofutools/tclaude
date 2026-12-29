@@ -81,10 +81,7 @@ func spawnMorphBackup(sourceConv string) (*morphBackup, error) {
 	if err != nil {
 		return nil, fmt.Errorf("resolve the agent's working directory: %w", err)
 	}
-	gitCommonDir, err := spawnGitCommonDir(relaunch.Harness, sandboxForHarness(relaunch.Harness), sandboxImplementationForConv(sourceConv), cwd)
-	if err != nil {
-		return nil, fmt.Errorf("resolve the agent's git directory: %w", err)
-	}
+	gitCommonDir := spawnGitCommonDir(relaunch.Harness, sandboxForHarness(relaunch.Harness), sandboxImplementationForConv(sourceConv), cwd)
 	title := morphBackupTitle(sourceConv)
 	spawned, cerr := cloneSpawnOnce(cloneSpawnParams{
 		SourceConv:        sourceConv,

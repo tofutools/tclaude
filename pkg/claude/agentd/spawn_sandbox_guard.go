@@ -1085,15 +1085,7 @@ func launchGitWriteDirs(cwd string) []string {
 	if cwd == "" {
 		return nil
 	}
-	gitCommonDir, err := harness.GitCommonDir(cwd)
-	if err != nil || gitCommonDir == "" {
-		return nil
-	}
-	gitDir, err := harness.GitDir(cwd)
-	if err != nil {
-		return nil
-	}
-	return harness.GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir)
+	return harness.RepositoryOf(cwd).WriteDirs()
 }
 
 // denyOverlayCoveringDir is the overlay path covering dir, compared on both

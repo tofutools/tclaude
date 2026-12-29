@@ -7,8 +7,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"slices"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -77,6 +79,8 @@ type standaloneRelaunch struct {
 	// pane removes it when it exits; a pane that never starts leaves it to
 	// settle.
 	profilePath string
+	// said are the warnings that were shown.
+	said []string
 }
 
 // prepareStandaloneRelaunch prepares convID's relaunch sandbox when it belongs
@@ -206,7 +210,27 @@ func (r *standaloneRelaunch) activateNativeProfile() {
 func (r *standaloneRelaunch) warn(lines ...string) {
 	for _, line := range lines {
 		if line != "" && r.out != nil {
+			r.said = append(r.said, line)
 			_, _ = fmt.Fprintln(r.out, "Warning: "+line)
 		}
 	}
+}
+
+// noticesToShow notes in snapshot what a resume in cwd doesn't open of its
+// repository, and gives those of its notices that weren't shown yet.
+func (r *standaloneRelaunch) noticesToShow(h *harness.Harness, cwd string, snapshot *sandboxpolicy.Snapshot) ([]string, error) {
+	implementation, err := resumeSandboxImplementation(r.convID)
+	if err != nil {
+		return nil, err
+	}
+	note := session.NoteRepository(h, resumeHarnessBuiltinMode(r.convID), implementation, cwd, snapshot)
+	var details []string
+	if snapshot == nil {
+		details = append(details, note)
+	} else {
+		for _, notice := range snapshot.Effective.AccessNotices {
+			details = append(details, notice.Detail)
+		}
+	}
+	return slices.DeleteFunc(details, func(detail string) bool { return detail == "" || slices.Contains(r.said, detail) }), nil
 }
