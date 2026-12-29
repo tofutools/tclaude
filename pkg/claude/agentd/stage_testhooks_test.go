@@ -143,6 +143,20 @@ func OpenLivePageForTest(owner, name, title, target, kind, worktree, start strin
 	return p.id
 }
 
+// OpenStaticPageForTest is OpenLivePageForTest for a real folder of files,
+// served as `tclaude agent show ./folder` serves it.
+func OpenStaticPageForTest(owner, name, title, dir string) (string, error) {
+	up, err := newStageStatic(dir, dir, nil, nil)
+	if err != nil {
+		return "", err
+	}
+	id := OpenLivePageForTest(owner, name, title, name, "static", dir, "/", up)
+	livePages.mu.Lock()
+	defer livePages.mu.Unlock()
+	livePages.byID[id].stage.static.Store(true)
+	return id, nil
+}
+
 // PageSnapshotJobForTest is what a page snapshot asked its renderer for.
 type PageSnapshotJobForTest struct {
 	URL, Origin, Token string

@@ -32,6 +32,7 @@ import { shellToast } from './shell-state.js';
 import { dashboardState } from './snapshot-store.js';
 import { PageDrawBar, PageDrawLayer, marksPayload, sendPageMarks, usePageMarks, usePageProbe } from './page-draw.js';
 import { patchChip } from './page-probe-model.js';
+import { WHOLE_RULE, usePageContent, wholePageNote } from './page-whole.js';
 
 const html = htm.bind(h);
 
@@ -186,11 +187,29 @@ const baseName = (path) => String(path || '').split('/').filter(Boolean).pop() |
 
 // PageFrame is the sandboxed frame itself. Its attributes are the boundary:
 // a sandbox without allow-same-origin, allow-popups, allow-top-navigation* or
-// allow-downloads; no permissions; no referrer; credentialless.
-export function PageFrame({ src, label, reloadKey, frameRef = null, onLoad = null }) {
+// allow-downloads; no permissions; no referrer; credentialless. They are the
+// same for a page in one piece (content.mode 'whole', page-whole.js), which
+// comes as srcdoc in place of an address.
+export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad = null }) {
+  const { mode, src } = content;
   if (!src) return html`<div class="ui-empty-block">This page has no address on this dashboard.</div>`;
-  return html`<iframe key=${reloadKey} ref=${frameRef} onLoad=${onLoad} class="page-frame" src=${src} title=${`Live page: ${label}`}
-    sandbox=${PAGE_FRAME_SANDBOX} allow="" referrerpolicy="no-referrer" credentialless=${true} loading="eager"></iframe>`;
+  if (mode === 'wait') return html`<div class="page-blocked" role="status"><p>Loading the page…</p></div>`;
+  if (mode === 'error') return html`<div class="page-blocked" role="alert"><p>${content.message}</p></div>`;
+  if (mode === 'dev') {
+    return html`<div class="page-blocked" role="alert">
+      <p><b>This page can’t load here, because something in front of the dashboard asks for a login.</b></p>
+      <p>The page comes from a dev server, and its frame has no login to show. Ask the agent to build the page and show the folder: that works here. Or open the dashboard on the machine itself, or over a VPN.</p>
+    </div>`;
+  }
+  const from = mode === 'whole' ? { srcdoc: content.html } : { src };
+  return html`<iframe key=${mode === 'whole' ? `whole:${content.n}` : reloadKey} ref=${frameRef} onLoad=${onLoad} class="page-frame" title=${`Live page: ${label}`}
+    sandbox=${PAGE_FRAME_SANDBOX} allow="" referrerpolicy="no-referrer" credentialless=${true} loading="eager" ...${from}></iframe>`;
+}
+
+// PageLeftNote names what a page in one piece lacks.
+export function PageLeftNote({ content }) {
+  const note = content.mode === 'whole' ? wholePageNote(content.left) : '';
+  return note ? html`<p class="page-left-note" role="status">${note}</p>` : null;
 }
 
 // PageView is the header and the frame. The header is the resource editors'
@@ -204,11 +223,14 @@ export function PageView({ pageId, snapshot, moves = [], onOpenSender = null, fe
   const frameRef = useRef(null);
   const [manual, setManual] = useState(0);
   const [without, setWithout] = useState(false);
-  const probe = usePageProbe(frameRef, { win, onReload: () => setManual((n) => n + 1) });
+  const contentRef = useRef(null);
+  const probe = usePageProbe(frameRef, { win, contentRef, onReload: () => setManual((n) => n + 1) });
   // A remote viewer's page has no origin of its own; its address keys the socket.
   const live = usePageLive(pageId, page?.origin || pageFrameSrc(page), {
     win, ...(WebSocketCtor && { WebSocketCtor }), onDom: probe.dom, onPatches: probe.syncPatches, onEval: probe.eval,
   });
+  const content = usePageContent(page, `${live.reloads}:${manual}`, { ...(fetchImpl && { fetchImpl }) });
+  contentRef.current = content;
   useEffect(() => probe.setWithout(without), [without]);
   const chip = patchChip(live.journal);
   // A reset to no patches ends "without": the next patch shows.
@@ -234,7 +256,7 @@ export function PageView({ pageId, snapshot, moves = [], onOpenSender = null, fe
   }
   const label = pageLabel(page);
   const sender = pageSender(value, page);
-  const rules = pageSandboxRules(page);
+  const rules = [...pageSandboxRules(page), ...(content.mode === 'whole' ? [WHOLE_RULE] : [])];
   const src = pageFrameSrc(page);
   const send = async () => {
     setSending(true);
@@ -291,14 +313,15 @@ export function PageView({ pageId, snapshot, moves = [], onOpenSender = null, fe
     ${drawing ? html`<${PageDrawBar} tool=${tool} setTool=${setTool} color=${color} setColor=${setColor} marks=${marks.marks}
       onUndo=${marks.undo} onClear=${marks.clear} note=${note} setNote=${setNote} onSend=${() => void send()} sending=${sending} agentName=${sender.name} />` : null}
     <div class="page-body">
-      <${PageFrame} src=${src} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} />
-      ${src ? html`<${PageDrawLayer} active=${drawing} tool=${tool} color=${color} marks=${marks.marks} onMark=${marks.add} scroll=${probe.scroll} />` : null}
+      <${PageFrame} content=${content} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} />
+      ${content.mode === 'src' || content.mode === 'whole' ? html`<${PageDrawLayer} active=${drawing} tool=${tool} color=${color} marks=${marks.marks} onMark=${marks.add} scroll=${probe.scroll} />` : null}
       ${live.reach === 'unreachable' ? html`<div class="page-unreachable" role="alert">
         <p><b>Nothing is answering for this page.</b> The agent's dev server or files may be gone.</p>
         <p class="ui-hint"><code>${page.target}</code></p>
         <${Button} size="sm" variant="primary" onClick=${live.retry}>Retry<//>
       </div>` : null}
     </div>
+    <${PageLeftNote} content=${content} />
   </div>`;
 }
 

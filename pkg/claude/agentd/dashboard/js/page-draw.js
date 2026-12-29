@@ -54,7 +54,11 @@ export const PAGE_DRAW_COLORS = Object.freeze(['#e03131', ...DRAWING_BOARD_COLOR
 // (tcl-14z3fq): syncPatches takes the journal the daemon sent, and each load
 // replays it after the hello. A load holding a patch the journal dropped, or
 // a switch to "without", asks onReload for a fresh load.
-export function usePageProbe(frameRef, { win = globalThis.window, onReload = null } = {}) {
+//
+// contentRef holds usePageContent's answer (page-whole.js): a page in one
+// piece has no address of its own, so its path is the one it was fetched by,
+// and its links and refused addresses go there.
+export function usePageProbe(frameRef, { win = globalThis.window, onReload = null, contentRef = null } = {}) {
   const [scroll, setScroll] = useState(null);
   const [connected, setConnected] = useState(false);
   const onReloadRef = useRef(onReload);
@@ -151,7 +155,13 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
         switch (message.kind) {
           case 'ready': hello(); break;
           case 'hello': s.acked = true; setConnected(true); void sync(); break;
-          case 'scroll': setScroll(message); break;
+          case 'scroll': {
+            const content = contentRef?.current;
+            setScroll(content?.mode === 'whole' ? { ...message, path: content.path } : message);
+            break;
+          }
+          case 'go': if (contentRef?.current?.mode === 'whole') contentRef.current.go(message.href); break;
+          case 'blocked': if (contentRef?.current?.mode === 'whole') contentRef.current.blocked(message.url); break;
           case 'result': {
             const p = s.pending.get(message.id);
             if (!p) break;

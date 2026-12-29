@@ -32,6 +32,11 @@
 //                    promise is awaited.
 //   probe → parent  {..., nonce, id, kind:'result', json} or {..., error}
 //
+// A page sent in one piece (stage_whole.go) also says:
+//
+//   probe → parent  {..., nonce, kind:'go', href}        a link to another file of the page
+//   probe → parent  {..., nonce, kind:'blocked', url}    an address it could not load
+//
 // Only messages from window.parent are read. The parent's target origin is '*'
 // (the frame's origin is opaque), so nothing it sends is a secret.
 //
@@ -70,6 +75,8 @@
   ];
 
   var nonce = '';
+  // What the policy of a page in one piece kept from loading.
+  var blocked = [];
 
   function send(msg) {
     msg.type = 'tclaude-probe';
@@ -312,6 +319,7 @@
       nonce = d.nonce;
       send({ kind: 'hello' });
       reportScroll();
+      for (var b = 0; b < blocked.length; b++) send({ kind: 'blocked', url: blocked[b] });
       return;
     }
     if (d.nonce !== nonce) return;
@@ -333,6 +341,34 @@
       whenParsed(function () { runEval(id, js); });
     }
   });
+  // A page sent in one piece (stage_whole.go) is a srcdoc: its addresses are
+  // not its own, so a link would take the frame to the dashboard's. A #link
+  // scrolls here; a link to another file of the page is asked of the parent,
+  // as is naming what the page's policy kept from loading.
+  if (String(location.href).split('#')[0] === 'about:srcdoc') {
+    window.addEventListener('click', function (event) {
+      var a = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!a || event.defaultPrevented || event.button) return;
+      var href = String(a.getAttribute('href')).trim();
+      if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) return;
+      event.preventDefault();
+      if (href.charAt(0) !== '#') {
+        if (nonce && href.length <= 512) send({ kind: 'go', href: href });
+        return;
+      }
+      var id = href.slice(1);
+      try { id = decodeURIComponent(id); } catch (e) { /* as written */ }
+      var to = id && (document.getElementById(id) || document.getElementsByName(id)[0]);
+      if (to) to.scrollIntoView();
+      else if (!id || id === 'top') window.scrollTo(0, 0);
+    });
+    document.addEventListener('securitypolicyviolation', function (event) {
+      var url = String(event.blockedURI || '').slice(0, 300);
+      if (!/^https?:/.test(url) || blocked.length >= 10 || blocked.indexOf(url) >= 0) return;
+      blocked.push(url);
+      if (nonce) send({ kind: 'blocked', url: url });
+    });
+  }
   window.addEventListener('scroll', scheduleScroll, { passive: true });
   window.addEventListener('resize', scheduleScroll, { passive: true });
   window.addEventListener('load', scheduleScroll);

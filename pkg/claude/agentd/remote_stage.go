@@ -70,6 +70,7 @@ func remoteStageRoute(dashboard http.Handler) http.Handler {
 // listener); on the dashboard listener the remote token is the only key.
 func serveRemoteStage(w http.ResponseWriter, r *http.Request, token, rest string, certified bool) {
 	h := w.Header()
+	h.Set(stagePageMark, "1")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", stageRefusalCSP)

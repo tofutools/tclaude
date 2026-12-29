@@ -23,6 +23,9 @@
 # set to it runs `tclaude agent ...` as that agent against the sandbox. With `smoke`
 # the tests get the path as SANDBOX_AGENT_SOCKET.
 #
+# TCLAUDE_SANDBOX_PAGES=<dir> shows each folder in dir as a live page of files, and a dev
+# server's page beside them (seeded agents have no real folders to show).
+#
 # Fixtures: full (the default: every page and tab has data), or any docshots
 # fixture (fleet, collab, steward, learn, page, collab-fleet, collab-quiet).
 # --port binds 127.0.0.1 only; the default is a random free port.
