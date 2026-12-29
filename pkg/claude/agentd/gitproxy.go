@@ -850,12 +850,16 @@ func gitProxyConfigPinsScoped(hooksDir, sshCommand string, scopedHelpers, creden
 	return append(out, "--no-pager")
 }
 
+// gitProxySSHAlways: ssh asks nobody, and lends no server the user's keys, which
+// their own configuration may do for all of them.
+var gitProxySSHAlways = []string{"-o", "BatchMode=yes", "-o", "ForwardAgent=no"}
+
 // gitProxySSHCommand renders the ssh transport. BatchMode=yes is the important
 // part: without it a passphrase-protected key that is not already loaded into
 // an agent would make ssh prompt, and the prompt would hang a daemon goroutine
 // until the request timeout rather than failing with a usable message.
 func gitProxySSHCommand(policy config.GitProxyConfig) string {
-	parts := []string{"ssh", "-o", "BatchMode=yes"}
+	parts := append([]string{"ssh"}, gitProxySSHAlways...)
 	// expandTilde for the same reason github_token_file gets it: "~/.ssh/id_ed25519"
 	// is how an operator writes this, and ssh -i does not expand it either.
 	//
@@ -871,7 +875,7 @@ func gitProxySSHCommand(policy config.GitProxyConfig) string {
 
 // gitProxySSHOptions is the same for an ssh that the proxy starts itself, as an argv.
 func gitProxySSHOptions(policy config.GitProxyConfig) []string {
-	args := []string{"-o", "BatchMode=yes"}
+	args := slices.Clone(gitProxySSHAlways)
 	if key := expandTilde(strings.TrimSpace(policy.SSHKey)); key != "" {
 		args = append(args, "-i", key, "-o", "IdentitiesOnly=yes")
 	}
@@ -1838,6 +1842,9 @@ func parseRemoteURLAdmitting(raw string, admitPort func(scheme, host, port strin
 	if s == "" {
 		return remoteRef{}, errors.New("the remote has no URL configured")
 	}
+	if s != raw { // git takes it as it is
+		return remoteRef{}, errors.New("refusing a remote URL with spaces or line breaks around it")
+	}
 	if strings.HasPrefix(s, "-") {
 		return remoteRef{}, errors.New("refusing a remote URL that begins with '-'")
 	}
@@ -1967,20 +1974,23 @@ func validRemoteHost(host string) bool {
 }
 
 func buildRemoteRef(scheme, host, path string) (remoteRef, error) {
-	host = strings.ToLower(strings.TrimSpace(host))
+	host = strings.ToLower(host)
 	if !validRemoteHost(host) {
 		return remoteRef{}, fmt.Errorf("refusing a remote whose host %q is not a plain DNS name", host)
 	}
-	path = strings.Trim(strings.TrimSpace(path), "/")
+	path = strings.Trim(path, "/")
 	path = strings.TrimSuffix(path, ".git")
 	if path == "" {
 		return remoteRef{}, errors.New("the remote URL names no repository path")
 	}
 	var segs []string
 	for _, seg := range strings.Split(path, "/") {
-		seg = strings.TrimSpace(seg)
-		if seg == "" || seg == "." || seg == ".." {
+		if seg == "" || seg == "." || seg == ".." || seg != strings.TrimSpace(seg) {
 			return remoteRef{}, fmt.Errorf("refusing a remote path containing %q", seg)
+		}
+		// The list doesn't tell capitals from small letters, and a server may.
+		if strings.ContainsFunc(seg, func(r rune) bool { return r > unicode.MaxASCII && unicode.ToLower(r) <= unicode.MaxASCII }) {
+			return remoteRef{}, errRemoteCharacters
 		}
 		segs = append(segs, seg)
 	}

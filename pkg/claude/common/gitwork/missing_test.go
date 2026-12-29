@@ -140,6 +140,9 @@ func TestAddWorktree_LFS(t *testing.T) {
 // has in the end.
 func TestAddWorktree_mayFetch(t *testing.T) {
 	w := newWorldWithDB(t)
+	if _, err := os.Stat(filepath.Join(w.git("--exec-path"), "git-remote-https")); err != nil {
+		t.Skip("this git was made without https")
+	}
 	w.write("repo/f", "f\n", 0o644)
 	w.commit()
 	server := w.server()

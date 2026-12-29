@@ -84,4 +84,8 @@ func TestParseRemoteURL_Characters(t *testing.T) {
 		_, err := parseRemoteURLFor(address, config.GitProxyConfig{})
 		assert.ErrorIs(t, err, errRemoteCharacters, address)
 	}
+	for _, address := range []string{" https://github.com/some/repo", "https://github.com/some/repo\n", "https://github.com/some/repo%20"} {
+		_, err := parseRemoteURLFor(address, config.GitProxyConfig{})
+		assert.Error(t, err, address)
+	}
 }
