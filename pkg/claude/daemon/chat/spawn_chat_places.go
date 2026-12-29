@@ -46,18 +46,8 @@ func handleChatPlaceThreads(w http.ResponseWriter, r *http.Request, by chatseam.
 	}
 	words, channels := strings.Fields(chatFold(q)), []string{}
 	for _, p := range places.Places {
-		// Posting alone does not let them read what the threads are called.
-		c, err := db.GetChatChannel(p.ID)
-		if err == nil && c != nil {
-			ok, err = chatReads(r, by, c)
-		}
-		if err != nil {
-			writeChatError(w, err)
-			return
-		}
-		if c != nil && ok {
-			channels = append(channels, p.ID)
-		}
+		// The caller can read each of them: chatStartPlaceOf finds no other.
+		channels = append(channels, p.ID)
 	}
 	id := strings.TrimSpace(q)
 	found, more, err := db.ChatThreadLines(channels, id, chatPlaceThreads, func(t db.ChatThreadLine) bool {

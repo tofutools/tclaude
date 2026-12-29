@@ -384,8 +384,8 @@ func TestChatPlaces_FindsThreads(t *testing.T) {
 
 	require.NoError(t, db.SetAgentPermissionOverride(flowtest.ChatBob, agentd.PermChatRead, db.PermEffectDeny, "test"))
 	for _, q := range []string{"", "shed", shed} {
-		ids, _, _ = find(flowtest.ChatBob, q)
-		assert.Empty(t, ids, "who must not read is told no names, though he may post")
+		rec := h.Call(flowtest.ChatBob, http.MethodGet, "/v1/chat/places/threads?"+url.Values{"group": {"alpha"}, "q": {q}}.Encode(), nil)
+		assert.Equal(t, http.StatusNotFound, rec.Code, "who must not read is told no names, though he may post")
 	}
 	fence := thread(flowtest.ChatAnn, "ch:alpha/main", "```go\nfmt.Println()\n```\nWhy does it print")
 	_, titles, _ = find(flowtest.ChatAnn, fence)
