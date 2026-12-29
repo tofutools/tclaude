@@ -115,8 +115,8 @@ MACOS = "macos-latest"
 # (--self-hosted-macos); forks stay on the hosted MACOS. The release
 # workflows' two macOS test jobs name the same labels themselves.
 MACOS_SELF_HOSTED = ["self-hosted", "macOS", "ARM64"]
-LINUX_SHARDS = ("agentd", "flowtest", "jstest", "process", "sandbox", "rest")
-UI_SHARDS = ("agentd", "flowtest", "jstest", "rest")
+LINUX_SHARDS = ("agentd", "flowtest", "jstest-1-of-2", "jstest-2-of-2", "process", "sandbox", "rest")
+UI_SHARDS = ("agentd", "flowtest", "jstest-1-of-2", "jstest-2-of-2", "rest")
 # An opted-in PR's macOS jobs: the same pair release.yml's macos-agentd and
 # macos-rest jobs run.
 # macOS folds flowtest/process/sandbox/rest into one rest-all job and skips jstest (see

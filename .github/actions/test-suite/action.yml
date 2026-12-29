@@ -12,10 +12,10 @@ description: Set up Go + Node and run the Go test suite, whole or as one shard.
 inputs:
   shard:
     description: >-
-      Which slice to run: all | agentd | flowtest | jstest | process | sandbox |
-      rest | rest-all (rest + flowtest + process + sandbox in one job).
+      Which slice to run: all | agentd | flowtest | jstest-1-of-2 | jstest-2-of-2 |
+      process | sandbox | rest | rest-all (rest + flowtest + process + sandbox in one job).
       The named shards isolate the measured heavyweights (agentd's large
-      flow-test binary, the flow tests in packages of their own, jstest's 124 Node suites, the process tree's CPU-bound
+      flow-test binary, the flow tests in packages of their own, jstest's Node suites in two parts, the process tree's CPU-bound
       packages) and the sandbox packages that modify their environment;
       `rest` is derived by subtracting the named shards' own `go list` output
       from the full package list, so the partition is exact by construction
@@ -83,13 +83,13 @@ runs:
       run: echo "BUILD_CACHE_USED_SINCE=$(date +%s)" >> "$GITHUB_ENV"
 
     # The dashboard's JS is unit-tested with Node's built-in test runner.
-    # Only `all`, `agentd` (dashboard_process_graph_node_test.go), and `jstest` need it;
+    # Only `all`, `agentd` (dashboard_process_graph_node_test.go), and the jstest parts need it;
     # installing Node in the Go-only shards adds a network-dependent setup
     # failure before their tests can even start. Use an exact hosted-toolcache
     # version so setup-node does not need to resolve the floating `lts/*`
     # manifest on every shard.
     - name: Set up Node.js
-      if: inputs.shard == 'all' || inputs.shard == 'agentd' || inputs.shard == 'jstest'
+      if: inputs.shard == 'all' || inputs.shard == 'agentd' || startsWith(inputs.shard, 'jstest-')
       uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
         node-version: 26.14.0
@@ -109,7 +109,7 @@ runs:
         DIFF_BASE: ${{ inputs.diff-base }}
       run: |
         case "${{ inputs.shard }}" in
-          all|agentd|jstest)
+          all|agentd|jstest-*)
             export TCLAUDE_NODE_TEST_CACHE_KEY="$(node -p 'process.execPath + ":" + process.version')"
             ;;
         esac
@@ -131,8 +131,13 @@ runs:
             pkgs="./pkg/claude/daemon/flowtest/..."
             timeout="-timeout=10m"
             ;;
-          jstest)
+          jstest-1-of-2|jstest-2-of-2)
             pkgs="./pkg/claude/agentd/jstest"
+            # Which part of the suite files this job runs, as 1/2: the Go
+            # wrapper gives every file to exactly one part.
+            part="${{ inputs.shard }}"
+            part="${part#jstest-}"
+            export TCLAUDE_JS_TEST_PART="${part/-of-//}"
             # One `node --test` run over every suite: ~7m on the macOS
             # runner, so a slow runner hits go test's default 10m limit.
             timeout="-timeout=20m"
@@ -233,7 +238,7 @@ runs:
         esac
 
         # tcl-ha2ux1: stays until the jstest runner shutdowns are explained.
-        if [ "${{ inputs.shard }}" = jstest ] && [ "$RUNNER_OS" = Linux ]; then
+        if [[ "${{ inputs.shard }}" == jstest-* ]] && [ "$RUNNER_OS" = Linux ]; then
           scripts/ci/jstest-watch.sh &
           watch_pid=$!
           trap 'kill "$watch_pid" 2>/dev/null || true' EXIT
@@ -249,7 +254,7 @@ runs:
         exit "$flows_status"
 
     - name: Slowest jstest suites
-      if: always() && inputs.shard == 'jstest'
+      if: always() && startsWith(inputs.shard, 'jstest-')
       shell: bash
       run: |
         timings="$RUNNER_TEMP/jstest-file-timings.tsv"
