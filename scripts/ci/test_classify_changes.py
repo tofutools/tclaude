@@ -202,7 +202,7 @@ class Decisions(unittest.TestCase):
             mode, run, matrix = self.decide(paths, affected=never)
             self.assertEqual(mode, "ui", paths)
             self.assertEqual({j for j, v in run.items() if v}, {"test"})
-            self.assertEqual(matrix, [{"os": LINUX, "shard": s} for s in ("agentd", "flowtest", "jstest", "rest")])
+            self.assertEqual(matrix, [{"os": LINUX, "shard": s} for s in ("agentd", "flowtest", "jstest-1-of-2", "jstest-2-of-2", "rest")])
 
     def test_ui_with_dashboard_go_tests_adds_lint(self):
         paths = ["pkg/claude/agentd/dashboard/ui.css",
@@ -587,7 +587,21 @@ class WorkflowConsistency(unittest.TestCase):
 
     def test_shards_exist_in_test_suite_action(self):
         for shard in set(cc.LINUX_SHARDS) | set(cc.UI_SHARDS) | set(cc.MACOS_SHARDS):
-            self.assertRegex(self.action, rf"\n\s+{re.escape(shard)}\)", shard)
+            self.assertRegex(self.action, rf"\n\s+(?:[\w-]+\|)*{re.escape(shard)}[|)]", shard)
+
+    def test_every_flow_runs_each_jstest_part(self):
+        # Each part runs only its own suite files, so a flow without one of
+        # them would leave tests out silently.
+        lists = {"ci": cc.LINUX_SHARDS, "ci, ui only": cc.UI_SHARDS}
+        for flow in ("release", "manual-release"):
+            text = (ROOT / f".github/workflows/{flow}.yml").read_text()
+            found = [m for m in re.findall(r"shard: \[([^\]]*)\]", text) if "jstest" in m]
+            self.assertEqual(len(found), 1, flow)
+            lists[flow] = [s.strip() for s in found[0].split(",")]
+        for flow, shards in lists.items():
+            parts = sorted(s for s in shards if s.startswith("jstest"))
+            self.assertEqual(parts, [f"jstest-{n}-of-{len(parts)}" for n in range(1, len(parts) + 1)], flow)
+            self.assertTrue(parts, flow)
 
     def test_macos_only_behind_the_opt_in(self):
         # The one macOS runner outside the matrix is the opt-in-gated Seatbelt

@@ -50,7 +50,7 @@ jobs:
       matrix:
         # Linux only: macOS runs in the `macos-agentd` and `macos-rest` jobs below.
         os: [ubuntu-latest]
-        shard: [agentd, flowtest, jstest, process, sandbox, rest]
+        shard: [agentd, flowtest, jstest-1-of-2, jstest-2-of-2, process, sandbox, rest]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

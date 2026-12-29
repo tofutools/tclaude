@@ -71,6 +71,10 @@ func TestDashboardJS(t *testing.T) {
 	if len(files) == 0 {
 		t.Fatal("no *.test.mjs files found")
 	}
+	files, err = suitePart(files, os.Getenv("TCLAUDE_JS_TEST_PART"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	// Node runs one process per suite file, so serial execution pays a
 	// full runtime start + module import per file (~90s across the whole
 	// suite). Default to fanning files out across the spare cores, leaving

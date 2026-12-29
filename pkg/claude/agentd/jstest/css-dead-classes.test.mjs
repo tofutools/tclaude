@@ -26,13 +26,18 @@ const read = (file) => readFileSync(new URL(file, DASHBOARD), 'utf8');
 export function cssClasses(css) {
   const source = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
   const found = new Map();
+  let line = 1, at = 0;
+  const lineAt = (index) => {
+    for (; at < index; at++) if (source[at] === '\n') line++;
+    return line;
+  };
   // Selectors only: the text before each `{`, after the previous `{`, `}` or `;`.
   for (const match of source.matchAll(/([^{};]*)\{/g)) {
     const selector = match[1];
     if (/^\s*@/.test(selector)) continue;
     for (const cls of selector.matchAll(/\.(-?[A-Za-z_][\w-]*)/g)) {
       // A number such as `.5s` in a leftover value is not a class.
-      if (!found.has(cls[1])) found.set(cls[1], source.slice(0, match.index + cls.index).split('\n').length);
+      if (!found.has(cls[1])) found.set(cls[1], lineAt(match.index + cls.index));
     }
   }
   return found;
