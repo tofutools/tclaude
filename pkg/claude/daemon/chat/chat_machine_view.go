@@ -98,7 +98,7 @@ func (v *chatMachineView) page(in chatPageFromThere, route string) (map[string]a
 		out["next_changed_after"] = in.NextChangedAfter
 	}
 	can := []string{}
-	for _, one := range []string{chatCanSearch, chatCanReact, chatCanDone} {
+	for _, one := range []string{chatCanSearch, chatCanReact, chatCanDone, chatCanReply} {
 		if slices.Contains(in.Can, one) {
 			can = append(can, one)
 		}
@@ -320,6 +320,10 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 	if f := p.Found; f != nil && db.IsChatPostID(f.Post) {
 		who := v.who(f.Author, f.AuthorName)
 		out.Found = &chatFoundJSON{Post: v.at(f.Post), Seq: f.Seq, Author: who.ID, AuthorName: who.Name, CreatedAt: chatOutsideTime(f.CreatedAt), Piece: chatOutsidePieces(f.Piece)}
+	}
+	if to := p.InReplyTo; to != nil && db.IsChatPostID(to.ID) {
+		who := v.who(to.Author, to.AuthorName)
+		out.InReplyTo = &chatInReplyToJSON{ID: v.at(to.ID), Seq: to.Seq, Author: who.ID, AuthorName: who.Name, Line: core.ChatOutsideLine(to.Line, 500), Deleted: to.Deleted}
 	}
 	for _, r := range p.Reactions {
 		out.Reactions = append(out.Reactions, chatReactionJSON{Emoji: core.ChatOutsideLine(r.Emoji, 20), Count: max(0, r.Count), Who: v.people(r.Who)})

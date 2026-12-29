@@ -23,6 +23,7 @@ import { PostList, PostRow, ThreadStatus } from './chat-tab-posts.js';
 import { PlaceMenu } from './chat-tab-short.js';
 import { RefsContext } from './chat-tab-refs.js';
 import { MuteButton } from './chat-tab-mute.js';
+import { ReplyContext, startReply } from './chat-tab-reply.js';
 import { Button } from './ui-components.js';
 import { randomUUID as uuid } from './insecure-origin.js';
 
@@ -332,7 +333,7 @@ export const elsewherePlace = (channel) => (channel ? `# ${channel.name}${channe
 
 // useWriting is what a field there needs: whom it can name and ask, and the names around it. They
 // are who is in the channel's group, and who wrote or was named in what is shown.
-function useWriting({ elsewhere, writing, machine, channel, takes = channel?.takes || null, can, posts }) {
+function useWriting({ elsewhere, writing, machine, channel, takes = channel?.takes || null, can, posts, open = null }) {
   const address = channel?.address;
   // One that failed is tried again as the channel is read.
   useEffect(() => { if (address) void elsewhere.meet(address); }, [address, posts]);
@@ -355,11 +356,15 @@ function useWriting({ elsewhere, writing, machine, channel, takes = channel?.tak
   } }), [elsewhere, machine, !!takes]);
   const settle = useMemo(() => settleThere(elsewhere, writing.actions.notify), [elsewhere]);
   const reactions = mayReact(can, channel) ? writing.reactions : null;
-  return { names, reactions, settle, field: { ...(takes ? { limits: takes } : {}), people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
+  const now = useRef(null);
+  now.current = (post) => { open?.(post); startReply({ post, drafts: writing.drafts, people }); };
+  const may = canWrite(channel) && !!can?.includes('reply');
+  const reply = useMemo(() => (may ? (post) => now.current(post) : null), [may]);
+  return { names, reactions, settle, reply, field: { ...(takes ? { limits: takes } : {}), people, members: people.map(({ id, name }) => ({ agent_id: id, title: name })), actions, drafts: writing.drafts, phone: !!writing.phone } };
 }
 
 // There holds a pane of what is there: no name in it and no id is one of here.
-const There = ({ names = NO_NAMES, children }) => html`<${NamesContext.Provider} value=${names}><${RefsContext.Provider} value=${null}>${children}<//><//>`;
+const There = ({ names = NO_NAMES, reply = null, children }) => html`<${NamesContext.Provider} value=${names}><${RefsContext.Provider} value=${null}><${ReplyContext.Provider} value=${reply}>${children}<//><//><//>`;
 
 const Outside = ({ machine, children }) => html`<p class="chat-outside"><span aria-hidden="true">⇄</span> <span><strong>On ${machine}, another machine.</strong> From outside: names and texts are as ${machine} sends them.${children}</span></p>`;
 
@@ -383,7 +388,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
   const ready = phase === 'ready';
   const count = first?.state?.replies ?? posts.length;
   const shown = useMemo(() => [first, ...posts].filter(Boolean), [first, posts]);
-  const { names, field, reactions, settle } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
+  const { names, field, reactions, reply, settle } = useWriting({ elsewhere, writing, machine, channel, can, posts: shown });
   const may = ready && doneThere(can, channel, first);
   const answers = can?.includes('done') && canWrite(channel) ? settle : null;
   const buttons = !writing.phone && may && html`<${Settle} may=${may} first=${first} actions=${settle} />`;
@@ -395,7 +400,7 @@ export function ElsewherePane({ elsewhere, writing, mute = null, onMute = null, 
   }, [ready, address]);
   // On the phone the head of the pane is the top bar, which has no room for it.
   const status = first?.state && threadStatus(first.state).kind !== 'open' && !toConfirm(first.state) && html`<${ThreadStatus} thread=${first.state} />`;
-  return html`<${There} names=${names}><section class=${`chat-pane ${onClose ? 'chat-thread-pane' : 'chat-channel-pane'} chat-elsewhere`} aria-label=${`Thread on ${machine}`} tabindex="-1" ref=${pane}>
+  return html`<${There} names=${names} reply=${reply}><section class=${`chat-pane ${onClose ? 'chat-thread-pane' : 'chat-channel-pane'} chat-elsewhere`} aria-label=${`Thread on ${machine}`} tabindex="-1" ref=${pane}>
     <div class="chat-head"><div class="chat-head-name">
       ${!onClose && html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
       <h2 class="chat-title">Thread</h2>
@@ -429,12 +434,12 @@ export function ElsewhereChannel({ elsewhere, writing, known, filter = null, onM
   const open = placeThere(elsewhere.item.value).thread;
   const pane = useRef(null);
   const end = useRef(null);
-  const { names, field, reactions } = useWriting({ elsewhere, writing, machine, channel, takes: (read || elsewhere.searches.value)?.takes, can, posts });
+  const { names, field, reactions, reply } = useWriting({ elsewhere, writing, machine, channel, takes: (read || elsewhere.searches.value)?.takes, can, posts, open: (post) => { if (open !== post.id) onThread(post.id); } });
   const nameOf = (id) => field.people.find((one) => one.id === id)?.name || id;
   const search = filter && elsewhere.searches.value ? { ...filter, there: true, people: field.people, nameOf } : null;
   // With a thread beside it, that has the focus.
   useEffect(() => { if (!open) pane.current?.focus({ preventScroll: true }); }, [address]);
-  return html`<${There} names=${names}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`} tabindex="-1" ref=${pane}>
+  return html`<${There} names=${names} reply=${reply}><section class="chat-pane chat-channel-pane chat-elsewhere" aria-label=${`Channel ${channel?.name || ''} on ${machine}`} tabindex="-1" ref=${pane}>
     <div class="chat-head"><div class="chat-head-name">
       <${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>
       <h2 class="chat-title"><span class="chat-channel-mark" aria-hidden="true">#</span> ${channel?.name || 'Channel'}</h2>

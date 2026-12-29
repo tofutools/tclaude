@@ -325,6 +325,8 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		Crossed string `json:"crossed,omitempty"`
 		// Seen is ReadUpTo there.
 		Seen int64 `json:"seen,omitempty"`
+		// All is for an answer in the chat: it tells everybody in the thread.
+		All bool `json:"all,omitempty"`
 	}
 	files, ok := readMessageRequest(w, r, &body)
 	if !ok {
@@ -345,7 +347,7 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
-	answer := chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Crossed: body.Crossed, Seen: body.Seen, Later: body.Later, Files: files}
+	answer := chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Crossed: body.Crossed, Seen: body.Seen, Later: body.Later, All: body.All, Files: files}
 	if theChat.Posts.AnswerThere(w, r, myID, orig, answer) {
 		return
 	}

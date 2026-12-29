@@ -595,6 +595,20 @@ func handleChatPostThere(w http.ResponseWriter, r *http.Request, by chatseam.Cal
 		send["seen"] = body.ReadUpTo
 	}
 	send["body"] = chatNamesThere(body.Body, ref)
+	if body.ReplyTo != "" {
+		to, err := chatIsThere(by, body.ReplyTo)
+		if err != nil {
+			writeChatError(w, err)
+			return true
+		}
+		if to == nil || to.peer.InstanceID != there.peer.InstanceID {
+			return bad("the post " + proto.StripControls(body.ReplyTo) + " is not on that machine")
+		}
+		// An older one there stores the answer without it.
+		if cat, _, err := core.FedCatalogFor(there.peer.InstanceID); err == nil && cat != nil && cat.ChatReplies {
+			send["reply_to"], send["only"] = to.thing, body.Only
+		}
+	}
 	groups, err := there.groups(r, by, core.PermChatPost)
 	if err != nil {
 		writeChatError(w, err)

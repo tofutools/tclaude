@@ -85,7 +85,7 @@ func collectChatPosts(d *sql.DB, channelID string) (out []groupexport.ChatPost, 
 	at := make(map[string]int, len(posts))
 	for i, p := range posts {
 		at[p.ID] = i
-		post := groupexport.ChatPost{ID: p.ID, Root: p.RootID, Author: p.Author, AuthorName: p.AuthorName, Title: p.Title, Body: p.Body, Waking: p.Waking,
+		post := groupexport.ChatPost{ID: p.ID, Root: p.RootID, Author: p.Author, AuthorName: p.AuthorName, Title: p.Title, Body: p.Body, Waking: p.Waking, InReplyTo: p.InReplyTo,
 			Source: p.Source, Asks: p.Asks, CreatedAt: chatExportTime(p.CreatedAt), EditedAt: chatExportTime(p.EditedAt), DeletedAt: chatExportTime(p.DeletedAt)}
 		if p.Choices != nil {
 			post.Choices = json.RawMessage(p.Choices.stored())
@@ -229,6 +229,9 @@ func CheckGroupChat(chat *groupexport.Chat) error {
 				return chatInvalid("post %s names a thread as it cannot be", p.ID)
 			}
 			roots[p.ID] = cmp.Or(p.Root, p.ID)
+			if p.InReplyTo != "" && (p.InReplyTo == p.ID || roots[p.InReplyTo] != roots[p.ID]) {
+				return chatInvalid("post %s replies to none of its thread", p.ID)
+			}
 			if p.DeletedAt == "" {
 				if p.StartedFor != nil && p.StartedFor.ID == "" || len(p.StartFailed) > ChatDescrMaxBytes {
 					return chatInvalid("post %s is a task for nobody", p.ID)
@@ -616,9 +619,9 @@ func (in *chatImport) post(channelID string, seq int, p groupexport.ChatPost) er
 		}
 		body = chatWithoutFiles(body, p.Files)
 	}
-	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, title, body, source, asks, choices, pick, ended, waking, version, created_at, edited_at, deleted_at)
-		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], in.called(p.Author, p.AuthorName), title, body,
-		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), ended.stored(), p.Waking, seq,
+	if _, err := in.tx.Exec(`INSERT INTO chat_posts (id, channel_id, seq, root_id, author, author_name, title, body, source, asks, choices, pick, ended, waking, in_reply_to, version, created_at, edited_at, deleted_at)
+		VALUES (?, ?, ?, NULLIF(?, ''), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, channelID, seq, in.ids[p.Root], in.ids[p.Author], in.called(p.Author, p.AuthorName), title, body,
+		p.Source, in.ids[p.Asks], choices.stored(), pick.stored(), ended.stored(), p.Waking, in.ids[p.InReplyTo], seq,
 		dbTimeText(p.CreatedAt), nullableDBTimeText(p.EditedAt), nullableDBTimeText(p.DeletedAt)); err != nil {
 		return err
 	}

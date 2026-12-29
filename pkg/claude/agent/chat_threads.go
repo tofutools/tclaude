@@ -192,6 +192,13 @@ func (p chatPosted) printWaking(stdout io.Writer) {
 	}
 }
 
+// printAll says how to tell the whole thread, when the answer alone chose whom it told.
+func (p chatPosted) printAll(body string, all bool, stdout io.Writer) {
+	if word, _ := agentwire.ChatWaking(body); !all && word == "" && p.Waking == agentwire.ChatOnly {
+		fmt.Fprintln(stdout, "It answers one post, so its author is told and not the whole thread: --all does that.")
+	}
+}
+
 // silentMail says that a message wakes nobody.
 func silentMail(waking string, stdout io.Writer) {
 	if waking == agentwire.ChatSilent {

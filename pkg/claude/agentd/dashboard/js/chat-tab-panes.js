@@ -27,6 +27,7 @@ import { PlaceMenu, useReading } from './chat-tab-short.js';
 import { StartDirect } from './chat-tab-offline.js';
 import { Button } from './ui-components.js';
 import { NotAdded } from './chat-tab-who.js';
+import { ReplyContext, startReply } from './chat-tab-reply.js';
 import { copying, NewThreadPanel, stopCopying } from './chat-tab-new-thread.js';
 
 const html = htm.bind(h);
@@ -116,6 +117,13 @@ function Bottom({ channel, thread = '', placeholder, writing, endRef, upRef, sna
     onSpawn=${writing.actions.spawnWith && writing.actions.spawnsFrom(channel) ? (draft, taken) => writing.actions.spawnWith(channel, thread, draft, taken) : null} />`;
 }
 
+// useReply is for ReplyContext, the same as long as one can write: a row is not drawn again for it.
+function useReply(writing, channel, open = null) {
+  const now = useRef(null);
+  now.current = (post) => { open?.(post); startReply({ post, drafts: writing.drafts, people: writing.people, direct: isDirect(channel) }); };
+  return useMemo(() => (writing ? (post) => now.current(post) : null), [!!writing]);
+}
+
 // nothingYet says what one does in a channel where nobody has written.
 const nothingYet = (channel) => (!canWrite(channel) ? 'Nothing here yet.'
   : isDirect(channel) ? 'Nothing here yet. The agent gets what you write.' : 'Nothing here yet. Write to all here, or name an agent with @ to wake it.');
@@ -132,7 +140,9 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
   const places = usePlaces(channel, feed, openThread);
   const counts = feed.view.value.filter;
   const reading = useReading();
-  return html`<section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
+  // It opens the thread, whose field is the one that is filled in.
+  const reply = useReply(canWrite(channel) && writing, channel, (post) => { if (openThread !== post.id) onThread(post.id); });
+  return html`<${ReplyContext.Provider} value=${reply}><section class="chat-pane chat-channel-pane" aria-label=${channel ? `Channel ${channel.name}` : 'Channel'}>
     <div class="chat-head"><div class="chat-head-name">
       ${via ? html`<${ResultsButton} via=${via} onResults=${onResults} />`
         : html`<${Button} size="sm" class="chat-back" onClick=${onBack} aria-label="Back to the channels">‹<//>`}
@@ -158,7 +168,7 @@ export function ChannelPane({ channel, feed, fresh, focus = null, snapshot, open
       writing=${canWrite(channel) ? writing : null} endRef=${end} upRef=${last}
       empty=${html`<p class="ui-empty chat-none">${filter?.item ? (withoutWords(filter.item) ? 'No post fits the filter.' : 'Nothing found with these words.') : nothingYet(channel)}</p>`} />
       <${Bottom} channel=${channel} placeholder=${`Message ${isDirect(channel) ? '' : '# '}${channel?.name || ''}`} writing=${writing} endRef=${end} upRef=${last} snapshot=${snapshot} takeFocus=${takeFocus} />`}
-  </section>`;
+  </section><//>`;
 }
 
 // mute is the thread's, and onMute opens the form for it. onShow goes to its post in the channel.
@@ -168,6 +178,7 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
   const channel = read && { ...read, along: needsYou(first?.state) && along !== 'direct' ? '' : along };
   const mine = canWrite(channel) ? writing : null;
   const reading = useReading();
+  const reply = useReply(mine, channel);
   const can = settling(first, channel);
   const count = first?.state?.replies ?? posts.length;
   // The focus goes along: in a narrow window the button that opened the thread
@@ -191,7 +202,7 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
     if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
     pane.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus({ preventScroll: true });
   }, [ready]);
-  return html`<section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
+  return html`<${ReplyContext.Provider} value=${reply}><section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
     <div class="chat-head"><div class="chat-head-name">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
       <h2 class="chat-title">${onShow && first ? html`<button data-ui-exempt type="button" class="chat-title-go" title="Show in the channel" aria-label="Thread: show in the channel" onClick=${() => onShow(first)}>Thread</button>` : 'Thread'}</h2>
@@ -212,5 +223,5 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
       before=${first && html`<div class="chat-first"><${PostRow} root post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} upRef=${last} />`}
-  </section>`;
+  </section><//>`;
 }

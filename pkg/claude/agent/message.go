@@ -38,9 +38,10 @@ type messageParams struct {
 	Key       string   `long:"key" optional:"true" help:"With a chat channel: your own key for this post. A second send with it posts nothing and gives the first post back."`
 	Attach    []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 20 files of any type and 256 MiB at most together). Not on group messages. To a remote member@peer, who must be in a group that accepts attachments, 4 files and 512 KiB at most; images, text, data and PDF."`
 	// Last, so that they take no short flag from those above.
-	Thread string `long:"thread" optional:"true" help:"With a chat channel: answer in the thread that this post (po_…) is in or starts"`
-	Ask    string `long:"ask" optional:"true" help:"With a chat channel: ask an agent of the group, or 'operator'. The thread waits for them until they answer in it."`
-	Done   bool   `long:"done" optional:"true" help:"With --thread: mark the thread done with this answer"`
+	Thread  string `long:"thread" optional:"true" help:"With a chat channel: answer in the thread that this post (po_…) is in or starts"`
+	ReplyTo string `long:"reply-to" optional:"true" help:"With a chat channel: the post (po_…) that this answers, in whose thread it goes. It is told to the whole thread; 'tclaude agent reply' tells its author alone"`
+	Ask     string `long:"ask" optional:"true" help:"With a chat channel: ask an agent of the group, or 'operator'. The thread waits for them until they answer in it."`
+	Done    bool   `long:"done" optional:"true" help:"With --thread: mark the thread done with this answer"`
 
 	Option    []string `long:"option" collection:"array" optional:"true" help:"With --ask: a choice to pick from, \"Label\" or \"Label: description\" (split at the first colon and space; repeat, 2 to 6)"`
 	Multi     bool     `long:"multi" optional:"true" help:"With --option: several can be picked"`
@@ -57,6 +58,8 @@ type messageParams struct {
 	// messageCmd records presence here before runMessage validates them.
 	toSet        bool
 	recipientSet bool
+	// only and all are those of `agent reply`.
+	only, all bool
 	// chatOnly: never an ordinary message, also with the chat off.
 	chatOnly bool
 }
@@ -129,7 +132,7 @@ func runMessage(p *messageParams, stdout, stderr io.Writer, stdin io.Reader) int
 		return rcInvalidArg
 	}
 	if !isChatTarget(p.Target) {
-		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--seen": p.Seen != 0, "--ask": p.Ask != "", "--done": p.Done, "--dry-run": p.DryRun, "--json": p.JSON,
+		for flag, set := range map[string]bool{"--key": p.Key != "", "--thread": p.Thread != "", "--reply-to": p.ReplyTo != "", "--seen": p.Seen != 0, "--ask": p.Ask != "", "--done": p.Done, "--dry-run": p.DryRun, "--json": p.JSON,
 			"--option": len(p.Option) > 0, "--multi": p.Multi, "--recommend": p.Recommend != 0, "--pick": p.Pick != "", "--absent": p.Absent != ""} {
 			if set {
 				fmt.Fprintf(stderr, "Error: %s is only valid with a chat channel (ch:name)\n", flag)

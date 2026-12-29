@@ -181,8 +181,10 @@ type chatPost struct {
 	Asked *chatAsked `json:"question,omitempty"`
 	// WillExplain is on the answer that dismissed a question, when an explanation follows.
 	WillExplain bool `json:"will_explain,omitempty"`
-	// Waking is the word in the post that chose whom it woke: "silent", "only" or "".
+	// Waking is what chose whom it woke: "silent", "only" or "", mostly by the word in the post.
 	Waking string `json:"waking,omitempty"`
+	// InReplyTo is the post of its thread that it answers.
+	InReplyTo *chatInReplyTo `json:"in_reply_to,omitempty"`
 	// Reactions are in the order in which each emoji came first.
 	Reactions []chatReaction `json:"reactions,omitempty"`
 	// foldAway: print only the line of its fold.
@@ -196,6 +198,16 @@ type chatPost struct {
 	Continued []chatContinued `json:"continued,omitempty"`
 	// Folded is on an answer that went on in another thread and is folded in this one.
 	Folded *chatFolded `json:"folded,omitempty"`
+}
+
+// chatInReplyTo is a post that another one answers, with its first line.
+type chatInReplyTo struct {
+	ID         string `json:"id"`
+	Seq        int64  `json:"seq"`
+	Author     string `json:"author"`
+	AuthorName string `json:"author_name,omitempty"`
+	Line       string `json:"line,omitempty"`
+	Deleted    bool   `json:"deleted,omitempty"`
 }
 
 // chatArg is an address as it is typed in a shell.
@@ -252,7 +264,13 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		fmt.Fprintf(stderr, "Error: a post in the chat takes no %s\n", unfit)
 		return rcInvalidArg, true
 	}
-	payload := map[string]any{"channel": p.Target, "body": body, "key": key, "thread": p.Thread, "ask": p.Ask, "done": p.Done}
+	payload := map[string]any{"channel": p.Target, "body": body, "key": key, "thread": cmp.Or(p.Thread, p.ReplyTo), "ask": p.Ask, "done": p.Done}
+	if p.ReplyTo != "" {
+		payload["reply_to"] = p.ReplyTo
+	}
+	if p.only {
+		payload["only"] = true
+	}
 	err := p.addChoices(payload)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -265,7 +283,7 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 	if p.DryRun {
 		return chatDryRun(p, payload, stdout, stderr)
 	}
-	if p.Thread != "" || strings.HasPrefix(p.Target, "dm:") {
+	if p.Thread != "" || p.ReplyTo != "" || strings.HasPrefix(p.Target, "dm:") {
 		payload["crossed"] = crossedWord(p.Force)
 	}
 	if p.Seen != 0 {
@@ -335,6 +353,9 @@ func runMessageChat(p *messageParams, body string, stdout, stderr io.Writer) (rc
 		post.tellAbsent(p.Absent, body, stdout, stderr)
 	}
 	post.printWaking(stdout)
+	if p.only || p.all {
+		post.printAll(body, p.all, stdout)
+	}
 	post.printOffline(stdout)
 	post.printMute(stdout)
 	post.printToldThere(stdout)
@@ -908,6 +929,9 @@ func printChatPost(stdout io.Writer, p chatPost) {
 		line += p.State.String()
 	}
 	fmt.Fprintln(stdout, line)
+	if to := p.InReplyTo; to != nil {
+		fmt.Fprintf(stdout, "  ↩ in reply to #%d %s, %s\n", to.Seq, to.ID, chatOnePost(agentwire.ChatLine(cmp.Or(to.AuthorName, to.Author)), to.Line, to.Deleted, 0))
+	}
 	if p.TaskFor != nil && p.DeletedAt == "" {
 		fmt.Fprintln(stdout, "  "+p.TaskFor.String())
 	}

@@ -46,6 +46,7 @@ import { useFolds } from './chat-tab-tree.js';
 import { allItems, keyOf, ShortContext, useShortFolds } from './chat-tab-short.js';
 import { menuParts, postEntries, postMenu } from './chat-tab-post-menu.js';
 import { useSearchSwitch } from './chat-tab-search-row.js';
+import { startReply } from './chat-tab-reply.js';
 import { editPost, openChannelSheet, openEmojiSheet, openLinkPRSheet, openLinkSheet, openMuteSheet, openNewTaskSheet, openPostMenu, openRefSheet, openRenameSheet, openThreadSheet } from './phone-chat-sheets.js';
 import { agentMenuOpener, useHold } from './phone-hold.js';
 import { tabCovered, usePhonePage } from './phone-page.js';
@@ -198,12 +199,13 @@ function ThreadsScreen({ state, finder, confirms, active, onMenu, onCard }) {
 // muteAction is the bell in the bar over what is open on another machine.
 const muteAction = (mute, what, of, actions) => (actions.mute ? [{ key: 'mute', icon: mute ? '🔕' : '🔔', label: mute ? `${muteText(mute)}: change it` : `Mute this ${what}`, onClick: () => openMuteSheet(of, actions) }] : []);
 
-// reactMenu opens the menu of a post on another machine: its text to copy, and the reactions.
-const reactMenu = (reading, writing) => (row) => {
+// reactMenu opens the menu of a post on another machine: its text to copy, the reactions, and in a thread to answer it.
+const reactMenu = (reading, writing, replies = false) => (row) => {
   const { posts, first, channel, can } = reading.feed.peek().view.peek();
   const post = [first, ...posts].find((one) => one && one.id === row.dataset.post);
   const reactions = mayReact(can, channel) ? writing.reactions : null;
-  if (post && !post.deleted_at) openPostMenu({ post, parts: menuParts(postEntries({ post: { ...post, left_out: 0 }, actions: writing.actions })), reactions });
+  if (post && !post.deleted_at) openPostMenu({ post, parts: menuParts(postEntries({ post: { ...post, left_out: 0 }, actions: writing.actions,
+    reply: replies && canWrite(channel) && can?.includes('reply') ? () => startReply({ post, drafts: writing.drafts, people: [{ id: post.author, name: post.author_name }] }) : null })), reactions });
 };
 
 // searchActions are the switch for the search of a channel on another machine, and the button for the
@@ -242,7 +244,7 @@ function ElsewhereThreadScreen({ state, writing, active, channel: parent }) {
     actions: first ? [...(may?.propose ? [{ key: 'done', icon: '✓ Done?', label: 'I think it’s done', onClick: () => { proposing.value = first.id; } }]
       : may ? [{ key: 'done', icon: may.done ? 'Reopen' : '✓ Done', label: may.done ? 'Reopen the thread' : 'Mark the thread done', onClick: () => settleThere(state.elsewhere, writing.actions.notify).setDone(first.id, !may.done) }] : []), ...muteAction(state.list.value.mutes?.threads.find((one) => one.thread === first.id), 'thread', { thread: first.id }, writing.actions)] : [],
   }, active);
-  return html`<${Posts} onMenu=${reactMenu(state.elsewhere.thread, writing)} onCard=${() => {}}><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /><//>`;
+  return html`<${Posts} onMenu=${reactMenu(state.elsewhere.thread, writing, true)} onCard=${() => {}}><${ElsewherePane} elsewhere=${state.elsewhere} writing=${writing} here=${state.here} onBack=${state.leave} /><//>`;
 }
 
 function ElsewhereScreen({ state, writing, filter, active }) {
@@ -325,7 +327,8 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const menuFor = useRef(null);
   menuFor.current = (row) => {
     const { post, parts } = postMenu({ row, state, short, opened, threadView, channelPosts: feed?.view.peek().posts, writing, actions: writing.actions, open: (where) => state.show(where),
-      onMute: actions.mute && ((id) => openMuteSheet({ thread: id }, actions)), edit: writing.edit });
+      onMute: actions.mute && ((id) => openMuteSheet({ thread: id }, actions)), edit: writing.edit,
+      reply: (post, at) => { if (!row.closest('.chat-thread-pane')) state.show({ channel: at.id, thread: post.id }); startReply({ post, drafts: writing.drafts, people: writing.people, direct: isDirect(at) }); } });
     if (parts.length) openPostMenu({ post, parts, reactions: parts.flatMap(({ items }) => items).some(({ key }) => key === 'react') ? writing.reactions : null });
   };
   const menuAt = (row) => menuFor.current(row);

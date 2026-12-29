@@ -130,7 +130,7 @@ func handlePeerChatHistory(w http.ResponseWriter, r *http.Request, by chatseam.C
 		writeChatError(w, err)
 		return
 	}
-	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch, chatCanReact, chatCanDone}})
+	chatPageAnswer(w, r, by, c, "", "posts", map[string]any{"can": []string{chatCanSearch, chatCanReact, chatCanDone, chatCanReply}})
 }
 
 // chatPeerFilterParams are those of a filter that work over a link. What is new to somebody there
@@ -146,6 +146,9 @@ const chatCanReact = "react"
 
 // chatCanDone says it of marking threads as done, proposing that and confirming it.
 const chatCanDone = "done"
+
+// chatCanReply says that a post can name the one that it answers (chatPostBody.ReplyTo).
+const chatCanReply = "reply"
 
 // handlePeerChatSearch finds posts in the one channel of ?channel=, by its id or its name in the
 // group. Names of agents and channels are not searched.
@@ -268,14 +271,18 @@ func handlePeerChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Call
 		Ask     string `json:"ask"`
 		// Seen is ReadUpTo of the post.
 		Seen int64 `json:"seen"`
+		// ReplyTo and Only are sent to a tclaude that says it takes them (CatalogPayload.ChatReplies).
+		ReplyTo string `json:"reply_to"`
+		Only    bool   `json:"only"`
 		// Files came before the post (chat_peer_files_taken.go).
 		Files []chatFileOffer `json:"files"`
 	}
 	if !chatPeerQuery(w, r) || !readChatBody(w, r, &body) {
 		return
 	}
-	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask, ReadUpTo: body.Seen}
-	c, ok := chatPeerPostChannel(w, r, by, g, body.Channel, body.Thread)
+	post := chatPostBody{Thread: body.Thread, Body: body.Body, Key: body.Key, Ask: body.Ask, ReadUpTo: body.Seen, ReplyTo: body.ReplyTo, Only: body.Only}
+	post.inThread()
+	c, ok := chatPeerPostChannel(w, r, by, g, body.Channel, post.Thread)
 	if !ok {
 		return
 	}

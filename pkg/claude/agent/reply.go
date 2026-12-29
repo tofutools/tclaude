@@ -22,13 +22,14 @@ type replyParams struct {
 	File    string   `long:"file" short:"f" optional:"true" help:"Read body from a file ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing bodies (the shell eats backticks from an inline body)."`
 	Attach  []string `long:"attach" collection:"array" short:"a" optional:"true" help:"Attach a file you can read (repeatable, 20 files of any type and 256 MiB at most together). Not on a reply to a remote message."`
 	Seen    int64    `long:"seen" optional:"true" help:"In the chat: the number of the newest post in the thread that you have read. The answer is held if others have written after it. The printed commands have it filled in"`
+	All     bool     `long:"all" help:"In the chat: tell everybody in the thread. Without it only the author of the post that you answer, those whom you name, and whoever waits for this answer are told; @silent, @only or @channel in the text goes first"`
 	Force   bool     `long:"force" help:"In the chat: send at once, also when others have written in the thread since you last read it. Without it the answer is held once and you see theirs"`
 }
 
 func replyCmd() *cobra.Command {
 	return replyLikeCmd("Reply to a message in your inbox by ID",
 		"Looks up the message, sends the body to its sender (Reply-To), and inherits a 'Re: <subject>' unless --subject is given. "+
-			"With the id of a post in the chat (po_…) it answers in that post's thread.")
+			"With the id of a post in the chat (po_…) it answers in that post's thread. An answer in the chat keeps which post it is for, and tells its author and those whom it names; --all tells everybody in the thread.")
 }
 
 // replyLikeCmd is `agent reply`, or its other name `agent chat reply`.
@@ -76,10 +77,10 @@ func runReply(p *replyParams, stdout, stderr io.Writer, stdin io.Reader) int {
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	return runReplyDaemon(id, p.Subject, body, p.Attach, p.Seen, p.Force, stdout, stderr)
+	return runReplyDaemon(id, p.Subject, body, p.Attach, p.Seen, p.All, p.Force, stdout, stderr)
 }
 
-func runReplyDaemon(id int64, subject, body string, attach []string, seen int64, force bool, stdout, stderr io.Writer) int {
+func runReplyDaemon(id int64, subject, body string, attach []string, seen int64, all, force bool, stdout, stderr io.Writer) int {
 	var raw json.RawMessage
 	var resp struct {
 		ID       int64  `json:"id"`
@@ -97,6 +98,9 @@ func runReplyDaemon(id int64, subject, body string, attach []string, seen int64,
 	}
 	if seen != 0 {
 		payload["seen"] = seen
+	}
+	if all {
+		payload["all"] = true
 	}
 	if len(attach) > 0 {
 		payload["later"] = true // only matters for an answer to another machine
@@ -125,6 +129,7 @@ func runReplyDaemon(id int64, subject, body string, attach []string, seen int64,
 		post.printNames(stdout)
 		post.printAbsent(stdout, "")
 		post.printWaking(stdout)
+		post.printAll(body, all, stdout)
 		post.printOffline(stdout)
 		post.printMute(stdout)
 		post.printToldThere(stdout)
