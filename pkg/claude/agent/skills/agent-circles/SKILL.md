@@ -1,8 +1,7 @@
 ---
 name: agent-circles
 description: >-
-  Create and edit tclaude group templates (also called summoning circles, task forces or
-  parties) via `tclaude agent templates`. Use when asked to make, change, export, import or
+  Create and edit tclaude group templates (also called summoning circles or task forces) via `tclaude agent templates`. Use when asked to make, change, export, import or
   explain a team blueprint, also in wizard words.
 ---
 

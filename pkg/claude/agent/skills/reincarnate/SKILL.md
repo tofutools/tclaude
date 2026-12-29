@@ -12,7 +12,7 @@ description: >-
 Reincarnation is primarily a **Claude Code** context-management tool because
 Claude Code's compaction is comparatively slow and lossy. **Codex CLI should
 normally run to full context and use its effective, efficient automatic
-compaction; do not reincarnate a Codex agent merely to free context space.**
+compaction. Do not reincarnate a Codex agent merely to free context space.**
 An explicit request from the human still takes precedence, and another
 deliberate reason to replace the agent can justify reincarnating either
 harness.

@@ -9,6 +9,8 @@ description: >-
 
 # Process runs
 
+(`tclaude agent process` is something else: a group's advisory checklist of phases.)
+
 A run is a daemon-owned execution of a saved process template. Starting one
 pins the exact template head and parameters; later template edits never
 change a run in flight. Authoring templates is the process-templates skill.

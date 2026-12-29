@@ -22,10 +22,10 @@ golangci-lint run ./... ./pkg/testdata/*/
 go install . ./cmd/...                           # all three binaries
 ```
 
-Build, and run the tests that your change touches; CI runs everything. PR CI is
-Linux only: for changes that matter on macOS (Seatbelt, sandbox, darwin files)
-add the trailer `CI-macOS: true` to the head commit, in the same last paragraph
-as the other trailers.
+Build, and run the tests that your change touches; PR CI runs all that it can
+reach, on Linux only: for changes that matter on macOS (Seatbelt, sandbox,
+darwin files) add the trailer `CI-macOS: true` to the head commit, in the same
+last paragraph as the other trailers.
 
 Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
 `_windows.go` files are left over.
@@ -83,10 +83,10 @@ Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
 - A PR starts with **Background / Purpose**: why it exists, and what the operator
   has decided. Then what changed, and how it was tested.
 - Every PR gets a cold review, by a fresh agent that had no part in the work
-  (`tclaude agent spawn`, or a subagent of your harness). Give it the diff and
-  Background / Purpose, not how you got there. Fix what's valid, and write in the
-  PR who reviewed, how, and what you skipped. For small routine PRs an actual
-  CodeRabbit review is enough.
+  (`tclaude agent spawn`; if you may not, a subagent of your harness). Give it
+  the diff and Background / Purpose, not how you got there. Fix what's valid,
+  and write in the PR who reviewed, how, and what you skipped. For small routine
+  PRs an actual CodeRabbit review is enough.
 
 ## Plans
 
