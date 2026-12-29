@@ -1114,3 +1114,47 @@ func TestWorktreeSweep_RealGitSignals(t *testing.T) {
 		assert.Empty(t, row.SignalError)
 	}
 }
+
+// What the operator ticked is a path: a link that's there by now isn't followed
+// into another repository.
+func TestWorktreeSweep_LinkAtAWorktreesPath(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	root := testutil.CanonicalTempDir(t)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", root, "-c", "user.name=t", "-c", "user.email=t@example.invalid"}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null")
+		out, err := cmd.CombinedOutput()
+		require.NoError(t, err, "%s", out)
+	}
+	for _, repo := range []string{"mine", "other"} {
+		git("init", "-q", "-b", "main", repo)
+		git("-C", repo, "commit", "-q", "--allow-empty", "-m", "one")
+		git("-C", repo, "worktree", "add", "-q", "-b", "w", filepath.Join(root, repo+"-w"))
+	}
+	path, other := filepath.Join(root, "mine-w"), filepath.Join(root, "other-w")
+	unsaved := filepath.Join(other, "unsaved")
+	require.NoError(t, os.WriteFile(unsaved, nil, 0o600))
+	require.NoError(t, os.Rename(path, path+"-aside"))
+	require.NoError(t, os.Symlink(other, path))
+	f.HaveGroup("squad")
+	_, err := db.SetAgentGroupDefaultCwd("squad", filepath.Join(root, "mine"))
+	require.NoError(t, err)
+
+	mux := agentd.BuildDashboardHandlerForTest()
+	tick := func() string {
+		r := testharness.JSONRequest(t, http.MethodPost, "/api/worktrees/cleanup", map[string]any{"paths": []string{path}, "delete_branches": true})
+		rec := testharness.Serve(mux, r)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	assert.Contains(t, tick(), "isn't a worktree's own folder any more")
+	assert.FileExists(t, unsaved)
+
+	require.NoError(t, os.Remove(path))
+	require.NoError(t, os.Rename(path+"-aside", path))
+	assert.Contains(t, tick(), `"removed":1`)
+	assert.NoDirExists(t, path)
+	assert.FileExists(t, unsaved)
+}

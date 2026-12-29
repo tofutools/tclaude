@@ -91,7 +91,8 @@ type preparedWorktree struct {
 	caller       string // conv-id, or "" for the human
 	group        string
 	path         string
-	resolvedPath string // path, symlink-resolved at creation
+	resolvedPath string            // path, symlink-resolved at creation
+	identity     worktree.Identity // of the folder that was made, if resolvedPath is there
 	// resolvedGitDir is the worktree's own Git admin dir
 	// (<common>/worktrees/<name>), symlink-resolved at creation. A launch in
 	// the worktree is granted it, and it did not exist before the daemon
@@ -383,8 +384,11 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 	// root has no links in it, so neither has a path beside it. One that leads
 	// elsewhere by now isn't what was made here, and isn't vouched for.
 	resolvedPath, _ := filepath.EvalSymlinks(path)
+	var identity worktree.Identity
 	if resolvedPath != path {
 		resolvedPath = ""
+	} else {
+		identity = worktree.IdentityOf(path)
 	}
 	// The admin dir is vouched for only inside the proved repository: its .git
 	// may be a gitfile pointing into another repository, whose metadata the
@@ -396,7 +400,7 @@ func handleWorktreePrepare(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	token := registerPreparedWorktree(preparedWorktree{
-		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath,
+		caller: caller, group: strings.TrimSpace(body.Group), path: path, resolvedPath: resolvedPath, identity: identity,
 		resolvedGitDir: resolvedGitDir, branch: branch, branchCreated: !branchExisted,
 	})
 	writeJSON(w, http.StatusOK, agentwire.WorktreePrepareResponse{
@@ -433,6 +437,10 @@ func handleWorktreeDiscard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found",
 			"no worktree is registered under that token — it may have expired, already been "+
 				"discarded, or have been prepared by someone else")
+		return
+	}
+	if _, err := os.Lstat(entry.path); err == nil && !entry.identity.Same(worktree.IdentityOf(entry.path)) {
+		writeError(w, http.StatusConflict, "worktree_changed", "what is at "+entry.path+" isn't the worktree that was made there; it's kept")
 		return
 	}
 	var removed, branchDeleted bool

@@ -32,6 +32,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 		f.HaveAliveSession(conv, "spwn-rwpc", "tmux-rwpc", pathA)
 		f.MarkOffline("tmux-rwpc")
 		f.HaveEnrolledAgent(conv)
+		ranWithoutSandbox(t, conv) // so it can have moved by editing
 		fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 			pathA: {Root: pathA, Branch: "feature-a", Kind: "linked"},
 			pathB: {Root: pathB, Branch: "feature-b", Kind: "linked"},

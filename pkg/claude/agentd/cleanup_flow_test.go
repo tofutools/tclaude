@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -383,6 +384,15 @@ func TestCleanup_Agents_DeleteRemovesLinkedWorktree(t *testing.T) {
 	f.AssertDeleted(conv)
 }
 
+func ranWithoutSandbox(t *testing.T, conv string) {
+	t.Helper()
+	sess, err := db.FindSessionByConvID(conv)
+	require.NoError(t, err)
+	require.NotNil(t, sess)
+	sess.Harness, sess.HarnessBuiltinMode = harness.DefaultName, harness.ClaudeSandboxOff
+	require.NoError(t, db.SaveSession(sess))
+}
+
 // Inspection receives the stored path spelling even when it resolves through
 // a symlink. macOS temp directories expose this routinely as /var pointing at
 // /private/var; canonicalization belongs in comparisons, not at the git seam.
@@ -400,6 +410,7 @@ func TestCleanup_Agents_InspectsLexicalWorktreePath(t *testing.T) {
 	f.HaveConvWithTitle(conv, "lexical-worktree-worker")
 	f.HaveAliveSession(conv, "spwn-wtlx", "tmux-wtlx", alias)
 	f.MarkOffline("tmux-wtlx")
+	ranWithoutSandbox(t, conv) // for one in a sandbox, a path with a link isn't its own
 	fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 		alias: {Root: alias, Branch: "feat", Kind: "linked"},
 	})
@@ -860,6 +871,7 @@ func TestDeleteAgent_WorktreePrecondition(t *testing.T) {
 		f.HaveConvWithTitle(conv, "moving-worker")
 		f.HaveAliveSession(conv, "spwn-wtpc", "tmux-wtpc", pathA)
 		f.MarkOffline("tmux-wtpc")
+		ranWithoutSandbox(t, conv) // so it can have moved by editing
 		fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
 			pathA: {Root: pathA, Branch: "feature-a", Kind: "linked"},
 			pathB: {Root: pathB, Branch: "feature-b", Kind: "linked"},

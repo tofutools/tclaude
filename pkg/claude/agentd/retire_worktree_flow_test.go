@@ -773,3 +773,48 @@ func TestRetire_DeleteWorktreeUnkillableAgentPostsKeptNotice(t *testing.T) {
 		"this scenario exists to cover a process that survives the WHOLE ladder; "+
 			"an empty list means it stood down at kill-pane and stopped covering it")
 }
+
+// When git can't remove the worktree, the agent that asked hears that it's kept,
+// and the operator hears why too.
+func TestRetire_WhatGitSaysOfAWorktreeIsForTheOperator(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	f := newFlow(t)
+	f.HaveGroup("alpha")
+	const asks = "rwasks-1111-2222-3333-4444"
+	f.HaveConvWithTitle(asks, "asks")
+	f.HaveEnrolledAgent(asks)
+	for _, slug := range []string{agentd.PermAgentRetire, agentd.PermGroupsMembersRetire} {
+		require.NoError(t, db.GrantAgentPermission(asks, slug, "test"))
+	}
+	statuses := map[string]worktree.WorktreeStatus{}
+	have := func(conv string) string {
+		cwd := f.TestCwd("rw-" + conv[:6])
+		f.HaveConvWithTitle(conv, conv[:6])
+		f.HaveEnrolledAgent(conv)
+		f.HaveMember("alpha", conv)
+		require.NoError(t, db.SaveSession(&db.SessionRow{ID: "spwn-" + conv[:6], ConvID: conv, Cwd: cwd}))
+		statuses[cwd] = worktree.WorktreeStatus{Root: cwd, Branch: "feat", Kind: "linked"}
+		return conv
+	}
+	one, two, three := have("rwone1-1111-2222-3333-4444"), have("rwtwo2-1111-2222-3333-4444"), have("rwthr3-1111-2222-3333-4444")
+	installFakeWorktrees(t, statuses)
+	t.Cleanup(agentd.SetRetireWorktreeFnForTest(func(string, string, bool) (bool, bool, error) {
+		return false, false, errors.New("fatal: some words")
+	}))
+
+	rec := agentReq(t, f, asks, http.MethodPost, "/v1/agent/"+one+"/retire?delete_worktree=1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), "could not remove the worktree")
+	assert.NotContains(t, rec.Body.String(), "some words")
+
+	code, resp := postRetireWt(t, agentd.BuildDashboardHandlerForTest(), two, "delete_worktree=1")
+	require.Equal(t, http.StatusOK, code)
+	require.NotNil(t, resp.Worktree)
+	assert.Contains(t, resp.Worktree.Detail, "some words")
+
+	rec = agentReq(t, f, asks, http.MethodPost, "/v1/groups/alpha/retire?delete_worktree=1", nil)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), three)
+	assert.Contains(t, rec.Body.String(), "could not remove the worktree")
+	assert.NotContains(t, rec.Body.String(), "some words")
+}

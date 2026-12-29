@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -28,6 +29,8 @@ type WorktreeStatus struct {
 	// checkout — never removed by cleanup), or "linked" (a
 	// `git worktree add` checkout, which cleanup may remove).
 	Kind string
+	// Identity is of the very folder that was looked at.
+	Identity Identity
 }
 
 // InspectWorktree resolves the git worktree containing dir and
@@ -35,6 +38,10 @@ type WorktreeStatus struct {
 // comes back Kind=="none". Main vs linked is decided by the hard git
 // invariant that a linked worktree's `.git` is a gitlink *file* while
 // the main worktree's is a *directory* — no extra git call needed.
+//
+// Its root is the nearest folder with a .git, from dir upwards. Git can name
+// another one, by core.worktree: that isn't the one that dir is in, so there is
+// none here to clean up.
 func InspectWorktree(dir string) WorktreeStatus {
 	if strings.TrimSpace(dir) == "" {
 		return WorktreeStatus{Kind: "none"}
@@ -43,7 +50,10 @@ func InspectWorktree(dir string) WorktreeStatus {
 	if err != nil {
 		return WorktreeStatus{Kind: "none"}
 	}
-	st := WorktreeStatus{Root: root, Kind: "main"}
+	if !isNearestRoot(root, dir) {
+		return WorktreeStatus{Kind: "none"}
+	}
+	st := WorktreeStatus{Root: root, Kind: "main", Identity: IdentityOf(root)}
 	if fi, serr := os.Stat(filepath.Join(root, ".git")); serr == nil && !fi.IsDir() {
 		st.Kind = "linked"
 	}
@@ -51,6 +61,47 @@ func InspectWorktree(dir string) WorktreeStatus {
 		st.Branch = b
 	}
 	return st
+}
+
+// Identity tells a worktree's folder and its .git from others at the same path.
+type Identity struct{ folder, link os.FileInfo }
+
+// IdentityOf is of no folder when there is none at root.
+func IdentityOf(root string) (id Identity) {
+	id.folder, _ = os.Lstat(root)
+	id.link, _ = os.Lstat(filepath.Join(root, ".git"))
+	return id
+}
+
+// Same: both are of the same folder, or of none.
+func (i Identity) Same(other Identity) bool {
+	same := func(a, b os.FileInfo) bool {
+		if a == nil || b == nil {
+			return a == nil && b == nil
+		}
+		return os.SameFile(a, b)
+	}
+	return same(i.folder, other.folder) && same(i.link, other.link)
+}
+
+// isNearestRoot: root is the first folder with a .git, from dir upwards.
+func isNearestRoot(root, dir string) bool {
+	at, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return false
+	}
+	if at, err = filepath.Abs(at); err != nil {
+		return false
+	}
+	for {
+		if _, err := os.Lstat(filepath.Join(at, ".git")); err == nil {
+			real, err := filepath.EvalSymlinks(root)
+			return err == nil && real == at
+		} else if !os.IsNotExist(err) || at == filepath.Dir(at) {
+			return false
+		}
+		at = filepath.Dir(at)
+	}
 }
 
 // RemoveLinkedWorktree removes the linked git worktree rooted at root.
@@ -229,10 +280,100 @@ func removeLinkedWorktree(root, branch, expectTip string, force bool) (removed, 
 	return removeLinkedWorktreeAt(mainPath, root, branch, expectTip, force)
 }
 
+// registeredAt finds the linked worktree root in the repository of mainPath, nil
+// when it isn't registered there, and the repository's other ones. A folder that
+// is there has to name this repository, and be the one that the repository names.
+func registeredAt(mainPath, root string) (own *WorktreeInfo, others []WorktreeInfo, err error) {
+	listed, err := ListWorktreesIn(mainPath)
+	if err != nil {
+		return nil, nil, fmt.Errorf("list worktrees: %w", err)
+	}
+	for _, wt := range listed {
+		if !wt.IsMain && own == nil && sameDir(wt.Path, root) {
+			own = &wt
+		} else {
+			others = append(others, wt)
+		}
+	}
+	if own == nil {
+		return nil, others, nil
+	}
+	if _, err := os.Lstat(root); os.IsNotExist(err) {
+		return own, others, nil
+	}
+	refused := fmt.Errorf("refusing to remove %s: it and the repository at %s don't name each other", root, mainPath)
+	// A link in the path, also further up, leads to another one than was meant.
+	if real, err := filepath.EvalSymlinks(root); err != nil || real != filepath.Clean(root) {
+		return nil, nil, refused
+	}
+	common, err := gitIn(mainPath, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	if err != nil {
+		return nil, nil, err
+	}
+	admin, err := namedIn(filepath.Join(root, ".git"), "gitdir: ")
+	if err != nil {
+		return nil, nil, refused
+	}
+	back, err := namedIn(filepath.Join(admin, "gitdir"), "")
+	if err != nil || !sameDir(filepath.Dir(back), root) || filepath.Base(back) != ".git" || !sameDir(filepath.Dir(filepath.Dir(admin)), common) {
+		return nil, nil, refused
+	}
+	return own, others, nil
+}
+
+// PhysicalPath is where a worktree really is that git lists at a path with links
+// in it: git goes on naming the old one when a folder above was moved, and a link
+// left there. It's the listed path itself when what is there is another worktree.
+func PhysicalPath(listed string) string {
+	real, err := filepath.EvalSymlinks(listed)
+	if err != nil || real == listed {
+		return listed
+	}
+	admin, err := namedIn(filepath.Join(real, ".git"), "gitdir: ")
+	if err != nil {
+		return listed
+	}
+	if back, err := namedIn(filepath.Join(admin, "gitdir"), ""); err != nil || filepath.Dir(back) != filepath.Clean(listed) {
+		return listed
+	}
+	return real
+}
+
+// namedIn is the path that the file says after prefix, seen from its folder.
+func namedIn(file, prefix string) (string, error) {
+	info, err := os.Lstat(file)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 64<<10 {
+		return "", fmt.Errorf("%s isn't a file of git's", file)
+	}
+	content, err := os.ReadFile(file)
+	if err != nil {
+		return "", err
+	}
+	path, ok := strings.CutPrefix(strings.TrimRight(string(content), "\r\n"), prefix)
+	if !ok || path == "" {
+		return "", fmt.Errorf("%s isn't a file of git's", file)
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(filepath.Dir(file), path)
+	}
+	return path, nil
+}
+
 // removeLinkedWorktreeAt performs the mutation from the surviving main
 // checkout. root may already be absent as long as Git still has a linked
 // worktree registration for it.
 func removeLinkedWorktreeAt(mainPath, root, branch, expectTip string, force bool) (removed, branchDeleted bool, err error) {
+	own, others, err := registeredAt(mainPath, root)
+	if err != nil || own == nil {
+		return false, false, err
+	}
+	// Only the branch that is checked out there, and nowhere else.
+	if own.Branch != strings.TrimSpace(branch) || slices.ContainsFunc(others, func(wt WorktreeInfo) bool { return wt.Branch == own.Branch }) {
+		branch = ""
+	}
 	if !force {
 		if err := nothingToLose(root); err != nil {
 			return false, false, err

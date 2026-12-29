@@ -84,21 +84,27 @@ func requireOwnRepository(ctx context.Context, convID, root string) *proxyFault 
 
 // refuseOthersRepository is requireOwnRepository for an agent in a sandbox.
 func refuseOthersRepository(ctx context.Context, root string) *proxyFault {
+	common, gitDir, fault := refuseOthersFiles(ctx, root)
+	if fault != nil {
+		return fault
+	}
+	return refuseOthersSettings(ctx, canonicalProxyPath(root), gitDir, common)
+}
+
+// refuseOthersFiles is refuseOthersRepository without the settings.
+func refuseOthersFiles(ctx context.Context, root string) (common, gitDir string, fault *proxyFault) {
 	common, err := repogit.Find(ctx, root)
 	if err != nil {
-		return faultf(http.StatusConflict, "repo_unresolved", "%v", err)
+		return "", "", faultf(http.StatusConflict, "repo_unresolved", "%v", err)
 	}
-	gitDir := canonicalProxyPath(repogit.WorktreeDir(root, common))
+	gitDir = canonicalProxyPath(repogit.WorktreeDir(root, common))
 	common = canonicalProxyPath(common)
 	for _, folder := range slices.Compact([]string{common, gitDir}) {
 		if fault := refuseLinksOut(ctx, folder); fault != nil {
-			return fault
+			return "", "", fault
 		}
 	}
-	if fault := refuseOthersSettings(ctx, canonicalProxyPath(root), gitDir, common); fault != nil {
-		return fault
-	}
-	return refuseOthersWorktrees(ctx, common)
+	return common, gitDir, refuseOthersWorktrees(ctx, common)
 }
 
 // refuseOthersWorktrees: git's list repeats what stands in these files.
