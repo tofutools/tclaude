@@ -595,26 +595,29 @@ func resolveTemplateWorktreeInputs(w http.ResponseWriter, rawSharedPath string, 
 	if rawPerAgent == nil {
 		return sharedPath, nil, true
 	}
-	pa := *rawPerAgent
-	pa.Borrow = nil
-	pa.Repo = chosenFolder(strings.TrimSpace(pa.Repo))
-	pa.FromBranch = strings.TrimSpace(pa.FromBranch)
-	pa.BranchPrefix = strings.TrimSpace(pa.BranchPrefix)
-	if pa.Repo == "" {
+	repo := chosenFolder(strings.TrimSpace(rawPerAgent.Repo))
+	if repo == "" {
 		writeError(w, http.StatusBadRequest, "invalid_worktree", "per_agent_worktrees.repo is required")
 		return "", nil, false
 	}
-	root, err := worktree.RepoRootForPath(pa.Repo)
+	root, err := worktree.RepoRootForPath(repo)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_worktree", err.Error())
 		return "", nil, false
 	}
-	pa.Repo = root
-	if pa.BranchPrefix == "" {
+	branchPrefix := strings.TrimSpace(rawPerAgent.BranchPrefix)
+	if branchPrefix == "" {
 		writeError(w, http.StatusBadRequest, "invalid_worktree", "per_agent_worktrees.branch_prefix is required")
 		return "", nil, false
 	}
-	return sharedPath, &pa, true
+	// Field by field, never the request as a whole: Borrow, for one, is the
+	// daemon's to set.
+	return sharedPath, &db.WavePerAgentWorktrees{
+		Repo:          root,
+		FromBranch:    strings.TrimSpace(rawPerAgent.FromBranch),
+		BranchPrefix:  branchPrefix,
+		WorktreeAsCwd: rawPerAgent.WorktreeAsCwd,
+	}, true
 }
 
 // instantiateSpec carries the fully-validated inputs of one
