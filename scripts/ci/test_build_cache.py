@@ -112,6 +112,9 @@ class CachePolicyTests(unittest.TestCase):
             self.assertFalse(stale.exists())
             self.assertTrue(trim.exists() and other.exists())
             self.assertEqual((kept, removed), (20, 7))
+            missing = Path(root, "not-yet")         # nothing restored, nothing compiled so far
+            cache.age(missing, since)
+            self.assertEqual(cache.trim_unused(missing, since), (0, 0))
 
     def test_creation_times_compare_across_fraction_lengths(self):
         times = ["2026-11-14T19:09:14.764Z", "2026-11-14T19:09:14.7640001Z", "2026-11-14T19:09:14Z",

@@ -112,7 +112,10 @@ AGED = 24 * 3600
 
 def entry_files(gocache):
     """The hashed entry files (00/ .. ff/); the cache's own bookkeeping files
-    are not among them."""
+    are not among them. None when the folder doesn't exist yet, as after a
+    change of go.mod or of Go's version, which restores nothing."""
+    if not Path(gocache).is_dir():
+        return
     for sub in Path(gocache).iterdir():
         if sub.is_dir() and len(sub.name) == 2 and all(c in "0123456789abcdef" for c in sub.name):
             yield from (entry for entry in sub.iterdir() if entry.is_file())
