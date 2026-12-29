@@ -56,6 +56,12 @@ concurrency:
   # verdict at all, and two pushes in quick succession should both get one.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# A fetch that stands still is given up after 30 seconds, and actions/checkout tries it
+# again, up to three times in all. Called workflows do not get their caller's env.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000" # bytes a second
+  GIT_HTTP_LOW_SPEED_TIME: "30"
+
 jobs:
   govulncheck:
     name: govulncheck

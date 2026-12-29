@@ -588,6 +588,25 @@ class WorkflowConsistency(unittest.TestCase):
             self.assertRegex(block, rf"        id: {step}\n        if: .*!cancelled\(\).* {re.escape(verdict)} == 'true' ")
             self.assertIn(f"{step.upper()}: ${{{{ {verdict} }}}} ${{{{ steps.{step}.outcome }}}}\n", block, smoke)
 
+    def test_copilot_is_pinned_alike_everywhere(self):
+        # The Copilot lab runs when its own workflow changes. With one version in all of them,
+        # a new one changes that workflow too, and so is not merged without a run of the lab.
+        pins = {}
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            for version in re.findall(r"@github/copilot@(\S+)", path.read_text()):
+                pins.setdefault(version, set()).add(path.name)
+        self.assertEqual(len(pins), 1, pins)
+        self.assertLessEqual({"ci.yml", "copilot-lab.yml"}, *pins.values())
+
+    def test_a_fetch_that_stands_still_is_given_up_everywhere(self):
+        for path in (ROOT / ".github/workflows").glob("*.yml"):
+            text = path.read_text()
+            if "actions/checkout@" in text:
+                env = re.search(r"^env:\n((?:  .*\n)+)", text, re.MULTILINE)
+                self.assertIsNotNone(env, path.name)
+                for name in ("GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME"):
+                    self.assertIn(f"  {name}: ", env.group(1), path.name)
+
     def test_always_on_jobs_are_ungated(self):
         for job in ("changes", "docs"):
             self.assertNotIn("\n    if:", "\n" + self.job_block(job), job)
