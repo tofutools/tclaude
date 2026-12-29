@@ -10,8 +10,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 )
 
@@ -196,4 +198,86 @@ func TestAnswersThatCross_AtOnce(t *testing.T) {
 	require.NoError(t, post(ann, "one"))
 	require.ErrorIs(t, post(bob, "two"), db.ErrChatCrossed)
 	assert.Equal(t, []string{"one"}, answersIn(t, root))
+}
+
+// typedPost has Bob write in the thread; it is typed into Ann's terminal whole, and counts
+// as read from then on.
+func typedPost(t *testing.T, h *flowtest.ChatFlow, root, text string) {
+	t.Helper()
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "@ann " + text})
+	agentd.FlushUndeliveredForTest(flowtest.ChatAnn)
+	mail := flowtest.InboxOf(t, flowtest.ChatAnn)
+	require.NotEmpty(t, mail)
+	m, err := db.GetAgentMessage(mail[0].ID)
+	require.NoError(t, err)
+	require.False(t, m.ReadAt.IsZero(), "typed whole")
+	unseen, err := db.ChatUnseenIn(agentOf(t, flowtest.ChatAnn), channelOf(t, root), root, 0)
+	require.NoError(t, err)
+	require.Zero(t, unseen.Posts, "it is not unread")
+}
+
+// Scenario: Ann is at work when Bob's answer is typed into her terminal. She sees it once
+// her command has ended; an answer that she sends before that is held.
+func TestAnswersThatCross_TypedWhileAtWork(t *testing.T) {
+	h, root := crossedThread(t)
+	h.F.HaveAliveSession(flowtest.ChatAnn, "spwn-ann", "tmux-ann", h.F.TestCwd("ann"))
+	hook := func(event string) {
+		t.Helper()
+		require.NoError(t, session.ApplyHook(session.HookCallbackInput{HookEventName: event, ConvID: flowtest.ChatAnn, ToolName: "Bash"}, "spwn-ann"))
+	}
+	send := func(text string) (string, int) {
+		out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, text)
+		return out, rc
+	}
+	hook("UserPromptSubmit")
+	hook("PreToolUse")
+	hook("PostToolUse")
+	typedPost(t, h, root, "plan B")
+	hook("PreToolUse")
+	out, rc := send("plan A")
+	assert.NotZero(t, rc, out)
+	assert.Contains(t, out, "NOT SENT: 1 new post")
+	assert.Contains(t, out, "plan B")
+	hook("PostToolUse")
+	hook("PreToolUse")
+	out, rc = send("plan A")
+	assert.Zero(t, rc, out)
+	assert.NotContains(t, out, "had not read")
+
+	typedPost(t, h, root, "and C?")
+	hook("PostToolUseFailure")
+	hook("PreToolUse")
+	out, rc = send("C is fine")
+	assert.Zero(t, rc, "her command had ended after it came: %s", out)
+	assert.NotContains(t, out, "had not read")
+
+	hook("PostToolUse")
+	hook("Stop")
+	typedPost(t, h, root, "D too?")
+	hook("UserPromptSubmit")
+	hook("PreToolUse")
+	out, rc = send("D too")
+	assert.Zero(t, rc, "her turn began with it: %s", out)
+	assert.NotContains(t, out, "had not read")
+}
+
+// Scenario: no hook tells when Ann got something to read. For a minute what is typed counts
+// as not seen by her.
+func TestAnswersThatCross_TypedWithoutHooks(t *testing.T) {
+	h, root := crossedThread(t)
+	h.F.HaveAliveSession(flowtest.ChatAnn, "spwn-ann", "tmux-ann", h.F.TestCwd("ann"))
+	d, err := db.Open()
+	require.NoError(t, err)
+	typedPost(t, h, root, "plan B")
+	_, err = d.Exec(`UPDATE sessions SET heard_at = NULL`)
+	require.NoError(t, err)
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
+	assert.NotZero(t, rc, out)
+
+	typedPost(t, h, root, "and C?")
+	_, err = d.Exec(`UPDATE sessions SET heard_at = NULL; UPDATE agent_messages SET created_at = created_at - 120000000000, delivered_at = delivered_at - 120000000000, read_at = read_at - 120000000000`)
+	require.NoError(t, err)
+	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
+	assert.Zero(t, rc, out)
+	assert.NotContains(t, out, "had not read")
 }

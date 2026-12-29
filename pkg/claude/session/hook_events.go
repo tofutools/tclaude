@@ -163,6 +163,7 @@ func applyHookEvent(ev *hookEvent) hookOutcome {
 	case "UserPromptSubmit":
 		state.Status = StatusWorking
 		state.StatusDetail = "UserPromptSubmit"
+		state.HeardAt = state.LastHook
 
 	case "PreToolUse":
 		// Tool is about to execute
@@ -173,6 +174,7 @@ func applyHookEvent(ev *hookEvent) hookOutcome {
 		// Tool completed (success or failure) - back to working
 		state.Status = StatusWorking
 		state.StatusDetail = input.ToolName
+		state.HeardAt = state.LastHook
 		recordToolUseWorkdir(input)
 
 	case "SubagentStart":

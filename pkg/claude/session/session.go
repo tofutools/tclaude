@@ -64,6 +64,8 @@ type SessionState struct {
 	Created  time.Time     `json:"created"`
 	Updated  time.Time     `json:"updated"`
 	LastHook time.Time     `json:"lastHook"`
+	// HeardAt is when the agent last got something to read (db.SessionRow.HeardAt).
+	HeardAt time.Time `json:"-"`
 	Attached int           `json:"-"` // Number of attached clients (runtime only, not persisted)
 	// Harness is the coding tool this session belongs to ("claude",
 	// "codex"). Carried through toRow/fromRow so the hook callback's
@@ -301,6 +303,7 @@ func toRow(s *SessionState) *db.SessionRow {
 		CreatedAt:                s.Created,
 		UpdatedAt:                s.Updated,
 		LastHook:                 s.LastHook,
+		HeardAt:                  s.HeardAt,
 		Harness:                  s.Harness,
 		HarnessBuiltinMode:       s.HarnessBuiltinMode,
 		SandboxImplementation:    s.SandboxImplementation,
@@ -334,6 +337,7 @@ func fromRow(r *db.SessionRow) *SessionState {
 		Created:                  r.CreatedAt,
 		Updated:                  r.UpdatedAt,
 		LastHook:                 r.LastHook,
+		HeardAt:                  r.HeardAt,
 		Harness:                  r.Harness,
 		HarnessBuiltinMode:       r.HarnessBuiltinMode,
 		SandboxImplementation:    r.SandboxImplementation,

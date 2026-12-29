@@ -154,9 +154,16 @@ const chatThreadIsDone = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM
 
 // chatNotReadAsMail: no message that the participant ?1 has read is the post p, or
 // tells of it. Only a direct message can be the post itself.
-const chatNotReadAsMail = `(?1 = '` + ChatOperator + `' OR NOT (
-			m.kind = 'direct' AND EXISTS (SELECT 1 FROM agent_messages x WHERE x.chat_post_id = p.id AND x.chat_post_id <> '' AND x.to_agent = ?1 AND x.read_at IS NOT NULL)
-			OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = ?1 AND x.read_at IS NOT NULL)))`
+const chatNotReadAsMail = chatNotAsMailBefore + `x.read_at IS NOT NULL` + chatNotAsMailBetween + `x.read_at IS NOT NULL` + chatNotAsMailAfter
+
+// Its parts, around what makes a message x a read one (chatCrossedQuery has its own).
+const (
+	chatNotAsMailBefore = `(?1 = '` + ChatOperator + `' OR NOT (
+			m.kind = 'direct' AND EXISTS (SELECT 1 FROM agent_messages x WHERE x.chat_post_id = p.id AND x.chat_post_id <> '' AND x.to_agent = ?1 AND `
+	chatNotAsMailBetween = `)
+			OR EXISTS (SELECT 1 FROM chat_wakes w JOIN agent_messages x ON x.id = w.message_id WHERE w.post_id = p.id AND x.to_agent = ?1 AND `
+	chatNotAsMailAfter = `)))`
+)
 
 // chatUnreadQuery gives, per channel, a row with what is new in it, and one per
 // thread with what names the participant, the channel's own posts as thread ”. And each
