@@ -53,6 +53,11 @@ type chatWhole struct {
 
 // wholeNudge is nudge for such an agent.
 func (m *chatWakeMessage) wholeNudge(messageID int64, head string, runs harness.Runs) (text string, whole bool) {
+	w, err := m.whole()
+	seen := m.Seen()
+	if seen == 0 && w.earlier != "" && !m.direct {
+		seen = m.posts[len(m.posts)-1].Post.Seq
+	}
 	switch {
 	case runs == harness.RunsNot:
 		head += "; you cannot answer in the chat, so answer here: whoever wrote it looks in your terminal"
@@ -61,9 +66,8 @@ func (m *chatWakeMessage) wholeNudge(messageID int64, head string, runs harness.
 	case m.why == db.ChatWakeProposed:
 		head += "; confirm " + core.ChatConfirmWith(m.thread)
 	default:
-		head += fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"", messageID)
+		head += chatAnswerWith(messageID, seen)
 	}
-	w, err := m.whole()
 	if err != nil || w.body == "" {
 		slog.Warn("chat: a post cannot be pasted whole, and whom it wakes perhaps cannot read the chat", "msg_id", messageID, "agent", m.agent, "error", err)
 		return fmt.Sprintf("%s] The post cannot be shown here. Read with: tclaude agent inbox read %d", head, messageID), false

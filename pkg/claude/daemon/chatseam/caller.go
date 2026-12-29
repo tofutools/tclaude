@@ -53,6 +53,9 @@ func (c Caller) Here() bool { return c.Operator() || c.Agent() }
 // Nobody reports whether nobody knows whose the request is.
 func (c Caller) Nobody() bool { return c.kind == nobody }
 
+// AgentElsewhere reports whether it is an agent of a linked machine.
+func (c Caller) AgentElsewhere() bool { return c.kind == agentElsewhere }
+
 // OperatorElsewhere reports whether it is the operator of a linked machine.
 func (c Caller) OperatorElsewhere() bool { return c.kind == operatorElsewhere }
 

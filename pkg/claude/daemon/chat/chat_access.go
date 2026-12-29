@@ -322,6 +322,8 @@ type chatRefError struct {
 	message string
 	// Matches are the full addresses an ambiguous one could mean.
 	Matches []string
+	// crossed goes with chatCrossedCode.
+	crossed *chatCrossedJSON
 }
 
 func (e *chatRefError) Error() string { return e.message }

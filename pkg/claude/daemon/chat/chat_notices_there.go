@@ -398,7 +398,7 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *core.
 	if !ok {
 		return text, false, nil
 	}
-	text = &core.ChatThereText{Author: cmp.Or(post.AuthorName, post.Author), Address: channel.Address, Body: post.Body}
+	text = &core.ChatThereText{Author: cmp.Or(post.AuthorName, post.Author), Address: channel.Address, Body: post.Body, Seq: post.Seq}
 	if post.LeftOut > 0 {
 		text.Body = "" // half a post is none
 	}
@@ -492,6 +492,15 @@ func (n *chatThereNotice) namedBefore() bool {
 	return n.Why == db.ChatWakeNamed && n.text.Address != "" && !n.text.Names
 }
 
+// Seen is the number of the post, for whoever answers it, when that is all there is to know: 0
+// without its whole text, or with earlier posts that they were not told of.
+func (n *chatThereNotice) Seen() int64 {
+	if n.text.Body == "" || n.Earlier != "" || n.namedBefore() {
+		return 0
+	}
+	return n.text.Seq
+}
+
 // nudge is what the agent is given, as chatWakeMessage.nudge.
 func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	head := fmt.Sprintf("[system: new chat post #%d from %s in %s; thread: %s; verify before acting", messageID, n.from(), n.address(), n.thread())
@@ -511,16 +520,16 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	}
 	conv, _ := db.CurrentConvForAgent(n.Participant)
 	runs := need.Mail.RunsTclaude(conv)
-	answer := fmt.Sprintf("; answer with: tclaude agent reply %d \"…\"]", messageID)
+	answer, plain := chatAnswerWith(messageID, 0)+"]", true
 	if n.Confirm && !n.Settled && !n.text.Ended {
-		answer = "; confirm " + core.ChatConfirmWith(n.thread()) + "]"
+		answer, plain = "; confirm "+core.ChatConfirmWith(n.thread())+"]", false
 	}
 	most, first := core.MessageInlineMaxChars(), " before you answer"
 	if !chatNoticeAnswerable(n.ChatNoticeThere) {
-		answer, first = chatCannotAnswerThere+"]", ""
+		answer, first, plain = chatCannotAnswerThere+"]", "", false
 	}
 	if runs == harness.RunsNot {
-		answer, most = "; you cannot answer there]", wholePostMaxChars
+		answer, most, plain = "; you cannot answer there]", wholePostMaxChars, false
 	}
 	before := n.Earlier != "" || n.namedBefore()
 	if before && runs != harness.RunsNot {
@@ -528,6 +537,9 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 		return head + "; you were not told of earlier posts there, read them" + first + ": " + n.read() + answer, false
 	}
 	if body := unixLines(n.text.Body); body != "" && core.PasteSafe(body) {
+		if plain {
+			answer = chatAnswerWith(messageID, n.Seen()) + "]"
+		}
 		if text = head + answer + " " + body; len([]rune(text)) <= most {
 			return text, true
 		}
@@ -589,7 +601,7 @@ func readChatThereFor(m *db.AgentMessage) (text *core.ChatThereText, gone, off b
 }
 
 // answerChatThere is a reply to such a message: it goes into the thread on the other machine.
-func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, body string, later bool, files *chatPostFiles) bool {
+func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.AgentMessage, a chatseam.Answer) bool {
 	n := chatThereNoticeOf(m)
 	if n == nil || !core.ChatMachinesOn() {
 		return false
@@ -599,5 +611,5 @@ func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.
 		writeChatError(w, err)
 		return true
 	}
-	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), Body: body, Later: later, reply: true}, files)
+	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), Body: a.Body, Later: a.Later, Crossed: a.Crossed, ReadUpTo: a.Seen, reply: true}, a.Files.(*chatPostFiles))
 }

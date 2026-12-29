@@ -145,6 +145,9 @@ func handleChatSending(w http.ResponseWriter, r *http.Request, by chatseam.Calle
 		var ref *chatRefError
 		if errors.As(s.err, &ref) {
 			out["code"] = ref.code
+			if ref.crossed != nil {
+				out["crossed"] = ref.crossed
+			}
 		}
 	}
 	core.WriteJSON(w, http.StatusOK, out)

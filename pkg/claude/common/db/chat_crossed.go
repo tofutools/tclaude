@@ -21,6 +21,9 @@ type ChatCrossed struct {
 	Hold bool
 	// After is the seq up to which the author has been shown the posts already.
 	After int64
+	// ReadUpTo is the newest post that the author says to have read. All that others wrote after
+	// it counts then, and nothing else: not what they were shown, or when. 0 when they don't say.
+	ReadUpTo int64
 	// Count is of all, and Posts are the newest of them, the oldest first.
 	Count int
 	Posts []*ChatPost
@@ -58,13 +61,37 @@ var chatCrossedQuery = chatUnseenOwn + `
 	WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > ?5 AND w.source = '' AND TRIM(w.body) <> '' AND ` + chatNotAsMailBefore + chatSeenAsMail + chatNotAsMailBetween + chatSeenAsMail + chatNotAsMailAfter + `
 	ORDER BY p.seq DESC LIMIT ?4`
 
+// chatWrittenAfter finds what others wrote in the thread after the post ?5, whatever the author
+// has read of it.
+var chatWrittenAfter = chatUnseenOwn + `
+	SELECT p.id, COUNT(*) OVER (), p.id IN (SELECT id FROM own) AND ` + chatNotReadAsMail + ` FROM start m CROSS JOIN thread t JOIN chat_posts p ON p.id = t.id
+	WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > ?5 AND p.source = '' AND TRIM(p.body) <> ''
+	ORDER BY p.seq DESC LIMIT ?4`
+
+// ChatThreadHas says whether a post of the thread has the number, and what the newest one's is.
+func ChatThreadHas(root string, seq int64) (has bool, newest int64, err error) {
+	d, err := Open()
+	if err != nil {
+		return false, 0, err
+	}
+	err = d.QueryRow(`SELECT COALESCE(MAX(seq = ?2), 0), COALESCE(MAX(seq), 0) FROM (
+		SELECT seq FROM chat_posts WHERE id = ?1 UNION ALL SELECT seq FROM chat_posts WHERE root_id = ?1)`, root, seq).Scan(&has, &newest)
+	return has, newest, err
+}
+
 func (c *ChatCrossed) look(q taskTx, agentID, channelID, root string) error {
 	c.Count, c.Posts, c.Unread = 0, nil, map[string]bool{}
-	heard, turn, err := agentHeardAt(q, agentID)
-	if err != nil {
-		return err
+	var rows *sql.Rows
+	var err error
+	if c.ReadUpTo > 0 {
+		rows, err = q.Query(chatWrittenAfter, agentID, channelID, root, ChatCrossedShown, c.ReadUpTo)
+	} else {
+		var heard, turn int64
+		if heard, turn, err = agentHeardAt(q, agentID); err != nil {
+			return err
+		}
+		rows, err = q.Query(chatCrossedQuery, agentID, channelID, root, ChatCrossedShown, c.After, heard, turn, chatTypedLate.Nanoseconds())
 	}
-	rows, err := q.Query(chatCrossedQuery, agentID, channelID, root, ChatCrossedShown, c.After, heard, turn, chatTypedLate.Nanoseconds())
 	if err != nil {
 		return err
 	}

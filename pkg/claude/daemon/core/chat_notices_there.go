@@ -8,6 +8,8 @@ import (
 // ChatThereText is what the machine said of a post when it was read, for the agent.
 type ChatThereText struct {
 	Author, Address, Body string
+	// Seq is the post's number there.
+	Seq int64
 	// Ended: it asks, and needs no answer any more.
 	Ended bool
 	// Names: it names the agent, or everybody.

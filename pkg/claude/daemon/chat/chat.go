@@ -418,6 +418,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 	var invalid *db.ChatInvalidError
 	var limit *db.ChatLimitError
 	switch {
+	case errors.As(err, &ref) && ref.crossed != nil:
+		core.WriteJSON(w, ref.status, map[string]any{"code": ref.code, "error": ref.message, "crossed": ref.crossed})
 	case errors.As(err, &ref):
 		core.WriteError(w, ref.status, ref.code, ref.message)
 	case errors.As(err, &invalid):

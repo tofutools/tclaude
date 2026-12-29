@@ -323,6 +323,8 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		// Later and Crossed are as in chatPostBody.
 		Later   bool   `json:"later,omitempty"`
 		Crossed string `json:"crossed,omitempty"`
+		// Seen is ReadUpTo there.
+		Seen int64 `json:"seen,omitempty"`
 	}
 	files, ok := readMessageRequest(w, r, &body)
 	if !ok {
@@ -343,10 +345,15 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 			"message #%d came with an imported group, from %s: nobody here can get an answer", id, orig.FromConv))
 		return
 	}
-	if theChat.Posts.AnswerThere(w, r, myID, orig, body.Body, body.Later, files) {
+	answer := chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Crossed: body.Crossed, Seen: body.Seen, Later: body.Later, Files: files}
+	if theChat.Posts.AnswerThere(w, r, myID, orig, answer) {
 		return
 	}
-	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, chatseam.Answer{Body: body.Body, Title: strings.TrimSpace(body.Subject), Crossed: body.Crossed, Files: files}) {
+	if wake, err := theChat.Notices.Of(orig); (orig.FromConv == "" || err == nil && wake != nil) && theChat.Posts.Answer(w, r, myID, orig.ID, answer) {
+		return
+	}
+	if body.Seen != 0 {
+		writeError(w, http.StatusBadRequest, "invalid_arg", fmt.Sprintf("message #%d is no post in the chat: --seen is only for an answer in a thread", id))
 		return
 	}
 	subject := body.Subject
@@ -497,6 +504,11 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "auth", "message is not addressed to you")
 		return
 	}
+	// Before the message counts as read, and its posts with it.
+	seen := int64(0)
+	if wake, err := theChat.Notices.Of(m); err == nil && wake != nil {
+		seen = wake.Seen()
+	}
 	var textThere *core.ChatThereText
 	waits := false
 	if !isOperator {
@@ -546,6 +558,10 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		"body":       m.Body,
 		"created_at": m.CreatedAt.Format(time.RFC3339),
 	}
+	if there != nil {
+		seen = there.Seen()
+	}
+	replyCmd := fmt.Sprintf("tclaude agent reply %d%s \"<your reply body>\"", m.ID, agentwire.ChatSeenFlag(seen))
 	operatorAuthored := db.IsOperatorAgentMessage(m.ID)
 	replyable := !operatorAuthored && m.FromConv != "" && !db.ImportedSender(m.FromConv)
 	remoteLabel, remoteAddr := remoteSenderLabel(m.ID)
@@ -556,24 +572,24 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		replyable = strings.Contains(remoteAddr, "@")
 		if replyable {
 			resp["reply_to"] = remoteAddr
-			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+			resp["reply_cmd"] = replyCmd
 		}
 	}
 	if there != nil {
 		replyable = true
 		resp["remote"], resp["reply_to"] = true, there.ThreadThere()
-		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+		resp["reply_cmd"] = replyCmd
 	}
 	if operatorAuthored && core.ChatAnswerable(m.ID) {
 		replyable = true
 		resp["reply_to"] = "dm:" + db.ChatOperator
-		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+		resp["reply_cmd"] = replyCmd
 	}
 	if remoteLabel != "" && remoteAddr == "" {
 		if post, err := db.ChatPostOfMessage(m.ID); err == nil && post != nil && chatEnabled() {
 			replyable = true
 			resp["reply_to"] = post.ID
-			resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+			resp["reply_cmd"] = replyCmd
 		}
 	}
 	if !theChat.Notices.CanAnswer(m, there) {
@@ -597,7 +613,7 @@ func handleMessageByID(w http.ResponseWriter, r *http.Request) {
 		// replyable=false above. Senderless system mail is likewise not
 		// replyable. Agent-authored mail keeps the existing reply affordances.
 		resp["reply_to"] = m.FromConv
-		resp["reply_cmd"] = fmt.Sprintf("tclaude agent reply %d \"<your reply body>\"", m.ID)
+		resp["reply_cmd"] = replyCmd
 	}
 	if attachments, err := db.ListAgentMessageAttachments(m.ID); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", err.Error())

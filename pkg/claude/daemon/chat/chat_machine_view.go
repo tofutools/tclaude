@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"errors"
 	"regexp"
 	"slices"
 	"strings"
@@ -256,6 +257,20 @@ func (v *chatMachineView) posts(in []chatPostJSON) ([]chatPostJSON, bool) {
 		out = append(out, post)
 	}
 	return out, true
+}
+
+// held is err, with the posts for which the machine held an answer as they are shown here.
+func (v *chatMachineView) held(err error) error {
+	var ref *chatRefError
+	if !errors.As(err, &ref) || ref.crossed == nil {
+		return err
+	}
+	posts, ok := v.posts(ref.crossed.Posts)
+	if !ok || len(posts) == 0 || !db.IsChatPostID(ref.crossed.Thread) {
+		return v.invalid()
+	}
+	out := &chatCrossedJSON{Count: max(ref.crossed.Count, len(posts)), Posts: posts, Thread: v.at(ref.crossed.Thread)}
+	return out.held(out.Thread)
 }
 
 func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {

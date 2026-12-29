@@ -1,6 +1,7 @@
 package agentwire
 
 import (
+	"fmt"
 	"strings"
 	"time"
 	"unicode"
@@ -27,4 +28,13 @@ func ChatTime(s string) string {
 		return s
 	}
 	return at.Local().Format("2006-01-02 15:04")
+}
+
+// ChatSeenFlag goes into a printed command for an answer: the number of the newest post of the
+// thread that whoever reads the command has seen then, or nothing with 0.
+func ChatSeenFlag(seq int64) string {
+	if seq <= 0 {
+		return ""
+	}
+	return fmt.Sprintf(" --seen %d", seq)
 }

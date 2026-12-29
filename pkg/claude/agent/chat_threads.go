@@ -360,7 +360,14 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "\nYou have not been in this thread of %d posts. The last 10: tclaude agent chat thread %s -n 10\n", out.Whole, out.First.ID)
 	}
 	if !out.Channel.ReadOnly {
-		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s \"text\"\n", chatArg(out.Channel.Address), chatArg(out.First.ID))
+		seen := (&chatCrossed{Posts: append([]chatPost{out.First}, out.Replies...)}).seq()
+		if len(out.Replies) == 0 && out.Whole == 0 && !out.Newer && (p.Unread || p.After != nil) {
+			seen = max(seen, out.LastSeq) // nothing is after what they have read
+		}
+		if out.Channel.Kind == "direct" {
+			seen = 0 // no answer is held there
+		}
+		fmt.Fprintf(stdout, "\nAnswer: tclaude agent message %s --thread %s%s \"text\"\n", chatArg(out.Channel.Address), chatArg(out.First.ID), agentwire.ChatSeenFlag(seen))
 	}
 	chatPosted{URL: out.URL}.printLink(stdout)
 	p.printPlace(stdout, "thread "+chatArg(out.First.ID), "Answers", out.Replies, out.chatPlace)

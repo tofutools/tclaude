@@ -178,6 +178,9 @@ type chatPostBody struct {
 	// Crossed is what to do when others have written in the thread since the sender last read
 	// it: "hold" the post once, or send it and "show" theirs.
 	Crossed string `json:"crossed"`
+	// ReadUpTo is the number of the newest post in the thread that the sender has read: the post
+	// is held for any that others wrote after it.
+	ReadUpTo int64 `json:"seen"`
 
 	// title is the subject of a reply that was sent as a message.
 	title string
@@ -309,7 +312,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		return sent, false
 	}
 	crossed, err := body.crossing(by, c, root)
-	if err != nil {
+	if err != nil && !retry {
 		writeChatError(w, err)
 		return sent, false
 	}
@@ -533,7 +536,9 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 		chatPushes.add(sent.post)
 	}
 	if sent.created && crossed != nil {
-		chatCrossings.set(by.ID, cmp.Or(root, c.ID), crossed, false)
+		if by.Here() {
+			chatCrossings.set(by.ID, cmp.Or(root, c.ID), crossed, false)
+		}
 		// The post is out: an error here must not have it sent again.
 		if sent.crossed, err = chatCrossedView(by, c, root, crossed); err != nil {
 			slog.Warn("chat: what crossed with a post is not shown", "post", sent.post.ID, "error", err)
