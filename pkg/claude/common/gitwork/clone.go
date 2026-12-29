@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
@@ -18,10 +19,8 @@ import (
 func Clone(ctx context.Context, address, path string) (done Updated, err error) {
 	if plain() {
 		said, err := runPlain(ctx, filepath.Dir(path), append(Worktree{}.plainEnv(), fromEnv(logins...)...), "clone", "--quiet", "--", address, path)
-		if err != nil { // git takes back what it made, but for a repository without its files
-			_, statErr := os.Lstat(filepath.Join(path, ".git"))
-			done.Begun = statErr == nil
-			return done, plainError("clone", err, said, "error: ")
+		if err != nil {
+			return clonedPlain(ctx, path, plainError("clone", err, said, "error: "))
 		}
 		done.Begun = true
 		return done, nil
@@ -86,4 +85,22 @@ func Clone(ctx context.Context, address, path string) (done Updated, err error) 
 	done.Add(fetched)
 	done.Begun = true
 	return done, err
+}
+
+// clonedPlain is what a git clone that failed has left. Git takes back what it
+// made, but not when it was stopped, nor a repository that lacks only files.
+func clonedPlain(ctx context.Context, path string, failed error) (done Updated, err error) {
+	if ctx.Err() != nil {
+		failed = ctx.Err()
+	}
+	if _, err := os.Lstat(filepath.Join(path, ".git")); err != nil {
+		return done, failed
+	}
+	short, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+	if _, err := repogit.Resolve(short, path, "HEAD"); err != nil {
+		return done, fmt.Errorf("%w; a part of it is left in %s, which has to go before another try", failed, path)
+	}
+	done.Begun = true
+	return done, failed
 }

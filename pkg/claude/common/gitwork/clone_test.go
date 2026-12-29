@@ -2,6 +2,7 @@ package gitwork
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -91,4 +92,13 @@ func TestClone_programs(t *testing.T) {
 	require.Error(t, err)
 	assert.False(t, done.Begun)
 	assert.NoDirExists(t, filepath.Join(w.root, "new"))
+
+	// One that was stopped is no repository to go on with.
+	stopped, stop := context.WithCancel(ctx)
+	stop()
+	w.git("init", "-q", filepath.Join(w.root, "part"))
+	done, err = clonedPlain(stopped, filepath.Join(w.root, "part"), errors.New("killed"))
+	require.ErrorIs(t, err, context.Canceled)
+	assert.ErrorContains(t, err, "a part of it is left")
+	assert.False(t, done.Begun)
 }

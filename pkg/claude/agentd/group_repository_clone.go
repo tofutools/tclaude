@@ -123,12 +123,12 @@ func cloneGroupRepository(plan *preparedGroupRepositoryClone) error {
 	case err == nil:
 		return nil
 	case !done.Begun && errors.Is(ctx.Err(), context.DeadlineExceeded):
-		err = fmt.Errorf("git clone timed out after %s", groupRepositoryCloneTimeout)
+		err = fmt.Errorf("git clone timed out after %s: %w", groupRepositoryCloneTimeout, err)
 	default:
 		err = fmt.Errorf("git clone failed: %w", err)
 	}
 	if done.Begun {
-		return fmt.Errorf("%w. The repository is in %s, but not all of its files; put that right there, and use it as an existing directory", err, plan.Destination)
+		return fmt.Errorf("%w. The repository is in %s, but not everything was done there; look at it, and use it as an existing directory", err, plan.Destination)
 	}
 	return err
 }
