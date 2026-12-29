@@ -8,6 +8,7 @@ Prints `key=value` lines for $GITHUB_OUTPUT (and the reasons to stderr):
 
   mode            docs | ui | code | full
   run_<job>       true | false, one per gated ci.yml job (see JOBS)
+  run_<smoke>     true | false, one per step of the cli-smokes job (HARNESS_SMOKES)
   test_matrix     JSON {"include": [{"os": ..., "shard": ...}, ...]}
   macos_runner    JSON runs-on value of the macOS jobs (a label or a list)
   expected        JSON {job: true|false}; ci-complete checks every gated job
@@ -100,8 +101,8 @@ SANDBOX_NAME = re.compile(
     r"sandbox|proxy|seatbelt|netns|bwrap|bubblewrap|passt|egress|firewall"
     r"|network|opencode", re.IGNORECASE)
 
-# Harness CLI smokes: job -> the Go package whose tests are the smoke. The
-# smoke is needed exactly when scripts/ci/affected says the change reaches
+# Harness CLI smokes, the steps of the cli-smokes job: step -> the Go package
+# whose tests are the smoke. The smoke is needed exactly when scripts/ci/affected says the change reaches
 # that package's test closure.
 HARNESS_SMOKES = {
     "copilot-smoke": "./pkg/claude/harness/copilotfixture",
@@ -131,11 +132,12 @@ MACOS_LABEL = "ci:macos"
 MACOS_TRAILER = "CI-macOS"
 
 # Every ci.yml job ci-complete must account for, besides the always-on ones
-# (changes, docs, learn-commands). `test` is one entry: its matrix shrinks
+# (changes, docs). `test` is one entry: its matrix shrinks
 # instead of being skipped.
 JOBS = ("lint", "sandbox-v2-smoke", "sandbox-v2-seatbelt-smoke", "test",
-        "copilot-smoke", "gemini-smoke", "pi-smoke", "filtered-proxy-smoke",
-        "proxy-posture-e2e")
+        "cli-smokes", "filtered-proxy-smoke", "proxy-posture-e2e")
+# What a change is judged on: those jobs, and the steps of cli-smokes.
+VERDICTS = JOBS + tuple(HARNESS_SMOKES)
 
 
 def is_doc(path):
@@ -235,10 +237,10 @@ def classify_paths(paths, affected):
     if all(is_doc(p) for p in paths):
         # The skipped test job still parses its matrix expression; give it a
         # well-formed one that is never run.
-        return "docs", {j: False for j in JOBS}, [{"os": LINUX, "shard": "none"}], [
+        return "docs", {j: False for j in VERDICTS}, [{"os": LINUX, "shard": "none"}], [
             "every path is documentation"]
     if all(is_doc(p) or is_ui(p) or is_ui_go_test(p) for p in paths):
-        run = {j: False for j in JOBS}
+        run = {j: False for j in VERDICTS}
         run["test"] = True
         go_tests = [p for p in paths if is_ui_go_test(p)]
         run["lint"] = bool(go_tests)
@@ -257,13 +259,14 @@ def classify_paths(paths, affected):
     for job, pkg in HARNESS_SMOKES.items():
         run[job] = affected(pkg)
         reasons.append(f"{job}: change {'reaches' if run[job] else 'does not reach'} {pkg}")
+    run["cli-smokes"] = any(run[job] for job in HARNESS_SMOKES)
 
     matrix = [{"os": LINUX, "shard": s} for s in LINUX_SHARDS]
     return "code", run, matrix, reasons
 
 
 def full(reason):
-    run = {j: True for j in JOBS}
+    run = {j: True for j in VERDICTS}
     matrix = [{"os": LINUX, "shard": s} for s in LINUX_SHARDS]
     return "full", run, matrix, [reason]
 
@@ -343,11 +346,11 @@ def main(argv):
     for reason in reasons:
         print(f"classify-changes: {reason}", file=sys.stderr)
     print(f"mode={mode}")
-    for job in JOBS:
+    for job in VERDICTS:
         print(f"run_{job.replace('-', '_')}={'true' if run[job] else 'false'}")
     print("test_matrix=" + json.dumps({"include": matrix}, separators=(",", ":")))
     print("macos_runner=" + json.dumps(macos_runner(self_hosted), separators=(",", ":")))
-    print("expected=" + json.dumps(run, separators=(",", ":"), sort_keys=True))
+    print("expected=" + json.dumps({j: run[j] for j in JOBS}, separators=(",", ":"), sort_keys=True))
 
 
 if __name__ == "__main__":

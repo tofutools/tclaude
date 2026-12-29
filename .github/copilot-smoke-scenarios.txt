@@ -8,7 +8,7 @@
 # proves nothing.
 #
 # This file is BOTH the `-run` filter and the anti-skip gate in the
-# copilot-smoke job, so the two cannot drift: a scenario that is renamed
+# Copilot step of ci.yml's cli-smokes job, so the two cannot drift: a scenario that is renamed
 # without being renamed here stops matching the filter, does not run, and then
 # fails the gate. Adding a scenario means adding a line; moving one to the lab
 # means deleting a line and switching its requireSmoke* call to requireLab*.

@@ -62,14 +62,14 @@ Before any of that, the `Changes` job decides which whole jobs run at all
 (`scripts/ci/classify-changes.py`, unit-tested by `test_classify_changes.py`),
 so a job the change cannot need never claims a runner:
 
-- **docs**: only docs changed — only the mkdocs and Learn-commands checks run.
+- **docs**: only docs changed — only the job with the mkdocs and Learn-commands checks runs.
 - **ui**: only dashboard/jstest assets, agentd's `dashboard_*_test.go` and
   docs changed — the Linux agentd, flowtest, rest and both jstest shards run (plus lint when
   a Go test changed); every smoke is skipped.
 - **code**: everything else runs every test shard. Sandbox, proxy, session
   and harness-launch code also runs the filtered-proxy and proxy-posture
-  smokes. The Copilot, Gemini and pi smokes run when `scripts/ci/affected`
-  says the change reaches their fixture package. Lint also type-checks, in a
+  smokes. The Copilot, Gemini and pi smokes, steps of one job, each run when
+  `scripts/ci/affected` says the change reaches their fixture package. Lint also type-checks, in a
   parallel job, every package and its tests as `GOOS=darwin`
   (`scripts/ci/darwin-vet.sh`), so a darwin compile break fails on Linux.
 - **full**: `.github/`, `scripts/ci/`, `scripts/test.sh`, `go.mod`, `go.sum`,
@@ -327,6 +327,13 @@ only by hand and use the same runner, but they change the machine:
   shards plus the Seatbelt smoke), and so does each merge. Jobs queue
   rather than fail on self-hosted runners, but a small pool still makes PRs
   wait, so size it for the PRs you expect at once.
+
+**A pull request may start only so many jobs.** GitHub runs about 20 of ours at a
+time, so each further job makes other PRs and the release wait for a runner.
+`maxPRJobs` in `pkg/treeguards/ci_jobs_guard_test.go` is the limit, and the test
+there fails above it. Instead of a new job, add a step to an existing one or make
+a slow test faster; if it has to be a job, join two others or drop one. When you
+take jobs away, lower the limit with them.
 
 A test that reads a file outside its own package directory without importing
 that package is invisible to the graph. Keep such reads inside the package, or
