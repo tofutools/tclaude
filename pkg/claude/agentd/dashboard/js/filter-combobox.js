@@ -175,6 +175,7 @@ export function FilterCombobox({
   const resetHighlight = () => setHighlightKey(null);
   const inputRef = useRef(null);
   const highlightedRef = useRef(null);
+  const listRef = useRef(null);
   const listID = useMemo(() => id || `filter-combobox-${++nextComboboxID}`, [id]);
   const chosen = new Set(multi ? (value || []) : (value ? [value] : []));
   const matches = useMemo(() => filterComboItems(items, query), [items, query]);
@@ -189,6 +190,8 @@ export function FilterCombobox({
   // that has it again does not bring the highlight back unasked.
   useEffect(() => { if (highlightKey && bounded < 0) setHighlightKey(''); }, [highlightKey, bounded]);
   const highlightAt = (index) => setHighlightKey(visible[index]?.key ?? '');
+  // Over a form near the bottom of a dialog, the list would be cut off at its edge.
+  useEffect(() => { if (open && overlay) listRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [open, overlay, visible.length]);
   useEffect(() => { highlightedRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [bounded, open]);
   useEffect(() => { if (autoFocus) inputRef.current?.focus?.(); }, []);
 
@@ -300,7 +303,7 @@ export function FilterCombobox({
         setQuery(typed); resetHighlight(); setOpen(true);
       }}
       onKeyDown=${onKeyDown} />
-    ${open && html`<div class="add-member-list filter-combobox-list" id=${listID} role="listbox" aria-busy=${busy ? 'true' : 'false'}
+    ${open && html`<div ref=${listRef} class="add-member-list filter-combobox-list" id=${listID} role="listbox" aria-busy=${busy ? 'true' : 'false'}
       aria-multiselectable=${multi ? 'true' : 'false'}
       onMouseDown=${(event) => event.preventDefault()}>
       ${summarize ? html`<div class="filter-combobox-tip">Type to search ${items.length} by name, id or group.</div>

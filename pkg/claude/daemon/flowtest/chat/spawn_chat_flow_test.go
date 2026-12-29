@@ -346,7 +346,7 @@ func TestChatPlaces_FindsThreads(t *testing.T) {
 	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": named, "name": "Release the shed"}).Code)
 	hush := thread(flowtest.ChatAnn, "ch:alpha/hush", "A hushed shed")
 	done := thread(flowtest.ChatAnn, "ch:alpha/main", "A finished shed")
-	require.Equal(t, http.StatusOK, h.Call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": done, "state": "done"}).Code)
+	require.Equal(t, http.StatusOK, h.Call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": done, "done": true}).Code)
 	h.MustPost(flowtest.ChatAnn, "ch:alpha/main", "A shed that nobody answered")
 
 	find := func(conv, q string) (ids, titles []string, more bool) {

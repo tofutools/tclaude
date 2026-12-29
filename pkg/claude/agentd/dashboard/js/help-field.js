@@ -1,5 +1,5 @@
 import { h, Fragment } from 'preact';
-import { useRef } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { useDismissablePopover } from './hover-popover.js';
 import { Select } from './ui-components.js';
@@ -45,6 +45,8 @@ export function HelpDisclosure({
   const triggerRef = useRef(null);
   const descriptionRef = useRef(null);
   useDismissablePopover([triggerRef, descriptionRef], open, () => setOpen(''), { escape: false });
+  /* A dialog that scrolls cuts off what opens past its edge. */
+  useEffect(() => { if (open) descriptionRef.current?.scrollIntoView?.({ block: 'nearest' }); }, [open]);
   if (!help && !content) return null;
   /* Focus alone is passive form traversal, not a request to cover the dialog
      with help. Once explicitly opened, however, the trigger and description
