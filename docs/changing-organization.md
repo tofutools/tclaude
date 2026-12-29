@@ -58,6 +58,7 @@ By hand, with the spawn button in the group and **make owner** in `ada`'s **⚙*
 tclaude agent spawn webshop --name ben --role developer
 tclaude agent spawn webshop --name cleo --role reviewer --harness codex
 tclaude agent groups grant-owner webshop ada
+tclaude agent groups update-member webshop ada --role lead
 ```
 
 You can still open any agent's terminal and work with it directly.
@@ -86,6 +87,7 @@ By hand:
 ```bash
 tclaude agent groups create search
 tclaude agent groups nest search --under webshop
+tclaude agent groups set-default-dir search ~/git/webshop
 tclaude agent clone --target ada
 tclaude agent rename --target ada-c-1 dora
 tclaude agent groups move webshop dora search
@@ -95,9 +97,10 @@ tclaude agent groups link add webshop search
 ```
 
 There's no single button that splits a team: whoever does it, you or the Steward, makes
-the new group and moves the agents one by one. And a subgroup takes over nothing from
-the group around it, neither its context, its rights nor its members. It keeps the
-picture in order. What `search` should know stands in its own settings.
+the new group and moves the agents one by one. And a subgroup is a group of its own:
+it doesn't share the members or rights of the group around it, and what you change there
+later doesn't reach it. The dashboard's dialog fills in the outer group's folder and
+context as a start; with the commands you begin empty.
 
 An agent that moves keeps its conversation, its role and the rights that are its
 own. The rights that come from a group change with the group. The new group's sandbox
@@ -121,7 +124,8 @@ tclaude agent task-force deploy sale-team --group summer-sale \
 tclaude agent groups nest summer-sale --under webshop
 ```
 
-tclaude brings three templates to begin with: `tclaude agent templates starters ls`.
+tclaude brings three templates to begin with: `tclaude agent templates starters ls` shows
+them, and `starters install` adds one to yours.
 If a team already exists and only needs more people for a time, `tclaude agent templates
 reinforce` puts a template's agents into it.
 
@@ -146,7 +150,9 @@ tclaude agent groups add mobile-app cleo --role reviewer
 The template holds the team's shape: its roles, owners, rights and context. It makes an
 agent for each one in the webshop, and you retire those that the app doesn't need. The
 new ones, such as `mobile-app-ada`, know nothing of what the first have learned. If you
-want the knowledge too, clone the whole group instead: **⧉ clone…** in the same menu.
+want the knowledge too, clone the whole group instead: **⧉ clone…** in the same menu, with
+**Clone member agents too** ticked. The clones start in the folder of the agent they come
+from.
 
 ## Smaller again
 
@@ -170,10 +176,11 @@ tclaude agent stop mobile-app-ben
 ```
 
 - **Stand down** retires all of the task force. In the dashboard: **⏻ stand down** on its
-  card.
+  card. The agents' worktrees stay; [clean them up](worktrees.md#dashboard-cleanup-sweep)
+  when you like.
 - **Retire** ends an agent's work, and its conversation is kept. In the dashboard: the
-  bin on its row. The worktree that was made for it goes too; if something in there
-  isn't committed, tclaude stops and tells you.
+  bin on its row. When you retire a single agent, the worktree that was made for it goes
+  too; if something in there isn't committed, tclaude stops and tells you.
 - **Stop** switches an agent off, and it stays in its team. In the dashboard: the dot on
   its row.
 
@@ -184,7 +191,7 @@ In autumn the app goes on, and the checkout needs `ben` again, who built it.
 > **You, to the Steward:** Wake the app's team. And bring ben back to the webshop.
 
 By hand, the green button on the group's **Agents** line wakes a whole team, and you drag
-`ben` from **Retired** to `webshop`. Or:
+`ben` from **Retired** to `webshop` and click his dot to wake him. Or:
 
 ```bash
 tclaude agent groups resume mobile-app
@@ -204,8 +211,9 @@ An agent changes your organization only as far as you let it:
   the rights it needs and for how long, and **Approve** or **Deny**.
   [What the Steward may do](companion.md#what-the-steward-may-do) is yours to set.
 - **An agent that owns a group** starts and retires agents in that group without asking,
-  within [limits](spawning-and-lifecycle.md#the-seven-spawn-guardrails). For anything
-  beyond, such as a new group, it asks you, or you give it the right once and for all.
+  within [limits](spawning-and-lifecycle.md#the-seven-spawn-guardrails). An agent that is
+  also in another team, as `cleo` is, it can retire only if it owns that one too. For
+  anything beyond, such as a new group, it asks you, or you give it the right once and for all.
 - **Any other agent** has only the rights that you, or its group, gave it.
 
 Or show it instead of saying it: the Steward can draw your teams as a map on a
