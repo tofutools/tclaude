@@ -867,6 +867,7 @@ func TestSeanceRun_HoldsItsWorktreeAgainstConcurrentRetirement(t *testing.T) {
 	// retires. It is offline, so nothing but the séance claim stands in the way.
 	f.HaveConvWithTitle(otherConv, "other-at-same-root")
 	f.HaveAliveSession(otherConv, "spwn-other", "tmux-other", shared)
+	madeFor(t, otherConv, shared, "seance-held")
 	f.HaveEnrolledAgent(otherConv)
 	f.MarkOffline("tmux-other")
 

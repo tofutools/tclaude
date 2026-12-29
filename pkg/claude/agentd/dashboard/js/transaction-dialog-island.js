@@ -1443,7 +1443,7 @@ function OtherWorktrees({ id, worktrees, ticked, disabled, locked = '', onTick }
           <span class="wt-note">${one.shared ? html`<${Words} plain="Another agent works there." wizard="Another hero works there." />` : 'It can’t be removed.'}</span></span></div>`;
     }
     return html`<label key=${one.id} class=${`delete-agent-wt wt-other${disabled || locked ? ' disabled' : ''}`} id=${`${id}-other-${at}`}>
-      <input type="checkbox" checked=${ticked.includes(one.id)} disabled=${disabled || !!locked} onChange=${(event) => onTick(one.id, event.currentTarget.checked)} />
+      <input type="checkbox" name="other_worktree" checked=${ticked.includes(one.id)} disabled=${disabled || !!locked} onChange=${(event) => onTick(one.id, event.currentTarget.checked)} />
       <span>Also delete the worktree that it ${where}
         <span class="wt-note">${worktreePath(one)}</span>
         <span class="wt-note"><${Words} plain="Not created for this agent. Its branch stays; files that git ignores go too." wizard="Not created for this hero. Its branch stays; files that git ignores go too." />${locked && ` ${locked}`}</span>

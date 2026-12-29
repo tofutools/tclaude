@@ -488,6 +488,7 @@ func TestRetireAgent_WorktreePrecondition(t *testing.T) {
 			f.HaveAliveSession(conv, "spwn-rwpi", "tmux-rwpi", cwd)
 			f.MarkOffline("tmux-rwpi")
 			f.HaveEnrolledAgent(conv)
+			madeFor(t, conv, cwd, "feature-a")
 
 			// The checkout moves between the handler's own resolve and the
 			// removal boundary: the first inspection is the request-time view,

@@ -377,7 +377,7 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 	// The ids of the other worktrees that the operator ticked; see otherAgentWorktrees.
 	otherIDs := query["other_worktree"]
 	if len(otherIDs) > 0 && caller != "" {
-		writeError(w, http.StatusForbidden, "forbidden", "only the operator can have a worktree removed that wasn't created for the agent")
+		writeError(w, http.StatusForbidden, "operator_only", "only the operator can have a worktree removed that wasn't created for the agent")
 		return
 	}
 

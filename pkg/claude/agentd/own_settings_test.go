@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -263,7 +264,7 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	require.Len(t, chosen, 1)
 	assert.True(t, chosen[0].Unsaved)
 	require.NoError(t, db.UpsertAgentWorkdir("sandboxed", linked, linked, "linked")) // else it's in use
-	assert.Contains(t, applyOneWorktreeCleanup(clean), "removal failed")
+	assert.Contains(t, applyOneWorktreeCleanup(clean), "has unsaved changes")
 	assert.FileExists(t, unsaved)
 	assert.Equal(t, "worktree removed", applyOneWorktreeCleanup(chosen[0]))
 	assert.NoDirExists(t, other)
@@ -330,6 +331,12 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	assert.False(t, ok)
 	_, ok = is.asShown(nil)
 	assert.True(t, ok, "who doesn't say it asks for the removal as it is")
+
+	// Picking up an AWB issue has it made in the daemon itself.
+	var picked agentwire.WorktreePrepareResponse
+	require.NoError(t, internalHumanJSON(handleWorktreePrepare, worktreePreparePath, agentwire.WorktreePrepareRequest{Repo: w.agent, Branch: "issue", Base: "linked"}, &picked))
+	bindWorktreeMade(agent("worker", "", picked.Path), "", picked.Path, picked.Path)
+	assert.Equal(t, picked.Path, inspectAgentWorktree("worker").Path)
 
 	// One for a whole group is made for none of them.
 	shared := add("shared")

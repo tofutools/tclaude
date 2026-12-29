@@ -412,16 +412,22 @@ func madeForWhoStartedThere(t *testing.T, root, branch string) {
 		if sess.Cwd != root && !strings.HasPrefix(sess.Cwd, root+"/") {
 			continue
 		}
-		agentID, err := db.AgentIDForConv(sess.ConvID)
-		require.NoError(t, err)
-		if agentID == "" {
-			agentID, err = db.AllocateAgent(sess.ConvID, "test")
-			require.NoError(t, err)
-		}
-		require.NoError(t, db.RecordWorktreeMade(db.WorktreeMade{Path: root, Repo: filepath.Join(filepath.Dir(root), "repo"),
-			Branch: branch, Inode: worktree.IdentityOf(root).Inode(), AgentID: agentID, MadeAt: time.Now()}))
+		madeFor(t, sess.ConvID, root, branch)
 		return
 	}
+}
+
+// madeFor records that the daemon made the worktree for the agent of conv.
+func madeFor(t *testing.T, conv, root, branch string) {
+	t.Helper()
+	agentID, err := db.AgentIDForConv(conv)
+	require.NoError(t, err)
+	if agentID == "" {
+		agentID, err = db.AllocateAgent(conv, "test")
+		require.NoError(t, err)
+	}
+	require.NoError(t, db.RecordWorktreeMade(db.WorktreeMade{Path: root, Repo: filepath.Join(filepath.Dir(root), "repo"),
+		Branch: branch, Inode: worktree.IdentityOf(root).Inode(), AgentID: agentID, MadeAt: time.Now()}))
 }
 
 func ranWithoutSandbox(t *testing.T, conv string) {
@@ -641,6 +647,7 @@ func TestCleanup_Agents_RechecksOwnershipBeforeWorktreeRemoval(t *testing.T) {
 	f.HaveConvWithTitle(leaving, "leaving-before-race")
 	f.HaveAliveSession(leaving, "spwn-wrcl", "tmux-wrcl", shared)
 	f.HaveEnrolledAgent(leaving)
+	madeFor(t, leaving, shared, "recheck-ownership")
 	f.MarkOffline("tmux-wrcl")
 
 	var launchOnce sync.Once

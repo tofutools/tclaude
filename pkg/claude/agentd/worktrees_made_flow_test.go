@@ -121,7 +121,11 @@ func TestWorktreesWithAnAgent(t *testing.T) {
 	rec = testharness.Serve(mux, testharness.JSONRequest(t, http.MethodPost, "/api/worktrees", map[string]any{"repo": repo, "branch": "clone"}))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	cloned := filepath.Join(parent, "repo-clone")
-	rec = testharness.Serve(mux, testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+asks+"/clone", map[string]any{"no_copy_conv": true, "cwd": cloned}))
+	const source = "source-1111-2222-3333-4444"
+	f.HaveConvWithTitle(source, "source")
+	f.HaveAliveSession(source, "spwn-source", "tmux-source", repo)
+	f.HaveMember("alpha", source)
+	rec = testharness.Serve(mux, testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+source+"/clone", map[string]any{"no_copy_conv": true, "cwd": cloned}))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	var clone struct {
 		NewConv string `json:"new_conv"`

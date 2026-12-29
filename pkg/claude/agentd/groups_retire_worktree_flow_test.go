@@ -189,9 +189,8 @@ func TestDashboardGroupRetire_DeleteWorktreeKeepsMainAndShared(t *testing.T) {
 	assert.Equal(t, "removed", linkedWt, "the own-linked worktree is removed; members=%+v", resp.Members)
 	assert.True(t, fw.wasRemoved(cwdLinked), "the linked worktree must be removed")
 
-	_, mainDetail, mainWt, _ := resp.member(onMain)
-	assert.Equal(t, "kept", mainWt, "the main repo is never removed; members=%+v", resp.Members)
-	assert.Contains(t, mainDetail, "main repo")
+	_, _, mainWt, _ := resp.member(onMain)
+	assert.Equal(t, "none", mainWt, "the main repo is never removed; members=%+v", resp.Members)
 	assert.False(t, fw.wasRemoved(cwdMain), "the main repo must never be removed")
 
 	_, sharedDetail, sharedWt, _ := resp.member(sharer)
@@ -245,7 +244,7 @@ func TestDashboardGroupRetire_DeleteWorktreeBothShareKept(t *testing.T) {
 		require.True(t, hasWt, "%s must carry a worktree outcome", c)
 		assert.Equal(t, "kept", wtAction,
 			"a worktree two co-retired members share is conservatively kept; %s detail=%s", c, detail)
-		assert.Contains(t, detail, "shared")
+		assert.Contains(t, detail, "worktree kept")
 	}
 	assert.False(t, fw.wasRemoved(shared),
 		"the co-shared worktree must never be removed while a sibling pane may still be draining")
