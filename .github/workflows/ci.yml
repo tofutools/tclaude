@@ -42,6 +42,7 @@ jobs:
       run_sandbox_v2_smoke: ${{ steps.diff.outputs.run_sandbox_v2_smoke }}
       run_sandbox_v2_seatbelt_smoke: ${{ steps.diff.outputs.run_sandbox_v2_seatbelt_smoke }}
       run_test: ${{ steps.diff.outputs.run_test }}
+      run_cli_smokes: ${{ steps.diff.outputs.run_cli_smokes }}
       run_copilot_smoke: ${{ steps.diff.outputs.run_copilot_smoke }}
       run_gemini_smoke: ${{ steps.diff.outputs.run_gemini_smoke }}
       run_pi_smoke: ${{ steps.diff.outputs.run_pi_smoke }}
@@ -103,8 +104,10 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  # Two small checks in one job: each job takes one of the few runners that
+  # GitHub gives us at a time. The second runs even when the first has failed.
   docs:
-    name: mkdocs --strict
+    name: Docs and Learn commands
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -113,22 +116,16 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.x'
-      - name: Install mkdocs-material
-        run: pip install mkdocs-material
-      - name: Build docs (strict)
-        run: mkdocs build --strict
-
-  learn-commands:
-    name: Learn commands
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        timeout-minutes: 5
+      - name: Build docs (mkdocs --strict)
+        run: |
+          pip install mkdocs-material
+          mkdocs build --strict
       - uses: actions/setup-go@v7
+        if: ${{ !cancelled() }}
         with:
           go-version-file: go.mod
       - name: Validate Learn commands and flags
+        if: ${{ !cancelled() }}
         run: go test ./pkg/claude -run '^TestLearnDocsCommandsResolve$' -count=1
 
   # golangci-lint is platform-independent, so run it once on a single runner
@@ -251,10 +248,14 @@ jobs:
   # documents as not requiring GitHub authentication, and the runner scrubs
   # every token variable from the child environment so a regression back into
   # an auth dependency fails here instead of passing on a logged-in machine.
-  copilot-smoke:
+  # The harness CLIs' smokes, one after the other in one job: each job takes one
+  # of the few runners that GitHub gives us at a time. A smoke runs when the
+  # change reaches its fixture package, and also when one before it has failed.
+  # The failed step names the smoke.
+  cli-smokes:
     needs: changes
-    if: needs.changes.outputs.run_copilot_smoke == 'true'
-    name: Copilot CLI smoke
+    if: needs.changes.outputs.run_cli_smokes == 'true'
+    name: Harness CLI smokes (Copilot, Gemini, pi)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -262,7 +263,7 @@ jobs:
         uses: actions/checkout@v7
         timeout-minutes: 5
         with:
-          # This job runs `npm install --global` and then a third-party CLI.
+          # This job runs `npm install --global` and then third-party CLIs.
           # Neither has any business seeing a persisted git credential, and the
           # job only needs the source tree.
           persist-credentials: false
@@ -272,7 +273,8 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Set up Node for the Copilot CLI
+      - name: Set up Node for the CLIs
+        id: node
         uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -284,12 +286,7 @@ jobs:
       # below assert BEHAVIOUR, not a recorded version, so they do not care
       # which release this is — which is what lets the pin live in one place
       # instead of being welded into the Go package.
-      - name: Install the Copilot CLI
-        shell: bash
-        run: |
-          npm install --global @github/copilot@1.0.77
-          copilot --version
-
+      #
       # No bubblewrap provisioning: none of the scenarios below exercise
       # Copilot's own OS sandbox. That is the lab's subject, and the lab
       # workflow provisions the backend for it.
@@ -305,12 +302,24 @@ jobs:
       # the absolute deadlines are outer bounds set well above any observed
       # run. Contention stretches a scenario; it does not change what the
       # scenario concludes.
+      #
+      # A skipped test still exits 0. The gate is an env var, so a typo or a
+      # rename would turn this job into a silent no-op that reports success
+      # forever — assert that the real scenarios actually ran. The list is a
+      # committed file rather than an inline array so that the -run filter
+      # above and this gate cannot disagree; a scenario is added or removed in
+      # exactly one place.
       - name: Copilot regression smoke
+        id: copilot
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && needs.changes.outputs.run_copilot_smoke == 'true' }}
         shell: bash
         env:
           TCLAUDE_COPILOT_FIXTURE_SMOKE: "1"
         run: |
           set -o pipefail
+          npm install --global @github/copilot@1.0.77
+          copilot --version
+
           scenarios="$(grep -vE '^[[:space:]]*(#|$)' .github/copilot-smoke-scenarios.txt)"
           # An empty list would make `-run '^()$'` match nothing while the go
           # test invocation still exits 0, and the gate below would then have
@@ -324,15 +333,6 @@ jobs:
             -v -count=1 -parallel 8 -timeout 1200s 2>&1 \
             | tee "$RUNNER_TEMP/copilot-smoke.log"
 
-      # A skipped test still exits 0. The gate is an env var, so a typo or a
-      # rename would turn this job into a silent no-op that reports success
-      # forever — assert that the real scenarios actually ran. The list is a
-      # committed file rather than an inline array so that the -run filter
-      # above and this gate cannot disagree; a scenario is added or removed in
-      # exactly one place.
-      - name: Reject a silently skipped smoke
-        shell: bash
-        run: |
           log="$RUNNER_TEMP/copilot-smoke.log"
           missing=()
           while read -r test_name; do
@@ -353,57 +353,30 @@ jobs:
             exit 1
           fi
 
-
-  # The real Gemini CLI against a loopback mock model (pkg/claude/harness/
-  # geminifixture): tclaude's session reader, usage and what-if cost, séance
-  # fork, hook install, folder trust and approval rendering, checked against
-  # what the pinned binary actually writes and accepts. Credential-free.
-  gemini-smoke:
-    needs: changes
-    if: needs.changes.outputs.run_gemini_smoke == 'true'
-    name: Gemini CLI smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        timeout-minutes: 5
-        with:
-          # This job runs `npm install --global` and then a third-party CLI.
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Set up Node for the Gemini CLI
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-
-      # Keep in step with harness.GeminiPinnedVersion and the filtered proxy
-      # smoke's HARNESS_GEMINI_VERSION.
-      - name: Install the Gemini CLI
-        shell: bash
-        run: |
-          npm install --global @google/gemini-cli@0.62.0
-          gemini --version
-
+      # The real Gemini CLI against a loopback mock model (pkg/claude/harness/
+      # geminifixture): tclaude's session reader, usage and what-if cost, séance
+      # fork, hook install, folder trust and approval rendering, checked against
+      # what the pinned binary actually writes and accepts. Credential-free.
+      #
+      # Keep the version in step with harness.GeminiPinnedVersion and the filtered
+      # proxy smoke's HARNESS_GEMINI_VERSION.
+      #
+      # A skipped test still exits 0, so require an explicit pass from every
+      # scenario the package defines.
       - name: Gemini regression smoke
+        id: gemini
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && needs.changes.outputs.run_gemini_smoke == 'true' }}
         shell: bash
         env:
           TCLAUDE_GEMINI_FIXTURE_SMOKE: "1"
         run: |
           set -o pipefail
+          npm install --global @google/gemini-cli@0.62.0
+          gemini --version
+
           go test ./pkg/claude/harness/geminifixture/... -run '^TestGemini' \
             -v -count=1 -timeout 600s 2>&1 | tee "$RUNNER_TEMP/gemini-smoke.log"
 
-      # A skipped test still exits 0, so require an explicit pass from every
-      # scenario the package defines.
-      - name: Reject a silently skipped smoke
-        shell: bash
-        run: |
           log="$RUNNER_TEMP/gemini-smoke.log"
           scenarios="$(go test -list '^TestGemini' ./pkg/claude/harness/geminifixture/ | grep '^Test' || true)"
           if [[ -z "$scenarios" ]]; then
@@ -419,54 +392,29 @@ jobs:
             exit 1
           fi
 
-  # Runs the real pi binary pinned by scripts/ci/pi against a local mock
-  # provider, credential-free: tclaude's status extension must emit exactly the
-  # payloads PiSim feeds the flow tests, and pi's session flags must behave as
-  # the spawner assumes.
-  pi-smoke:
-    needs: changes
-    if: needs.changes.outputs.run_pi_smoke == 'true'
-    name: pi smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-        timeout-minutes: 5
-        with:
-          # This job runs `npm install --global` and then a third-party CLI.
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - name: Set up Node for pi
-        uses: actions/setup-node@v7
-        with:
-          node-version: 26
-
+      # Runs the real pi binary pinned by scripts/ci/pi against a local mock
+      # provider, credential-free: tclaude's status extension must emit exactly the
+      # payloads PiSim feeds the flow tests, and pi's session flags must behave as
+      # the spawner assumes.
+      #
       # scripts/ci/pi pins pi and its whole dependency tree; keep it in step
       # with HARNESS_PI_VERSION in scripts/filtered-proxy-smoke/lib/harnesses.sh.
-      - name: Install pi
-        shell: bash
-        run: scripts/ci/install-pi.sh
-
+      #
+      # A skipped test still exits 0, so require an explicit pass from every
+      # scenario the package defines.
       - name: pi smoke
+        id: pi
+        if: ${{ !cancelled() && steps.node.outcome == 'success' && needs.changes.outputs.run_pi_smoke == 'true' }}
         shell: bash
         env:
           TCLAUDE_PI_FIXTURE_SMOKE: "1"
         run: |
           set -o pipefail
+          scripts/ci/install-pi.sh
+
           go test ./pkg/claude/harness/pifixture/... -run '^TestPi' \
             -v -count=1 -timeout 600s 2>&1 | tee "$RUNNER_TEMP/pi-smoke.log"
 
-      # A skipped test still exits 0, so require an explicit pass from every
-      # scenario the package defines.
-      - name: Reject a silently skipped smoke
-        shell: bash
-        run: |
           log="$RUNNER_TEMP/pi-smoke.log"
           scenarios="$(go test -list '^TestPi' ./pkg/claude/harness/pifixture/ | grep '^Test' || true)"
           if [[ -z "$scenarios" ]]; then
@@ -479,6 +427,30 @@ jobs:
           done <<< "$scenarios"
           if (( ${#missing[@]} > 0 )); then
             echo "::error::pi smoke scenarios did not report an explicit pass: ${missing[*]}"
+            exit 1
+          fi
+
+      # A step that is left out does not fail a job, so hold each smoke against
+      # what the Changes job said: one that it asked for must have passed.
+      - name: Every smoke that this change needs has passed
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          COPILOT: ${{ needs.changes.outputs.run_copilot_smoke }} ${{ steps.copilot.outcome }}
+          GEMINI: ${{ needs.changes.outputs.run_gemini_smoke }} ${{ steps.gemini.outcome }}
+          PI: ${{ needs.changes.outputs.run_pi_smoke }} ${{ steps.pi.outcome }}
+        run: |
+          bad=()
+          for smoke in COPILOT GEMINI PI; do
+            echo "$smoke: ${!smoke} (wanted, result)"
+            case "${!smoke}" in
+              "true success"|"false skipped") ;;
+              *) bad+=("$smoke (wanted, result: ${!smoke})") ;;
+            esac
+          done
+          if (( ${#bad[@]} > 0 )); then
+            printf -v list '%s; ' "${bad[@]}"
+            echo "::error::Harness CLI smokes without the result they need: ${list%; }"
             exit 1
           fi
 
@@ -511,7 +483,7 @@ jobs:
   ci-complete:
     name: CI complete
     if: always()
-    needs: [changes, docs, learn-commands, lint, sandbox-v2-smoke, sandbox-v2-seatbelt-smoke, test, copilot-smoke, gemini-smoke, pi-smoke, filtered-proxy-smoke, proxy-posture-e2e]
+    needs: [changes, docs, lint, sandbox-v2-smoke, sandbox-v2-seatbelt-smoke, test, cli-smokes, filtered-proxy-smoke, proxy-posture-e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -525,7 +497,7 @@ jobs:
           import sys
           checks = json.loads(os.environ["NEEDS_JSON"])
           failures = []
-          always = ("changes", "docs", "learn-commands")
+          always = ("changes", "docs")
           for name in always:
               if checks[name]["result"] != "success":
                   failures.append(f"{name}: {checks[name]['result']}, needs success")

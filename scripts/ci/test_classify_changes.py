@@ -139,7 +139,8 @@ class PathPredicates(unittest.TestCase):
 class Decisions(unittest.TestCase):
     def check_shape(self, mode, run, matrix, macos=False):
         self.assertIn(mode, MODES)
-        self.assertEqual(set(run), set(cc.JOBS))
+        self.assertEqual(set(run), set(cc.VERDICTS))
+        self.assertEqual(run["cli-smokes"], any(run[s] for s in cc.HARNESS_SMOKES))
         self.assertTrue(all(isinstance(v, bool) for v in run.values()))
         self.assertTrue(matrix, "the test matrix must never be empty")
         for entry in matrix:
@@ -308,11 +309,13 @@ class Decisions(unittest.TestCase):
             self.assertEqual(sorted(asked), sorted(cc.HARNESS_SMOKES.values()))
             for job, pkg in cc.HARNESS_SMOKES.items():
                 self.assertEqual(run[job], pkg in reached, (job, reached))
+            self.assertEqual(run["cli-smokes"], bool(reached))
 
     def test_harness_smokes_never_skip_in_full(self):
         mode, run, _ = self.decide(["go.mod"], affected=never)
         for job in cc.HARNESS_SMOKES:
             self.assertTrue(run[job])
+        self.assertTrue(run["cli-smokes"])
 
 
 RANK = {m: i for i, m in enumerate(MODES)}
@@ -563,7 +566,7 @@ class WorkflowConsistency(unittest.TestCase):
         needs = re.search(r"^    needs: \[(.*)\]$", self.job_block("ci-complete"), re.MULTILINE)
         needs = {n.strip() for n in needs.group(1).split(",")}
         self.assertEqual(needs, jobs - {"ci-complete"})
-        self.assertEqual(needs - {"changes", "docs", "learn-commands"}, set(cc.JOBS))
+        self.assertEqual(needs - {"changes", "docs"}, set(cc.JOBS))
 
     def test_each_gated_job_uses_its_own_verdict(self):
         outputs = self.job_block("changes")
@@ -576,8 +579,17 @@ class WorkflowConsistency(unittest.TestCase):
         for key in ("mode", "expected", "test_matrix"):
             self.assertIn(f"      {key}: ${{{{ steps.diff.outputs.{key} }}}}\n", outputs, key)
 
+    def test_each_cli_smoke_uses_its_own_verdict_and_is_accounted_for(self):
+        outputs, block = self.job_block("changes"), self.job_block("cli-smokes")
+        for smoke in cc.HARNESS_SMOKES:
+            key, step = "run_" + smoke.replace("-", "_"), smoke.removesuffix("-smoke")
+            verdict = f"needs.changes.outputs.{key}"
+            self.assertIn(f"      {key}: ${{{{ steps.diff.outputs.{key} }}}}\n", outputs, smoke)
+            self.assertRegex(block, rf"        id: {step}\n        if: .*!cancelled\(\).* {re.escape(verdict)} == 'true' ")
+            self.assertIn(f"{step.upper()}: ${{{{ {verdict} }}}} ${{{{ steps.{step}.outcome }}}}\n", block, smoke)
+
     def test_always_on_jobs_are_ungated(self):
-        for job in ("changes", "docs", "learn-commands"):
+        for job in ("changes", "docs"):
             self.assertNotIn("\n    if:", "\n" + self.job_block(job), job)
 
     def test_test_matrix_comes_from_classifier(self):
