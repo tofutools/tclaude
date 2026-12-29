@@ -9400,6 +9400,9 @@ body.wizard .directory-picker-action-modal .modal-buttons { border-top-color: rg
 .delete-agent-wt.disabled input[type=checkbox] { cursor: not-allowed; }
 .delete-agent-wt .wt-note { color: var(--ui-muted-text); font-size: 11px; }
 #retire-modal .delete-agent-wt .wt-note { margin-left: 6px; }
+.delete-agent-wt .wt-unsaved { display: block; color: #f0883e; font-size: 11px; }
+.delete-agent-wt.wt-other .wt-note, #retire-modal .delete-agent-wt.wt-other .wt-note { display: block; margin-left: 0; overflow-wrap: anywhere; }
+.delete-agent-wt.wt-kept { padding-left: 22px; }
 #worktree-cleanup-modal .delete-agent-wt .wt-note { margin-left: 6px; }
 /* The retire/delete dialogs' "also remove what refers to it" row: the
    items it would remove or repair, folded. */
