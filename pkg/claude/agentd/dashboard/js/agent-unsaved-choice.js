@@ -1,6 +1,7 @@
 // agent-unsaved-choice.js: in the dialogs that retire or delete many agents, which of their
 // worktrees have unsaved changes, and one tick to delete those too. Without it these worktrees stay.
-// The daemon keeps every worktree with changes that isn't named to it (discard_changes), so while
+// The daemon keeps every worktree with changes unless it gets the id of what was shown there
+// (discard_changes), which is another one once a file has come since. So while
 // this is still being asked, or can't be, there is no tick and nothing is named.
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
@@ -9,16 +10,19 @@ import htm from 'htm';
 const html = htm.bind(h);
 const REST_MS = 250; // a choice of agents changes by several clicks
 const FEW = 3;
-const signOf = (one) => JSON.stringify([one.conv_id, one.path, one.count, one.files]);
 
 // useUnsavedChanges asks for agents, those that are picked, while on. It gives what UnsavedChoice
-// takes, and discard: the conversations whose changes the operator agreed to lose.
+// takes, and discard: the ids of the changes that the operator agreed to lose.
 export function useUnsavedChanges(actions, agents, mode, on) {
   const key = on && typeof actions?.loadUnsavedChanges === 'function' ? agents.join(',') : '';
   const [answer, setAnswer] = useState({ key: '', unsaved: [], failed: false });
   const [agreed, setAgreed] = useState([]); // to what was shown, not to what comes later
   useEffect(() => {
-    if (!key) return undefined;
+    if (!key) { // what was known and agreed to is asked anew when it is on again
+      setAnswer({ key: '', unsaved: [], failed: false });
+      setAgreed([]);
+      return undefined;
+    }
     const controller = new AbortController();
     const say = (unsaved, failed) => { if (!controller.signal.aborted) setAnswer({ key, unsaved, failed }); };
     const timer = setTimeout(() => {
@@ -28,11 +32,11 @@ export function useUnsavedChanges(actions, agents, mode, on) {
   }, [key, mode]);
   const known = !!key && answer.key === key;
   const unsaved = known ? answer.unsaved : [];
-  const checked = unsaved.length > 0 && unsaved.every((one) => agreed.includes(signOf(one)));
+  const checked = unsaved.length > 0 && unsaved.every((one) => agreed.includes(one.id));
   return {
     loading: !!key && !known, failed: known && answer.failed, unsaved, checked,
-    discard: checked ? unsaved.map((one) => one.conv_id) : [],
-    onTick: (yes) => setAgreed(yes ? unsaved.map(signOf) : []),
+    discard: checked ? unsaved.map((one) => one.id) : [],
+    onTick: (yes) => setAgreed(yes ? unsaved.map((one) => one.id) : []),
   };
 }
 

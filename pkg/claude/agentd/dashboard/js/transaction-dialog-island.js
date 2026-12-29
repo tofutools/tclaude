@@ -1624,7 +1624,7 @@ function RetireAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(deleting ? {
         expectedWorktree: worktree.path,
         expectedBranch: worktree.branch || '',
-        expectedUnsaved: worktree.unsaved,
+        expectedUnsaved: { unsaved: worktree.unsaved, id: worktree.unsaved_id },
       } : {}),
       ...(shutdown && ticked.length ? { otherWorktrees: ticked } : {}),
     });
@@ -1873,7 +1873,7 @@ function DeleteAgentDialog({ descriptor, actions, confirmDiscard }) {
       ...(alsoDependents ? {} : { keepDependents: true }),
       deleteWorktree: worktree?.removable === true && deleteWorktree === true,
       ...(worktree?.removable === true && deleteWorktree === true
-        ? { expectedWorktree: worktree.path, expectedUnsaved: worktree.unsaved } : {}),
+        ? { expectedWorktree: worktree.path, expectedUnsaved: { unsaved: worktree.unsaved, id: worktree.unsaved_id } } : {}),
       ...(ticked.length ? { otherWorktrees: ticked } : {}),
     });
     if (!submittedRequest) {

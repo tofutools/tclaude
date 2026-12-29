@@ -77,9 +77,14 @@ for (const kind of ['retire', 'delete']) {
   });
 }
 
-for (const [unsaved, says] of [[true, '1'], [undefined, null]]) for (const kind of ['retire', 'delete']) {
-  test(`${kind}: its own worktree with unsaved ${unsaved}`, async (t) => {
-    const at = await open(t, kind, [{ ...own, unsaved }], done);
+for (const [name, shown, says] of [
+  ['unsaved changes', { unsaved: true, unsaved_id: 'u-1' }, 'u-1'],
+  ['none', { unsaved: false, unsaved_id: '' }, '0'],
+  ['unsaved changes on an older machine, which has no id', { unsaved: true }, '1'],
+  ['nothing said about them', { unsaved: undefined }, null],
+]) for (const kind of ['retire', 'delete']) {
+  test(`${kind}: its own worktree with ${name}`, async (t) => {
+    const at = await open(t, kind, [{ ...own, ...shown }], done);
     await at.submit();
     assert.equal(at.sent[0].get('expected_worktree'), '/r-w');
     assert.equal(at.sent[0].get('expected_unsaved'), says);

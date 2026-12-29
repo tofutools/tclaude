@@ -14,10 +14,10 @@ function responseError(response, payload) {
   return error;
 }
 
-// Whether unsaved changes were shown: with none, the daemon removes nothing when there are some by
-// then. An older linked machine doesn't say.
-function setUnsaved(params, unsaved) {
-  if (typeof unsaved === 'boolean') params.set('expected_unsaved', unsaved ? '1' : '0');
+// What was shown of unsaved changes, by its id, or 0 for none: when it is something else by then, the
+// daemon removes nothing. A linked machine that is older has no id, or doesn't say at all.
+function setUnsaved(params, { unsaved, id } = {}) {
+  if (typeof unsaved === 'boolean') params.set('expected_unsaved', unsaved ? id || '1' : '0');
 }
 
 function retireNotice(label, choice, response) {

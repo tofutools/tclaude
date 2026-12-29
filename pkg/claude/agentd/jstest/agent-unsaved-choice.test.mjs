@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createPreactHarness } from './preact-harness.mjs';
 
 const candidate = (n, more = {}) => ({ conv_id: `conv-${n}`, agent_id: `agt_${n}`, title: `agent ${n}`, status: 'offline', kind: 'agent', category: 'agent', groups: [], ...more });
-const lost = (n, more = {}) => ({ conv_id: `conv-${n}`, agent_id: `agt_${n}`, title: `agent ${n}`, path: `/r-${n}`, branch: `b${n}`, count: 7, files: ['a.js', 'b.js', 'c.js', 'd.js', 'e.js'], ...more });
+const lost = (n, more = {}) => ({ id: `id-${n}`, conv_id: `conv-${n}`, agent_id: `agt_${n}`, title: `agent ${n}`, path: `/r-${n}`, branch: `b${n}`, count: 7, files: ['a.js', 'b.js', 'c.js', 'd.js', 'e.js'], ...more });
 
 async function open(t, descriptor, unsavedOf) {
   const harness = await createPreactHarness(t);
@@ -62,7 +62,7 @@ for (const { name, descriptor, ok, worktrees, mode, path, off } of DIALOGS) {
     const at = await start(t, answers(1, 3));
     await at.set(at.tick(), true);
     await at.click(ok);
-    assert.deepEqual(at.sent[0].discard_changes, ['conv-1', 'conv-3']);
+    assert.deepEqual(at.sent[0].discard_changes, ['id-1', 'id-3']);
   });
 
   test(`${name}: nothing is offered or sent when it can't be asked`, async (t) => {
@@ -94,6 +94,30 @@ test('the tick holds for what was shown, not for an agent that comes later', asy
   assert.ok(!('discard_changes' in at.sent[0]));
 });
 
+test('the worktrees off and on again: it is asked anew, and nothing is agreed to', async (t) => {
+  const at = await open(t, DIALOGS[1].descriptor, answers(1));
+  await at.set(at.tick(), true);
+  const worktrees = () => at.root.querySelector('#retire-preview-wt');
+  await at.set(worktrees(), false);
+  assert.equal(at.row(), null);
+  await at.set(worktrees(), true);
+  assert.match(at.row().textContent, /Checking/);
+  assert.equal(at.tick(), null);
+  await at.rest();
+  assert.equal(at.asked.length, 2);
+  assert.ok(!at.ticked());
+  await at.click('#retire-preview-submit');
+  assert.ok(!('discard_changes' in at.sent[0]));
+});
+
+test('another file since is something else than what was agreed to', async (t) => {
+  const at = await open(t, DIALOGS[1].descriptor, (said, n) => Response.json({ unsaved: [lost(1, { id: n > 1 ? 'id-new' : 'id-1' })] }));
+  await at.set(at.tick(), true);
+  await at.set([...at.root.querySelectorAll('input[type=checkbox]')].find((one) => one.closest('label')?.textContent.includes('agent 3')), false);
+  await at.rest();
+  assert.ok(!at.ticked());
+});
+
 test('more than a few fold, and what is unknown says so', async (t) => {
   const many = [1, 2, 3, 4, 5].map((n) => candidate(n));
   const at = await open(t, { kind: 'retire-all-preview', status: 'offline', candidates: many },
@@ -113,5 +137,5 @@ test('the cleanup asks when it deletes, not when it retires', async (t) => {
   assert.equal(at.asked.at(-1).mode, 'delete');
   await at.set(at.tick(), true);
   await at.click('#cleanup-submit');
-  assert.deepEqual(at.sent[0].discard_changes, ['conv-1']);
+  assert.deepEqual(at.sent[0].discard_changes, ['id-1']);
 });
