@@ -599,20 +599,19 @@ func executeFederationSpawn(w http.ResponseWriter, r *http.Request, req *db.Fede
 	// emit relays a recorded error response, adding the requested settings
 	// an approval dropped so the operator learns them on failure too.
 	emit := func(res core.InternalSpawnResult) {
-		for k, v := range res.Header {
-			w.Header()[k] = v
-		}
 		if len(dropped) > 0 {
 			var body map[string]any
 			if json.Unmarshal(res.Body, &body) == nil && body != nil {
 				body["dropped_overrides"] = dropped
+				for k, v := range res.Header {
+					w.Header()[k] = v
+				}
 				w.Header().Del("Content-Length")
 				writeJSON(w, res.Status, body)
 				return
 			}
 		}
-		w.WriteHeader(res.Status)
-		_, _ = w.Write(res.Body)
+		passOn(w, res.Header, res.Status, res.Body)
 	}
 	fail := func(status int, code, msg string) {
 		rec := httptest.NewRecorder()

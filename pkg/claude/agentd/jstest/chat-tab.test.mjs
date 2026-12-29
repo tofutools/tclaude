@@ -11,7 +11,7 @@ const waits = { thread: 'po_2', replies: 1, version: 3, waits_for: { id: 'operat
 
 const noActions = { takesFiles: false };
 
-async function setup(t, { actions = noActions, channel = {}, search = null, first = {} } = {}) {
+async function setup(t, { actions = noActions, channel = {}, search = null, first = {}, replies = [post(4, { body: 'a reply', thread: 'po_2' })] } = {}) {
   const harness = await createPreactHarness(t);
   const [{ ChatTab, ChatBadge }, { createChatState }, { markdownToTree, loadMarkdownParser }] = await Promise.all([
     harness.importDashboardModule('js/chat-tab-island.js'),
@@ -36,7 +36,7 @@ async function setup(t, { actions = noActions, channel = {}, search = null, firs
         { ...waits, thread: 'po_8', waits_for: { id: 'agt_b', name: 'bob' }, updated_at: at(30), channel: { id: 'dm_2', kind: 'direct', address: 'dm_2', along: 'direct', name: 'ann, bob' }, first: post(8) },
       ] }),
       ...(search ? { search } : {}),
-      thread: async () => ({ channel: main, first: posts[1], posts: [post(4, { body: 'a reply', thread: 'po_2' })], more: false }),
+      thread: async () => ({ channel: main, first: posts[1], posts: replies, more: false }),
     },
     live: { isOpen: () => true, start() {}, stop() {} },
     timers: { setTimeout: () => 1, clearTimeout() {} },
@@ -69,6 +69,7 @@ test('the list, the channel and a thread beside it', async (t) => {
   const thread = root.querySelector('.chat-thread-pane');
   assert.match(thread.textContent, /1 reply.*a reply/s);
   assert.equal(thread.querySelector('.chat-thread-chip'), null, 'a thread has no threads in it');
+  assert.ok(getByRole(thread, 'button', { name: 'Thread: show in the channel' }));
   await harness.act(() => getByRole(thread, 'button', { name: 'Close this pane' }).click());
   assert.equal(root.querySelector('.chat-thread-pane'), null);
 
@@ -1855,4 +1856,18 @@ test('a channel that is opened has the cursor in its field, unless one is at som
   await go({ channel: 'ch_1', closing: true });
   assert.ok(focused());
   await mounted.unmount();
+});
+
+test('a link to a post that is folded in its thread opens the line', async (t) => {
+  const folded = { fold: 1, thread: 'po_8', name: 'Pictures', channel_id: 'ch_1', address: 'ch:web/main', by: 'agt_b', by_name: 'bob', at: at(50) };
+  const replies = [4, 5, 6].map((n) => post(n, { body: `answer ${n}`, thread: 'po_2', ...(n < 6 ? { folded } : {}) }));
+  const { harness, state, settle, root } = await setup(t, { replies });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const thread = root.querySelector('.chat-thread-pane');
+  assert.match(thread.textContent, /2 posts\s*continued in/);
+  assert.doesNotMatch(thread.textContent, /answer 5/);
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2', at: { post: 'po_5', seq: 5 } }));
+  await settle();
+  assert.match(root.querySelector('.chat-thread-pane').textContent, /answer 5/);
 });

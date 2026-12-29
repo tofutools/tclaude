@@ -184,29 +184,38 @@ func TestSpawnAttachments_RejectsNonPost(t *testing.T) {
 }
 
 func TestWriteSpawnAttachmentPart_PerFileCap(t *testing.T) {
-	dest := filepath.Join(t.TempDir(), "f.bin")
+	dir := t.TempDir()
 	// limit is min(remaining, perFileMax)=3; 4 bytes exceeds it.
-	_, werr := writeSpawnAttachmentPart(dest, strings.NewReader("abcd"), 3, 100)
+	_, werr := writeSpawnAttachmentPart(dir, "f.bin", strings.NewReader("abcd"), 3, 100)
 	require.NotNil(t, werr)
 	assert.Equal(t, http.StatusBadRequest, werr.status)
-	_, statErr := os.Stat(dest)
+	_, statErr := os.Stat(filepath.Join(dir, "f.bin"))
 	assert.True(t, os.IsNotExist(statErr), "the over-cap partial file is removed")
 }
 
 func TestWriteSpawnAttachmentPart_TotalCap(t *testing.T) {
-	dest := filepath.Join(t.TempDir(), "f.bin")
+	dir := t.TempDir()
 	// remaining(2) is tighter than perFileMax(100); 3 bytes exceeds the batch.
-	_, werr := writeSpawnAttachmentPart(dest, strings.NewReader("abc"), 100, 2)
+	_, werr := writeSpawnAttachmentPart(dir, "f.bin", strings.NewReader("abc"), 100, 2)
 	require.NotNil(t, werr)
 	assert.Equal(t, http.StatusBadRequest, werr.status)
 	assert.Contains(t, werr.msg, "total cap")
 }
 
 func TestWriteSpawnAttachmentPart_ExactlyAtCap(t *testing.T) {
-	dest := filepath.Join(t.TempDir(), "f.bin")
-	n, werr := writeSpawnAttachmentPart(dest, strings.NewReader("abc"), 3, 100)
+	dir := t.TempDir()
+	n, werr := writeSpawnAttachmentPart(dir, "f.bin", strings.NewReader("abc"), 3, 100)
 	require.Nil(t, werr, "exactly at the cap is accepted")
 	assert.EqualValues(t, 3, n)
+}
+
+func TestWriteSpawnAttachmentPart_StaysInItsFolder(t *testing.T) {
+	outside := t.TempDir()
+	dir := filepath.Join(outside, "batch")
+	require.NoError(t, os.Mkdir(dir, 0o700))
+	_, werr := writeSpawnAttachmentPart(dir, "../f.bin", strings.NewReader("abc"), 100, 100)
+	require.NotNil(t, werr)
+	assert.NoFileExists(t, filepath.Join(outside, "f.bin"))
 }
 
 func TestSanitizeAttachmentFilename(t *testing.T) {

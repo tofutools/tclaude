@@ -10,6 +10,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { authorName, cardFor, CHAT_PAGES, clockTime, dayLabel, postTitle } from './chat-tab-model.js';
+import { withoutSpoilers } from './chat-spoiler-text.js';
 import { restsOn, useHoverCard } from './chat-tab-hover.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { navigateToPath } from './nav-history.js';
@@ -228,7 +229,7 @@ const closedOnes = () => { try { const all = JSON.parse(dashPrefs.getItem(CLOSED
 // RefPreviews are the previews under a post. One that is closed stays so.
 export function RefPreviews({ post }) {
   const context = useContext(RefsContext);
-  const ids = useMemo(() => previewsOf(post.body), [post.body]);
+  const ids = useMemo(() => previewsOf(withoutSpoilers(post.body)), [post.body]);
   const [closed, setClosed] = useState(closedOnes);
   useEffect(() => { if (ids.length) context?.refs.want(ids); }, [context, ids]);
   if (!context || !ids.length) return null;

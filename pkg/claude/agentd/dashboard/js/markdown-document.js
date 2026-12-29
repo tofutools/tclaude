@@ -6,6 +6,7 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
+import { COVER_FROM, COVER_TO } from './chat-spoiler-text.js';
 import { loadMarkdownParser, markdownParser, markdownToTree, remoteImageSources, REMOTE_IMAGE, THING } from './markdown-model.js';
 import { RemoteImage, RemoteImageNotice } from './markdown-remote-image.js';
 
@@ -17,6 +18,47 @@ const NOTHING = new Set();
 
 const PLAIN = new Set(['a', 'code', 'pre']);
 
+// covered makes a node of what stands between COVER_FROM and COVER_TO. Where the marks are not
+// in the same element, all that follows the first one there is covered.
+const COVER = '#cover';
+
+const textOf = (nodes) => nodes.map((node) => (typeof node === 'string' ? node : textOf(node.children || []))).join('');
+const unmarked = (text) => text.replaceAll(COVER_FROM, '').replaceAll(COVER_TO, '');
+// In code they are what was written.
+const written = (nodes) => nodes.map((node) => (typeof node === 'string' ? node.replace(/[\u0001\u0002]/g, '||') : { ...node, children: written(node.children || []) }));
+const bare = (nodes) => nodes.map((node) => (typeof node === 'string' ? unmarked(node) : { ...node, children: bare(node.children || []) }));
+
+// The words of a link's title and of a picture's description are shown at once: they have no cover.
+const HIDDEN = /\u0001[^\u0002]*\u0002?/g;
+const hidden = (node) => {
+  const attrs = { ...node.attrs };
+  for (const name of ['title', 'alt']) if (attrs[name]) attrs[name] = attrs[name].replace(HIDDEN, '(spoiler)').replaceAll(COVER_TO, '');
+  for (const name of ['href', 'src']) if (attrs[name]) attrs[name] = attrs[name].replace(/%0[12]/g, '||');
+  return { ...node, attrs };
+};
+
+function covered(nodes) {
+  const out = [];
+  let inside = null;
+  for (const one of nodes) {
+    const node = typeof one === 'string' ? one : hidden(one);
+    if (typeof node !== 'string' && (node.tag === 'pre' || node.tag === 'code')) { (inside || out).push(written([node])[0]); continue; }
+    if (typeof node !== 'string') {
+      const text = textOf(node.children || []);
+      const whole = text.split(COVER_FROM).length === text.split(COVER_TO).length;
+      if (inside) inside.push(node); else out.push(whole ? { ...node, children: covered(node.children || []) } : { tag: COVER, attrs: {}, children: bare([node]) });
+      continue;
+    }
+    for (const piece of node.split(/([\u0001\u0002])/)) {
+      if (piece === COVER_FROM && !inside) inside = [];
+      else if (piece === COVER_TO && inside) { out.push({ tag: COVER, attrs: {}, children: bare(inside) }); inside = null; }
+      else if (piece && piece !== COVER_FROM && piece !== COVER_TO) (inside || out).push(piece);
+    }
+  }
+  if (inside) out.push({ tag: COVER, attrs: {}, children: bare(inside) });
+  return out;
+}
+
 // nodesToVNodes is the whole render step. Every tag and attribute here already
 // passed markdown-model.js's allowlists, and text arrives as a string child,
 // which Preact escapes — so no HTML string is ever built or injected. The one
@@ -27,7 +69,8 @@ const PLAIN = new Set(['a', 'code', 'pre']);
 // code or the text of a link, and is told whether the document begins with that piece.
 // `CodeBlock` is a component around each block of code, which gets its text.
 // `thing(id, words)` draws a link to a thing of tclaude; words is null for a bare address.
-function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing = null, begins = true) {
+// `Cover` is a component around covered words, which gets their text.
+function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing = null, begins = true, Cover = null) {
   return nodes.map((node, index) => {
     if (typeof node === 'string') return decorate ? decorate(node, begins && index === 0) : node;
     if (node.tag === REMOTE_IMAGE) {
@@ -40,9 +83,10 @@ function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing =
         onError: remote.fail,
       });
     }
-    if (node.tag === THING) return h(Fragment, { key: index }, thing(node.attrs.id, node.attrs.bare ? null : nodesToVNodes(node.children, remote)));
+    if (node.tag === COVER) return h(Cover, { key: index, text: textOf(node.children) }, nodesToVNodes(node.children, remote, decorate, CodeBlock, thing, false, Cover));
+    if (node.tag === THING) return h(Fragment, { key: index }, thing(node.attrs.id, node.attrs.bare ? null : nodesToVNodes(node.children, remote, null, null, null, false, Cover)));
     const props = { ...node.attrs, key: index };
-    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock, thing, begins && index === 0);
+    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock, thing, begins && index === 0, Cover);
     if (CodeBlock && node.tag === 'pre') return h(CodeBlock, { key: index, text: node.children[0].children.join('') }, h(node.tag, node.attrs, children));
     return children.length ? h(node.tag, props, children) : h(node.tag, props);
   });
@@ -59,8 +103,8 @@ function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing =
 // no attachment list to give still gets.
 //
 // `flow` may make other nodes of the document's, such as one run of text for a preview; the
-// remote images are not offered then.
-export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null, thingOf = null, thing = null, flow = null }) {
+// remote images are not offered then. `begins` is false for a document that goes on from another.
+export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null, thingOf = null, thing = null, flow = null, Cover = null, begins = true }) {
   const [parser, setParser] = useState(markdownParser);
   const [parserFailed, setParserFailed] = useState(false);
   // The remote images the operator has asked for, the ones whose fetch then
@@ -138,6 +182,7 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
     return html`<div class="markdown-document-state" role="status">This document is empty.</div>`;
   }
 
+  if (Cover) nodes = covered(nodes);
   if (flow) return html`<div class=${className}>${nodesToVNodes(flow(nodes), { loaded, failed }, decorate, CodeBlock, thing)}</div>`;
 
   // Held back is not the same as never asked for: an image whose fetch failed is
@@ -148,6 +193,6 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
 
   return html`<div class=${className}>
     <${RemoteImageNotice} count=${held.length} onLoadAll=${() => choose(held)} />
-    <${Fragment}>${nodesToVNodes(nodes, remote, decorate, CodeBlock, thing)}</${Fragment}>
+    <${Fragment}>${nodesToVNodes(nodes, remote, decorate, CodeBlock, thing, begins, Cover)}</${Fragment}>
   </div>`;
 }

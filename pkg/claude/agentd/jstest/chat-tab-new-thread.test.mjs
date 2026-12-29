@@ -171,3 +171,19 @@ test('Esc in the thread asks before it drops what is written, and leaving the th
   await page.rerender(it(true));
   assert.equal(page.container.querySelector('[name="chat-copy-name"]').value, 'Slow pictures');
 });
+
+test('the posts are folded in the old thread unless one says no, where one can', async (t) => {
+  const it = await open(t, 3, { from: 2 });
+  const { harness, NewThreadPanel } = it;
+  const calls = [];
+  const actions = { copyTargets: () => channels, newThread: async (what) => { calls.push(what); throw new Error('no'); } };
+  const panel = (canFold) => it.page.rerender(harness.html`<section class="chat-thread-pane"><${NewThreadPanel} feed=${it.feed} actions=${actions} canFold=${canFold} /></section>`);
+  await panel(false);
+  assert.equal(it.page.container.querySelector('[name="chat-copy-fold"]'), null);
+  await it.click('Make the thread');
+  await panel(true);
+  await it.click('Make the thread');
+  await harness.act(async () => { const box = it.page.container.querySelector('[name="chat-copy-fold"]'); box.checked = false; box.dispatchEvent(new harness.window.Event('change', { bubbles: true })); });
+  await it.click('Make the thread');
+  assert.deepEqual(calls.map(({ fold }) => fold), [undefined, true, undefined]);
+});

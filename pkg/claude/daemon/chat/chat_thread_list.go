@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
@@ -140,7 +141,7 @@ func chatProposalViews(by chatseam.Caller, threads []db.ListedThread) (map[strin
 	views, err := chatPostViews(by, posts)
 	out := map[string]*chatPostJSON{}
 	for i := range views {
-		short := chatShorten(views[i], chatThreadListLast)
+		short := chatShort(by, views[i], chatThreadListLast)
 		out[views[i].ID] = &short
 	}
 	return out, err
@@ -187,7 +188,7 @@ func chatListedThreads(by chatseam.Caller, threads []db.ListedThread) ([]chatLis
 			channels[t.ChannelID] = channel
 		}
 		row := chatListedThreadJSON{chatThreadJSON: chatThreadView(t.ChatThread), At: core.Rfc3339(t.ListedAt), Channel: channel,
-			First: chatShorten(views[i], chatThreadListFirst), Proposal: proposals[t.ProposedPost]}
+			First: chatShort(by, views[i], chatThreadListFirst), Proposal: proposals[t.ProposedPost]}
 		if t.Done {
 			if _, ok := names[t.UpdatedBy]; !ok {
 				names[t.UpdatedBy] = core.ChatParticipantName(t.UpdatedBy)
@@ -197,11 +198,17 @@ func chatListedThreads(by chatseam.Caller, threads []db.ListedThread) ([]chatLis
 		if p := t.Last; p != nil {
 			row.Last = &chatLastAnswerJSON{ID: p.ID, Author: p.Author, AuthorName: core.ChatShownAuthor(p), IsCopy: p.Copied != nil, FromMachine: core.ChatOperatorMachine(p), Outside: core.ChatFromOutside(p), Body: p.Body,
 				CreatedAt: core.Rfc3339(p.CreatedAt), DeletedAt: core.Rfc3339(p.DeletedAt)}
-			if text := []rune(p.Body); len(text) > chatThreadListLast {
+			covers := false
+			if !by.Agent() {
+				row.Last.Body, covers = agentwire.ChatWithoutSpoilers(p.Body), agentwire.ChatCoversFiles(p.Body)
+			}
+			if text := []rune(row.Last.Body); len(text) > chatThreadListLast {
 				row.Last.Body = string(text[:chatThreadListLast]) + "…"
 			}
 			for _, f := range files[p.ID] {
-				row.Last.Files = append(row.Last.Files, f.Filename)
+				if !covers {
+					row.Last.Files = append(row.Last.Files, f.Filename)
+				}
 			}
 		}
 		rows = append(rows, row)

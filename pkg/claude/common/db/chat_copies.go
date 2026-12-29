@@ -79,6 +79,8 @@ type NewChatCopies struct {
 	// Files are the copied files by original post. The caller removes them if nothing is made.
 	Files map[string][]ChatFile
 	Name  string
+	// Fold folds the originals where they are (chat_folds.go).
+	Fold bool
 	// Request is what was asked for, as a retry with the same key repeats it.
 	Request string
 	// Words are the maker's own, an answer below the copies; nil for none.
@@ -221,7 +223,12 @@ func CopyChatPosts(in NewChatCopies) (first, words *ChatPost, created bool, err 
 				return err
 			}
 		}
-		return nil
+		if in.Fold {
+			if _, err := foldChatCopiesTx(tx, made, in.First.Author, in.First.AuthorName, true, now); err != nil {
+				return err
+			}
+		}
+		return touchChatOriginalsTx(tx, made)
 	})
 	if err != nil {
 		return nil, nil, false, err
@@ -256,6 +263,8 @@ type ChatContinued struct {
 	// From is the first of the originals, Posts how many there were.
 	From  string
 	Posts int
+	// Folded: they are folded (chat_folds.go).
+	Folded bool
 	// Channel, Thread and Name are the new thread's.
 	Channel, Thread, Name string
 }
@@ -279,8 +288,9 @@ func ChatContinuedIn(posts []*ChatPost) (map[string][]ChatContinued, error) {
 		return nil, err
 	}
 	all, err := queryRows(d, func(s rowScanner) (c ChatContinued, err error) {
-		return c, s.Scan(&c.From, &c.Posts, &c.Channel, &c.Thread, &c.Name)
-	}, `SELECT y.source_post, z.posts, p.channel_id, p.id, COALESCE(t.title, '') FROM chat_copies z
+		return c, s.Scan(&c.From, &c.Posts, &c.Channel, &c.Thread, &c.Name, &c.Folded)
+	}, `SELECT y.source_post, z.posts, p.channel_id, p.id, COALESCE(t.title, ''),
+		COALESCE((SELECT folded FROM chat_folds WHERE copy_id = z.id ORDER BY id DESC LIMIT 1), 0) FROM chat_copies z
 		JOIN chat_copied_posts y ON y.copy_id = z.id AND y.ordinal = 1 JOIN chat_posts p ON p.id = z.to_root
 		LEFT JOIN chat_threads t ON t.root_id = p.id
 		WHERE z.from_root IN (?`+strings.Repeat(", ?", len(args)-1)+`) AND p.deleted_at IS NULL ORDER BY z.id`, args...)

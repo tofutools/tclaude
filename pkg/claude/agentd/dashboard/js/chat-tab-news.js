@@ -2,12 +2,12 @@
 //
 //   threadPlaces  which they are, and whether their posts are loaded
 //   Arrows        ↑ 2 of 3 ↓ beside the button that opens them: scroll to the next one
-//   Marks         one on the scroll bar for each of them
+//   Marks         one on the scroll bar for each of them, and a blue one for the open thread
 //
 // The list of posts does the scrolling (PostList), and jump tells it. Nothing is opened or read by it.
 
 import { h } from 'preact';
-import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { signal } from '@preact/signals';
 import htm from 'htm';
 import { postShort } from './chat-tab-model.js';
@@ -22,20 +22,50 @@ const NONE = Object.freeze([]);
 // threadPlaces are the threads of `unread` but for the open one, from the top of the channel to
 // its end: { id, seq, at }. at is 'here' for one whose post is loaded, and else 'older' or
 // 'newer'. With a filter only those that it shows are there.
-export function threadPlaces(unread, openThread, { posts = NONE, older = false, newer = false, filter = null } = {}) {
+export function threadPlaces(unread, openThread, view = {}) {
+  const placeOf = placesIn(view);
+  return Object.entries(unread?.threads || {}).filter(([id]) => id !== openThread).map(([id, { seq = 0 }]) => placeOf(id, seq)).filter(Boolean).sort((a, b) => a.seq - b.seq);
+}
+
+function placesIn({ posts = NONE, older = false, newer = false, filter = null }) {
   const loaded = new Map(posts.map((post) => [post.id, post.seq]));
-  return Object.entries(unread?.threads || {}).filter(([id]) => id !== openThread).map(([id, { seq = 0 }]) => {
+  return (id, seq) => {
     if (loaded.has(id)) return { id, seq: loaded.get(id), at: 'here' };
     if (filter || !seq || !posts.length) return null;
     if (older && seq < posts[0].seq) return { id, seq, at: 'older' };
     return newer && seq > posts.at(-1).seq ? { id, seq, at: 'newer' } : null;
-  }).filter(Boolean).sort((a, b) => a.seq - b.seq);
+  };
 }
 
-// createJump: at is the thread that was gone to last, and list.go(way) is set by the list of
-// posts. way is 1 for down and -1 for up.
-export const createJump = () => ({ at: signal(''), list: { go: null } });
-export const useJump = () => useMemo(createJump, []);
+// openPlace is where the post of the open thread is, or null.
+export const openPlace = (post, view) => {
+  const place = post && placesIn(view)(post.id, post.seq);
+  return place && { ...place, open: true };
+};
+
+// createJump: at is the thread that was gone to last, and list is set by the list of posts:
+// go(way) goes to the next one, way is 1 for down and -1 for up. show(post) goes to a post, and
+// answers false when it can't yet. wanted is the post to show as soon as it can. showAll
+// takes a filter off that hides it.
+export const createJump = (showAll = null) => ({ at: signal(''), list: { go: null, show: null }, wanted: null, showAll });
+export const useJump = (showAll = null) => useMemo(() => createJump(showAll), []);
+
+// showInChannel goes to the open thread's post in its channel. leave closes the thread, and is
+// given where that lies over the channel.
+export function showInChannel(jump, post, leave = null) {
+  if (jump.list.show?.(post)) return;
+  jump.wanted = post;
+  leave?.();
+}
+// useWanted is for the pane of the channel: it goes to what was wanted before the posts were
+// there. Whoever leaves the channel, or opens another thread, wants it no more.
+export function useWanted(jump, channel, openThread) {
+  useEffect(() => () => { jump.wanted = null; }, [jump]);
+  useEffect(() => {
+    const post = jump.wanted;
+    if (post && channel && (post.channel_id !== channel || (openThread && openThread !== post.id) || jump.list.show?.(post))) jump.wanted = null;
+  });
+}
 
 // nextPlace is where an arrow leads: from the one that was gone to (at) while it is in view, and
 // else to the next one out of view, that way. After the last one comes the first. sideOf says
@@ -61,15 +91,21 @@ const END = 7;
 const DRAGS = 4;
 
 // marksOf puts places, each with y in a bar of `height`, together to { y, places }.
-export function marksOf(places, height) {
+export function marksOf(all, height) {
   const marks = [];
-  for (const { y, ...place } of places) {
+  const open = all.find((place) => place.open);
+  for (const { y, ...place } of all.filter((place) => place !== open)) {
     const at = Math.max(END, Math.min(height - END, y));
     const last = marks.at(-1);
     if (last && last.kind === place.at && at - last.y < APART) last.places.push(place);
     else marks.push({ y: at, kind: place.at, places: [place] });
   }
-  return marks;
+  if (!open) return marks;
+  // The open thread's is one of its own, at the nearest place where it takes no other one's clicks.
+  const wish = Math.max(END, Math.min(height - END, open.y));
+  const free = (at) => at >= END && at <= height - END && marks.every((mark) => Math.abs(mark.y - at) >= APART);
+  const y = [wish, ...marks.flatMap((mark) => [mark.y - APART, mark.y + APART])].filter(free).sort((a, b) => Math.abs(a - wish) - Math.abs(b - wish))[0] ?? wish;
+  return [...marks, { y, kind: open.at, open: true, places: [open] }];
 }
 
 const begin = (post) => {
@@ -77,7 +113,8 @@ const begin = (post) => {
   const line = (name || text || '').split('\n')[0];
   return line.length > 80 ? `${line.slice(0, 79).trimEnd()}…` : line;
 };
-function markText({ kind, places }, posts) {
+function markText({ kind, places, open }, posts) {
+  if (open) return 'The open thread';
   if (kind !== 'here') return `${places.length} in ${kind} posts`;
   const first = begin(posts.find(({ id }) => id === places[0].id)) || 'A thread with news';
   return places.length > 1 ? `${places.length} threads with news: ${first}` : first;
@@ -138,6 +175,6 @@ export function Marks({ boxRef, places, posts, rowsOf, onGo, onScroll }) {
   };
   const go = (place) => { if (!drag.current?.on) onGo(place); drag.current = null; };
   // The arrows do the same for the keyboard.
-  return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel} onMouseDown=${(event) => event.preventDefault()} onPointerDown=${onPointerDown}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
+  return html`<div class="chat-marks" aria-hidden="true" onWheel=${onWheel} onMouseDown=${(event) => event.preventDefault()} onPointerDown=${onPointerDown}>${marks.map((mark) => html`<button data-ui-exempt type="button" tabindex="-1" class=${mark.open ? 'chat-marks-open' : null} key=${`${mark.kind} ${mark.places[0].id}`} style=${`top:${mark.y}px`}
     title=${markText(mark, posts)} onClick=${() => go(mark.kind === 'older' ? mark.places.at(-1) : mark.places[0])}></button>`)}</div>`;
 }

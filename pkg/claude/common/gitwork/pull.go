@@ -75,7 +75,7 @@ func Fetch(ctx context.Context, root, name string, prune bool) (Fetched, error) 
 	return remote(ctx, root, name, func(l *looked, t *transfer) error { return t.fetch(ctx, l, name, prune) })
 }
 
-func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool) error {
+func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool, options ...string) error {
 	more := []repogit.Setting{{Key: "fetch.unpackLimit", Value: "1"}} // packs, never single objects
 	for _, s := range l.settings {
 		setting, isRemotes := strings.CutPrefix(s.Key, "remote."+name+".")
@@ -102,7 +102,7 @@ func (t *transfer) fetch(ctx context.Context, l *looked, name string, prune bool
 	}
 	ends, _ := os.ReadFile(shallow)
 
-	args := []string{"fetch", "--quiet", "--no-write-fetch-head", "--no-recurse-submodules"}
+	args := append([]string{"fetch", "--quiet", "--no-write-fetch-head", "--no-recurse-submodules"}, options...)
 	if prune {
 		args = append(args, "--prune")
 	}

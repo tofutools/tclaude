@@ -3350,3 +3350,14 @@ CREATE TABLE chat_copied_posts (
 			written_at  INTEGER NOT NULL,
 			UNIQUE (copy_id, ordinal)
 		) STRICT, WITHOUT ROWID;
+
+CREATE TABLE chat_folds (
+			id      INTEGER PRIMARY KEY AUTOINCREMENT,
+			copy_id INTEGER NOT NULL REFERENCES chat_copies(id) ON DELETE CASCADE,
+			folded  INTEGER NOT NULL,
+			by      TEXT NOT NULL,
+			by_name TEXT NOT NULL,
+			at      INTEGER NOT NULL
+		) STRICT;
+
+CREATE INDEX idx_chat_folds_copy ON chat_folds(copy_id);

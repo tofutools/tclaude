@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 func TestFindJSONLByPrefix_ExactMatch(t *testing.T) {
@@ -303,4 +304,31 @@ func TestDeleteConversation_LocalMode_UsesModelProjectPath(t *testing.T) {
 
 	idx, _ := LoadSessionsIndex(projectDir)
 	assert.Empty(t, idx.Entries, "Expected 0 entries after delete")
+}
+
+func TestDeleteConvByID_AnIDThatIsAPathLeadsNowhereElse(t *testing.T) {
+	setupHarnessTestHome(t)
+	projects := filepath.Join(os.Getenv("HOME"), ".claude", "projects")
+	project, other := filepath.Join(projects, "one"), filepath.Join(projects, "two")
+	require.NoError(t, os.MkdirAll(project, 0o755))
+	require.NoError(t, os.MkdirAll(other, 0o755))
+	kept := filepath.Join(other, "kept.jsonl")
+	require.NoError(t, os.WriteFile(kept, []byte("{}"), 0o600))
+
+	sessionEnv := filepath.Join(os.Getenv("HOME"), ".claude", "session-env")
+	require.NoError(t, os.MkdirAll(sessionEnv, 0o755))
+	beside := filepath.Join(os.Getenv("HOME"), ".claude", "beside")
+	require.NoError(t, os.WriteFile(beside, []byte("x"), 0o600))
+
+	for _, id := range []string{"../two", "../two/kept", "../beside", ".", ".."} {
+		require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: id, ProjectDir: project, FullPath: filepath.Join(project, "gone.jsonl")}))
+		_, err := DeleteConvByID(id)
+		require.NoError(t, err)
+		_, err = DeleteConvByID(id) // now without its row
+		require.NoError(t, err)
+		assert.FileExists(t, kept, id)
+		assert.FileExists(t, beside, id)
+		assert.DirExists(t, sessionEnv, id)
+		assert.DirExists(t, project, id)
+	}
 }

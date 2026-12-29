@@ -30,18 +30,17 @@ var gitStarts = map[string]struct {
 	why   string
 }{
 	"pkg/claude/common/repogit/repogit.go":   {1, "the one place for questions"},
-	"pkg/claude/common/repogit/own.go":       {1, "git in a folder of tclaude's own"},
+	"pkg/claude/common/repogit/own.go":       {2, "git in a folder of tclaude's own, and where it is"},
 	"pkg/claude/common/gitbound/gitbound.go": {2, "names files in git's folder of programs; asks git about itself, in no repository"},
 	"pkg/claude/common/gitwork/plain.go":     {1, "work in a repository that names no program"},
 	"pkg/claude/common/gitwork/missing.go":   {1, "fetches what a work tree lacks"},
 
-	"pkg/claude/agentd/branchlinks.go":            {1, "runGH, which stands in no repository"},
-	"pkg/claude/agentd/trackedprs.go":             {1, "gh, in executil.NeutralDir"},
-	"pkg/claude/agentd/githubapi.go":              {1, "gh, in executil.NeutralDir"},
-	"pkg/claude/agentd/gitproxy.go":               {3, "the Git proxy finds its git"},
-	"pkg/claude/agentd/branchlinks_repo.go":       {1, "the Git proxy's git"},
-	"pkg/claude/agentd/prs_access.go":             {1, "the Git proxy's git"},
-	"pkg/claude/agentd/group_repository_clone.go": {1, "a new clone"},
+	"pkg/claude/agentd/branchlinks.go":      {1, "runGH, which stands in no repository"},
+	"pkg/claude/agentd/trackedprs.go":       {1, "gh, in executil.NeutralDir"},
+	"pkg/claude/agentd/githubapi.go":        {1, "gh, in executil.NeutralDir"},
+	"pkg/claude/agentd/gitproxy.go":         {3, "the Git proxy finds its git"},
+	"pkg/claude/agentd/branchlinks_repo.go": {1, "the Git proxy's git"},
+	"pkg/claude/agentd/prs_access.go":       {1, "the Git proxy's git"},
 
 	"pkg/claude/agentd/copilot_model_catalog.go": {1, "finds gh for its login; it runs in executil.NeutralDir"},
 	"pkg/claude/agentd/copilot_quota.go":         {1, "finds gh for its login; it runs in executil.NeutralDir"},

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/confine"
+	"github.com/tofutools/tclaude/pkg/claude/common/gitbound"
 	"github.com/tofutools/tclaude/pkg/claude/common/gitstore"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
@@ -93,8 +94,9 @@ type Own struct {
 	repository *confine.Folder
 	own        *confine.Folder
 	reftable   bool
-	made       bool   // the folder around Dir goes with Close
-	objects    string // see Options.Borrow
+	made       bool             // the folder around Dir goes with Close
+	objects    string           // see Options.Borrow
+	stores     []gitstore.Store // with Options.Borrow
 }
 
 // Options say what an own git directory is for.
@@ -192,7 +194,7 @@ func (r Repository) Own(dir string, o Options) (own *Own, err error) {
 	}
 	for _, name := range links {
 		if name == "objects" && o.Borrow != nil {
-			if _, err = gitstore.View(context.Background(), filepath.Join(dir, name), filepath.Join(own.common, name), o.Borrow); err != nil {
+			if own.stores, err = gitstore.View(context.Background(), filepath.Join(dir, name), filepath.Join(own.common, name), o.Borrow); err != nil {
 				return own, err
 			}
 			continue
@@ -235,6 +237,115 @@ var plainSetting = regexp.MustCompile(`^[0-9A-Za-z]{1,16}$`)
 // Writes are the folders in which a git with this directory writes, for
 // confine.Command.
 func (o *Own) Writes() []*confine.Folder { return []*confine.Folder{o.repository, o.own} }
+
+// bindReading makes cmd, which hasn't started, read and write only in the
+// folders, and read besides these files and what the repository borrows from.
+func (o *Own) bindReading(cmd *exec.Cmd, files []string, folders []*confine.Folder) error {
+	if cmd.Err != nil {
+		return cmd.Err
+	}
+	bounds := confine.Reading{Modes: true}
+	for _, file := range files {
+		bounds.Read = append(bounds.Read, confine.Place{Path: file})
+	}
+	for _, folder := range folders {
+		place, err := folder.Place()
+		if err != nil {
+			return err
+		}
+		bounds.Write = append(bounds.Write, place)
+	}
+	if len(o.stores) > 1 { // the first is the repository's own
+		if err := readable(&bounds, o.stores[1:]); err != nil {
+			return err
+		}
+	}
+	git, err := bound()
+	if err != nil {
+		return err
+	}
+	beside, err := os.MkdirTemp(filepath.Dir(o.Dir), "bounds")
+	if err != nil {
+		return err
+	}
+	start, err := gitbound.Start(context.Background(), filepath.Join(beside, "git"), git, bounds)
+	if err != nil {
+		return err
+	}
+	cmd.Args = slices.Concat(start, []string{cmd.Path}, cmd.Args[1:])
+	cmd.Path = start[0]
+	return nil
+}
+
+// bound is the git whose children gitbound binds.
+func bound() (gitbound.Git, error) {
+	path, err := exec.LookPath("git")
+	return gitbound.Git{Path: path, Env: Env()}, err
+}
+
+func readable(bounds *confine.Reading, stores []gitstore.Store) error {
+	for _, store := range stores {
+		place, err := store.Place()
+		if err != nil {
+			return err
+		}
+		bounds.Read = append(bounds.Read, place)
+	}
+	return nil
+}
+
+// Programs makes git's folder of programs (GIT_EXEC_PATH) for a git directory of
+// ours at dir that borrows from Objects: those of its children that read objects
+// read only there and in dir. It's "" where the system can't see to that.
+func (o *Own) Programs(ctx context.Context, dir string) (string, error) {
+	bounds := confine.Reading{Write: []confine.Place{{Path: dir}}, Read: []confine.Place{{Path: o.Dir}}}
+	if err := readable(&bounds, o.stores); err != nil {
+		return "", err
+	}
+	git, err := bound()
+	if err != nil {
+		return "", err
+	}
+	programs := filepath.Join(dir, "programs")
+	err = gitbound.Programs(ctx, programs, git, bounds)
+	if errors.Is(err, confine.ErrUnavailable) {
+		return "", nil
+	}
+	return programs, err
+}
+
+// OnlyCommit gives this directory a folder of objects with those of one commit,
+// without its history, and says which one it is. For what reads there no bounds
+// are needed. name is what the commit is asked for by; a tag comes along.
+func (o *Own) OnlyCommit(ctx context.Context, commit, name string) (string, error) {
+	objects := filepath.Join(o.Dir, "commit-objects")
+	for _, name := range []string{"pack", "info"} {
+		if err := os.MkdirAll(filepath.Join(objects, name), 0o700); err != nil {
+			return "", err
+		}
+	}
+	resolve := func(name string) (string, error) {
+		id, err := o.RunWith(ctx, RunOptions{Given: true, Shown: true}, "rev-parse", "--verify", "--quiet", "--end-of-options", name)
+		return strings.TrimSpace(id), err
+	}
+	id, err := resolve(name)
+	if err != nil {
+		return "", err
+	}
+	if is, err := resolve(id + "^{commit}"); err != nil || is != commit {
+		return "", errors.Join(fmt.Errorf("%s is another commit by now", name), err)
+	}
+	// Git makes a pack where its objects are and moves it then. So this is where
+	// they are, and it borrows from the others until the pack is there.
+	borrows := filepath.Join(objects, "info", "alternates")
+	if err := os.WriteFile(borrows, []byte(filepath.Join(o.Dir, "objects")+"\n"), 0o600); err != nil {
+		return "", err
+	}
+	_, err = o.RunWith(ctx, RunOptions{Given: true, Shown: true, Env: []string{"GIT_OBJECT_DIRECTORY=" + objects},
+		Input: strings.NewReader("--shallow " + commit + "\n" + commit + "\n" + id + "\n")},
+		"pack-objects", "-q", "--revs", "--missing=allow-any", "--window=0", filepath.Join(objects, "pack", "pack"))
+	return objects, errors.Join(err, os.Remove(borrows))
+}
 
 // Written is for after a git that wrote refs: others can read them again where
 // the repository is shared.
@@ -337,6 +448,11 @@ type RunOptions struct {
 	GitDir string
 	// Program is run in git's place, with the same bounds.
 	Program string
+	// Shown: git reads only in the folders of this directory and the repository,
+	// and in those that the repository borrows from; see Options.Borrow.
+	Shown bool
+	// Reads are files that it may read as well then.
+	Reads []string
 }
 
 // RunWith is Run with options.
@@ -368,7 +484,13 @@ func (o *Own) RunWith(ctx context.Context, options RunOptions, args ...string) (
 		}
 	}
 	// Where it isn't possible at all, git runs all the same; the doctor says so.
-	if err := confine.Command(cmd, append(o.Writes(), options.Folders...)...); err != nil && !errors.Is(err, confine.ErrUnavailable) {
+	bind := confine.Command
+	if options.Shown {
+		bind = func(cmd *exec.Cmd, folders ...*confine.Folder) error {
+			return o.bindReading(cmd, options.Reads, folders)
+		}
+	}
+	if err := bind(cmd, append(o.Writes(), options.Folders...)...); err != nil && !errors.Is(err, confine.ErrUnavailable) {
 		return "", err
 	}
 	out, problem := atMost{left: maxOutput}, atMost{left: 4 << 10}

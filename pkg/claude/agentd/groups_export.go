@@ -1082,7 +1082,13 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		return nil, http.StatusInternalServerError, fmt.Errorf("import: create staging dir: %w", err)
 	}
 	// Any early return from here on must wipe the staging dir.
-	staged := make(map[string]string) // final conv-id -> staged file path
+	staging, err := os.OpenRoot(stagingDir)
+	if err != nil {
+		_ = os.RemoveAll(stagingDir)
+		return nil, http.StatusInternalServerError, fmt.Errorf("import: open staging dir: %w", err)
+	}
+	defer func() { _ = staging.Close() }()
+	staged := make(map[string]string) // final conv-id -> name of its file
 	for i := range exp.Convs {
 		c := &exp.Convs[i]
 		finalID := convRemap[c.ConvID]
@@ -1106,13 +1112,13 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		if newTitle, remapped := retitled[finalID]; remapped {
 			content = appendCustomTitleTurn(content, finalID, newTitle)
 		}
-		stagedPath := filepath.Join(stagingDir, finalID+".jsonl")
-		if err := os.WriteFile(stagedPath, content, 0o600); err != nil {
+		name := finalID + ".jsonl"
+		if err := staging.WriteFile(name, content, 0o600); err != nil {
 			_ = os.RemoveAll(stagingDir)
 			return nil, http.StatusInternalServerError,
 				fmt.Errorf("import: stage conv %s: %w", finalID, err)
 		}
-		staged[finalID] = stagedPath
+		staged[finalID] = name
 	}
 
 	// Reserve/place every destination with no-clobber semantics before the DB
@@ -1124,27 +1130,29 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		_ = os.RemoveAll(stagingDir)
 		return nil, http.StatusInternalServerError, fmt.Errorf("import: create target project dir: %w", err)
 	}
+	target, err := os.OpenRoot(targetProjectDir)
+	if err != nil {
+		_ = os.RemoveAll(stagingDir)
+		return nil, http.StatusInternalServerError, fmt.Errorf("import: open target project dir: %w", err)
+	}
+	defer func() { _ = target.Close() }()
 	placed := make([]string, 0, len(staged))
 	reservedMissing := make([]string, 0)
 	claimedConversationPaths := make(map[string]string, len(exp.Convs))
 	cleanupPlaced := func() {
-		for _, path := range placed {
-			_ = os.Remove(path)
-		}
-		for _, path := range reservedMissing {
-			_ = os.Remove(path)
+		for _, name := range slices.Concat(placed, reservedMissing) {
+			_ = target.Remove(name)
 		}
 	}
-	for finalID, stagedPath := range staged {
-		dst := destinationPaths[finalID]
-		if err := moveFile(stagedPath, dst); err != nil {
+	for finalID, name := range staged {
+		if err := moveFile(staging, target, name); err != nil {
 			cleanupPlaced()
 			_ = os.RemoveAll(stagingDir)
 			return nil, http.StatusConflict,
 				fmt.Errorf("import: reserve conversation %s: %w", finalID, err)
 		}
-		placed = append(placed, dst)
-		claimedConversationPaths[finalID] = dst
+		placed = append(placed, name)
+		claimedConversationPaths[finalID] = destinationPaths[finalID]
 	}
 	for i := range exp.Convs {
 		c := &exp.Convs[i]
@@ -1152,15 +1160,15 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 			continue
 		}
 		finalID := convRemap[c.ConvID]
-		dst := destinationPaths[finalID]
-		if err := reserveFile(dst); err != nil {
+		name := finalID + ".jsonl"
+		if err := reserveFile(target, name); err != nil {
 			cleanupPlaced()
 			_ = os.RemoveAll(stagingDir)
 			return nil, http.StatusConflict,
 				fmt.Errorf("import: reserve missing conversation %s: %w", finalID, err)
 		}
-		reservedMissing = append(reservedMissing, dst)
-		claimedConversationPaths[finalID] = dst
+		reservedMissing = append(reservedMissing, name)
+		claimedConversationPaths[finalID] = destinationPaths[finalID]
 	}
 
 	// Embedded saved prompts face the library's own name/body rules; one that
@@ -1198,10 +1206,10 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		}
 		return nil, http.StatusInternalServerError, fmt.Errorf("import: %w", err)
 	}
-	for _, path := range reservedMissing {
-		if err := os.Remove(path); err != nil {
+	for _, name := range reservedMissing {
+		if err := target.Remove(name); err != nil {
 			fileWarnings = append(fileWarnings,
-				fmt.Sprintf("%s: missing-conversation reservation could not be removed: %v", filepath.Base(path), err))
+				fmt.Sprintf("%s: missing-conversation reservation could not be removed: %v", name, err))
 		}
 	}
 
@@ -1613,20 +1621,20 @@ func cwdFromJSONL(content []byte) string {
 	return ""
 }
 
-// moveFile copies src into a newly-created destination and never replaces an
-// existing path. O_EXCL is the filesystem-side collision guard for the window
+// moveFile copies a file into another folder as a newly-created one and never
+// replaces an existing one. O_EXCL is the filesystem-side collision guard for the window
 // after import preflight.
-func moveFile(src, dst string) error {
-	return moveFileWithRemove(src, dst, os.Remove)
+func moveFile(from, to *os.Root, name string) error {
+	return moveFileWithRemove(from, to, name, from.Remove)
 }
 
-func moveFileWithRemove(src, dst string, remove func(string) error) error {
-	in, err := os.Open(src) //nolint:gosec // src is a daemon-staged file
+func moveFileWithRemove(from, to *os.Root, name string, remove func(string) error) error {
+	in, err := from.Open(name)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // dst is derived from a server-minted UUID
+	out, err := to.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
@@ -1634,7 +1642,7 @@ func moveFileWithRemove(src, dst string, remove func(string) error) error {
 	defer func() {
 		_ = out.Close()
 		if !ok {
-			_ = os.Remove(dst)
+			_ = to.Remove(name)
 		}
 	}()
 	if _, err := io.Copy(out, in); err != nil {
@@ -1643,20 +1651,20 @@ func moveFileWithRemove(src, dst string, remove func(string) error) error {
 	if err := out.Close(); err != nil {
 		return err
 	}
-	if err := remove(src); err != nil {
+	if err := remove(name); err != nil {
 		return err
 	}
 	ok = true
 	return nil
 }
 
-func reserveFile(dst string) error {
-	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // dst is a validated imported conv id
+func reserveFile(dir *os.Root, name string) error {
+	f, err := dir.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	if err := f.Close(); err != nil {
-		_ = os.Remove(dst)
+		_ = dir.Remove(name)
 		return err
 	}
 	return nil

@@ -202,6 +202,7 @@ func chatRefPostViews(r *http.Request, by chatseam.Caller, posts []*db.ChatPost)
 	out := map[string]any{}
 	for _, v := range views {
 		head := chatRefHead{Kind: "post", ID: v.ID}
+		v = chatShort(by, v, 0)
 		if v.DeletedAt != "" {
 			head.Gone = "deleted"
 			out[v.ID] = head
@@ -265,7 +266,7 @@ func chatRefTasks(r *http.Request, by chatseam.Caller, ids []string) (map[string
 	out := map[string]any{}
 	for _, t := range tasks {
 		if v, ok := views[t.ID]; ok {
-			out[t.ID] = chatRefTask{Kind: "task", chatTaskJSON: v, Brief: chatRefShort(t.Body)}
+			out[t.ID] = chatRefTask{Kind: "task", chatTaskJSON: v, Brief: chatRefShort(chatShort(by, chatPostJSON{Body: t.Body}, 0).Body)}
 		}
 	}
 	return out, nil

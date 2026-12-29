@@ -69,7 +69,10 @@ func restrictReading(bounds Reading) error {
 	if err := rules.allowPlace(Place{Path: os.DevNull}, unix.LANDLOCK_ACCESS_FS_READ_FILE|unix.LANDLOCK_ACCESS_FS_WRITE_FILE); err != nil {
 		return err
 	}
-	return rules.take()
+	if err := rules.take(); err != nil || !bounds.Modes {
+		return err
+	}
+	return leaveAttributes()
 }
 
 func (r rules) allowPlace(place Place, access uint64) error {

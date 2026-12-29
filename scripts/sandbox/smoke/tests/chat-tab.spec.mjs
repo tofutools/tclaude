@@ -2285,12 +2285,65 @@ test('posts of a long thread are ticked and go on in a new one', async ({ page }
   await expect(page.getByText('Discard input?')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel.getByLabel('Name (optional)')).toHaveValue('Something else');
+  // The first post and the last two go on. The two are one line in the old thread then.
   await panel.getByRole('button', { name: 'None' }).click();
   await thread.locator('.chat-first .chat-copy-box input').press('Space');
+  await thread.getByLabel(/^Copy the post of/).last().click();
+  await thread.getByLabel(/^Copy the post of/).nth(-2).click();
+  await expect(panel.getByRole('status')).toHaveText('3 posts');
+  await expect(panel.getByLabel('Fold these posts in the old thread')).toBeChecked();
   await panel.getByRole('button', { name: 'Make the thread' }).click();
   await expect(thread.locator('.chat-copied-head')).toContainText('Copied here by you');
   await expect(thread.locator('.chat-copied-end')).toHaveText('End of the copy');
   await expect(panel).toHaveCount(0);
   await thread.locator('.chat-copied-head').getByText('to the original').click();
   await expect(thread.locator('.chat-first .chat-continued')).toContainText('Something else');
+  const fold = thread.locator('.chat-copy-fold');
+  await page.goto(`/chat/${root.channel_id}/${root.id}`);
+  await expect(fold).toContainText('continued in Something else · folded by you');
+  await expect(thread.getByText('Answer number 129', { exact: true })).toHaveCount(0);
+  await fold.getByRole('button', { name: '2 posts' }).click();
+  await expect(thread.getByText('Answer number 129', { exact: true })).toBeVisible();
+  await fold.getByRole('button', { name: 'Unfold for everybody' }).click();
+  await expect(fold).toHaveCount(0);
+  await expect(thread.getByText('Answer number 129', { exact: true })).toBeVisible();
+});
+
+test('the open thread is marked on the scroll bar, and its title and the mark lead to its post', async ({ page }) => {
+  await page.goto('/chat');
+  await channel(page, 'design').click();
+  const root = await page.evaluate(async () => {
+    const send = async (body) => {
+      const response = await fetch('/v1/chat/posts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      if (!response.ok) throw new Error(await response.text());
+      return response.json();
+    };
+    const first = await send({ channel: 'ch:webshop/design', body: 'The thread that is looked for' });
+    for (let n = 1; n < 90; n += 1) await send({ channel: 'ch:webshop/design', body: `Later post ${n}` });
+    return first;
+  });
+  const thread = page.locator('.chat-thread-pane');
+  const box = page.locator('.chat-channel-pane .chat-scroll');
+  const post = box.locator(`article[data-post="${root.id}"]`);
+  const mark = page.locator('.chat-channel-pane .chat-marks-open');
+  const toEnd = () => box.evaluate((one) => { one.dispatchEvent(new WheelEvent('wheel')); one.scrollTop = one.scrollHeight; });
+  await page.goto(`/chat/${root.channel_id}/${root.id}`);
+  await expect(thread.getByRole('paragraph').filter({ hasText: 'The thread that is looked for' })).toBeVisible();
+  await expect(mark).toHaveCount(1);
+  const title = thread.getByRole('button', { name: 'Thread: show in the channel' });
+  await title.click();
+  await expect(post).toBeInViewport();
+  await expect(post).toHaveClass(/chat-post-found/);
+  await expect(thread).toBeVisible();
+  // Posts can still be on their way at first.
+  await expect(async () => { await toEnd(); await expect(post).not.toBeInViewport({ timeout: 500 }); }).toPass();
+  await mark.click();
+  await expect(post).toBeInViewport();
+  // In a narrow window the thread lies over the channel, and makes room for it.
+  await toEnd();
+  await page.setViewportSize({ width: 700, height: 800 });
+  await expect(box).toBeHidden();
+  await title.click();
+  await expect(thread).toHaveCount(0);
+  await expect(post).toBeInViewport();
 });

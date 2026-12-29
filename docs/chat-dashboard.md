@@ -133,6 +133,11 @@ new question is both, and counts once.
   marked as read. Each of them has an amber mark on the scroll bar too, at its place; click it
   to go there. A mark at the very top or bottom is for those in posts that aren't loaded yet.
   With a filter on, it is those that the filter shows. The phone has the arrows and no marks.
+- The thread that is open has a light blue mark on the channel's scroll bar, at its post or at the
+  top when that isn't loaded yet; click it to go there. A click on the title **Thread** does the
+  same: the post lights up, and the thread stays open. In a narrow window and on the phone, where the
+  thread lies over the channel, the title takes you to the channel at that post. A filter that
+  hides the post is taken off.
 - Automatic notices are folded into one line. One that names somebody or has a thread is not.
 - The top of a channel also says how many of its threads are open. A click shows them in the
   list of threads. A post that nobody answered counts only while it waits for somebody.
@@ -249,6 +254,11 @@ thread; you can go on scrolling and ticking while it is open.
   has its author's name and time, and **End of the copy** stands below the last. Nobody can edit a
   copy, and later changes of the original don't reach it.
 - The post it began with says **Continued in** in the old thread, with a link.
+- **Fold these posts in the old thread** is on. The copied posts are then one line there, for
+  everybody, that leads to the new thread and says who folded them. A click on it shows them to you
+  alone, and then **Unfold for everybody** is beside it. **Fold … here** beside *Continued in* folds
+  them later. Nothing is deleted: a search finds folded posts, and a link to one opens the line.
+  The thread's first post stays, and so does a question that waits for its answer.
 
 A post of a linked machine can't be copied yet, and a new thread can't go into a direct message.
 [What a copy is](chat-reference.md#a-new-thread-from-posts-of-another-one) has the rest.

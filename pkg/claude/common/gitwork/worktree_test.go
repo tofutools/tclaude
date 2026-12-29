@@ -603,3 +603,51 @@ func TestAddWorktree_whatProgramsHave(t *testing.T) {
 	assert.Equal(t, added.Path+"\nxx_XX.UTF-8|yy_YY.UTF-8|http://proxy.invalid|/certs|ours\n", terminal.String())
 	assert.Equal(t, "xx_XX.UTF-8|yy_YY.UTF-8|||\n", w.read("users/z.up"))
 }
+
+// For an agent that showed what it can read: the same worktree, with and without
+// a filter, and from a tag. The repository may be on another file system than
+// tclaude's own folder.
+func TestAddWorktree_boundReading(t *testing.T) {
+	w := newWorldWithDB(t)
+	w.write(".config/git/attributes", "*.crlf text eol=crlf\n", 0o644)
+	w.write("repo/.gitattributes", "*.up filter=up\n", 0o644)
+	w.write("repo/a.up", "text\n", 0o644)
+	w.write("repo/b.crlf", "text\n", 0o644)
+	w.commit()
+	w.git("tag", "-a", "v1", "-m", "one")
+	add := func(root, branch, base string) (Added, error) {
+		return AddWorktree(context.Background(), Worktree{Root: root, Path: filepath.Join(w.root, branch), Branch: branch,
+			New: true, Base: base, Borrow: []string{}})
+	}
+	added, err := add(w.repo, "plain", "v1")
+	require.NoError(t, err)
+	assert.Equal(t, "text\n", w.read("plain/a.up"))
+	assert.Equal(t, "text\r\n", w.read("plain/b.crlf"), "the user's own attributes")
+	w.clean(added.Path)
+
+	w.git("config", "--global", "filter.up.smudge", "tr a-z A-Z")
+	w.git("config", "--global", "filter.up.clean", "tr A-Z a-z")
+	for branch, base := range map[string]string{"filtered": "main", "tagged": "v1"} {
+		added, err = add(w.repo, branch, base)
+		require.NoError(t, err)
+		assert.Empty(t, added.Failed)
+		assert.Equal(t, "TEXT\n", w.read(branch+"/a.up"))
+		assert.Equal(t, "text\r\n", w.read(branch+"/b.crlf"))
+		w.clean(added.Path)
+	}
+	missing := w.new(strings.Repeat("1", 40), "")
+	missing.New, missing.Borrow = false, []string{}
+	_, err = AddWorktree(context.Background(), missing)
+	require.Error(t, err)
+
+	elsewhere, err := os.MkdirTemp("/dev/shm", "tclaude-test")
+	if err != nil {
+		return // no other file system to try
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(elsewhere) })
+	repo := filepath.Join(elsewhere, "repo")
+	w.git("clone", "-q", w.repo, repo)
+	_, err = add(repo, "elsewhere", "main")
+	require.NoError(t, err)
+	assert.Equal(t, "TEXT\n", w.read("elsewhere/a.up"))
+}

@@ -290,6 +290,7 @@ func (p chatPosted) printThere(stdout io.Writer) {
 
 type chatThreadParams struct {
 	Post string `pos:"true" help:"Any post in the thread (po_…)"`
+	All  bool   `long:"all" help:"Print the posts too that are folded because they went on in another thread"`
 	ChatPageParams
 }
 
@@ -297,7 +298,8 @@ func chatThreadCmd() *cobra.Command {
 	return boa.CmdT[chatThreadParams]{
 		Use: "thread", Short: "Read a thread: its first post and the newest page of answers",
 		Long: "Prints the thread's first post and a page of its answers, oldest at the top, with the command for the next page " +
-			"and the one to answer.",
+			"and the one to answer. Posts that somebody folded because they went on in another thread are one line that says where; " +
+			"--all prints them too.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		RunFunc: func(p *chatThreadParams, _ *cobra.Command, _ []string) {
 			chatExit(runChatThread(p, cliStdout, cliStderr))
@@ -342,11 +344,13 @@ func runChatThread(p *chatThreadParams, stdout, stderr io.Writer) int {
 	if out.Older {
 		fmt.Fprintln(stdout, "\n(older answers left out)")
 	}
-	for _, post := range out.Replies {
-		printChatPost(stdout, post)
+	shown := out.Replies
+	if !p.All {
+		shown = chatFoldAway(out.Replies, p.Around)
 	}
+	printChatFolded(stdout, shown)
 	if out.Machine == "" {
-		printChatRefs(stdout, append([]chatPost{out.First}, out.Replies...))
+		printChatRefs(stdout, append([]chatPost{out.First}, chatNotFolded(shown)...))
 	}
 	if p.Unread && len(out.Replies) == 0 {
 		fmt.Fprintln(stdout, "\nNo answers that you have not read.")

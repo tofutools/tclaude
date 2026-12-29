@@ -31,6 +31,8 @@ type chatCopyBody struct {
 	// Channel is where the new thread goes, "" for the same channel.
 	Channel string `json:"channel"`
 	Name    string `json:"name"`
+	// Fold folds the originals in their thread, for everybody.
+	Fold bool `json:"fold,omitempty"`
 	// Body are the caller's own words, an answer below the copies.
 	Body string `json:"body"`
 	Key  string `json:"key"`
@@ -61,6 +63,8 @@ type chatContinuedJSON struct {
 	Channel string `json:"channel_id"`
 	Address string `json:"address"`
 	Posts   int    `json:"posts"`
+	// Folded: the posts are folded here (chat_folds.go).
+	Folded bool `json:"folded,omitempty"`
 }
 
 // request is what a retry with the same key has to repeat.
@@ -265,10 +269,10 @@ func handleChatCopy(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 	}
 	auditChat(r, c)
 	need.Audit.Detail(r, fmt.Sprintf("copied %d posts of %s", len(posts), chatAddress(from)))
-	if !requireChatPost(w, r, by, c) {
+	if !requireChatPost(w, r, by, c) || body.Fold && !chatMayFold(w, r, by, from) {
 		return
 	}
-	in := db.NewChatCopies{Posts: posts, Name: body.Name, Request: body.request(), First: db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: chatWriterName(by), Key: body.Key}}
+	in := db.NewChatCopies{Posts: posts, Name: body.Name, Fold: body.Fold, Request: body.request(), First: db.NewChatPost{ChannelID: c.ID, Author: by.ID, AuthorName: chatWriterName(by), Key: body.Key}}
 	var told []chatParticipant
 	if told, in.First.Wakes, err = chatCopiedAuthors(by, c, posts); err != nil {
 		writeChatError(w, err)
@@ -380,25 +384,7 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 	if !by.Here() {
 		return nil, nil, nil
 	}
-	reads, channels := chatReader(by), map[string]*db.ChatChannel{}
-	readable := func(id string) (*db.ChatChannel, error) {
-		c, asked := channels[id]
-		if asked {
-			return c, nil
-		}
-		c, err := db.GetChatChannel(id)
-		if errors.Is(err, db.ErrChatChannelNotFound) {
-			c, err = nil, nil
-		}
-		if err == nil && c != nil {
-			var can bool
-			if can, err = reads(c); !can {
-				c = nil
-			}
-		}
-		channels[id] = c
-		return c, err
-	}
+	readable := chatReadableByID(by)
 	var sources []string
 	for _, p := range posts {
 		if p.Copied != nil {
@@ -444,7 +430,7 @@ func chatCopyViews(by chatseam.Caller, posts []*db.ChatPost) (copied map[string]
 				return nil, nil, err
 			}
 			if c != nil {
-				continued[id] = append(continued[id], chatContinuedJSON{Thread: t.Thread, Name: t.Name, Channel: c.ID, Address: chatAddress(c), Posts: t.Posts})
+				continued[id] = append(continued[id], chatContinuedJSON{Thread: t.Thread, Name: t.Name, Channel: c.ID, Address: chatAddress(c), Posts: t.Posts, Folded: t.Folded})
 			}
 		}
 	}
@@ -503,6 +489,9 @@ func chatCopyHead(p *db.ChatPost) string {
 
 // chatCopyPiece is a stretch of the post's text for a reader who gets no Copied with it.
 func chatCopyPiece(by chatseam.Caller, p *db.ChatPost, piece []db.ChatPiece) []db.ChatPiece {
+	if !by.Agent() {
+		piece = chatUncoveredPiece(p.Body, piece)
+	}
 	if by.Here() {
 		return piece
 	}
@@ -517,4 +506,59 @@ func chatCopyPiece(by chatseam.Caller, p *db.ChatPost, piece []db.ChatPiece) []d
 		return piece
 	}
 	return append([]db.ChatPiece{{Text: chatCopyHead(p) + " "}}, piece...)
+}
+
+// chatUncoveredPiece is the piece of the text without what the text covers. What was found in
+// there is only said to be in a spoiler.
+func chatUncoveredPiece(body string, piece []db.ChatPiece) []db.ChatPiece {
+	covered := agentwire.ChatSpoilers(body)
+	if len(covered) == 0 || len(piece) == 0 {
+		return piece
+	}
+	// The dots at its ends are not the text's.
+	piece = slices.Clone(piece)
+	first, last := &piece[0], &piece[len(piece)-1]
+	before, after := strings.HasPrefix(first.Text, "…"), strings.HasSuffix(last.Text, "…")
+	first.Text = strings.TrimPrefix(first.Text, "…")
+	last.Text = strings.TrimSuffix(last.Text, "…")
+	var all strings.Builder
+	for _, one := range piece {
+		all.WriteString(one.Text)
+	}
+	at := strings.Index(body, all.String())
+	if at < 0 {
+		return []db.ChatPiece{{Text: agentwire.ChatSpoilerWord}}
+	}
+	var out []db.ChatPiece
+	said := -1 // the last one that is named in out
+	for _, one := range piece {
+		from, to := at, at+len(one.Text)
+		at = to
+		for i, s := range covered {
+			if s.To <= from || s.From >= to {
+				continue
+			}
+			if s.From > from {
+				out = append(out, db.ChatPiece{Text: one.Text[:s.From-from], Match: one.Match})
+				one.Text, from = one.Text[s.From-from:], s.From
+			}
+			if said != i {
+				out, said = append(out, db.ChatPiece{Text: s.Shown(), Match: one.Match}), i
+			} else if one.Match {
+				out[len(out)-1].Match = true
+			}
+			cut := min(s.To, to) - from
+			one.Text, from = one.Text[cut:], from+cut
+		}
+		if one.Text != "" {
+			out = append(out, one)
+		}
+	}
+	if before && len(out) > 0 {
+		out[0].Text = "…" + out[0].Text
+	}
+	if after && len(out) > 0 {
+		out[len(out)-1].Text += "…"
+	}
+	return out
 }

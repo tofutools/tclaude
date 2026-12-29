@@ -587,7 +587,13 @@ func handleExportSubmit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := filepath.Join(dir, name)
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "io", "open export dir: "+err.Error())
+		return
+	}
+	defer func() { _ = root.Close() }()
+	if err := root.WriteFile(name, data, 0o644); err != nil {
 		writeError(w, http.StatusInternalServerError, "io", "write artifact: "+err.Error())
 		return
 	}

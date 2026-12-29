@@ -69,7 +69,7 @@ export function useFold({ post, canFold, shown }) {
 // The posts of the runs that were opened.
 const opened = signal(new Set());
 // The posts that are being changed: their field is not to go.
-const changing = signal(new Set());
+export const changing = signal(new Set());
 export function useChanging(id, on) {
   useLayoutEffect(() => {
     if (!on) return undefined;

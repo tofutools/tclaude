@@ -3,6 +3,7 @@
 // how a channel reads. The components only draw what these say.
 // (chat-window.js is something else: an agent's terminal in a window.)
 
+import { withoutSpoilers } from './chat-spoiler-text.js';
 import { agentGroupMark, clashPrefixes } from './agent-group-prefix.js';
 import { byName, byNameAndPlace, peopleOrder } from './people-order.js';
 
@@ -465,6 +466,7 @@ export const youOf = (post, you = 'You') => `${you}${post.from_machine ? `, from
 // words it has and from when.
 export const writerOf = (post) => (post.copied ? { ...post, copied: null, author: post.copied.author, author_name: post.copied.author_name, created_at: post.copied.written_at } : post);
 // copiedBy is who made a copy.
+export const foldedBy = ({ by, by_name: name }) => (by === OPERATOR ? operatorName() || 'you' : calledHere(by, name) || by);
 export const copiedBy = (post) => (post.author === OPERATOR ? operatorName() || 'you' : calledHere(post.author, post.copied.by) || post.author);
 // shortAuthor is who wrote a post that is only told of (is_copy, author_name): the daemon has
 // said there already that it is a copy, and whose.
@@ -644,7 +646,7 @@ export function putMention(text, caret, { from }, choice) {
 // plainLine is a line without the marks of its Markdown.
 const plainLine = (one) => one.replace(/^(\s*(#+|[>*+-])\s+)+/, '').replace(/^\s*```.*/, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*`~]+/g, '').trim();
 export function postTitle(body = '') {
-  const line = body.split('\n').map(plainLine).find(Boolean) || '';
+  const line = withoutSpoilers(body).split('\n').map(plainLine).find(Boolean) || '';
   return line.length > 160 ? `${line.slice(0, 159).trimEnd()}…` : line;
 }
 
@@ -672,10 +674,10 @@ export const startNote = (start) => ({ starting: 'starting…', failed: `couldn'
 
 // postShort is a post in a few lines of text, the name of its thread, and what else it has.
 export function postShort(post) {
-  const files = post.deleted_at ? [] : post.files || [];
+  const files = post.deleted_at ? [] : post.files || []; // no names, so covered ones count too
   const pictures = files.filter((file) => file.previewable && !file.video && !file.audio).length;
   const other = files.length - pictures;
-  const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
+  const text = post.deleted_at ? 'This post was deleted.' : [post.title, ...withoutSpoilers(post.body || '').slice(0, 4000).split('\n').map(plainLine)].filter(Boolean).slice(0, 4).join('\n');
   return { name: (!post.deleted_at && post.state?.name) || '', text: text.length > 600 ? `${text.slice(0, 599).trimEnd()}…` : text, more: [pictures && `🖼 ${pictures} picture${pictures > 1 ? 's' : ''}`, other && `📎 ${other} file${other > 1 ? 's' : ''}`].filter(Boolean).join(' · ') };
 }
 

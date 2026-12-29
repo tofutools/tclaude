@@ -226,7 +226,10 @@ func DeleteConvByID(convID string) (db.AgentDeletionCounts, error) {
 			projectPath = filepath.Dir(fullPath)
 		}
 	}
-	if fullPath == "" {
+	// Files are looked for by the id's name only where it is a plain name: one
+	// that is a path would lead to somebody else's.
+	plain := fullID == filepath.Base(fullID) && filepath.IsLocal(fullID) && fullID != "."
+	if fullPath == "" && plain {
 		// Orphan path: walk the projects dir looking for a matching .jsonl.
 		if home, err := os.UserHomeDir(); err == nil {
 			projectsDir := filepath.Join(home, ".claude", "projects")
@@ -252,7 +255,7 @@ func DeleteConvByID(convID string) (db.AgentDeletionCounts, error) {
 			return counts, fmt.Errorf("remove jsonl: %w", err)
 		}
 	}
-	if projectPath != "" {
+	if projectPath != "" && plain {
 		convDir := filepath.Join(projectPath, fullID)
 		if info, err := os.Stat(convDir); err == nil && info.IsDir() {
 			if err := os.RemoveAll(convDir); err != nil {
@@ -271,7 +274,7 @@ func DeleteConvByID(convID string) (db.AgentDeletionCounts, error) {
 
 	// 4. Drop the ~/.claude/session-env/<convID> env file written by
 	//    the spawn flow. Best-effort.
-	if home, err := os.UserHomeDir(); err == nil {
+	if home, err := os.UserHomeDir(); err == nil && plain {
 		envFile := filepath.Join(home, ".claude", "session-env", fullID)
 		_ = os.Remove(envFile)
 	}
