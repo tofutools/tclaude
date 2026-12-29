@@ -199,6 +199,39 @@ jobs:
           "$HOME/.local/bin/claude" --version
           codex --version
 
+      # Before the first test: some of them measure times.
+      - name: Wait for tclaude and the smoke tests
+        run: scripts/ci/background-step.sh wait compile
+
+      # As on a newly installed Ubuntu, with its protection on: 24.04 blocks
+      # bubblewrap until one runs the command that Doctor shows, and 26.04
+      # brings the profile itself. Then an agent's sandbox must start. After that
+      # 24.04 is as before, and all later steps switch the protection off.
+      - name: Solve a blocked bubblewrap the way Doctor says
+        shell: bash
+        env:
+          TCLAUDE_DOCTOR_BWRAP_SMOKE: ${{ matrix.os == 'ubuntu-24.04' && 'blocked' || 'allowed' }}
+          TCLAUDE_SANDBOX_V2_SMOKE: "1"
+          TCLAUDE_SANDBOX_V2_TCLAUDE_BINARY: ${{ runner.temp }}/tclaude-sandbox-v2
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          doctor_log="$RUNNER_TEMP/doctor-bwrap.log"
+          go test ./pkg/claude/doctor -run '^TestDoctorSolvesABlockedBwrap$' -count=1 -v -timeout=180s |
+            tee "$doctor_log"
+          (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
+            -test.run '^TestTclaudeLayerHostSmoke$' -test.count=1 -test.v -test.timeout=180s) |
+            tee -a "$doctor_log"
+          for name in TestDoctorSolvesABlockedBwrap TestTclaudeLayerHostSmoke; do
+            if ! grep -q "^--- PASS: $name " "$doctor_log"; then
+              echo "::error::$name did not report an explicit pass"
+              exit 1
+            fi
+          done
+          if [ "$TCLAUDE_DOCTOR_BWRAP_SMOKE" = blocked ]; then
+            sudo apparmor_parser -R /etc/apparmor.d/bwrap-userns-restrict
+            sudo rm /etc/apparmor.d/bwrap-userns-restrict
+          fi
+
       - name: Unlock and probe bubblewrap user namespace support
         shell: bash
         run: |
@@ -254,10 +287,6 @@ jobs:
             echo "::error::sandbox v2 bubblewrap smoke prerequisite failed; see the step summary for runner diagnostics"
             exit 1
           fi
-
-      # Before the first test: some of them measure times.
-      - name: Wait for tclaude and the smoke tests
-        run: scripts/ci/background-step.sh wait compile
 
       - name: Run bubblewrap platform assumptions
         env:

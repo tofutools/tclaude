@@ -769,6 +769,10 @@ func TclaudeLayerHostAvailability() error {
 	return err
 }
 
+// ErrBwrapNamespaces marks a refusal of TclaudeLayerHostAvailability where a
+// trusted bubblewrap ran and couldn't create its namespaces.
+var ErrBwrapNamespaces = errors.New("unprivileged user namespaces may be unavailable")
+
 // TclaudeLayerServerHostAvailability reports whether this host can create the
 // non-interactive server boundary, without imposing interactive relay
 // capabilities on a topology that has no terminal.
