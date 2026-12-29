@@ -273,19 +273,32 @@ func NewFedHarness(t *testing.T) *FedHarness {
 	rec := FedHuman(t, f, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": true, "hub_url": url, "name": "alice-box"})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
-	FedEventually(t, "daemon sees peer online", func() bool {
-		for _, pe := range FedStatus(t, f).Peers {
-			if pe.InstanceID == peerID.ID() && pe.Online {
+	fh := &FedHarness{F: f, Hub: h, Store: st, Url: url, Peer: p}
+	fh.AwaitReachable()
+	FedEventually(t, "peer sees daemon", func() bool { _, ok := cl.LookupKey(localID); return ok })
+
+	rec = FedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": peerID.ID(), "label": "bob"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	return fh
+}
+
+// AwaitReachable waits until the peer can send to the daemon, also after the
+// daemon has connected anew. The status "connected" is too early for that: the
+// hub welcomes a connection before it registers it, and until then answers that
+// the daemon is offline. The peer's own list may still show the old connection.
+// Only registered connections get the hub's directory, and the daemon forgets
+// it with each connection, so the peer in it is proof.
+func (h *FedHarness) AwaitReachable() {
+	t := h.Peer.T
+	t.Helper()
+	FedEventually(t, "the hub has registered the daemon", func() bool {
+		for _, pe := range FedStatus(t, h.F).Peers {
+			if pe.InstanceID == h.Peer.Id.ID() && pe.Online {
 				return true
 			}
 		}
 		return false
 	})
-	FedEventually(t, "peer sees daemon", func() bool { _, ok := cl.LookupKey(localID); return ok })
-
-	rec = FedHuman(t, f, http.MethodPost, "/v1/federation/peers/trust", map[string]any{"instance": peerID.ID(), "label": "bob"})
-	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-	return &FedHarness{F: f, Hub: h, Store: st, Url: url, Peer: p}
 }
 
 // FedAckFor waits for the daemon's ack of envelope id and returns it.
