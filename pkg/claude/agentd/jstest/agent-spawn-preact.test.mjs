@@ -2253,8 +2253,7 @@ test('after a failed start the dialog stands on its thread, and posts only what 
   const spawn = async () => { host.querySelector('#agent-spawn-submit').click(); await flush(harness); };
   await attach('red.txt');
   await spawn();
-  const select = host.querySelector('#agent-spawn-chat-thread');
-  assert.equal(select.options[0].textContent, 'In the thread: Paint the shed');
+  assert.equal(host.querySelector('#agent-spawn-chat-thread-input').value, 'In the thread: Paint the shed');
   assert.match(host.querySelector('#agent-spawn-chat-thread-hint').textContent, /not post it again/);
   await spawn();
   await attach('blue.txt');
@@ -2297,9 +2296,8 @@ test('a queued start in a thread keeps the thread, also when it is opened again'
   state.open({ queued: { id: 9, created_at: new Date().toISOString(), draft } });
   await flush(harness);
   await settleWorktrees(harness);
-  const select = host.querySelector('#agent-spawn-chat-thread');
-  assert.equal(select.value, 'po_1');
-  assert.equal(select.options[0].textContent, 'In the thread: Paint');
+  assert.equal(host.querySelector('#agent-spawn-chat-thread').dataset.value, 'po_1');
+  assert.equal(host.querySelector('#agent-spawn-chat-thread-input').value, 'In the thread: Paint');
   host.querySelector('#agent-spawn-submit').click();
   await flush(harness);
   assert.deepEqual(log.filter(([kind]) => kind === 'spawn'), [['spawn', 'po_1']]);

@@ -88,7 +88,6 @@ const FIELD_CONTROLS = Object.freeze({
   'agent-spawn-name': 'always',
   'agent-spawn-role': 'always',
   'agent-spawn-init-msg': 'always',
-  'agent-spawn-chat-thread': 'always',
   'agent-spawn-cancel': 'always',
   'agent-spawn-submit': 'always',
   'agent-spawn-load-profile': 'profile',

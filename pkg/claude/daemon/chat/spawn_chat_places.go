@@ -2,6 +2,9 @@ package chat
 
 import (
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -13,24 +16,72 @@ import (
 // and where it goes when they do not say. It has only channels that the caller may post in, and
 // the private ones only if they may let the agent in.
 func handleChatPlaces(w http.ResponseWriter, r *http.Request, by chatseam.Caller) {
-	name := r.URL.Query().Get("group")
-	g, err := db.GetAgentGroupByName(name)
+	if out, ok := chatPlacesAsked(w, r, by); ok {
+		core.WriteJSON(w, http.StatusOK, out)
+	}
+}
+
+// chatPlaceThreads is how many threads one answer has: few, the rest is for searching.
+const chatPlaceThreads = 10
+
+type chatPlaceThreadJSON struct {
+	ID string `json:"id"`
+	// Title is the thread's name, or the first line of its first post.
+	Title   string `json:"title"`
+	Channel string `json:"channel"`
+}
+
+// handleChatPlaceThreads lists the open threads that the task of a new agent in the group can go
+// in, the newest first: those in the channels of handleChatPlaces whose title has all words of
+// ?q=, or the one that has it as its id.
+func handleChatPlaceThreads(w http.ResponseWriter, r *http.Request, by chatseam.Caller) {
+	places, ok := chatPlacesAsked(w, r, by)
+	if !ok {
+		return
+	}
+	q := r.URL.Query().Get("q")
+	if len(q) > chatSearchText {
+		core.WriteError(w, http.StatusBadRequest, "invalid_arg", "search for less: "+strconv.Itoa(chatSearchText)+" bytes at most")
+		return
+	}
+	words, channels := strings.Fields(chatFold(q)), []string{}
+	for _, p := range places.Places {
+		channels = append(channels, p.ID)
+	}
+	found, more, err := db.ChatThreadLines(channels, chatPlaceThreads, func(t db.ChatThreadLine) bool {
+		line := chatFold(t.Line)
+		return t.RootID == strings.TrimSpace(q) || !slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(line, word) })
+	})
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	var out core.ChatPlacesJSON
+	threads := []chatPlaceThreadJSON{}
+	for _, t := range found {
+		threads = append(threads, chatPlaceThreadJSON{ID: t.RootID, Title: t.Line, Channel: t.ChannelID})
+	}
+	core.WriteJSON(w, http.StatusOK, map[string]any{"threads": threads, "more": more})
+}
+
+// chatPlacesAsked are the places of the group in the request. Without any it has answered.
+func chatPlacesAsked(w http.ResponseWriter, r *http.Request, by chatseam.Caller) (out core.ChatPlacesJSON, ok bool) {
+	name := r.URL.Query().Get("group")
+	g, err := db.GetAgentGroupByName(name)
+	if err != nil {
+		writeChatError(w, err)
+		return out, false
+	}
 	if g != nil {
 		if out, err = chatPlacesOf(r, by, g, chatStartMay); err != nil {
 			writeChatError(w, err)
-			return
+			return out, false
 		}
 	}
 	if g == nil || len(out.Places) == 0 && !by.Operator() {
 		core.WriteError(w, http.StatusNotFound, "not_found", "no channel of group "+name+" that you can start a thread in")
-		return
+		return out, false
 	}
-	core.WriteJSON(w, http.StatusOK, out)
+	return out, true
 }
 
 // chatPlacesOf are the places of the group for by. may is what decides on each.

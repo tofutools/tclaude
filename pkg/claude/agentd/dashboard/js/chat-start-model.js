@@ -34,6 +34,29 @@ export function placeOptions(answer, { thread = null, standard = true } = {}) {
   ];
 }
 
+// OWN is the key of the group's own choice when its channel is not among the places.
+export const OWN = 'own';
+// The channels of a group that are listed before anything is typed, and all rows at most.
+const CHANNELS_FIRST = 12;
+export const PLACES_SHOWN = 60;
+
+// placeItems are the choices as rows of a field with search, in the same order, and then the threads
+// ([{ id, title, channel }]). The row of '' has the key of what it stands for, or OWN. names are
+// the titles of threads by their ids, for the chosen one. all is once something is typed.
+export function placeItems(answer, { thread = null, threads = [], names = new Map(), value = '', all = false } = {}) {
+  const own = answer.default || OWN;
+  const rows = placeOptions(answer, { thread }).flatMap((entry) => {
+    if (!entry.options) return [{ key: entry.value || own, label: entry.label, hint: '' }];
+    const some = entry.options.filter((option, at) => all || at < CHANNELS_FIRST || option.value === value);
+    const group = some.length < entry.options.length ? `${entry.label}, ${some.length} of ${entry.options.length} channels: type to find the others` : entry.label;
+    return some.map((option) => ({ key: option.value, label: option.label, hint: '', group }));
+  });
+  const where = new Map(answer.places.map((place) => [place.id, placeName(place)]));
+  const listed = threads.filter((one) => one.id !== thread?.id);
+  if (isThreadID(value) && value !== thread?.id && names.has(value) && !listed.some((one) => one.id === value)) listed.unshift({ id: value });
+  return [...rows, ...listed.map((one) => ({ key: one.id, label: names.get(one.id) || one.title, title: names.get(one.id) || one.title, hint: where.get(one.channel) || '', keywords: one.title || '', group: 'Open threads' }))];
+}
+
 // A start that failed keeps its thread, and what was sent with it stands there. The form stays
 // open on that thread, { id, title, sent: { text, files } }, for another try, which posts only
 // what is new.
@@ -57,7 +80,7 @@ export const newFiles = (files, value, thread) => files.filter((file) => !sentIn
 
 // noThread is whether nothing would be posted, wherever the choice points: there is no message
 // and no file.
-export const noThread = (value, hasText, again = false) => !again && !hasText && !isThreadID(value);
+const noThread = (value, hasText, again = false) => !again && !hasText && !isThreadID(value);
 
 // files is how many are attached. again is for a form with nothing new after a start that failed.
 export const chatStartHint = (value, hasText, answer, files = 0, again = false) => {

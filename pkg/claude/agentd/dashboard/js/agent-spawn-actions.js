@@ -6,7 +6,7 @@ import { fetchUnsandboxedAutonomy } from './unsandboxed-autonomy.js';
 import { announceNodeChanged, nodeFetch, nodeSnapshot, nodeUpload } from './node-api.js';
 import { trackedUpload } from './transfers.js';
 import { uploadSpawnFiles } from './spawn-upload.js';
-import { loadChatPlaces } from './chat-start-field.js';
+import { loadChatPlaces, loadChatThreads } from './chat-start-field.js';
 import { placesThere, threadAction } from './chat-start-model.js';
 import { gitTroubleText } from './git-programs.js';
 
@@ -543,6 +543,7 @@ function createNodeSpawnActions(dependencies, { node = '', nodeId = '', name = '
     async loadChatPlaces(group) {
       return nodeId ? placesThere(await jsonRequest(api, `/api/spawn-options/${encodeURIComponent(group)}`)) : loadChatPlaces(group, api);
     },
+    loadChatThreads: (group, words) => loadChatThreads(group, words, api),
     async spawn(request) {
       // The node would open the new agent's window on its own desktop.
       const { auto_focus: _focus, auto_focus_web: _web, ...body } = request.body || {};

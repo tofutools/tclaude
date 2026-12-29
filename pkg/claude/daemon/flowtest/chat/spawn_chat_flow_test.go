@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -327,6 +328,62 @@ func TestChatPlaces_WhatTheCallerMayChoose(t *testing.T) {
 	_, standard, names = places("", "alpha")
 	assert.Equal(t, "none", standard)
 	assert.Contains(t, names, "ch:beta/main linked")
+}
+
+// Scenario: the form finds an open thread of the group by its name or its first line.
+func TestChatPlaces_FindsThreads(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	h.Create(flowtest.ChatAnn, "alpha", "ops")
+	rec := h.Call(flowtest.ChatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "alpha", "name": "hush", "private": true})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	thread := func(conv, channel, body string) string {
+		id := h.Send(conv, map[string]any{"channel": channel, "body": body}).ID
+		h.Send(conv, map[string]any{"thread": id, "body": "an answer about zebras"})
+		return id
+	}
+	shed := thread(flowtest.ChatAnn, "ch:alpha/main", "Paint the *Shed*\nin a shade of crimson")
+	named := thread(flowtest.ChatAnn, "ch:alpha/ops", "Something else")
+	require.Equal(t, http.StatusOK, h.Call(flowtest.ChatAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": named, "name": "Release the shed"}).Code)
+	hush := thread(flowtest.ChatAnn, "ch:alpha/hush", "A hushed shed")
+	done := thread(flowtest.ChatAnn, "ch:alpha/main", "A finished shed")
+	require.Equal(t, http.StatusOK, h.Call("", http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": done, "state": "done"}).Code)
+	h.MustPost(flowtest.ChatAnn, "ch:alpha/main", "A shed that nobody answered")
+
+	find := func(conv, q string) (ids, titles []string, more bool) {
+		rec := h.Call(conv, http.MethodGet, "/v1/chat/places/threads?"+url.Values{"group": {"alpha"}, "q": {q}}.Encode(), nil)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		var out struct {
+			Threads []struct{ ID, Title string }
+			More    bool
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		for _, one := range out.Threads {
+			ids, titles = append(ids, one.ID), append(titles, one.Title)
+		}
+		return ids, titles, out.More
+	}
+	ids, titles, more := find(flowtest.ChatAnn, "")
+	assert.Equal(t, []string{hush, named, shed}, ids, "the newest first, open ones only")
+	assert.Equal(t, []string{"A hushed shed", "Release the shed", "Paint the *Shed*"}, titles)
+	assert.False(t, more)
+	ids, _, _ = find(flowtest.ChatBob, "SHED")
+	assert.Equal(t, []string{named, shed}, ids, "not in a private channel that he is not in")
+	ids, _, _ = find(flowtest.ChatAnn, "shed paint")
+	assert.Equal(t, []string{shed}, ids)
+	ids, _, _ = find(flowtest.ChatAnn, shed)
+	assert.Equal(t, []string{shed}, ids, "by its id")
+	for _, q := range []string{"crimson", "zebras", "something"} {
+		ids, _, _ = find(flowtest.ChatAnn, q)
+		assert.Empty(t, ids, "%s stands elsewhere in it", q)
+	}
+	assert.Equal(t, http.StatusNotFound, h.Call(flowtest.ChatEve, http.MethodGet, "/v1/chat/places/threads?group=alpha", nil).Code)
+
+	for range 9 {
+		thread(flowtest.ChatAnn, "ch:alpha/main", "One of many")
+	}
+	ids, _, more = find(flowtest.ChatAnn, "")
+	assert.Len(t, ids, 10)
+	assert.True(t, more)
 }
 
 // Scenario: an agent in a sandbox that keeps it from the daemon could not follow a pointer to

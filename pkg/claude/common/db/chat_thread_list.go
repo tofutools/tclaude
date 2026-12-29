@@ -6,6 +6,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 )
 
 // The lists of open and done threads. chat_threads.listed_at is a thread's place in
@@ -133,6 +134,50 @@ func ListChatThreads(in ChatThreadPage) (out []ListedThread, more bool, err erro
 		}
 	}
 	return out, more, nil
+}
+
+// ChatThreadLine is an open thread in one line: its name, or else the first line of its first post.
+type ChatThreadLine struct {
+	RootID, ChannelID, Line string
+}
+
+// ChatThreadLines returns the newest open threads in the channels that fit, and whether there are
+// more. Nothing else of the posts is looked at. A thread whose first post is deleted, or has no
+// text and no name, is left out.
+func ChatThreadLines(channels []string, limit int, fits func(ChatThreadLine) bool) (out []ChatThreadLine, more bool, err error) {
+	d, err := Open()
+	if err != nil {
+		return nil, false, err
+	}
+	in, err := json.Marshal(channels)
+	if err != nil {
+		return nil, false, err
+	}
+	rows, err := d.Query(`SELECT t.root_id, t.channel_id, t.title, substr(p.body, 1, 500) FROM json_each(?) c
+		CROSS JOIN chat_threads t ON t.channel_id = c.value AND t.state = 'open' CROSS JOIN chat_posts p ON p.id = t.root_id
+		WHERE `+chatIsThread+` AND t.listed_at > 0 AND p.deleted_at IS NULL ORDER BY t.listed_at DESC, t.root_id DESC`, string(in))
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var t ChatThreadLine
+		var body string
+		if err := rows.Scan(&t.RootID, &t.ChannelID, &t.Line, &body); err != nil {
+			return nil, false, err
+		}
+		if t.Line == "" {
+			t.Line, _, _ = strings.Cut(strings.TrimSpace(body), "\n")
+		}
+		if t.Line = strings.TrimSpace(t.Line); t.Line == "" || !fits(t) {
+			continue
+		}
+		if len(out) == limit {
+			return out, true, nil
+		}
+		out = append(out, t)
+	}
+	return out, false, rows.Err()
 }
 
 // ChatMutedThreads counts the open threads of the page that the operator muted themselves: until a

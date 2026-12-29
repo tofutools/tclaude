@@ -806,8 +806,9 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
   [linked](#tasks-of-a-thread) to the thread.
 
 In the dashboard both spawn forms have the field **Chat thread** under the message, with the
-group's channel chosen. The mark beside it says what comes of the choice: without a message or a
-file no thread is started. The field is not there with the chat off, for a plain shell, or for an agent on
+group's channel chosen. Type in it to find a channel or an open thread of the group by its name, or
+by the first line of its first post; before that it lists the newest threads. The line under it
+says what comes of the choice: without a message or a file no thread is started. The field is not there with the chat off, for a plain shell, or for an agent on
 another machine where no link opens a channel to you. *Spawn agent…* in the command palette starts with the group whose channel is open,
 in the Chat tab, or else with the one that was open last there. *Start an agent here…* in the menu of a thread's first post opens the form on that
 thread, and *Start an agent…* in a channel's menu on that channel. The group's settings have *Chat
@@ -1107,6 +1108,7 @@ says as whom a program acts there. These are the addresses that one needs most, 
 | `GET /v1/chat/members?channel=…&state=1` | Who is in a channel, and what they do |
 | `GET /v1/chat/mailboxes` | For the operator: the agents with something waiting, whatever mail it is, with `waiting`, `undelivered`, `unprocessed` (what counts towards the limit), `full` and `oldest_at`. With `?agent=<id>` that agent alone, also `received`, `read`, and `last`: how far the operator's last direct message came. Retired agents are left out, and one on another machine has `away` and only zeros |
 | `GET /v1/chat/places?group=…` | Where the caller can put the task of a new agent |
+| `GET /v1/chat/places/threads?group=…&q=…` | The newest 10 open threads in those channels, as `threads` with `id`, `title` and `channel`, and `more`. `q` leaves those whose title has all its words, or the one with that id. The title is the thread's name, or the first line of its first post |
 | `GET /v1/chat/emojis` | All emojis and their names. Besides these, only their skin tones are accepted |
 
 **Following a channel:** `GET /v1/chat/history?channel=…&changed_after=<version>` gives the posts that

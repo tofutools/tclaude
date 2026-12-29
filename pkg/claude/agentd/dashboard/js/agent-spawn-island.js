@@ -1390,10 +1390,10 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
         onInput=${(event) => update('initialMessage', event.currentTarget.value)}
         placeholder=${chatPlaces && draft.harness !== 'shell' && isThreadID(draft.chatThread) ? 'optional — the thread is its task' : "optional — the new agent's task, newlines preserved (≤16384 bytes)"} spellcheck="false"></textarea>
     </label>
-    ${chatPlaces && draft.harness !== 'shell' && html`<div class="cron-create-row" id="agent-spawn-chat-thread-row">
-      <label class="cron-create-label" for="agent-spawn-chat-thread">Chat thread</label>
-      <${ChatStartField} id="agent-spawn-chat-thread" answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null} disabled=${busy} onChange=${(value) => update('chatThread', value)}
-        hasText=${hasTask} files=${attachments.length} again=${nothingNew(draft.initialMessage, attachments, draft.chatThread, draft.chatIn)} open=${helpOpen} setOpen=${setHelpOpen} />
+    ${chatPlaces && draft.harness !== 'shell' && html`<div class="cron-create-row" id="agent-spawn-chat-thread-row" data-remote-spawn-field="always">
+      <label class="cron-create-label" for="agent-spawn-chat-thread-input">Chat thread</label>
+      <${ChatStartField} id="agent-spawn-chat-thread" loadThreads=${actions.loadChatThreads} answer=${chatPlaces} value=${draft.chatThread} thread=${draft.chatIn || null} disabled=${busy} onChange=${(value) => update('chatThread', value)}
+        hasText=${hasTask} files=${attachments.length} again=${nothingNew(draft.initialMessage, attachments, draft.chatThread, draft.chatIn)} />
     </div>`}
     <div class="cron-create-row agent-spawn-prompts-row"
       title="Saved prompts open the task brief, in order, ahead of the initial message. Pre-filled from the profile, else the group's default prompts.">
