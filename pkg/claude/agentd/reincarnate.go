@@ -257,7 +257,7 @@ func handleWhoamiReincarnate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	runReincarnationOrchestration(w, caller, caller, "", 0, body, auditRequestEventID(r))
+	runReincarnationOrchestration(w, caller, caller, "", 0, body, r)
 }
 
 // handleAgentReincarnate handles POST /v1/agent/{conv}/reincarnate
@@ -278,11 +278,13 @@ func handleAgentReincarnate(w http.ResponseWriter, r *http.Request, targetConv s
 	}
 	runReincarnationOrchestration(w, targetConv, caller,
 		authorizedPermissionForRequest(r, PermAgentReincarnate), authorizedSudoGrantIDForRequest(r),
-		body, auditRequestEventID(r))
+		body, r)
 }
 
 type reincarnateBody struct {
 	FollowUp string `json:"follow_up"`
+	// StartFolder is the folder that the operator agreed to (startFolderAnswer).
+	StartFolder string `json:"start_folder"`
 	// warning goes into the answer (ownFollowUpKey).
 	warning string
 }
@@ -362,7 +364,8 @@ func decodeReincarnateBody(w http.ResponseWriter, r *http.Request) (reincarnateB
 //     which are unconditionally available to active agents.
 //
 // Writes the JSON response (or error) directly to w.
-func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm string, sudoGrantID int64, body reincarnateBody, relatedEventID string) {
+func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm string, sudoGrantID int64, body reincarnateBody, r *http.Request) {
+	relatedEventID := auditRequestEventID(r)
 	launchLock := resumeLaunchLock(target)
 	launchLock.Lock()
 	defer launchLock.Unlock()
@@ -372,6 +375,17 @@ func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm s
 		writeSpawnFailure(w, fail)
 		return
 	}
+	folder, change, cwdErr := liveStartFolder(target, src.relaunch, src.oldSess.TmuxSession,
+		startFolderAnswer{Person: startedByOperator(r, caller), Accepted: body.StartFolder}, startFolderNotReplaced)
+	if cwdErr != nil {
+		writeError(w, http.StatusInternalServerError, "io", cwdErr.Error())
+		return
+	}
+	if change != nil {
+		writeStartFolderRefusal(w, change)
+		return
+	}
+	src.cwd = folder
 	oldSess, relaunch := src.oldSess, src.relaunch
 	followUp := body.FollowUp
 	label := generateSpawnLabel()
@@ -1126,11 +1140,7 @@ func resolveReincarnationSource(target string) (reincarnationSource, *spawnFailu
 		return reincarnationSource{}, &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_harness",
 			Msg: "shell agents cannot be reincarnated; start a new shell agent with the desired command"}
 	}
-	cwd, cwdErr := livePaneCwd(oldSess.TmuxSession)
-	if cwdErr != nil {
-		return reincarnationSource{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: cwdErr.Error()}
-	}
-	return reincarnationSource{oldSess: oldSess, relaunch: relaunch, cwd: cwd}, nil
+	return reincarnationSource{oldSess: oldSess, relaunch: relaunch}, nil
 }
 
 // reincarnationLaunch is how the successor is launched: the refreshed sandbox

@@ -12,6 +12,7 @@ import { refresh } from './refresh.js';
 import { announceNodeChanged, nodeFetch, nodeSnapshot } from './node-api.js';
 import { markPendingWake, clearPendingWake } from './waking-state.js';
 import { wizWord } from './slop.js';
+import { START_FOLDER_CHANGED, askStartFolder } from './start-folder.js';
 import {
   shellToast as toast,
   shellConfirm as confirmModal,
@@ -467,7 +468,7 @@ export async function openCleanupModal(options = {}) {
 // the recreate opt-in is never automatic. The internal `recreate` flag is
 // set only on that second call.
 // node names another node's agent (the fused Groups view); blank is the page's.
-export async function resumeAgentReq(conv, label, recreate, node = '', retried = false) {
+export async function resumeAgentReq(conv, label, recreate, node = '', retried = false, startFolder = '') {
   // Optimistic waking indicator: record the pending wake (keyed by the same
   // agent_id-or-conv_id handle the dot's data-agent carries, which is what
   // arrives here) and repaint. The render path folds this set into the row's
@@ -478,7 +479,8 @@ export async function resumeAgentReq(conv, label, recreate, node = '', retried =
   markPendingWake(conv);
   refresh();
   let r;
-  const q = recreate ? '?recreate=1' : '';
+  const query = new URLSearchParams({ ...(recreate ? { recreate: '1' } : {}), ...(startFolder ? { start_folder: startFolder } : {}) }).toString();
+  const q = query ? `?${query}` : '';
   try {
     r = await nodeFetch(node)(`/api/agents/${encodeURIComponent(conv)}/resume${q}`, {
       method: 'POST', credentials: 'same-origin',
@@ -518,6 +520,12 @@ export async function resumeAgentReq(conv, label, recreate, node = '', retried =
     return resumeAgentReq(conv, label, true, node);
   }
   const action = String(out.action || '');
+  if (action === `error:${START_FOLDER_CHANGED}` && out.start_folder?.decide) {
+    if (await askStartFolder(label, out.start_folder)) return resumeAgentReq(conv, label, recreate, node, retried, out.start_folder.now);
+    toast(`${label} was not started`);
+    clearPendingWake(conv);
+    return false;
+  }
   // The agent runs on a Claude subscription token its node no longer holds:
   // offer to send it again (its owner) or switch the login, then retry once.
   if (action === 'error:claude_subscription_lost' && !retried) {

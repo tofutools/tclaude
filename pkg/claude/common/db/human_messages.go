@@ -836,3 +836,19 @@ func HasHumanMessageForProcessNode(runID, nodeID string) (bool, error) {
 	err = d.QueryRow(`SELECT COUNT(*) FROM human_messages WHERE process_run_id = ? AND process_node_id = ?`, runID, nodeID).Scan(&n)
 	return n > 0, err
 }
+
+// HumanMessageWithActionSinceStart: agentID sent a message with this action after
+// its conversation convID was last started.
+func HumanMessageWithActionSinceStart(agentID, convID, action string) (bool, error) {
+	d, err := Open()
+	if err != nil {
+		return false, err
+	}
+	var found bool
+	err = d.QueryRow(`
+		SELECT EXISTS (SELECT 1 FROM human_messages
+		WHERE from_agent = ? AND action = ?
+		  AND created_at >= COALESCE((SELECT MAX(created_at) FROM sessions WHERE conv_id = ?), ''))`,
+		agentID, action, convID).Scan(&found)
+	return found, err
+}

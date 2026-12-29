@@ -1370,7 +1370,7 @@ func (l cloneLaunch) spawnArgs(cwd, proofToken string, proofCwd bool, sandbox *s
 		args.CwdWriteProof = proofToken
 		args.DirWriteProof = ""
 	}
-	args.Cwd = cwd
+	args.Cwd, args.CwdDecided = cwd, true
 	args.Effort = relaunch.Effort
 	args.Model = relaunch.Model
 	args.Harness = relaunch.Harness
@@ -1773,6 +1773,9 @@ type cloneBody struct {
 	// empty means "inherit the source's cwd" (the historical behaviour); a
 	// worktree path lets the human fork a clone onto a parallel branch.
 	Cwd string `json:"cwd"`
+	// StartFolder is the folder that the operator agreed to when the source's own
+	// leads elsewhere now (startFolderAnswer).
+	StartFolder string `json:"start_folder"`
 	// WriteProofToken answers the dir write-proof challenge an agent caller
 	// receives when it sets Cwd — same contract as SpawnRequest's field: the
 	// caller must prove its own sandbox can write in the override directory
@@ -1953,12 +1956,17 @@ func (co *cloneOrchestration) resolveSource(w http.ResponseWriter) bool {
 	}
 	co.cwd = oldSess.Cwd
 	if co.cwdOverride == "" {
-		var cwdErr error
-		co.cwd, cwdErr = livePaneCwd(oldSess.TmuxSession)
+		folder, change, cwdErr := liveStartFolder(co.target, co.relaunch, oldSess.TmuxSession,
+			startFolderAnswer{Person: startedByOperator(co.r, co.caller), Accepted: co.body.StartFolder}, startFolderNotCloned)
 		if cwdErr != nil {
 			writeError(w, http.StatusInternalServerError, "io", cwdErr.Error())
 			return false
 		}
+		if change != nil {
+			writeStartFolderRefusal(w, change)
+			return false
+		}
+		co.cwd = folder
 	}
 	return true
 }

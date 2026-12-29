@@ -140,7 +140,7 @@ func TestResumeOneConv_CodexAppServerRequiresVerifiedReadiness(t *testing.T) {
 	}
 	t.Cleanup(func() { awaitCodexAppServerReady = oldAwait })
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	assert.Equal(t, "error", res.Action)
 	assert.Contains(t, res.Detail, "did not become ready")
 	assert.Equal(t, convID, rec.convID, "the resume launch still reaches the readiness gate")
@@ -234,7 +234,7 @@ func TestCodexDriveRollbackRestoresNativeProfileWhenSelectionWriteFails(t *testi
 		restoreCodexNativePermissionProfile = previousRestore
 	})
 
-	res := resumeOneConvWithCodexRollbackLocked(convID, false)
+	res := resumeOneConvWithCodexRollbackLocked(convID, resumeOptions{})
 	assert.Equal(t, "error:codex_drive_rollback", res.Action)
 	assert.Contains(t, res.Detail, "injected selection write failure")
 	assert.True(t, restored)
@@ -481,7 +481,7 @@ func TestStopOneConv_DefaultWrapperArmsForceStopIntent(t *testing.T) {
 // handling — without a conv-id we have no .jsonl to resume from.
 func TestResumeOneConv_EmptyConvIDSkips(t *testing.T) {
 	setupTestDB(t)
-	res := resumeOneConv("")
+	res := resumeOneConvLocked("", resumeOptions{})
 	assert.Equal(t, "skipped:no_conv_id", res.Action, "action")
 }
 
@@ -493,14 +493,14 @@ func TestResumeOneConv_RetiredAgentSkips(t *testing.T) {
 	_, err = db.RetireAgent(convID, "test", "done")
 	require.NoError(t, err)
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	assert.Equal(t, "skipped:not_active_agent", res.Action)
 	assert.Contains(t, res.Detail, "retired")
 }
 
 func TestResumeOneConv_OrphanWithoutSessionOrIndexErrors(t *testing.T) {
 	setupTestDB(t)
-	res := resumeOneConv("orphan-conv-id-12345678")
+	res := resumeOneConvLocked("orphan-conv-id-12345678", resumeOptions{})
 	assert.Equal(t, "error", res.Action, "action")
 	assert.Contains(t, res.Detail, "no trustworthy recovery target")
 	assert.Contains(t, res.Detail, "conversation no longer exists")
@@ -519,7 +519,7 @@ func TestResumeOneConv_StaleConvIndexWithoutHarnessConversationFails(t *testing.
 		IndexedAt:   time.Now(),
 	}))
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	require.Equal(t, "error", res.Action, "detail=%s", res.Detail)
 	assert.Contains(t, res.Detail, "conversation no longer exists")
 	assert.Empty(t, rec.convID, "a stale conv_index row must not become launch authority")
@@ -544,7 +544,7 @@ func TestResumeOneConv_MissingCwdReportsErrorAndDoesNotSpawn(t *testing.T) {
 		ConvID: convID, ProjectPath: gone, IndexedAt: time.Now(),
 	}))
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	assert.Equal(t, "error:missing_cwd", res.Action, "detail=%s", res.Detail)
 	assert.Equal(t, physicalGone, res.Detail,
 		"Detail must carry the missing path so the dialog can name it and recreate it")
@@ -566,7 +566,7 @@ func TestResumeOneConvRecreate_RecreatesMissingCwdThenSpawns(t *testing.T) {
 	saveResumeSession(t, convID, gone, harness.DefaultName)
 	require.NoError(t, os.Remove(gone))
 
-	res := resumeOneConvRecreate(convID, true)
+	res := resumeOneConvLocked(convID, resumeOptions{RecreateMissingDir: true})
 	require.Equal(t, "resumed", res.Action, "detail=%s", res.Detail)
 	assert.DirExists(t, gone, "the recreate opt-in must create the empty launch dir")
 	assert.Equal(t, physicalGone, rec.cwd, "the resumed agent must launch into the recreated dir")
@@ -712,7 +712,7 @@ func TestResumeOneConv_CodexCrashRecoveryKeepsPersistedStateRootAndThread(t *tes
 	profile.CodexStateRootSource = &source
 	require.NoError(t, db.SetAgentRelaunchProfile(agentID, *profile))
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	require.Equal(t, "resumed", res.Action, "detail=%s", res.Detail)
 	assert.Equal(t, convID, rec.convID, "recovery must resume the original thread id")
 	assert.Equal(t, stateRoot, rec.codexStateRoot, "wrapper must use the original Codex store")
@@ -738,7 +738,7 @@ func TestResumeOneConv_SessionProvenanceUsesClaudeHarness(t *testing.T) {
 	const convID = "claude-conv-id-12345678"
 	saveResumeSession(t, convID, cwd, harness.DefaultName)
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	require.Equal(t, "resumed", res.Action, "detail=%s", res.Detail)
 	assert.Equal(t, physicalCwd, rec.cwd)
 	assert.True(t, rec.harness == "" || strings.EqualFold(rec.harness, harness.DefaultName))
@@ -769,7 +769,7 @@ func TestResumeOneConv_TemporaryOffDisablesTclaudeOuterLayer(t *testing.T) {
 		agentID, normalMode, normalImplementation, "", &override,
 	))
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	require.Equal(t, "resumed", res.Action, "detail=%s", res.Detail)
 	assert.Equal(t, harness.ClaudeSandboxOff, rec.sandbox)
 	assert.Equal(t, string(sandboxpolicy.ImplementationHarnessBuiltin),
@@ -783,7 +783,7 @@ func TestResumeOneConv_DoesNotRequireFilesystemPin(t *testing.T) {
 	const convID = "unproved-group-member-conv-12345678"
 	saveResumeSession(t, convID, t.TempDir(), harness.DefaultName)
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	require.Equal(t, "resumed", res.Action, "detail=%s", res.Detail)
 	assert.Empty(t, rec.cwdWriteProof,
 		"an authorized lifecycle continuation must not re-prove its inherited cwd")
@@ -837,7 +837,7 @@ func TestResumeOneConv_UsesDurableProfilesAfterAllSessionsArePruned(t *testing.T
 			require.NoError(t, err)
 			require.Empty(t, rows, "test setup must prune every process-history row")
 
-			res := resumeOneConv(convID)
+			res := resumeOneConvLocked(convID, resumeOptions{})
 			require.Equal(t, "resumed", res.Action, "detail=%s", res.Detail)
 			assert.Equal(t, physicalCwd, rec.cwd)
 			assert.Equal(t, tc.harnessName, rec.harness)
@@ -889,7 +889,7 @@ func TestResumeOneConv_RestoresPreviousSandboxSnapshotWhenLaunchFails(t *testing
 	profile.Filesystem = []db.SandboxFilesystemGrant{{Path: newDeny, Access: sandboxpolicy.AccessDeny}}
 	require.NoError(t, db.UpdateSandboxProfile(profile))
 
-	res := resumeOneConv(convID)
+	res := resumeOneConvLocked(convID, resumeOptions{})
 	require.Equal(t, "error", res.Action)
 	assert.Contains(t, res.Detail, "launch reservation lost")
 	require.NotNil(t, rec.effectiveSandbox)

@@ -44,6 +44,7 @@ func init() {
 		PresetSessionID:          PresetSessionIDUUID,
 		MintFreshSessionID:       true,
 		ResumeFullIDWithoutStore: true,
+		ResumeTiedToFolder:       true,
 
 		// pi has no sandbox of any kind; its documentation delegates isolation
 		// to containers. The catalog's single mode records that honestly, and

@@ -118,6 +118,7 @@ func init() {
 		// full UUID plus cwd is all `gemini --resume` needs.
 		MintFreshSessionID:       true,
 		ResumeFullIDWithoutStore: true,
+		ResumeTiedToFolder:       true,
 
 		// Gemini CLI is an Ink TUI that renders its own scroll-back (it has a
 		// dedicated copy mode and mouse handling), so tmux mouse mode would

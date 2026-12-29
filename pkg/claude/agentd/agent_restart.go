@@ -100,8 +100,8 @@ func restartIdleAgentLocked(agentID, convID string, whileStopped func() *spawnFa
 	// Fail before stopping when the durable launch anchor is already unusable.
 	// Mutable sandbox-profile validation still belongs to the resume path,
 	// because that is where the current policy is resolved and clamped.
-	if _, err := durableRelaunchConfigForConv(convID); err != nil {
-		return 0, nil, &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile", Msg: err.Error()}
+	if failure := restartStartFolderFailure(convID, false); failure != nil {
+		return 0, nil, failure
 	}
 	// Nor stop an agent whose Claude subscription token is gone: it could
 	// not come back until its owner sends the token again.
@@ -129,7 +129,7 @@ func restartIdleAgentLocked(agentID, convID string, whileStopped func() *spawnFa
 		stoppedFail = whileStopped()
 	}
 
-	resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+	resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 	switchedClients = clientHandoff.finishForConv(convID)
 	if resume.Action != "resumed" {
 		return switchedClients, stoppedFail, &spawnFailure{Status: http.StatusInternalServerError, Kind: "restart_failed",

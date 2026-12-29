@@ -96,7 +96,7 @@ func resolveLaunchIdentity(h *harness.Harness, params *NewParams, cwd string) (l
 			return launchIdentity{}, err
 		}
 		// Use conversation's project directory instead of cwd
-		if convProjectPath != "" {
+		if convProjectPath != "" && !params.CwdDecided {
 			cwd = convProjectPath
 		}
 	}

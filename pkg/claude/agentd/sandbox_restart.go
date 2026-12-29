@@ -151,6 +151,10 @@ func dashboardSandboxRestartAgent(w http.ResponseWriter, r *http.Request, convSe
 		writeError(w, http.StatusConflict, claudeSubscriptionLostCode, err.Error())
 		return
 	}
+	if failure := restartStartFolderFailure(convID, true); failure != nil {
+		writeSpawnFailure(w, failure)
+		return
+	}
 	clientHandoff := beginAgentRestartTmuxHandoff(liveSession.TmuxSession)
 	defer clientHandoff.finishForConv(convID)
 
@@ -171,7 +175,7 @@ func dashboardSandboxRestartAgent(w http.ResponseWriter, r *http.Request, convSe
 	); err != nil {
 		// The posture did not change, so restore availability under the old
 		// configuration before reporting the persistence failure.
-		resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+		resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 		clientHandoff.finishForConv(convID)
 		detail := "persist temporary sandbox mode: " + err.Error()
 		if resume.Action != "resumed" && resume.Action != "skipped:already_online" {
@@ -181,7 +185,7 @@ func dashboardSandboxRestartAgent(w http.ResponseWriter, r *http.Request, convSe
 		return
 	}
 
-	resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+	resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 	switchedClients := clientHandoff.finishForConv(convID)
 	if resume.Action != "resumed" {
 		writeError(w, http.StatusInternalServerError, "restart_failed",

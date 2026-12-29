@@ -81,7 +81,7 @@ export async function resumeAgent(fetchImpl, agentId) {
   const { action = '', detail = '' } = await response.json().catch(() => ({}));
   if (action === 'error' || action.startsWith('error:')) {
     const error = new Error(detail || action);
-    error.recoverable = action === 'error:missing_cwd' || action === 'error:claude_subscription_lost';
+    error.recoverable = action === 'error:missing_cwd' || action === 'error:start_folder_changed' || action === 'error:claude_subscription_lost';
     throw error;
   }
 }

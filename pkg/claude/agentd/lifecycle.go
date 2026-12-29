@@ -17,6 +17,8 @@ type memberOpResult struct {
 	// Changes is a resume's per-field echo of what its sandbox differs in
 	// from the one stored at the last launch (relaunchChanges).
 	Changes []string `json:"changes,omitempty"`
+	// StartFolder is the change that keeps a resume from starting (actionStartFolder).
+	StartFolder *startFolderChange `json:"start_folder,omitempty"`
 	// Worktree is the optional worktree+branch cleanup outcome attached by
 	// a bulk retire that requested it (delete_worktree). nil on every other
 	// bulk op (stop/resume) and on a retire that did not ask for cleanup,

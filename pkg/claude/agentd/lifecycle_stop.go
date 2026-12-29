@@ -1280,11 +1280,3 @@ func livePanePID(tmuxSession string) int {
 	}
 	return pid
 }
-
-// livePaneCwd returns tmux's view of the live pane process's physical working
-// directory. Unlike sessions.cwd, this follows the cwd inode the predecessor
-// is actually running in, so retargeting a symlink used at the original launch
-// cannot redirect an inherited clone or reincarnation.
-func livePaneCwd(tmuxSession string) (string, error) {
-	return clcommon.LivePaneCwd(tmuxSession)
-}

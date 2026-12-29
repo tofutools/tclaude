@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -33,6 +34,7 @@ type cloneParams struct {
 	NoCopyConv    bool   `long:"no-copy-conv" help:"Spawn the clone with a fresh context (default: copy the original's jsonl so the clone starts with the same conversation history)."`
 	AskHuman      string `long:"ask-human" optional:"true" help:"When the clone gets more than you may give yourself, or on permission denial, ask the human via popup with this timeout (e.g. '30s'). Capped at 300s. Timeout = deny."`
 	Cwd           string `long:"cwd" short:"C" optional:"true" help:"Spawn the clone in this directory (e.g. a git worktree) instead of the original's cwd. An agent caller must be able to write there."`
+	StartFolder   string `long:"start-folder" optional:"true" help:"Start the clone in this folder although the agent's start folder leads elsewhere now. It has to be the very folder that the refusal names. Only the operator's counts"`
 	Group         string `long:"group" optional:"true" help:"Also add the clone to this group, on top of the groups it inherits. Requires the groups.members.add permission for that group."`
 	CopyOwnership bool   `long:"copy-ownership" help:"Also make the clone an owner of every group the original owns (default: off — the clone gets the original's memberships, roles and permissions, but no group ownership)."`
 	KeepSandbox   bool   `long:"keep-sandbox" help:"With --group: keep the original's sandbox profile source group instead of launching under that group's profile."`
@@ -148,11 +150,20 @@ func runClone(p *cloneParams, stdin io.Reader, stdout, stderr io.Writer) int {
 		MessageID     int64    `json:"message_id,omitempty"`
 		Note          string   `json:"note,omitempty"`
 	}
-	if err := DaemonRequestWithWriteProof(http.MethodPost, path,
-		func(token string) any { return withWriteProofToken(body, token) },
-		&resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
+	started, err := newStartFolderPrompt(stdin, stderr).startInFolder(cmp.Or(target, "The agent"), p.StartFolder, func(folder string) error {
+		if folder != "" {
+			body["start_folder"] = folder
+		}
+		return DaemonRequestWithWriteProof(http.MethodPost, path,
+			func(token string) any { return withWriteProofToken(body, token) },
+			&resp, agentwire.DaemonOpts{AskHuman: ask})
+	})
+	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
+	}
+	if !started {
+		return rcAuth
 	}
 	if resp.CallerConv != "" {
 		fmt.Fprintf(stdout, "Cloned %s -> %s (called by %s)\n",

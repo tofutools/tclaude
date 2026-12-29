@@ -18,6 +18,7 @@ const html = htm.bind(h);
 const SHELL_WHICH = 'worktree';
 
 const defaultOpeners = {
+  startFolder: async (target) => (await import('./dashboard-operations.js')).resumeAgentReq(target.agent, target.title || 'the agent'),
   terminal: (target) => openWebTermPane(target.agent, `shell · ${target.title || 'agent'}`, SHELL_WHICH, { group: target.group || '' }),
   drawingBoard: (target) => openDrawingBoardPane(target.drawingBoard, target.title),
   url: (target) => globalThis.open(target.url, '_blank', 'noopener'),
@@ -29,6 +30,7 @@ const defaultOpeners = {
 export async function runMessageAction(target, openers = defaultOpeners) {
   if (target?.kind === 'terminal') return !!(await openers.terminal(target));
   if (target?.kind === 'drawing_board') await openers.drawingBoard(target);
+  else if (target?.kind === 'start_folder') await openers.startFolder(target); // it says itself how it went
   else if (target?.kind === 'pr' && /^https?:\/\//.test(target.url || '')) await openers.url(target);
   else if (target?.kind === 'tab' && String(target.path || '').startsWith('/')) return (await openers.path(target)) !== false;
   else return false;

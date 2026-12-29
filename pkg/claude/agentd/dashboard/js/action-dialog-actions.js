@@ -8,6 +8,7 @@ import { migrateGroupRenamePrefs } from './group-rename-prefs.js';
 import { announceNodeChanged, nodeFetch, nodeSnapshot } from './node-api.js';
 import { setFusedSectionOpen } from './groups-fused-sections.js';
 import { markLanded } from './drop-landing.js';
+import { withStartFolder } from './start-folder.js';
 
 const CLONE_TIMEOUT_MS = 35_000;
 const EXPORT_POLL_INTERVAL_MS = 2_000;
@@ -17,7 +18,7 @@ async function responseError(response) {
   const text = await response.text();
   try {
     const payload = JSON.parse(text);
-    if (payload?.error) return { message: String(payload.error), code: String(payload.code || '') };
+    if (payload?.error) return { message: String(payload.error), code: String(payload.code || ''), startFolder: payload.start_folder };
   } catch (_) { /* retain plain-text response below */ }
   return { message: text || `HTTP ${response.status}`, code: '' };
 }
@@ -43,10 +44,11 @@ async function sandboxRequestJSON(fetchImpl, conv, remote, options = {}) {
 async function requestJSON(fetchImpl, url, options = {}) {
   const response = await fetchImpl(url, { credentials: 'same-origin', ...options });
   if (!response.ok) {
-    const { message, code } = await responseError(response);
+    const { message, code, startFolder } = await responseError(response);
     const error = new Error(message);
     error.status = response.status;
     error.code = code;
+    error.startFolder = startFolder;
     throw error;
   }
   try { return await response.json(); } catch (_) { return {}; }
@@ -164,18 +166,23 @@ export function createActionDialogActions({
     // keepSandbox / keepEnvironment keep the source's sandbox or environment
     // source group instead of that group's.
     async cloneAgent({ conv, node = '', label, followUp, copyConversation, copyOwnership = false, cwd, full = false, group = '', keepSandbox = false, keepEnvironment = false }, owner) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), CLONE_TIMEOUT_MS);
+      let timer;
       try {
         const body = { follow_up: normaliseFollowUp(followUp), no_copy_conv: !copyConversation };
         if (full) Object.assign(body, { copy_ownership: !!copyOwnership, cwd: cwd || '' });
         if (group) body.group = group;
         if (group && full) Object.assign(body, { keep_sandbox: !!keepSandbox, keep_environment: !!keepEnvironment });
-        const payload = await requestJSON(nodeFetch(node, { fetchImpl }), `/api/agents/${encodeURIComponent(conv)}/clone`, {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-          signal: controller.signal,
+        const payload = await withStartFolder(label, (accepted) => {
+          const controller = new AbortController();
+          clearTimeout(timer);
+          timer = setTimeout(() => controller.abort(), CLONE_TIMEOUT_MS);
+          return requestJSON(nodeFetch(node, { fetchImpl }), `/api/agents/${encodeURIComponent(conv)}/clone`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(accepted ? { ...body, start_folder: accepted } : body),
+            signal: controller.signal,
+          });
         });
+        if (!payload) return null;
         state.close(owner);
         announceNodeChanged(node);
         const target = payload.new_conv ? ` → ${String(payload.new_conv).slice(0, 8)}` : '';
@@ -201,9 +208,10 @@ export function createActionDialogActions({
         : { mode: 'self', ...(focusHint.trim() ? { focus_hint: focusHint.trim() } : {}) };
       if (mode === 'force' && !body.follow_up) throw new Error('follow-up is required for force reincarnate');
       // node names another node's agent (the fused view); blank is the page's.
-      const payload = await requestJSON(nodeFetch(node, { fetchImpl }), `/api/agents/${encodeURIComponent(conv)}/reincarnate`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-      });
+      const payload = await withStartFolder(label, (accepted) => requestJSON(nodeFetch(node, { fetchImpl }), `/api/agents/${encodeURIComponent(conv)}/reincarnate`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(accepted ? { ...body, start_folder: accepted } : body),
+      }));
+      if (!payload) return null;
       state.close(owner);
       announceNodeChanged(node);
       if (mode === 'clear') notify(`cleared ${label}'s context`);

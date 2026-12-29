@@ -5807,6 +5807,10 @@ body.wizard .force-fold-label-wizard { display: inline; }
   padding: 8px 12px; font-family: ui-monospace, monospace; font-size: 12px;
   color: var(--ui-meta-text); margin: 8px 0;
 }
+.modal .confirm-rows { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+.modal .confirm-rows dt { font-family: ui-sans-serif, system-ui, sans-serif; color: var(--ui-muted-text); }
+.modal .confirm-rows dd { margin: 0; overflow-wrap: anywhere; }
+.modal .confirm-rows dd.changed { color: #e3b341; }
 .modal-buttons { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
 .modal .confirm-checks { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 4px; }
 .modal .confirm-check { display: flex; gap: 8px; align-items: flex-start; color: #c9d1d9; cursor: pointer; }

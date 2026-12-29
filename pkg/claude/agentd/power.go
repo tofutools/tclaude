@@ -293,7 +293,7 @@ func handlePowerOn(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	servePowerOn(w, scope, groupName, offlineConvIDs(memberIDs))
+	servePowerOn(w, r, scope, groupName, offlineConvIDs(memberIDs))
 }
 
 // handleGroupPowerOn serves POST /api/groups/{name}/power-on: the group
@@ -307,13 +307,13 @@ func handleGroupPowerOn(w http.ResponseWriter, r *http.Request, g *db.AgentGroup
 	if !peerMayPower(w, r, targets, PermGroupsMembersResume) {
 		return
 	}
-	servePowerOn(w, "group", g.Name, targets)
+	servePowerOn(w, r, "group", g.Name, targets)
 }
 
 // servePowerOn resumes targets, offline agents, and reports each.
-func servePowerOn(w http.ResponseWriter, scope, groupName string, targets []string) {
+func servePowerOn(w http.ResponseWriter, r *http.Request, scope, groupName string, targets []string) {
 
-	outcomes := runPowerOn(targets)
+	outcomes := runPowerOn(targets, startFolderAnswer{Person: startedByOperator(r, "")})
 	// Deterministic order so the dashboard list (and the flow test)
 	// don't depend on map iteration.
 	sort.Slice(outcomes, func(i, j int) bool { return outcomes[i].ConvID < outcomes[j].ConvID })
@@ -448,9 +448,9 @@ func runShutdown(targets []string, grace time.Duration) []powerAgentOutcome {
 // the human, so each worker uses the same trust-root resume as the individual
 // dashboard wake button. The caller joins all workers before summarising the
 // successes and failures.
-func runPowerOn(targets []string) []powerAgentOutcome {
+func runPowerOn(targets []string, answer startFolderAnswer) []powerAgentOutcome {
 	return runPowerOnWithResume(targets, func(convID string) memberOpResult {
-		return resumeOneConv(convID)
+		return resumeOneConvLocked(convID, resumeOptions{StartFolder: answer})
 	})
 }
 

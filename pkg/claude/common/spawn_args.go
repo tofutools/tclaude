@@ -87,6 +87,9 @@ type SpawnArgs struct {
 
 	// Cwd is the working directory to launch in; "" omits -C.
 	Cwd string
+	// CwdDecided: a resume or a copied clone starts in Cwd, also if the conversation
+	// names another folder as its own.
+	CwdDecided bool
 
 	// CwdWriteProof is the daemon challenge token whose marker must still exist
 	// in Cwd after tmux has established the pane's working-directory inode. The

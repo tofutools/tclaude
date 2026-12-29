@@ -319,12 +319,16 @@ func handleGroupClone(w http.ResponseWriter, r *http.Request, src *db.AgentGroup
 			results = append(results, memberResult{SrcConv: m.ConvID, Error: fail.Msg})
 			continue
 		}
-		cwd, cwdErr := livePaneCwd(oldSess.TmuxSession)
+		cwd, change, cwdErr := liveStartFolder(m.ConvID, relaunch, oldSess.TmuxSession, startFolderAnswer{Person: startedByOperator(r, caller)}, startFolderNotCloned)
 		if cwdErr != nil {
 			results = append(results, memberResult{
 				SrcConv: m.ConvID,
 				Error:   "spawn: " + cwdErr.Error(),
 			})
+			continue
+		}
+		if change != nil {
+			results = append(results, memberResult{SrcConv: m.ConvID, Error: startFolderFailure(change).Msg})
 			continue
 		}
 		// Each clone runs its source agent's durable model + effort; "" falls

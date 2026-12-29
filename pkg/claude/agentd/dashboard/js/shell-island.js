@@ -962,6 +962,7 @@ function Confirm({ feedback }) {
   // — the same busy vocabulary the transaction dialogs already use.
   const busy = !!model?.busy;
   const okRef = useRef(null);
+  const cancelRef = useRef(null);
   // Back is Cancel, except on a Discard input? a Back itself raised
   // (why.question, phone-history.js): Back again confirms the discard
   // (tk_3739e29d). One a tap raised (another prompt picked mid-edit) keeps
@@ -974,7 +975,7 @@ function Confirm({ feedback }) {
   });
   useLayoutEffect(() => {
     if (!model || busy) return;
-    okRef.current?.focus();
+    (model.focusCancel ? cancelRef : okRef).current?.focus();
   }, [model?.seq, busy]);
   useEffect(() => {
     if (!model || busy) return undefined;
@@ -1007,6 +1008,10 @@ function Confirm({ feedback }) {
         <h3 id="confirm-title">${model?.title || ''}</h3>
         <p id="confirm-body" class=${model?.preformatted ? 'confirm-body-preformatted' : ''}>${model?.body || ''}</p>
         <div class="modal-meta" id="confirm-meta" style=${`display:${model?.meta ? 'block' : 'none'}`}>${model?.meta || ''}</div>
+        ${model?.rows?.length ? html`<dl class="modal-meta confirm-rows">
+          ${model.rows.map(([name, value, kind], i) => html`<${Fragment} key=${i}><dt>${name}</dt><dd class=${kind || ''}>${value}</dd><//>`)}
+        </dl>` : null}
+        ${model?.hint ? html`<p class="ui-hint">${model.hint}</p>` : null}
         ${model?.checks?.length ? html`<div class="confirm-checks">
           ${model.checks.map((check, i) => html`<label key=${i} class="confirm-check">
             <input name="shell-island-input" type="checkbox" checked=${!!check.checked} disabled=${busy}
@@ -1017,9 +1022,9 @@ function Confirm({ feedback }) {
             <span>${check.label}${check.hint ? html`<span class="confirm-check-hint ui-hint">${check.hint}</span>` : null}</span>
           </label>`)}
         </div>` : null}
-        <div class="modal-buttons">
-          ${model?.informational ? null : html`<${Button} id="confirm-cancel" disabled=${busy} onClick=${() => feedback.resolveConfirmation(false)}>${model?.cancelLabel || 'Cancel'}</${Button}>`}
-          <${Button} domRef=${okRef} id="confirm-ok" variant=${model?.informational ? '' : 'danger'}
+        <div class=${`modal-buttons${model?.focusCancel ? ' confirm-cancel-first' : ''}`}>
+          ${model?.informational ? null : html`<${Button} domRef=${cancelRef} id="confirm-cancel" disabled=${busy} onClick=${() => feedback.resolveConfirmation(false)}>${model?.cancelLabel || 'Cancel'}</${Button}>`}
+          <${Button} domRef=${okRef} id="confirm-ok" variant=${model?.informational ? '' : model?.okVariant ?? 'danger'}
             disabled=${busy} busy=${busy}
             onClick=${() => feedback.resolveConfirmation(true)}>
             ${busy

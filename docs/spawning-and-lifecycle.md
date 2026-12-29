@@ -693,6 +693,27 @@ directory. If that directory has vanished, resume fails with
 malformed or tampered directory provenance fails closed. Managed Codex
 agents also auto-recover from crashes with exponential backoff.
 
+A sandbox opens the agent's start folder. So when the way to that folder leads
+somewhere else than at the agent's last start, because the folder or one above it
+has become a link, a sandboxed agent isn't started there by itself: the start
+answers `error:start_folder_changed` and the operator decides.
+
+- In the dashboard and on the command line you are shown both folders and asked.
+  `--start-folder <folder>` answers beforehand, with the very folder that the
+  question names. `reincarnate`, `clone` and `conv resume` have it too.
+- When an agent, a message, a schedule or a restart starts it, it stays off (or
+  goes on as it is, for a reincarnation or a clone), and you get one message with a
+  button that asks.
+- Your yes counts for that folder, which is the agent's start folder from then on. If
+  the way to it changes, you're asked again.
+
+Gemini CLI and pi go on with a conversation only in the folder it began in. For them
+there is no yes: make the way lead there again, or start a new agent in the new folder.
+
+A new folder at the same path asks nothing, and neither does an agent without a
+sandbox. tclaude notes the folder at each start, so this holds from an agent's first
+start with a version that notes it.
+
 ### retire, reinstate, delete
 
 `retire <selector>` soft-deletes an agent: memberships dropped,

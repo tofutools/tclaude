@@ -247,10 +247,14 @@ func handleAgentResume(w http.ResponseWriter, r *http.Request, targetConv string
 	// Absent it, a vanished cwd comes back as `error:missing_cwd` so the caller
 	// can decide.
 	var res memberOpResult
+	// ?start_folder= is the folder that the operator agreed to start in, when the
+	// recorded one leads elsewhere now. From anyone else it doesn't count.
+	options := resumeOptions{RecreateMissingDir: recreate, StartFolder: startFolderAnswer{
+		Person: startedByOperator(r, caller), Accepted: r.URL.Query().Get("start_folder")}}
 	if sendKeys {
-		res = resumeOneConvWithCodexRollbackLocked(targetConv, recreate)
+		res = resumeOneConvWithCodexRollbackLocked(targetConv, options)
 	} else {
-		res = resumeOneConvLocked(targetConv, recreate)
+		res = resumeOneConvLocked(targetConv, options)
 	}
 	resp := map[string]any{
 		"conv_id": res.ConvID,
@@ -264,6 +268,9 @@ func handleAgentResume(w http.ResponseWriter, r *http.Request, targetConv string
 	}
 	if len(res.Changes) > 0 {
 		resp["changes"] = res.Changes
+	}
+	if res.StartFolder != nil {
+		resp["start_folder"] = res.StartFolder
 	}
 	if caller != "" && caller != targetConv {
 		resp["caller_conv"] = caller

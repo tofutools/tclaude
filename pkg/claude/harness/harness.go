@@ -251,6 +251,10 @@ type Harness struct {
 	// conversation whose first turn never landed. The store is still consulted
 	// first when there is one. Gemini CLI sets it.
 	ResumeFullIDWithoutStore bool
+	// ResumeTiedToFolder marks a harness that goes on with a conversation only in the
+	// folder it began in: Gemini CLI looks for it there, and pi works there wherever
+	// the pane is.
+	ResumeTiedToFolder bool
 	// CommandInput marks a pseudo-harness whose InitialPrompt is executable
 	// command text rather than a conversational turn. Callers must never send
 	// inbox nudges or lifecycle handoff prose into such a pane.
