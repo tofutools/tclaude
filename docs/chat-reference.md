@@ -393,8 +393,8 @@ The operator can mute a channel, a direct message, a thread, or a group with its
 and all their channels, also those that are made later:
 
 ```bash
-tclaude agent chat mute ch:web/builds --for 4h     # or 30m, 2d, 1w
-tclaude agent chat mute web --until 08:00          # the next time it is that; or tomorrow, or a day
+tclaude agent chat mute ch:web/builds --for 3h45m  # or 20m, 2d, 1w
+tclaude agent chat mute web --until 08:00          # the next time it is that; or tomorrow, 'tomorrow 9:00', or a day
 tclaude agent chat mute po_12ab34cd                # a thread, until it is unmuted
 tclaude agent chat mute @laptop                    # all of a linked machine; also ch:web/plans@laptop, po_…@laptop
 tclaude agent chat muted

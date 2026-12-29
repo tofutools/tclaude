@@ -10,6 +10,7 @@ import { placeFor } from './chat-tab-place.js';
 import { isThread, canDelete, canEdit, canWrite, chatLocation, needsYou, OPERATOR, postLine } from './chat-tab-model.js';
 import { canPropose, proposing } from './chat-tab-propose.js';
 import { muteText } from './chat-tab-mute.js';
+import { lineOf } from './chat-tab-muted.js';
 import { ENDS } from './chat-tab-question.js';
 import { renaming } from './chat-tab-rename.js';
 import { linkingPR } from './chat-tab-prs.js';
@@ -42,9 +43,9 @@ export const asked = signal(null);
 // postEntries are what a post offers, in their order, with a new part where the menu has a
 // line. onThread opens its thread and is there in a channel, writing where the operator can
 // write, react and edit where these are possible. onMute opens the form, and mute is the
-// thread's now. unread is the post from which on Mark unread counts. An entry with sign
+// thread's now; line is whether such a post is one line (lineOf). unread is the post from which on Mark unread counts. An entry with sign
 // has that one of chat-tab-post-signs.js. One with bar is one of the buttons too: words says to a screen reader what it does.
-export function postEntries({ post, channel, onThread, writing, actions, edit, react, mute = null, onMute = null, unread = post }) {
+export function postEntries({ post, channel, onThread, writing, actions, edit, react, mute = null, onMute = null, line = null, unread = post }) {
   const { notify } = actions || {};
   const done = !!post.state?.done;
   const first = !post.thread;
@@ -59,6 +60,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   ], [
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
     first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
+    first && mute && line && !done && { key: 'line', icon: line.on ? '▾' : '▸', label: line.on ? 'Unfold' : 'Fold to one line', run: () => line.turn(!line.on) },
     writing && first && there && { key: 'rename', icon: '✏', label: 'Rename…', run: () => { renaming.value = post; } },
     writing && onThread && canPropose(post) && { key: 'propose', icon: '✓?', sign: 'propose', label: 'I think it’s done', run: () => { proposing.value = post.id; onThread(post.id); },
       bar: { words: 'I think it’s done', title: 'I think it’s done: whoever began it confirms, or says what is missing' } },
@@ -83,7 +85,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
 }
 
 // What is about the whole thread, in the menu's order. The rest is about the post itself.
-const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'task', 'pr', 'new-task', 'start-agent'];
+const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'line', 'task', 'pr', 'new-task', 'start-agent'];
 const OF_POST = ['thread', 'react', 'copy', 'link', 'new-thread', 'unread', 'end', 'ask-again', 'edit'];
 
 // menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
@@ -110,8 +112,8 @@ export function postRowOf(element) {
 
 // postMenu are the entries for a row of the page: a post in the channel or in its thread, a
 // done line, or a thread of the Threads page: { post, parts }. open(where) goes to a thread, and edit(post, pane)
-// changes a post. The parts are as menuParts says; without such a post there are none.
-export function postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open, onMute, edit }) {
+// changes a post. short is what is folded (chat-tab-short.js). The parts are as menuParts says; without such a post there are none.
+export function postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open, onMute, edit, short = null }) {
   const { mutes, channels } = state.list.peek();
   const entries = (post, channel, may, more) => {
     if (!post || !channel) return { parts: [] };
@@ -134,7 +136,8 @@ export function postMenu({ row, state, opened, threadView, channelPosts, writing
     const may = canWrite(channel && { ...channel, along: needsYou(first?.state) && along !== 'direct' ? '' : along });
     return entries(first?.id === id ? first : posts?.find((one) => one.id === id), channel, may, { onThread: null, edit: (post) => edit(post, 'thread') });
   }
-  return entries(channelPosts?.find((one) => one.id === id), opened, canWrite(opened), { edit: (post) => edit(post, 'channel'), onThread: (thread) => open({ channel: opened.id, thread }) });
+  const post = channelPosts?.find((one) => one.id === id);
+  return entries(post, opened, canWrite(opened), { line: lineOf(short, row, post), edit: (post) => edit(post, 'channel'), onThread: (thread) => open({ channel: opened.id, thread }) });
 }
 
 // PostMenu is the menu, at a place in the window. from is the row it was opened on.

@@ -165,6 +165,12 @@ func TestChatMute_RefusedAndTheCommand(t *testing.T) {
 	}
 	assert.Equal(t, "Nothing is muted.\n", say("muted"))
 	assert.Contains(t, say("mute", main, "--for", "4h"), main+" is muted until 20")
+	assert.Contains(t, say("mute", main, "--for", "3h 45m"), main+" is muted until 20")
+	assert.Contains(t, say("mute", main, "--until", "20m"), main+" is muted until 20", "either takes both")
+	assert.Contains(t, say("mute", main, "--for", "tomorrow 9:00"), "09:00")
+	_, wrong, rc := h.Cli("", "mute", main, "--for", "3h45")
+	assert.NotZero(t, rc)
+	assert.Contains(t, wrong, "3h45m")
 	assert.Equal(t, "alpha is muted until you unmute it.\n", say("mute", "alpha"))
 	list := say("muted")
 	assert.Contains(t, list, main+"  until 20")

@@ -181,7 +181,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const [menu, setMenu] = useState(null);
   const menuFor = useRef(null);
   menuFor.current = (row, at) => {
-    const { parts } = postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open: (at) => state.show(at), onMute: actions.mute && ((id) => setManaging({ what: 'mute', thread: id })), edit: (post, pane) => { asked.value = { id: post.id, pane }; } });
+    const { parts } = postMenu({ row, state, short, opened, threadView, channelPosts, writing, actions, open: (at) => state.show(at), onMute: actions.mute && ((id) => setManaging({ what: 'mute', thread: id })), edit: (post, pane) => { asked.value = { id: post.id, pane }; } });
     if (!parts.length) return false;
     setMenu({ parts, at, from: row, n: (menu?.n || 0) + 1 });
     return true;

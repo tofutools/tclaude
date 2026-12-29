@@ -44,7 +44,7 @@ test('a muted thread is dimmer and says until when, also after a post of the sam
   const h = await setup(t, { posts: three, mutes: [{ thread: 'po_1', until: later() }, { thread: 'po_3' }] });
   assert.match(h.row(1).querySelector('.chat-post-head .chat-post-mute').textContent, /^until tomorrow /);
   assert.equal(h.row(1).querySelector('.chat-thread-chip').nextElementSibling.className, 'chat-post-mute', 'after the replies');
-  assert.equal(h.row(3).querySelector('.chat-post-head .chat-post-mute').textContent, 'muted');
+  assert.equal(h.row(3).querySelector('.chat-post-head .chat-post-mute').textContent, 'muted▾');
   assert.deepEqual([1, 2, 3, 4].map((seq) => h.row(seq).classList.contains('chat-post-muted')), [true, false, true, false]);
   assert.ok(h.row(4).querySelector('.chat-post-head'), 'what follows it has a name of its own');
   h.has.mutes = [{ thread: 'po_3' }];
@@ -77,7 +77,7 @@ test('another browser shows it as one line too', async (t) => {
 
 test('the phone shows the same', async (t) => {
   const h = await setup(t, { posts: three, mutes: [{ thread: 'po_1' }], phone: true });
-  assert.equal(h.row(1).querySelector('.chat-post-mute').textContent, 'muted');
+  assert.equal(h.row(1).querySelector('.chat-post-mute').textContent, 'muted▾');
   await h.click(h.row(1).querySelector('.chat-post-mute'));
   assert.ok(h.row(1).classList.contains('chat-post-mutedline'));
 });
@@ -162,4 +162,23 @@ test('questions in what is muted until later are one line, and what is back one 
   await press('Open: The plan');
   await press('Got it');
   assert.deepEqual([muted, shown, seen], [[{ thread: 'po_2' }], [{ channel: 'ch_1', thread: 'po_1' }], [{ id: 9 }, { up_to: 9 }]]);
+});
+
+test('the menu of a muted post makes it one line and back', async (t) => {
+  const h = await setup(t, { posts: three, mutes: [{ thread: 'po_3', until: later() }] });
+  const { menuParts, postEntries } = await h.harness.importDashboardModule('js/chat-tab-post-menu.js');
+  const labels = (more) => menuParts(postEntries({ post: three[2], actions: {}, onMute() {}, ...more })).flatMap(({ items }) => items).map(({ label }) => label);
+  const line = { on: false, turn() {} };
+  assert.ok(!labels({ line }).includes('Fold to one line'), 'not muted');
+  assert.ok(!labels({ mute: {} }).includes('Fold to one line'), 'not in its channel');
+  const pick = async (label) => {
+    await h.act(() => h.row(3).dispatchEvent(Object.assign(new h.harness.window.Event('contextmenu', { bubbles: true, cancelable: true }), { clientX: 5, clientY: 5 })));
+    await h.click([...h.harness.document.querySelectorAll('.chat-post-menu [role="menuitem"]')].find((one) => one.textContent === label));
+  };
+  await pick('Fold to one line');
+  assert.ok(h.row(3).querySelector('.chat-folded-muted'));
+  assert.equal(h.harness.document.activeElement.className, 'chat-folded-line');
+  await pick('Unfold');
+  assert.equal(h.row(3).querySelector('.chat-folded-muted'), null);
+  assert.equal(h.harness.document.activeElement.className, 'chat-post-mute');
 });

@@ -4,9 +4,10 @@
 // counts nothing in what is muted (docs/chat-reference.md); here they are shown, set and taken off.
 
 import { createContext, h } from 'preact';
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { clockTime, isDirect } from './chat-tab-model.js';
+import { WrittenTime } from './chat-tab-mute-time.js';
 import { Button, Input } from './ui-components.js';
 import { Dialog } from './ui-dialog.js';
 
@@ -117,9 +118,9 @@ export function timesOf(now = Date.now()) {
   ];
 }
 
-// MuteFields is the form: each time is a button that mutes and is done. Those with an end come
-// first, as what they hide comes back by itself.
-export function MuteFields({ of, mutes, actions, onDone }) {
+// MuteFields is the form: a written time, and buttons that mute and are done. Those with an end come
+// first, as what they hide comes back by itself. fieldRef is the field, for the cursor.
+export function MuteFields({ of, mutes, actions, onDone, fieldRef = null }) {
   const targets = targetsOf(of, mutes);
   const [chosen, setChosen] = useState(withOf(of.channel?.mute) ? of.channel.mute.from : targets[0].kind);
   const [own, setOwn] = useState('');
@@ -145,6 +146,7 @@ export function MuteFields({ of, mutes, actions, onDone }) {
     ${target.kind === 'group' && html`<p class="chat-manage-note">With all its channels, later ones too, and its subgroups.</p>`}
     ${target.kind === 'machine' && html`<p class="chat-manage-note">With all its groups and channels, later ones too.</p>`}
     ${target.mute && html`<p class="chat-mute-now"><span>Muted ${untilText(target.mute)}.</span> <${Button} size="sm" variant="primary" disabled=${busy} onClick=${() => act(() => actions.setMute(target, null))}>Unmute<//></p>`}
+    <${WrittenTime} busy=${busy} domRef=${fieldRef} says=${(at) => `Muted ${untilText({ until: at.toISOString() })}`} onMute=${(when) => act(() => actions.setMute(target, when))} />
     <div class="chat-mute-times" role="group" aria-label="Until later">${timesOf().map(({ label, at, when }) => html`<${Button} key=${label} disabled=${busy} onClick=${() => act(() => actions.setMute(target, when))}><span>${label}</span><small>${clockTime(at)}</small><//>`)}</div>
     <label class="chat-mute-own"><span>Until</span><${Input} type="datetime-local" name="chat-mute-until" value=${own} disabled=${busy} onInput=${(event) => setOwn(event.currentTarget.value)} />
       <${Button} disabled=${busy || !until || until <= Date.now()} onClick=${() => act(() => actions.setMute(target, { until: until.toISOString() }))}>Mute<//></label>
@@ -162,6 +164,7 @@ export const muteTitle = (of) => `Mute ${of.thread ? 'the thread' : of.group || 
 export const MuteButton = ({ mute, what, onMute }) => html`<${Button} size="sm" class="chat-thread-mute" pressed=${!!mute} title=${mute ? muteText(mute) : `Mute this ${what}…`} aria-label=${mute ? `${muteText(mute)}: change it` : `Mute this ${what}`} onClick=${onMute}>${mute ? html`<${MuteBell} mute=${mute} />` : 'Mute'}<//>`;
 
 export function MuteDialog({ of, mutes, actions, onClose }) {
-  return html`<${Dialog} id="chat-mute" dialogClass="cron-create-modal chat-mute-dialog" title=${muteTitle(of)} onClose=${onClose} cancel="Close">
-    <${MuteFields} of=${of} mutes=${mutes} actions=${actions} onDone=${onClose} /><//>`;
+  const field = useRef(null);
+  return html`<${Dialog} id="chat-mute" initialFocusRef=${field} dialogClass="cron-create-modal chat-mute-dialog" title=${muteTitle(of)} onClose=${onClose} cancel="Close">
+    <${MuteFields} of=${of} mutes=${mutes} actions=${actions} onDone=${onClose} fieldRef=${field} /><//>`;
 }

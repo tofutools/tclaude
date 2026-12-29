@@ -324,7 +324,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   const cardAt = (from) => latest.current(from);
   const menuFor = useRef(null);
   menuFor.current = (row) => {
-    const { post, parts } = postMenu({ row, state, opened, threadView, channelPosts: feed?.view.peek().posts, writing, actions: writing.actions, open: (where) => state.show(where),
+    const { post, parts } = postMenu({ row, state, short, opened, threadView, channelPosts: feed?.view.peek().posts, writing, actions: writing.actions, open: (where) => state.show(where),
       onMute: actions.mute && ((id) => openMuteSheet({ thread: id }, actions)), edit: writing.edit });
     if (parts.length) openPostMenu({ post, parts, reactions: parts.flatMap(({ items }) => items).some(({ key }) => key === 'react') ? writing.reactions : null });
   };

@@ -3,7 +3,7 @@
 // device (chat-tab-short.js).
 
 import { h } from 'preact';
-import { useContext, useLayoutEffect, useRef } from 'preact/hooks';
+import { useContext, useLayoutEffect } from 'preact/hooks';
 import htm from 'htm';
 import { rowOf } from './chat-tab-folds.js';
 import { BellSign, untilText } from './chat-tab-mute.js';
@@ -27,30 +27,39 @@ export function withMutes(items, mutes, now) {
   });
 }
 
+const keyOf = (id) => `muted:${id}`;
+let turned = { id: '', at: 0 }; // what was made a line, or not, by hand just now
+const turn = (short, id, to) => { turned = { id, at: Date.now() }; short.set(keyOf(id), to); };
+
+// lineOf is for the menu of a post's row in its channel, null where it is not one to fold: { on, turn }.
+export function lineOf(short, row, post) {
+  const on = row.classList.contains('chat-post-mutedline');
+  return short && !post?.found && (on || row.querySelector('button.chat-post-mute')) ? { on, turn: (to) => turn(short, post.id, to) } : null;
+}
+
 // useMutedLine says whether such a post is one line, and turn(on) makes it one or not. shown:
 // something led to it.
 export function useMutedLine({ post, muted, shown }) {
   const short = useContext(ShortContext);
-  const key = `muted:${post.id}`;
-  const on = !!muted && !shown && short?.stateOf(key) === true;
+  // Only a muted one reads what is folded: each fold would draw all posts anew.
+  const on = !!muted && !shown && short?.stateOf(keyOf(post.id)) === true;
   // What was pressed is gone then: the focus goes to what takes it back.
-  const turned = useRef(false);
-  useLayoutEffect(() => { if (shown && muted) short?.show(key); }, [shown, !!muted]);
+  useLayoutEffect(() => { if (shown && muted) short?.show(keyOf(post.id)); }, [shown, !!muted]);
   useLayoutEffect(() => {
-    if (!turned.current) return;
-    turned.current = false;
+    if (turned.id !== post.id || Date.now() - turned.at > 1000) return;
+    turned = { id: '', at: 0 };
     rowOf(post.id)?.querySelector(on ? '.chat-folded-line' : '.chat-post-mute')?.focus({ preventScroll: true });
   }, [on]);
-  return { on, turn: short && ((to) => { turned.current = true; short.set(key, to); }) };
+  return { on, turn: short && ((to) => turn(short, post.id, to)) };
 }
 
 // MutedState stands after the replies. A click makes the post one line.
 export const MutedState = ({ text, onFold }) => (onFold
-  ? html`<button data-ui-exempt type="button" class="chat-post-mute" title=${`${mutedWhole(text)}. Click: one line`} aria-label=${`${mutedWhole(text)}: make the post one line`} onClick=${onFold}><${BellSign} />${text}</button>`
+  ? html`<button data-ui-exempt type="button" class="chat-post-mute" title=${`${mutedWhole(text)}. Click: one line`} aria-label=${`${mutedWhole(text)}: make the post one line`} onClick=${onFold}><${BellSign} />${text}<span class="chat-mute-arrow" aria-hidden="true">▾</span></button>`
   : html`<span class="chat-post-mute" title=${mutedWhole(text)}><${BellSign} />${text}</span>`);
 
 // mutedLine is what the line of such a post is headed with (FoldedPost). The phone has no room for "until".
 export const mutedLine = (text) => {
   const until = text.startsWith('until ') ? 'until ' : '';
-  return html`<span class="chat-folded-mark chat-folded-muted"><${BellSign} /><span>${until && html`<span class="chat-muted-until">${until}</span>`}${text.slice(until.length)}</span></span>`;
+  return html`<span class="chat-folded-mark chat-folded-muted"><${BellSign} /><span>${until && html`<span class="chat-muted-until">${until}</span>`}${text.slice(until.length)}</span><span class="chat-mute-arrow" aria-hidden="true">▸</span></span>`;
 };
