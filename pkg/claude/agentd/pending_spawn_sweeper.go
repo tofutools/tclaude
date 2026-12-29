@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -214,6 +215,7 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 				return
 			}
 		}
+		bindPendingWorktree(convID, ps, sess.Cwd)
 		attachRouteHelperConversation(ps.AgentID, convID, routeHelperGenerationForSession(ps.Label))
 		slog.Info("pending-spawn sweeper: already enrolled; cleared pending row",
 			"label", ps.Label, "conv", convID)
@@ -293,8 +295,17 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 			"label", ps.Label, "conv", convID, "error", fail.Msg)
 		return // leave the row; retry next tick
 	}
+	bindPendingWorktree(convID, ps, sess.Cwd)
 	slog.Info("pending-spawn sweeper: enrolled pending spawn",
 		"label", ps.Label, "conv", convID, "group", g.Name)
+}
+
+// bindPendingWorktree is bindWorktreeMade for a spawn that was enrolled later: its
+// intent doesn't say where it was started, its session does.
+func bindPendingWorktree(convID string, ps *db.PendingSpawn, cwd string) {
+	if agentID, err := db.AgentIDForConv(convID); err == nil && agentID != "" {
+		bindWorktreeMade(agentID, cmp.Or(ps.SpawnedByAgent, worktreeMaker(ps.SpawnedByConv)), ps.WorktreePath, cwd)
+	}
 }
 
 // ensurePendingSpawnLineageBound repairs the authorization edge on an

@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -36,7 +37,7 @@ func recordWorktreeMade(repo, branch, path, caller string) {
 }
 
 func worktreeMaker(caller string) string {
-	if caller == "" {
+	if isHumanCloneCaller(caller) {
 		return ""
 	}
 	if agent, err := db.AgentIDForConv(caller); err == nil && agent != "" {
@@ -52,6 +53,9 @@ func bindWorktreeMade(agentID, maker string, dirs ...string) {
 		if dir = cleanClaimDir(dir); dir == "" {
 			continue
 		}
+		if made, err := db.WorktreeMadeAt(dir); err != nil || made == nil || !stillMade(*made) {
+			continue
+		}
 		bound, err := db.BindWorktreeMade(dir, worktree.IdentityOf(dir).Inode(), maker, agentID)
 		if err != nil {
 			slog.Warn("worktree: not bound to its agent; it isn't removed with it", "path", dir, "agent", agentID, "error", err)
@@ -60,6 +64,14 @@ func bindWorktreeMade(agentID, maker string, dirs ...string) {
 			return
 		}
 	}
+}
+
+// stillMade: what is there now is the worktree that was made, not another one at the
+// same path. That one can get the same inode; but its .git is written only when a
+// worktree is made, or repaired after a move.
+func stillMade(made db.WorktreeMade) bool {
+	id := worktree.IdentityOf(made.Path)
+	return id.Inode() == made.Inode && id.Written().Unix() <= made.MadeAt.Unix()
 }
 
 // worktreeOfTheGroup: one that several agents are to share is made for none of them.
@@ -130,7 +142,7 @@ func inspectAgentWorktree(convID string) agentWorktreeView {
 		wt := none
 		if _, err := os.Lstat(m.Path); err == nil {
 			st := inspectWorktreeFn(m.Path)
-			if st.Kind != "linked" || st.Root != m.Path || worktree.IdentityOf(m.Path).Inode() != m.Inode {
+			if st.Kind != "linked" || st.Root != m.Path || !stillMade(m) {
 				continue // something else is there now
 			}
 			wt = agentWorktreeView{Path: st.Root, Branch: st.Branch, Kind: st.Kind, Identity: st.Identity}
@@ -209,7 +221,18 @@ func (v agentWorktreeView) withUnsaved() agentWorktreeView {
 	}
 	// Nothing unsaved is lost that wasn't said.
 	v.Unsure = v.Why != "" && !v.Unsaved
+	v.Clean = v.Unsure
 	return v
+}
+
+// asShown is v when the operator was shown it without unsaved changes, as
+// expected_unsaved=0 says. ok is false when there are some now.
+func (v agentWorktreeView) asShown(query url.Values) (_ agentWorktreeView, ok bool) {
+	if query.Get("expected_unsaved") != "0" {
+		return v, true
+	}
+	v.Clean = true
+	return v, !v.withUnsaved().Unsaved
 }
 
 // id tells what was shown of a worktree from anything else, also when only its

@@ -88,6 +88,14 @@ func (i Identity) Same(other Identity) bool {
 // Inode is the folder's, 0 when there is none.
 func (i Identity) Inode() uint64 { return inodeOf(i.folder) }
 
+// Written is when its .git was written last.
+func (i Identity) Written() time.Time {
+	if i.link == nil {
+		return time.Time{}
+	}
+	return i.link.ModTime()
+}
+
 // String is the same for the same folder and .git, as long as the machine runs.
 func (i Identity) String() string { return fmt.Sprintf("%d:%d", inodeOf(i.folder), inodeOf(i.link)) }
 

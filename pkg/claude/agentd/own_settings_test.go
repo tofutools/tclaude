@@ -3,15 +3,18 @@ package agentd
 import (
 	"context"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/worktree"
 )
 
 func TestRequireOwnSettings(t *testing.T) {
@@ -276,9 +279,17 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	assert.Empty(t, others("within"))
 	require.NoError(t, os.Remove(within))
 
-	// One that was made again at the same path is another one.
+	// One that was made again at the same path is another one, also with the same
+	// inode, which it can get.
 	w.mustGit(w.agent, "worktree", "prune")
+	require.NoError(t, os.RemoveAll(within+"-aside"))
 	w.mustGit(w.agent, "worktree", "add", "-q", within, "-b", "again")
+	made, err := db.WorktreeMadeAt(within)
+	require.NoError(t, err)
+	made.Inode = worktree.IdentityOf(within).Inode()
+	require.NoError(t, db.RecordWorktreeMade(*made))
+	later := time.Now().Add(time.Minute)
+	require.NoError(t, os.Chtimes(filepath.Join(within, ".git"), later, later))
 	assert.Equal(t, "none", inspectAgentWorktree("within").Kind)
 	assert.Equal(t, []string{"started " + within}, others("within"))
 
@@ -293,7 +304,7 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	away := w.agent + "-away" // the disk with the repository isn't there
 	require.NoError(t, os.Rename(w.agent, away))
 	forgetWorktreesGone()
-	made, err := db.WorktreeMadeAt(gone)
+	made, err = db.WorktreeMadeAt(gone)
 	require.NoError(t, err)
 	assert.NotNil(t, made)
 	require.NoError(t, os.Rename(away, w.agent))
@@ -301,6 +312,24 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	made, err = db.WorktreeMadeAt(gone)
 	require.NoError(t, err)
 	assert.Nil(t, made)
+
+	// One whose agent is enrolled later than it started.
+	late := add("late")
+	recordWorktreeMade(w.agent, "late", late, "")
+	agent("late", "", late)
+	bindPendingWorktree("late", &db.PendingSpawn{}, late)
+	is := inspectAgentWorktree("late")
+	assert.Equal(t, late, is.Path)
+
+	// It was shown without unsaved changes, and some came before its removal.
+	is, ok = is.asShown(url.Values{"expected_unsaved": {"0"}})
+	require.True(t, ok)
+	require.NoError(t, os.WriteFile(filepath.Join(late, "unsaved"), nil, 0o600))
+	assert.Contains(t, worktreeNotAsSeen(is), "has unsaved changes")
+	_, ok = is.asShown(url.Values{"expected_unsaved": {"0"}})
+	assert.False(t, ok)
+	_, ok = is.asShown(nil)
+	assert.True(t, ok, "who doesn't say it asks for the removal as it is")
 
 	// One for a whole group is made for none of them.
 	shared := add("shared")

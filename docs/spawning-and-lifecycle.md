@@ -701,7 +701,8 @@ default it also soft-exits the live session (`--no-shutdown` keeps it) and
 removes the worktree that was created for the agent, with its branch
 (`--no-delete-worktree` keeps them). A worktree that was there before, or that
 the agent went to by itself, stays: agents may work in any of them, but only the
-one made for them goes with them. So does one that another agent works in. The
+one made for them goes with them. One that another agent works in stays too. What
+git ignores in a removed worktree goes with it, without a word before. The
 dashboard offers the ones that stay on a line of their own, not ticked, and
 its [worktree cleanup](worktrees.md) can remove them later. A worktree made
 before tclaude kept this record counts as one that was there. The branch is deleted

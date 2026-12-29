@@ -554,6 +554,11 @@ func handleDashboardAgentsAPI(w http.ResponseWriter, r *http.Request) {
 		if !delWorktree {
 			wt = agentWorktreeView{Kind: "none"}
 		}
+		var asShown bool
+		if wt, asShown = wt.asShown(query); !asShown {
+			http.Error(w, otherWorktreeChanged, http.StatusConflict)
+			return
+		}
 		if others, ok := chosenOthers(convID, excluding, claims, otherIDs); !ok {
 			http.Error(w, otherWorktreeChanged, http.StatusConflict)
 			return

@@ -117,6 +117,24 @@ func TestWorktreesWithAnAgent(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, made)
 
+	// The dashboard makes one, and then starts a clone in it.
+	rec = testharness.Serve(mux, testharness.JSONRequest(t, http.MethodPost, "/api/worktrees", map[string]any{"repo": repo, "branch": "clone"}))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	cloned := filepath.Join(parent, "repo-clone")
+	rec = testharness.Serve(mux, testharness.JSONRequest(t, http.MethodPost, "/api/agents/"+asks+"/clone", map[string]any{"no_copy_conv": true, "cwd": cloned}))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var clone struct {
+		NewConv string `json:"new_conv"`
+	}
+	testharness.DecodeJSON(t, rec, &clone)
+	assert.Equal(t, cloned, look(clone.NewConv).Path)
+
+	// Something unsaved came after the dialog was opened.
+	require.NoError(t, os.WriteFile(filepath.Join(cloned, "unsaved"), nil, 0o600))
+	code, body = retire(clone.NewConv, url.Values{"delete_worktree": {"1"}, "expected_worktree": {cloned}, "expected_branch": {"clone"}, "expected_unsaved": {"0"}})
+	assert.Equal(t, http.StatusConflict, code, body)
+	assert.FileExists(t, filepath.Join(cloned, "unsaved"))
+
 	// Deleting for good reads what was made for the agent before the record goes.
 	last := spawn("last", repo, "last")
 	require.True(t, look(last).Removable)

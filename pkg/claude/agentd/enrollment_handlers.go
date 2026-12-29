@@ -404,6 +404,10 @@ func handleAgentRetire(w http.ResponseWriter, r *http.Request, convID string) {
 		}
 	}
 
+	if wt, ok = wt.asShown(query); !ok {
+		writeError(w, http.StatusConflict, "conflict", otherWorktreeChanged)
+		return
+	}
 	if len(otherIDs) > 0 {
 		others, ok := chosenOthers(convID, retireExcluding(convID), captureAgentWorktreeClaims(), otherIDs)
 		if !ok {

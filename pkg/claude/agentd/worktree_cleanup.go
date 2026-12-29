@@ -112,6 +112,8 @@ type agentWorktreeView struct {
 	Why string `json:"-"`
 	// Unsaved: it had changes that aren't committed when it was looked at.
 	Unsaved bool `json:"-"`
+	// Clean: it was shown without any. If some came since, it stays.
+	Clean bool `json:"-"`
 	// Unsure: it was shown without any, so none are removed either.
 	Unsure bool `json:"-"`
 	// Others are those that the operator picked beside it.
@@ -836,6 +838,8 @@ func worktreeNotAsSeen(wt agentWorktreeView) string {
 		return "worktree kept — " + wt.Path + " moved to branch " +
 			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
 			retireBranchLabel(wt.Branch) + ")"
+	case wt.Clean && worktreeDirtyFn(wt.Path):
+		return "worktree kept — " + wt.Path + " has unsaved changes that came after it was shown"
 	}
 	return ""
 }
