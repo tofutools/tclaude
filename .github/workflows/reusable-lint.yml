@@ -20,19 +20,48 @@ jobs:
         timeout-minutes: 5
 
       - name: Set up Go
+        id: go
         uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
 
+      # The version, and why it is built here instead of downloaded, are in
+      # scripts/ci/golangci-lint/go.mod. main saves the built program; every
+      # other run only restores it, or builds it (cold, a minute or two).
+      - name: Restore golangci-lint
+        id: linter
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/golangci-lint-bin
+          key: golangci-lint-bin-${{ runner.os }}-${{ runner.arch }}-go${{ steps.go.outputs.go-version }}-${{ hashFiles('scripts/ci/golangci-lint/go.*') }}
+
+      - name: Build golangci-lint
+        if: steps.linter.outputs.cache-hit != 'true'
+        run: |
+          version="$(go -C scripts/ci/golangci-lint list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)"
+          go -C scripts/ci/golangci-lint build -trimpath -ldflags "-X main.version=${version#v}" \
+            -o ~/golangci-lint-bin/golangci-lint github.com/golangci/golangci-lint/v2/cmd/golangci-lint
+
+      - name: Save golangci-lint
+        if: steps.linter.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/golangci-lint-bin
+          key: ${{ steps.linter.outputs.cache-primary-key }}
+
+      - name: Use the built golangci-lint
+        run: echo "$HOME/golangci-lint-bin" >> "$GITHUB_PATH"
+
       - name: golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15.0
+          install-mode: none
+          skip-save-cache: ${{ github.ref != 'refs/heads/main' }}
           # ./... leaves out folders called testdata, so the shared test helpers are named.
           args: ./... ./pkg/testdata/flowtest ./pkg/testdata/testharness
 
   # Its own job rather than steps after golangci-lint: both are cold whole-module
-  # compiles (~3-4 min and ~2 min on the hosted runner), and run in sequence
+  # compiles (~2 min each on the hosted runner), and run in sequence
   # they made lint the longest job of PR CI. A caller's `lint` job still
   # succeeds only when both jobs here do.
   vet:
