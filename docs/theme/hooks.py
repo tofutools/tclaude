@@ -3,7 +3,7 @@
 The Markdown stays as GitHub and the Steward show it. What the website makes more of is found in
 the text itself:
 
-- A task that is written down in two or three ways becomes tabs: a quote that begins with "You, to", a
+- A task that is written down in two or three ways becomes tabs: a quote that begins with "You, to the Steward", a
   paragraph that begins with "In the dashboard:", and a fold called "With commands".
 - A picture whose name is in docs/theme/docs/scenes.js becomes a scene in the house.
 - docs/index.md is for GitHub and the Steward only. On the website home.html stands in its place,
@@ -213,9 +213,9 @@ def three_ways(root):
             here.append(element)
     for section, elements in sections.items():
         ways = {
-            "say": first(elements, "blockquote", "You, to"),
             "click": first(elements, "p", "In the dashboard:"),
             "type": first(elements, "details", "With commands"),
+            "ask": first(elements, "blockquote", "You, to the Steward"),
         }
         there = [element for element in elements if element in ways.values()]
         if len(there) < 2:
@@ -228,7 +228,7 @@ def three_ways(root):
                 continue
             name = f"{section}-{way}"
             tab = etree.SubElement(tabs, "button", {"type": "button", "role": "tab", "id": f"{name}-tab", "aria-controls": name, "data-way": way})
-            tab.text = f"{way.capitalize()} it"
+            tab.text = "Ask your Steward" if way == "ask" else f"{way.capitalize()} it"
             pane = etree.SubElement(box, "div", {"class": f"way {way}", "role": "tabpanel", "id": name, "aria-labelledby": f"{name}-tab"})
             root.remove(element)
             element.tail = None
@@ -279,13 +279,15 @@ def speech(quote):
         return
     quote.set("class", "said")
     to = text_of(who).removeprefix("You, ").rstrip(":")
+    said = who.tail or " "
     who.clear()
+    who.tail = said
     who.tag = "span"
     who.set("class", "to")
     etree.SubElement(who, "b").text = "You"
     who[0].tail = f" {to}"
     for words in quote.iter("strong"):  # without the quotation marks, and with its @names
-        parts = re.split(r"(@[\w-]+)", (words.text or "").removeprefix("“"))
+        parts = re.split(r"((?<!\w)@[\w-]+)", (words.text or "").removeprefix("“"))
         words.text = parts[0]
         for i in range(1, len(parts), 2):
             name = etree.Element("span", {"class": "name"})

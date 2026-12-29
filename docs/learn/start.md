@@ -38,6 +38,10 @@ tclaude agent spawn hello --name alice --worktree alice \
 
 </details>
 
+> **You, to the Steward (✦ at the bottom right of the dashboard):**
+> **“Make a group called hello for ~/code/my-project, and start an agent there called alice,
+> in a worktree of its own. Ask it to tell me in three sentences what the project does.”**
+
 alice's terminal opens in **Collab**; after the commands, open it with the **eye** on alice's
 row in **Groups**. If it asks whether you trust the folder, answer it
 there. Until then alice waits under **Pending spawns** in **Groups**, where **focus** opens

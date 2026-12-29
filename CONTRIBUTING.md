@@ -578,7 +578,7 @@ https://tofutools.github.io/tclaude/ is built from `docs/` with mkdocs. A push t
 Write a page as plain Markdown, for GitHub and the Steward too. `hooks.py` makes more of
 some of it on the website:
 
-- **Tabs "Say it, Click it, Type it":** in one `##` section, a quote that begins with
+- **Tabs "Click it, Type it, Ask your Steward":** in one `##` section, a quote that begins with
   `**You, to the Steward:**`, a paragraph that begins with `In the dashboard:`, and
   a `<details markdown="1">` whose summary is `With commands`. Two of them are enough. Clicks
   that need steps are a numbered list after `In the dashboard:` and an empty line. A picture

@@ -1,4 +1,4 @@
-// ways.js -- "Say it, Click it, Type it": one choice for all tasks on all pages.
+// ways.js -- "Click it, Type it, Ask your Steward": one choice for all tasks on all pages.
 
 import { $$ } from '../house/base.js';
 import { keep, kept } from './kept.js';
@@ -39,5 +39,5 @@ for (const tabs of boxes) {
     paneOf(tab).addEventListener('beforematch', () => chooseAt(tab));
   });
 }
-choose(kept('way') ?? 'say');
-addEventListener('way', () => choose(kept('way') ?? 'say')); // the search leads to a command
+choose(kept('way')); // before one has chosen, each box shows its first
+addEventListener('way', () => choose(kept('way'))); // the search leads to a command
