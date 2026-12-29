@@ -25,7 +25,7 @@ func FixedForm(t testing.TB, valid func(string) bool, good string, allowed func(
 	for _, s := range []string{
 		"", good[:last], good[1:], good + good[last:], good + "\n", "\n" + good, " " + good, good + " ",
 		good + "\x00", good + "/..", "../" + good, good + "\n" + good, strings.Repeat(good, 1000),
-		good[:last-1] + "é", good[:last] + "а", good[:last] + "５", good[:last-2] + "５", // of the right length too
+		good[:last-1] + "é", good[:last-1] + "а", good[:last-2] + "５", // of the right length
 	} {
 		if valid(s) {
 			t.Errorf("%q should be refused", s)
