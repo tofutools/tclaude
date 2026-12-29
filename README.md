@@ -106,7 +106,7 @@ Then run setup once, which installs the hooks tclaude needs:
 tclaude setup --install-agent-skills --install-default-agent-permissions
 ```
 
-[Installation](https://tofutools.github.io/tclaude/#installation) covers
+[Install](https://tofutools.github.io/tclaude/install/) covers
 every option, the operator token, and keeping tclaude updated.
 
 ## Quick start
@@ -137,8 +137,7 @@ terminal with **focus**, and read the team's mail under **Messages**.
 Prefer the shell? Bare `tclaude` starts your harness in a tmux session, and
 `tclaude ask "…"` answers a quick question.
 
-**New here? Follow the [Learn path](https://tofutools.github.io/tclaude/learn/):**
-short hands-on tutorials from installing to running your first agent team.
+**New here? Go on with [Start: one agent, then a team](https://tofutools.github.io/tclaude/learn/start/).**
 
 ## Documentation
 

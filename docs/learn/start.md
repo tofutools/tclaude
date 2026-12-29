@@ -3,7 +3,7 @@
 You begin with one agent in a project of yours. Then you meet the Steward, your guide
 through tclaude. Then your one agent gets a team, and you follow the work in the chat.
 
-**You need:** [tclaude installed](get-started.md), its dashboard open, and a git
+**You need:** [tclaude installed](../install.md), its dashboard open, and a git
 repository to try things in. Here it's `~/code/my-project`. For the pull requests in step 3
 it has to be on GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and
 logged in.

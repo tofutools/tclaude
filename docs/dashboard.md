@@ -1,7 +1,7 @@
 # Dashboard
 
 !!! tip "New to tclaude?"
-    The [Learn path](learn/index.md) walks through the everyday parts, starting from [Get started](learn/get-started.md).
+    [Start: one agent, then a team](learn/start.md) walks through the everyday parts.
 
 The dashboard is the browser console for your agents. One screen shows every group
 and agent: status, context, cost, branch and CI. Any row opens a live terminal on
