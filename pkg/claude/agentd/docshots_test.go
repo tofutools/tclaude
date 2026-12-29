@@ -910,7 +910,7 @@ func seedLearnChat(t *testing.T, f *testharness.Flow) {
 		ID string `json:"id"`
 	}
 	s.api(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:hello/main", "ask": "alice",
-		"body": "@alice The README has typos, and the config loader has no tests. Take on two people, have each open a pull request, and tell me here when I should look."}, &asked)
+		"body": "@alice The README has typos, and the config loader has no tests. Take on two people, each in a worktree of its own, have each open a pull request, and tell me here when I should look."}, &asked)
 	for _, body := range []map[string]any{
 		{"body": "On it. bob fixes the README, and carol writes the tests."},
 		{"body": "Both are up:\n\n- **README:** four typos fixed, #12, all checks passed.\n- **Config loader:** tests for each setting, #13, checks are running.\n\nShall I retire bob and carol when these are merged?",

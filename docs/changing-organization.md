@@ -202,11 +202,13 @@ autumn.
 
 - **Retired** agents are gone from their teams, and their conversations are kept. When you
   retire a single agent, the worktree that was made for it goes too; if something in there
-  isn't committed, tclaude stops and tells you.
+  isn't committed, tclaude stops and tells you. Keep the worktree if you may want the agent
+  back: it can only be woken in the folder where it worked.
 - **Stopped** agents are switched off and stay in their team.
 
 In the dashboard: **⏻ stand down** on the task force's card, the bin on an agent's row to
-retire it, and the dot on its row to stop it.
+retire it, and the dot on its row to stop it. The sale's group stays, empty, until you choose
+**delete group** in its **⚙** menu.
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -220,7 +222,8 @@ tclaude agent stop mobile-app-ada
 tclaude agent stop mobile-app-ben
 ```
 
-`stand-down` retires all of the task force and keeps the agents' worktrees;
+`retire --no-delete-worktree` keeps an agent's worktree. `stand-down` retires all of the task
+force and keeps the worktrees;
 [clean them up](worktrees.md#dashboard-cleanup-sweep) when you like.
 
 </details>
@@ -237,8 +240,9 @@ In autumn the app goes on, and the checkout needs `ben` again, who built it.
 `ben` has its whole conversation from before. Its old groups and rights don't come back by
 themselves, so it gets what it needs now.
 
-In the dashboard: the green button on the group's **Agents** line wakes a whole team. Drag
-`ben` from **Retired** to `webshop`, and click its dot to wake it.
+In the dashboard: the green button on the group's **Agents** line wakes a whole team. For
+`ben`, tick **show retired** under **▾ view**, drag it from **Retired** to `webshop`, and click
+its dot to wake it.
 
 <details markdown="1">
 <summary>With commands</summary>

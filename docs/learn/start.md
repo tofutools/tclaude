@@ -4,14 +4,16 @@ You begin with one agent in a project of yours. Then you meet the Steward, your 
 through tclaude. Then your one agent gets a team, and you follow the work in the chat.
 
 **You need:** [tclaude installed](get-started.md), its dashboard open, and a git
-repository to try things in. Here it's `~/code/my-project`.
+repository to try things in. Here it's `~/code/my-project`. For the pull requests in step 3
+it has to be on GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and
+logged in.
 
 ## 1. Your first agent
 
 Agents live in **groups**. A group is a team that works in the same folder.
 
 1. In **Groups**, click **+ new group**. Name it `hello`, choose **Use existing directory**,
-   and pick your project's folder.
+   pick your project's folder, and click **Create group**.
 2. In the new group, on the **Agents** line, click the blue button with a person and a plus.
 3. Name the agent `alice`, and write its first task under **Initial msg**:
 
@@ -22,8 +24,14 @@ Agents live in **groups**. A group is a team that works in the same folder.
 ![The spawn dialog, joining group hello. Name is alice, the initial message asks for a three-sentence summary of the project, and Harness and Model are left at their defaults.](../assets/learn-dashboard-spawn.png)
 
 `alice`'s terminal opens in **Collab**. If it asks whether you trust the folder, answer it
-there. In a git repository `alice` gets a checkout and a branch of its own, so it doesn't
-touch your files; [Worktrees](parallel-worktrees.md) tells more.
+there. Until then `alice` waits under **Pending spawns** in **Groups**, where **focus** opens
+the terminal again.
+
+In a git repository `alice` gets a checkout and a branch of its own, so it doesn't touch your
+files. They begin at the newest state on the remote, without what you haven't pushed. If that
+can't be fetched, the agent doesn't start: untick **Fetch latest worktree base**, or choose
+**(no worktree — use CWD above)** under **Worktree**.
+[Worktrees](parallel-worktrees.md) tells more.
 
 **This is the real session.** Type in it, as in any coding CLI. Back in **Groups**, `alice`
 has a row that shows whether it works, waits for you, or is done:
@@ -65,7 +73,8 @@ you make `alice` the lead, and it takes on whom it needs: open its **⚙** menu 
 Then open **Chat**, click the channel `hello`, and write:
 
 > **“@alice The README has typos, and the config loader has no tests. Take on two people,
-> have each open a pull request, and tell me here when I should look.”**
+> each in a worktree of its own, have each open a pull request, and tell me here when I should
+> look.”**
 
 `alice` answers under your post, and the work goes on in that thread:
 
@@ -73,6 +82,8 @@ Then open **Chat**, click the channel `hello`, and write:
 
 - **Somebody needs an answer from you?** It's under **Waiting for you**, at the top of the
   chat's list, also on your phone. Often you only pick one of the options.
+- **No answer?** The agent may be asking for a permission in its own terminal. Then it's under
+  **Stuck in a terminal** in the same list: open the terminal from there and allow it.
 - **You want to see for yourself?** In **Groups**, `bob` and `carol` have rows like `alice`,
   with their branch, their pull request and its checks. Open any terminal and type.
 - **What's next?** The group's [task board](../taskboard.md) lists it, if you or `alice`
@@ -98,10 +109,7 @@ tclaude agent groups set-default-dir hello ~/code/my-project
 tclaude agent spawn hello --name alice \
   --initial-message "Read this project and tell me in three sentences what it does."
 tclaude agent groups grant-owner hello alice
-tclaude agent groups members hello
+tclaude agent chat post ch:hello/main --ask alice "What did you find?"
 ```
-
-Agents write to each other with `tclaude agent message`. You write to them in the
-dashboard.
 
 </details>

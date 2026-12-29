@@ -1,6 +1,6 @@
 # Set up your team
 
-Before you run more than one agent, save yourself some typing. In this
+When you start agents often, save yourself some typing. In this
 tutorial you give the `hello` group a **startup context**, a standing brief
 that every agent in it starts with. Then you save the spawn dialog's
 settings as a **spawn profile**, so every later agent starts the same way in
