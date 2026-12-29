@@ -156,7 +156,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org-one", "org-team", "org-grown", "org-small":
+	case "org":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -182,8 +182,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		}))
 	if fixture == "collab-fleet" || fixture == "collab-quiet" {
 		seedCollabFleet(t, f, fixture == "collab-quiet")
-	} else if strings.HasPrefix(fixture, "org-") {
-		seedDocOrg(t, f, fixture)
+	} else if fixture == "org" {
+		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
 	} else {
@@ -766,11 +766,10 @@ func seedDocUsageHistory(t *testing.T) {
 	}
 }
 
-// seedDocOrg builds one moment of the story in docs/changing-organization.md: a
-// webshop that begins with one agent ("org-one"), becomes a team ("org-team"),
-// then an organization with a subgroup, a task force and a second project
-// ("org-grown"), and is small again when the sale is over ("org-small").
-func seedDocOrg(t *testing.T, f *testharness.Flow, moment string) {
+// seedDocOrg builds the largest moment of the story in
+// docs/changing-organization.md: a webshop with two subgroups, one of them a task
+// force, and a second project that shares the reviewer.
+func seedDocOrg(t *testing.T, f *testharness.Flow) {
 	t.Helper()
 	// The header's node chip defaults to the real user@host; pin a fake one.
 	if err := config.Save(&config.Config{Federation: &config.FederationConfig{Name: "dev@box"}}); err != nil {
@@ -781,97 +780,51 @@ func seedDocOrg(t *testing.T, f *testharness.Flow, moment string) {
 		a := docAgent{
 			conv: "0a900000-0000-4000-8000-0000000000" + itoa(10+n), title: title, role: role, descr: descr,
 			harness: "claude", model: "Opus 5.6", status: status, online: true, startBranch: "main", nowBranch: branch,
-			age: age, last: time.Duration(n+2) * time.Second,
+			owner: role == "lead", age: age, last: time.Duration(n+2) * time.Second,
 		}
 		if status == "working" {
 			a.detail = "Edit"
 		}
 		return a
 	}
-	type team struct {
-		name, parent string
-		agents       []docAgent
-	}
-	ada := agent(1, "ada", "", "", "working", "", 2*time.Hour)
-	var teams []team
-	switch moment {
-	case "org-one":
-		teams = []team{{"webshop", "", []docAgent{ada}}}
-	case "org-team", "org-grown", "org-small":
-		ada = agent(1, "ada", "lead", "Leads the webshop", "working", "", 9*day)
-		ada.owner = true
-		ben := agent(2, "ben", "developer", "Checkout in fewer steps", "working", "checkout-steps", 6*day)
-		cleo := agent(3, "cleo", "reviewer", "Reads each change before it goes in", "idle", "", 5*day)
-		cleo.harness, cleo.model = "codex", "gpt-5.5"
-		teams = []team{{"webshop", "", []docAgent{ada, ben, cleo}}}
-		if moment == "org-small" {
-			teams[0].agents = []docAgent{ada, cleo}
-		}
-		dora := agent(4, "dora", "lead", "Search: typos, ranking, speed", "working", "search-typos", 3*day)
-		dora.owner = true
-		eli := agent(5, "eli", "developer", "Measures how fast search is", "working", "", 4*day)
-		appLead := agent(8, "mobile-app-ada", "lead", "Leads the app", "idle", "", day)
-		appLead.owner = true
-		app := team{"mobile-app", "", []docAgent{appLead, agent(9, "mobile-app-ben", "developer", "The first screens", "working", "", day)}}
-		for i := range app.agents {
-			app.agents[i].project = "mobile-app"
-		}
-		if moment == "org-grown" {
-			teams = append(teams,
-				team{"search", "webshop", []docAgent{dora, eli}},
-				team{"summer-sale", "webshop", []docAgent{
-					agent(6, "summer-sale-tester", "tester", "Load test for the sale", "working", "sale-load-test", 5*time.Hour),
-					agent(7, "summer-sale-dev", "developer", "Prices and banners for the sale", "working", "", 5*time.Hour),
-				}},
-				app)
-		}
-		if moment == "org-small" {
-			for i := range app.agents {
-				app.agents[i].online = false
-			}
-			teams = append(teams, team{"search", "webshop", []docAgent{dora}}, app)
-		}
-	}
-	for _, tm := range teams {
+	cleo := agent(3, "cleo", "reviewer", "Reads each change before it goes in", "idle", "", 5*day)
+	cleo.harness, cleo.model = "codex", "gpt-5.5"
+	appLead := agent(8, "mobile-app-ada", "lead", "Leads the app", "idle", "", day)
+	appDev := agent(9, "mobile-app-ben", "developer", "The first screens", "working", "", day)
+	appLead.project, appDev.project = "mobile-app", "mobile-app"
+	for _, tm := range []struct {
+		name, parent, project string
+		agents                []docAgent
+	}{
+		{"webshop", "", "webshop", []docAgent{
+			agent(1, "ada", "lead", "Leads the webshop", "working", "", 9*day),
+			agent(2, "ben", "developer", "Checkout in fewer steps", "working", "checkout-steps", 6*day),
+			cleo,
+		}},
+		{"search", "webshop", "webshop", []docAgent{
+			agent(4, "dora", "lead", "Search: typos, ranking, speed", "working", "search-typos", 3*day),
+			agent(5, "eli", "developer", "Measures how fast search is", "working", "", 4*day),
+		}},
+		{"summer-sale", "webshop", "webshop", []docAgent{
+			agent(6, "summer-sale-tester", "tester", "Load test for the sale", "working", "sale-load-test", 5*time.Hour),
+			agent(7, "summer-sale-dev", "developer", "Prices and banners for the sale", "working", "", 5*time.Hour),
+		}},
+		{"mobile-app", "", "mobile-app", []docAgent{appLead, appDev}},
+	} {
 		g := f.HaveGroup(tm.name)
-		repo := docHome + "/git/webshop"
-		if tm.name == "mobile-app" {
-			repo = docHome + "/git/mobile-app"
-		}
-		if _, err := db.SetAgentGroupDefaultCwd(tm.name, repo); err != nil {
+		if _, err := db.SetAgentGroupDefaultCwd(tm.name, docHome+"/git/"+tm.project); err != nil {
 			t.Fatalf("group cwd %s: %v", tm.name, err)
+		}
+		if tm.parent != "" {
+			if _, err := db.SetAgentGroupParent(g.ID, tm.parent); err != nil {
+				t.Fatalf("nest %s: %v", tm.name, err)
+			}
 		}
 		for _, a := range tm.agents {
 			seedDocAgent(t, f, g.ID, tm.name, a)
 		}
 	}
-	for _, tm := range teams {
-		if tm.parent == "" {
-			continue
-		}
-		g, err := db.GetAgentGroupByName(tm.name)
-		if err != nil || g == nil {
-			t.Fatalf("group %s: %v", tm.name, err)
-		}
-		if _, err := db.SetAgentGroupParent(g.ID, tm.parent); err != nil {
-			t.Fatalf("nest %s: %v", tm.name, err)
-		}
-	}
-	if moment == "org-grown" || moment == "org-small" {
-		// cleo reviews for both projects.
-		f.HaveMemberWithRole("mobile-app", teams[0].agents[len(teams[0].agents)-1].conv, "reviewer")
-	}
-	if moment != "org-small" {
-		return
-	}
-	for i, title := range []string{"summer-sale-tester", "summer-sale-dev", "ben", "eli"} {
-		conv := "0a900000-0000-4000-8000-0000000001" + itoa(10+i)
-		seedLearnOfflineConv(t, f, conv, title)
-		f.HaveEnrolledAgent(conv)
-		if _, err := db.RetireAgent(conv, "operator", "the sale is over"); err != nil {
-			t.Fatalf("retire %s: %v", title, err)
-		}
-	}
+	f.HaveMemberWithRole("mobile-app", cleo.conv, "reviewer")
 }
 
 // seedLearnTeam builds the end state of "Run a team through a lead": a group

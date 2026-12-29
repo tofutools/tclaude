@@ -10,6 +10,8 @@ let the rest follow the work: add a team, split it, move an agent to where it's
 needed, clone one that knows the subject, set up a task force for a week, and
 retire what you no longer need. Across all your projects, up and down.
 
+![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](assets/chat-channel.png)
+
 Work at the level that suits you right now:
 
 - **Lead the organization:** say what you want, decide, and let the teams do it.
@@ -30,8 +32,6 @@ guide: [the Steward](learn/steward.md), an agent that knows tclaude and sees you
 explains, points at the button, or does it for you once you approve.
 
 Other tools are a place to code in; tclaude is a place to run teams.
-
-![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](assets/chat-channel.png)
 
 ![The operations dashboard watching a mixed-harness fleet](assets/dashboard-groups.png)
 

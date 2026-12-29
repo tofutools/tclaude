@@ -18,15 +18,19 @@ any of the steps.
 
 ## One agent
 
-![The group webshop with one agent in it, ada, who is working](assets/org-one.png)
+> **You, to the Steward:**
+> **“Make a group for my webshop in ~/git/webshop, and start an agent there called ada.”**
 
-You have a webshop and one agent, `ada`. You open her terminal, tell her what you
-want, and read what she does.
+![One box, webshop, with one agent in it: ada](assets/org-step-one.svg)
 
-> **You, to the Steward:** Make a group for my webshop in ~/git/webshop, and start an
-> agent there called ada.
+You open `ada`'s terminal, tell it what you want, and read what it does. That's all
+there is to begin with.
 
-By hand:
+In the dashboard: **+ new group**, then the spawn button in the group.
+[Your first agent](learn/first-agent.md) goes through it click by click.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent groups create webshop
@@ -34,25 +38,32 @@ tclaude agent groups set-default-dir webshop ~/git/webshop
 tclaude agent spawn webshop --name ada
 ```
 
-Never started an agent before? [Your first agent](learn/first-agent.md) goes through it
-click by click.
+</details>
 
 ## A team
 
-![The group webshop with three agents: ada, the lead and owner, ben, a developer with a pull request, and cleo, a reviewer that runs on Codex](assets/org-team.png)
-
 There's more to do than `ada` gets done.
 
-> **You, to the Steward:** ada needs help in the webshop. One more developer, ben, and
-> cleo, who only reviews and runs on Codex. ada leads the team.
+> **You, to the Steward:**
+> **“ada needs help in the webshop. One more developer, ben, and cleo, who only reviews
+> and runs on Codex. ada leads the team.”**
+
+![webshop now has three agents: ada, the lead, and two new ones, ben the developer and cleo the reviewer](assets/org-step-team.svg)
 
 A lead is an agent that owns the group. From now on `ada` can start and retire agents
-in `webshop` herself, and in no other group. So the next time, you can tell her:
+in `webshop` itself, and in no other group. So the next time, you tell the team, in its
+[channel](chat.md):
 
-> **You, to ada:** The checkout has too many steps. Get it done, and take on somebody
-> if you need to.
+> **You, in #webshop:**
+> **“@ada the checkout has too many steps. Get it done, and take on somebody if you need
+> to.”**
 
-By hand, with the spawn button in the group and **make owner** in `ada`'s **⚙** menu, or:
+You can still open any agent's terminal and work with it directly.
+
+In the dashboard: the spawn button in the group, and **make owner** in `ada`'s **⚙** menu.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent spawn webshop --name ben --role developer
@@ -61,28 +72,36 @@ tclaude agent groups grant-owner webshop ada
 tclaude agent groups update-member webshop ada --role lead
 ```
 
-You can still open any agent's terminal and work with it directly.
+</details>
 
 ## A team of its own
-
-![webshop with its subgroups search and summer-sale, and mobile-app beside it, each with its agents and their work](assets/org-grown.png)
-
-*Some weeks later. This section and the next two tell how it came to this.*
 
 Search has become a subject of its own. `eli`, who joined later, does nothing else,
 and `ada` knows the most about it.
 
-> **You, to the Steward:** Search needs a team of its own, under the webshop. Clone ada
-> to lead it, call the clone dora, and move eli there. The two teams should still be able
-> to write to each other.
+> **You, to the Steward:**
+> **“Search needs a team of its own, under the webshop. Clone ada to lead it, call the
+> clone dora, and move eli there. The two teams should still be able to write to each
+> other.”**
 
-By hand:
+![webshop has a new subgroup, search, with dora, its new lead, and eli](assets/org-step-split.svg)
 
-1. **Make the team:** a subgroup `search` in `webshop`.
-2. **Clone `ada`.** The clone begins with a copy of her conversation, so with what
-   she has learned so far. It's called `ada-c-1`; you rename it `dora`.
-3. **Move `dora` and `eli`** by dragging their rows to `search`.
-4. **Make `dora` the owner,** and link the two teams.
+A clone begins with a copy of the conversation, so `dora` knows what `ada` has learned so
+far. `eli` keeps its conversation, its role and the rights that are its own; the rights that
+come from a group change with the group.
+
+There's no single button that splits a team: whoever does it, you or the Steward, makes
+the new group and moves the agents one by one. And a subgroup is a group of its own: it
+doesn't share the members or rights of the group around it, and what you change there later
+doesn't reach it.
+
+In the dashboard: the button on the **Subgroups** line, which fills in the outer group's
+folder and context as a start; **clone…** and **rename** in `ada`'s **⚙** menu; then drag
+the rows to `search`. More in
+[Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups).
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent groups create search
@@ -96,27 +115,30 @@ tclaude agent groups grant-owner search dora
 tclaude agent groups link add webshop search
 ```
 
-There's no single button that splits a team: whoever does it, you or the Steward, makes
-the new group and moves the agents one by one. And a subgroup is a group of its own:
-it doesn't share the members or rights of the group around it, and what you change there
-later doesn't reach it. The dashboard's dialog fills in the outer group's folder and
-context as a start; with the commands you begin empty.
-
-An agent that moves keeps its conversation, its role and the rights that are its
-own. The rights that come from a group change with the group. The new group's sandbox
-and environment apply from the agent's next start. More in
-[Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups).
+</details>
 
 ## Extra hands for a while
 
 The summer sale is in two weeks. It needs a load test and new banners, and after that
-nobody needs a sale team. That's a **task force**: a team with one mission, made
-from a template.
+nobody needs a sale team.
 
-> **You, to the Steward:** I need a small team for the summer sale: one who tests the
-> load, and one developer for prices and banners. Two weeks, then they go.
+> **You, to the Steward:**
+> **“I need a small team for the summer sale: one who tests the load, and one developer for
+> prices and banners. Two weeks, then they go.”**
 
-By hand, with a template that you made or changed to fit, here `sale-team`:
+![webshop has a second subgroup, summer-sale, with a tester and a developer](assets/org-step-sale.svg)
+
+That's a **task force**: a team with one mission, made from a template. tclaude brings
+three templates to begin with, and you can change them or make your own.
+
+In the dashboard: the templates are in the [library](dashboard-library.md) on the right,
+and a task force's group has a card with its mission.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+`sale-team` is a template that you made. `tclaude agent templates starters ls` shows those
+that tclaude brings, and `starters install` adds one to yours.
 
 ```bash
 tclaude agent task-force deploy sale-team --group summer-sale \
@@ -124,47 +146,70 @@ tclaude agent task-force deploy sale-team --group summer-sale \
 tclaude agent groups nest summer-sale --under webshop
 ```
 
-tclaude brings three templates to begin with: `tclaude agent templates starters ls` shows
-them, and `starters install` adds one to yours.
 If a team already exists and only needs more people for a time, `tclaude agent templates
 reinforce` puts a template's agents into it.
+
+</details>
 
 ## A second project
 
 You begin on an app, and the way the webshop's team works suits you.
 
-> **You, to the Steward:** Start a team for the app in ~/git/mobile-app, set up like the
-> webshop's. cleo can review for both.
+> **You, to the Steward:**
+> **“Start a team for the app in ~/git/mobile-app, set up like the webshop's, with a lead
+> and a developer. cleo can review for both.”**
 
-By hand, you keep the team as a template and make the new one from it: **⧉ save as
-template…** in the group's **⚙** menu, then **+ new group** and **Start from: Template**.
-Or:
+![Beside webshop there's a second group, mobile-app, with two new agents, and cleo, who is in both](assets/org-step-app.svg)
+
+A team can be kept as a template: its roles, owners, rights and context. The agents
+made from it know nothing of what the first ones have learned. If you want the
+knowledge too, clone the whole group instead.
+
+This is how it looks in the dashboard now:
+
+![The Groups page: mobile-app, and webshop with its subgroups search and summer-sale, each with its agents, what they are doing, their branches and pull requests](assets/org-teams.png)
+
+In the dashboard: **⧉ save as template…** in the group's **⚙** menu, then **+ new group** and
+**Start from: Template**. Or **⧉ clone…** in the same menu, with **Clone member agents too**
+ticked; the clones start in the folder of the agent they come from.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent templates from-group webshop shop-team
 tclaude agent templates instantiate shop-team \
   --group mobile-app --cwd ~/git/mobile-app
 tclaude agent groups add mobile-app cleo --role reviewer
+tclaude agent retire mobile-app-cleo
 ```
 
-The template holds the team's shape: its roles, owners, rights and context. It makes an
-agent for each one in the webshop, and you retire those that the app doesn't need. The
-new ones, such as `mobile-app-ada`, know nothing of what the first have learned. If you
-want the knowledge too, clone the whole group instead: **⧉ clone…** in the same menu, with
-**Clone member agents too** ticked. The clones start in the folder of the agent they come
-from.
+The template makes an agent for each one in `webshop`, so also a second `cleo`, which
+isn't needed here.
+
+</details>
 
 ## Smaller again
-
-![webshop with ada and cleo, its subgroup search with dora, and mobile-app, whose own two agents are switched off](assets/org-small.png)
 
 The sale is over, the checkout is done, search is fast, and the app has to wait until
 autumn.
 
-> **You, to the Steward:** The sale is over, so the sale team can go. ben and eli are done
-> too. The app waits until autumn: switch its two agents off, but keep the team.
+> **You, to the Steward:**
+> **“The sale is over, so the sale team can go. ben and eli are done too. The app waits
+> until autumn: switch its two agents off, but keep the team.”**
 
-By hand:
+![webshop has ada and cleo, search has dora, summer-sale is gone, and in mobile-app the two agents are switched off](assets/org-step-small.svg)
+
+- **Retired** agents are gone from their teams, and their conversations are kept. When you
+  retire a single agent, the worktree that was made for it goes too; if something in there
+  isn't committed, tclaude stops and tells you.
+- **Stopped** agents are switched off and stay in their team.
+
+In the dashboard: **⏻ stand down** on the task force's card, the bin on an agent's row to
+retire it, and the dot on its row to stop it.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent task-force stand-down summer-sale
@@ -175,23 +220,28 @@ tclaude agent stop mobile-app-ada
 tclaude agent stop mobile-app-ben
 ```
 
-- **Stand down** retires all of the task force. In the dashboard: **⏻ stand down** on its
-  card. The agents' worktrees stay; [clean them up](worktrees.md#dashboard-cleanup-sweep)
-  when you like.
-- **Retire** ends an agent's work, and its conversation is kept. In the dashboard: the
-  bin on its row. When you retire a single agent, the worktree that was made for it goes
-  too; if something in there isn't committed, tclaude stops and tells you.
-- **Stop** switches an agent off, and it stays in its team. In the dashboard: the dot on
-  its row.
+`stand-down` retires all of the task force and keeps the agents' worktrees;
+[clean them up](worktrees.md#dashboard-cleanup-sweep) when you like.
+
+</details>
 
 ## And back
 
 In autumn the app goes on, and the checkout needs `ben` again, who built it.
 
-> **You, to the Steward:** Wake the app's team. And bring ben back to the webshop.
+> **You, to the Steward:**
+> **“Wake the app's team. And bring ben back to the webshop.”**
 
-By hand, the green button on the group's **Agents** line wakes a whole team, and you drag
-`ben` from **Retired** to `webshop` and click his dot to wake him. Or:
+![ben is back in webshop, and the two agents of mobile-app are awake again](assets/org-step-back.svg)
+
+`ben` has its whole conversation from before. Its old groups and rights don't come back by
+themselves, so it gets what it needs now.
+
+In the dashboard: the green button on the group's **Agents** line wakes a whole team. Drag
+`ben` from **Retired** to `webshop`, and click its dot to wake it.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent groups resume mobile-app
@@ -200,8 +250,7 @@ tclaude agent groups add webshop ben --role developer
 tclaude agent resume ben
 ```
 
-He has his whole conversation from before. His old groups and rights don't come back by
-themselves, so he gets what he needs now.
+</details>
 
 ## How far an agent may go
 

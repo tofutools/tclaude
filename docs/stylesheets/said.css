@@ -1,0 +1,9 @@
+/* What one says to an agent (changing-organization.md) is the main thing on its page:
+   the theme's pale grey quote becomes a speech bubble. */
+.md-typeset blockquote {
+  color: var(--md-default-fg-color);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 9%, transparent);
+  border-left: .2rem solid var(--md-primary-fg-color);
+  border-radius: .3rem;
+  padding: .1rem .8rem;
+}
