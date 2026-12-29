@@ -179,3 +179,57 @@ test('the advice to use a VPN is given only where it helps', async (t) => {
   assert.match(wholePageNote([other]), /tried to reach api\.example\.com\/v1, and that was blocked.*into the page\.$/);
   assert.equal(wholePageNote([]), '');
 });
+
+for (const [where, over, answer] of [
+  ['on the machine itself', { origin: `http://f-${T}.ui.localhost:7777`, url: `http://f-${T}.ui.localhost:7777/` }, () => assert.fail('nothing to ask')],
+  ['on its remote path', {}, () => marked],
+]) {
+  test(`a page at its own address says what was blocked and what helps, ${where}`, async (t) => {
+    const { root, until, say } = await setup(t, answer, over);
+    const frame = await until('the frame', () => root.querySelector('iframe'));
+    const posted = [];
+    const own = { postMessage: (m) => posted.push(m) };
+    Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+    await say(own, { kind: 'ready' });
+    const { nonce } = posted.at(-1);
+    await say(own, { kind: 'hello', nonce });
+    assert.equal(root.querySelector('.page-left-note'), null);
+    await say(own, { kind: 'blocked', nonce, url: 'https://api.example.com/v1', fetched: true });
+    await say(own, { kind: 'blocked', nonce, url: 'https://api.example.com/v1', fetched: true });
+    await say(own, { kind: 'blocked', nonce, url: 'https://cdn.example/f.woff2', fetched: false });
+    await say({}, { kind: 'blocked', nonce, url: 'https://other.example/' });
+    assert.match(root.querySelector('.page-left-note').textContent, /^The page tried to load api\.example\.com\/v1, cdn\.example\/f\.woff2, and that was blocked\..*Ask the agent to serve that along with the page\.$/);
+    // A new document in the frame begins anew.
+    await say(own, { kind: 'ready' });
+    assert.equal(root.querySelector('.page-left-note'), null);
+  });
+}
+
+test('a file left out of a page in one piece is named once, with the reason it was left out', async (t) => {
+  const { root, until, say } = await setup(t, (url) => (url.startsWith('/p/') ? login : json(200, { html: '<p>x', path: '/', left: [{ path: '/img/x.png', why: 'missing' }] })));
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/img/x.png', fetched: false });
+  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/img/y.png', fetched: false });
+  const text = root.querySelector('.page-left-note').textContent;
+  assert.equal(text.split('/img/x.png').length, 2, text);
+  assert.match(text, /\/img\/y\.png \(asked for by its address\)/);
+});
+
+test('on its remote path a page that asks at the top of the address is told what helps there', async (t) => {
+  const { root, until, say } = await setup(t, () => marked);
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  await say(own, { kind: 'blocked', nonce, url: 'https://dash.test/app.js', fetched: false });
+  assert.match(root.querySelector('.page-left-note').textContent, /^The page asked for \/app\.js at the top.*relative to the page.*--base that tclaude printed\.$/);
+});

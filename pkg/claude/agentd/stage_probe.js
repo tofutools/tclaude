@@ -351,8 +351,7 @@
   });
   // A page sent in one piece (stage_whole.go) is a srcdoc: its addresses are
   // at a host that is none, and its own is about:srcdoc. A #link is followed
-  // here; a link to another file of the page is asked of the parent,
-  // as is naming what the page's policy kept from loading.
+  // here; a link to another file of the page is asked of the parent.
   if (String(location.href).split('#')[0] === 'about:srcdoc') {
     toHash = function (hash) {
       var before = location.href;
@@ -373,17 +372,18 @@
       if (href.charAt(0) === '#') toHash(href);
       else if (nonce && href.length <= 512) send({ kind: 'go', href: href });
     });
-    document.addEventListener('securitypolicyviolation', function (event) {
-      var url = String(event.blockedURI || '').slice(0, 300);
-      // connect-src is a script's own request: fetch, XMLHttpRequest, a socket.
-      var fetched = String(event.effectiveDirective || event.violatedDirective || '').indexOf('connect-src') === 0;
-      if (!/^(https?|wss?):/.test(url) || blocked.length >= 10) return;
-      for (var i = 0; i < blocked.length; i++) if (blocked[i].url === url) return;
-      var said = { kind: 'blocked', url: url, fetched: fetched };
-      blocked.push(said);
-      if (nonce) send(said);
-    });
   }
+  // What the page's policy kept from loading is named to the parent.
+  document.addEventListener('securitypolicyviolation', function (event) {
+    var url = String(event.blockedURI || '').slice(0, 300);
+    // connect-src is a script's own request: fetch, XMLHttpRequest, a socket.
+    var fetched = String(event.effectiveDirective || event.violatedDirective || '').indexOf('connect-src') === 0;
+    if (!/^(https?|wss?):/.test(url) || blocked.length >= 10) return;
+    for (var i = 0; i < blocked.length; i++) if (blocked[i].url === url) return;
+    var said = { kind: 'blocked', url: url, fetched: fetched };
+    blocked.push(said);
+    if (nonce) send(said);
+  });
   window.addEventListener('scroll', scheduleScroll, { passive: true });
   window.addEventListener('resize', scheduleScroll, { passive: true });
   window.addEventListener('load', scheduleScroll);

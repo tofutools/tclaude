@@ -32,7 +32,7 @@ import { shellToast } from './shell-state.js';
 import { dashboardState } from './snapshot-store.js';
 import { PageDrawBar, PageDrawLayer, marksPayload, sendPageMarks, usePageMarks, usePageProbe } from './page-draw.js';
 import { patchChip } from './page-probe-model.js';
-import { WHOLE_RULE, usePageContent, wholePageNote } from './page-whole.js';
+import { WHOLE_RULE, refusedNote, usePageContent, wholePageNote } from './page-whole.js';
 
 const html = htm.bind(h);
 
@@ -206,9 +206,13 @@ export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad =
     sandbox=${PAGE_FRAME_SANDBOX} allow="" referrerpolicy="no-referrer" credentialless=${true} loading="eager" ...${from}></iframe>`;
 }
 
-// PageLeftNote names what a page in one piece lacks.
+// PageLeftNote names what a page lacks and why: what its policy refused, and
+// for a page in one piece what was left out of it.
 export function PageLeftNote({ content }) {
-  const note = content.mode === 'whole' ? [content.said, wholePageNote(content.left)].filter(Boolean).join(' ') : '';
+  const refused = content.refused || [];
+  const note = content.mode === 'whole'
+    ? [content.said, wholePageNote([...content.left, ...refused.filter((f) => !content.left.some((l) => l.path === f.path))])].filter(Boolean).join(' ')
+    : content.mode === 'src' ? refusedNote(refused) : '';
   return note ? html`<p class="page-left-note" role="status">${note}</p>` : null;
 }
 
