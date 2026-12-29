@@ -49,12 +49,8 @@ func normalizeSpawnLaunchPosture(g *db.AgentGroup, p *spawnParams, groupName str
 	}
 	if spawnUsesPinnedGitCommonDir(
 		p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation) && !p.CodexGitCommonDirPinned {
-		gitCommonDir, err := spawnGitCommonDir(
+		p.CodexGitCommonDir = spawnGitCommonDir(
 			p.Harness, p.HarnessBuiltinMode, p.SandboxImplementation, p.Cwd)
-		if err != nil {
-			return &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
-		}
-		p.CodexGitCommonDir = gitCommonDir
 		p.CodexGitCommonDirPinned = true
 	}
 	if p.CodexGitCommonDirPinned && !p.GitWorktreeWriteDirsPinned {
@@ -118,10 +114,7 @@ func settleSpawnTrust(p *spawnParams) (bool, *spawnFailure) {
 		p.GitWorktreeWriteDirs = nil
 		p.GitWorktreeWriteDirsPinned = false
 	}
-	autoTrustSiblingWorktree, err := defaultSiblingWorktreeTrust(p.Harness, p.Cwd, p.CodexGitCommonDir)
-	if err != nil {
-		return false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: err.Error()}
-	}
+	autoTrustSiblingWorktree := defaultSiblingWorktreeTrust(p.Harness, p.Cwd, p.CodexGitCommonDir)
 	if autoTrustSiblingWorktree {
 		p.TrustDir = true
 	}

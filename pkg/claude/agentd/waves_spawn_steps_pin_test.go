@@ -233,8 +233,7 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		}
 		t.Cleanup(cleanup)
 		assert.Equal(t, cwd, resolved)
-		gitDir, err := harness.GitDir(cwd)
-		require.NoError(t, err)
+		gitDir := harness.GitDir(cwd)
 		gitDir, err = filepath.EvalSymlinks(gitDir)
 		require.NoError(t, err)
 		// The worktree and its admin dir are both granted at launch, so both
@@ -285,8 +284,7 @@ func TestPreparePerAgentCwdWriteProof_RepositoryLayouts(t *testing.T) {
 		_, dirs, cleanup, err := preparePerAgentWorktreeWriteProof(testProofToken, []string{source}, source, wt)
 		require.NoError(t, err)
 		t.Cleanup(cleanup)
-		gitDir, err := harness.GitDir(wt)
-		require.NoError(t, err)
+		gitDir := harness.GitDir(wt)
 		gitDir, err = filepath.EvalSymlinks(gitDir)
 		require.NoError(t, err)
 		assert.Contains(t, dirs, wt)

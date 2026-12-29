@@ -48,10 +48,7 @@ func planResumeDirs(in resumeDirsInput) (resumeDirs, error) {
 	if outerLayer ||
 		(h.Name == harness.CodexName && harnessBuiltinMode == harness.SandboxManagedProfile) ||
 		(h.Name == harness.DefaultName && harnessBuiltinMode != harness.ClaudeSandboxOff) {
-		gitWriteDirs, err := resumeGitWorktreeWriteDirs(resumeCwd, workspaceDenied)
-		if err != nil {
-			return resumeDirs{}, fmt.Errorf("resolve sandboxed resume Git grants: %w", err)
-		}
+		gitWriteDirs := session.RepositoryDirs(launchGrants, resumeCwd, resumeGitWorktreeWriteDirs(resumeCwd, workspaceDenied))
 		writeDirs = append(gitWriteDirs, writeDirs...)
 		if outerLayer {
 			tclaudeLayerContractWriteDirs = append(tclaudeLayerContractWriteDirs, gitWriteDirs...)

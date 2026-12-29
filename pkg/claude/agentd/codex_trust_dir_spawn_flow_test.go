@@ -174,8 +174,7 @@ func TestCodexSpawn_DefaultSiblingWorktreeAutoTrustedForAgentCaller(t *testing.T
 	repo, _ := initRepoOnMain(t)
 	worktreeDir, err := addedWorktree(repo, "agent-child", "main", "")
 	require.NoError(t, err)
-	gitDir, err := harness.GitDir(worktreeDir)
-	require.NoError(t, err)
+	gitDir := harness.GitDir(worktreeDir)
 
 	// No trust_dir field: a verified default ../<repo>-<branch> worktree is
 	// trusted automatically so the detached Codex child cannot freeze on its

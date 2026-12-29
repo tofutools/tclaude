@@ -746,6 +746,39 @@ compiler binary itself sits under the deny. Claude Code's built-in denies mask
 some paths with `/dev/null` device nodes on Linux, which makes `git add -A`
 fail ("can only add regular files"); stage specific paths instead.
 
+### Which repository a start opens
+
+An agent has to write its repository's Git directory to commit, and that often
+lies outside its start folder. So each sandboxed start also opens the repository
+that the folder belongs to: a repository that says so itself, not just one that
+the folder's `.git` points to.
+
+| The start folder is | What is opened for writing beside it |
+|---------------------|--------------------------------------|
+| in a repository's main folder | that main folder |
+| a worktree that the repository lists (`git worktree list`) | the repository's main folder with its Git directory |
+| a submodule | its Git directory in the outer repository |
+| a folder whose Git directory is elsewhere and names it in `core.worktree` | that Git directory |
+
+Otherwise the agent starts without the repository, and a warning says which one
+it is and what to do. It comes with the answer to the start and stays with the
+agent's sandbox notices. The two usual cases, each settled once by a command
+outside the sandbox:
+
+- **`git init --separate-git-dir`** and `git clone --separate-git-dir` don't write
+  down which folder belongs to the Git directory. Say it with
+  `git -C <folder> config core.worktree <folder>`.
+- **A worktree that was moved by hand** is still listed at its old place. Use
+  `git --git-dir=<repository>/.git worktree repair <folder>`.
+
+Or allow writing the Git directory in the agent's sandbox profile.
+
+The profile's rules come first. A `deny` on the repository, or on a folder around
+it, keeps it closed. Only when the same `deny` covers the start folder too, as
+`deny ~` does, may the start still open the repository's Git directories, but not
+its main folder. And if the profile itself opens the inside of a Git directory, the start
+doesn't add the main folder to that.
+
 ## Attachment: global, group, explicit
 
 Profiles attach at three tiers: a **global default**, a **group assignment**,
@@ -1422,6 +1455,7 @@ cause, not a restored pre-flight contract.
 | `command not found` for a tool on `$PATH` | Install root under a deny and not reopened |
 | Builds fail despite readable caches | Toolchain binary root denied, not just the cache |
 | `tclaude: command not found`, socket fine | tclaude's binary dir not reopened — it is never implicit |
+| Git can't commit: "Read-only file system" or "Permission denied" in the Git directory | The repository doesn't know the start folder, or a deny covers it; the agent's sandbox notices say which — see [which repository a start opens](#which-repository-a-start-opens) |
 | Git loses identity / credential helper | `~/.gitconfig` not reopened — add a file row for it (needs tclaude’s sandbox on Linux) |
 | `unsupported_sandbox_profile_file_grant` | A row names a file on an implementation that cannot bind one — use tclaude’s sandbox on Linux |
 | `…was a regular file when this rule was authored and is now a directory` | The pathname a file row named was replaced by a directory; re-author the row if that is intended |

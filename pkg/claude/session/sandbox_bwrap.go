@@ -325,7 +325,7 @@ func BuildTclaudeLayerLaunchSpec(input TclaudeLayerLaunchInput) (TclaudeLayerLau
 		return TclaudeLayerLaunchSpec{}, err
 	}
 	profileFilesystem := append([]sandboxpolicy.FilesystemGrant(nil), effective.Filesystem...)
-	gitWriteDirs := append([]string(nil), input.GitWriteDirs...)
+	gitWriteDirs := RepositoryDirs(profileFilesystem, cwd, input.GitWriteDirs)
 	launchContractReadDirs := sandboxLaunchContractReadDirsForEffective(
 		effective, append([]string{cwd}, gitWriteDirs...)...)
 	launchWriteDirs := append(gitWriteDirs,

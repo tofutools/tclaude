@@ -337,8 +337,7 @@ func TestSpawnWorktreePrepare_AgentSpawnsIntoDaemonCreatedWorktree(t *testing.T)
 	var wt agentwire.WorktreePrepareResponse
 	testharness.DecodeJSON(t, rec, &wt)
 	require.True(t, wt.Created)
-	gitDir, err := harness.GitDir(wt.Path)
-	require.NoError(t, err)
+	gitDir := harness.GitDir(wt.Path)
 
 	spawn := map[string]any{
 		"name": "wt-worker", "cwd": wt.Path,

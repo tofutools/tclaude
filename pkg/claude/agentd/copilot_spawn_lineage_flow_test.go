@@ -527,8 +527,7 @@ func TestCopilotLineage_ProofCoversRepositoryWritePaths(t *testing.T) {
 	rec := agentReq(t, f, parent, http.MethodPost, "/v1/groups/alpha/spawn", body)
 	ch := decodeWriteProofChallenge(t, rec)
 
-	gitDir, err := harness.GitDir(worktreeDir)
-	require.NoError(t, err)
+	gitDir := harness.GitDir(worktreeDir)
 	assert.Containsf(t, ch.WriteProof.Dirs, repo,
 		"the challenge must name the main worktree the outer wall makes "+
 			"writable, not only cwd; dirs=%v", ch.WriteProof.Dirs)

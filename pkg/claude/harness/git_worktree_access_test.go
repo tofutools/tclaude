@@ -57,14 +57,7 @@ func TestGitWorktreeWriteDirsIncludesExactLinkedAdminDir(t *testing.T) {
 		"commit", "--allow-empty", "-m", "initial")
 	runGit(repo, "worktree", "add", "-b", "feature", wt)
 
-	commonDir, err := GitCommonDir(wt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	gitDir, err := GitDir(wt)
-	if err != nil {
-		t.Fatal(err)
-	}
+	commonDir, gitDir := GitCommonDir(wt), GitDir(wt)
 	want := []string{repo, filepath.Join(repo, ".git", "worktrees", filepath.Base(wt))}
 	if gitDir != want[1] {
 		t.Fatalf("GitDir() = %q, want %q", gitDir, want[1])
@@ -94,9 +87,9 @@ func TestIsDefaultSiblingWorktree(t *testing.T) {
 // A conversation is resumed although the folder it began in is gone.
 func TestGitDirsOfAFolderThatIsGone(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone")
-	for _, ask := range []func(string) (string, error){GitCommonDir, GitDir} {
-		if dir, err := ask(gone); dir != "" || err != nil {
-			t.Errorf("got %q, %v; want no repository and no error", dir, err)
+	for _, ask := range []func(string) string{GitCommonDir, GitDir} {
+		if dir := ask(gone); dir != "" {
+			t.Errorf("got %q; want no repository", dir)
 		}
 	}
 }

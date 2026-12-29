@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/launchspec"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -656,6 +657,15 @@ func relaunchSandboxGateFailure(harnessName, mode, implementation string, snapsh
 // that warning, and only it, as an error.
 const relaunchFallbackNote = "relaunched under the sandbox policy stored at its last launch"
 
+// noteRelaunchRepository is session.NoteRepository for a relaunch.
+func noteRelaunchRepository(harnessName, mode, implementation, cwd string, effective *sandboxpolicy.Snapshot) string {
+	h, err := harness.Resolve(harnessOrDefault(harnessName))
+	if err != nil {
+		return ""
+	}
+	return session.NoteRepository(h, mode, sandboxpolicy.Implementation(implementation), cwd, effective)
+}
+
 // prepareRelaunchSandboxFrom reports, with a failure, whether it means the
 // sandbox profiles cannot be used for this launch (unusable), which is what
 // a fallback to the stored policy answers.
@@ -710,6 +720,10 @@ func prepareRelaunchSandboxFrom(req relaunchSandboxRequest, useStored bool) (*re
 	out := &relaunchSandbox{policy: policy, effective: effective}
 	if policy != nil {
 		out.changes = relaunchChanges(policy.Previous, policy.Snapshot)
+	}
+	note := noteRelaunchRepository(req.harness, req.builtinMode, req.implementation, req.transport.Cwd, effective)
+	if effective == nil && note != "" {
+		out.warnings = append(out.warnings, note)
 	}
 	if effective != nil {
 		for _, notice := range effective.Effective.AccessNotices {

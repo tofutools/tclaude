@@ -2,58 +2,80 @@ package harness
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"io/fs"
-	"os/exec"
+	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 )
 
-// GitCommonDir resolves the repository-wide Git metadata directory for cwd.
-// For a linked worktree this is the original repository's .git directory,
-// rather than the per-worktree metadata directory named by the worktree's
-// .git file.
-func GitCommonDir(cwd string) (string, error) {
-	return gitRevParseDir(cwd, "--git-common-dir")
+// Repository is the repository that a start folder belongs to: the one that says
+// so itself. What the .git in the folder says isn't enough, as whoever works in the
+// folder can write that.
+type Repository struct {
+	// Root is the root of the work tree that the folder is in, without links, or "".
+	Root string
+	// CommonDir and GitDir are the repository's common git directory and the work
+	// tree's own, without links, or "" when no repository knows the folder.
+	CommonDir, GitDir string
+	// Unknown is why no repository knows the folder although it has a .git, or nil.
+	Unknown error
 }
 
-// GitDir resolves the checkout-specific Git metadata directory for cwd. For a
-// linked worktree this is <common-dir>/worktrees/<name>. Codex protects that
-// exact path with a read-only bind even when a writable parent was explicitly
-// granted, so sandbox profiles must name it separately for git add/commit.
-func GitDir(cwd string) (string, error) {
-	return gitRevParseDir(cwd, "--git-dir")
-}
+// repositoryTime bounds what RepositoryOf asks git. Mostly it asks nothing.
+const repositoryTime = 5 * time.Second
 
-func gitRevParseDir(cwd, field string) (string, error) {
-	cwd = strings.TrimSpace(cwd)
-	if cwd == "" {
-		return "", nil
+// RepositoryOf finds the repository of the folder cwd. What can't be told is no
+// repository, and never an error: a start goes on without.
+func RepositoryOf(cwd string) Repository {
+	if cwd = strings.TrimSpace(cwd); cwd == "" {
+		return Repository{}
 	}
-	out, err := repogit.Ask(context.Background(), cwd, "rev-parse", "--path-format=absolute", field)
+	root, err := repogit.Root(cwd)
 	if err != nil {
-		// A folder that is gone or can't be entered is in no repository either.
-		var exit *exec.ExitError
-		var folder *fs.PathError
-		full := errors.Is(err, syscall.EAGAIN) || errors.Is(err, syscall.ENOMEM)
-		if errors.As(err, &exit) || errors.As(err, &folder) && !full {
-			return "", nil
-		}
-		return "", fmt.Errorf("resolve git metadata dir for %q: %w", cwd, err)
+		return Repository{}
 	}
-	dir := strings.TrimSpace(out)
-	if dir == "" {
-		return "", nil
+	repository := Repository{Root: root}
+	// setup plants an empty file where no repository is.
+	if info, err := os.Lstat(filepath.Join(root, ".git")); err == nil && info.Mode().IsRegular() && info.Size() == 0 {
+		return repository
 	}
-	if !filepath.IsAbs(dir) {
-		return "", fmt.Errorf("git metadata dir for %q resolved to non-absolute path %q", cwd, dir)
+	ctx, cancel := context.WithTimeout(context.Background(), repositoryTime)
+	defer cancel()
+	common, err := repogit.Find(ctx, root)
+	if err != nil {
+		repository.Unknown = err
+		return repository
 	}
-	return filepath.Clean(dir), nil
+	repository.CommonDir, repository.GitDir = common, repogit.WorktreeDir(root, common)
+	return repository
 }
+
+// WriteDirs are the folders that a start in the repository opens for writing
+// beside its own; see GitWorktreeWriteDirs.
+func (r Repository) WriteDirs() []string {
+	if below, err := filepath.Rel(r.Root, r.CommonDir); r.CommonDir != "" && r.CommonDir == r.GitDir && err == nil &&
+		filepath.IsLocal(below) && strings.ContainsRune(below, filepath.Separator) {
+		// Deeper in the work tree the sandbox's own rules say what is writable.
+		return nil
+	}
+	return GitWorktreeWriteDirsForIdentity(r.Root, r.CommonDir, r.GitDir)
+}
+
+// GitCommonDir is the common git directory of the repository that cwd belongs to
+// (RepositoryOf), or "". For a linked worktree this is the original repository's
+// .git directory, rather than the per-worktree metadata directory named by the
+// worktree's .git file.
+func GitCommonDir(cwd string) string { return RepositoryOf(cwd).CommonDir }
+
+// GitDir is the checkout-specific Git metadata directory of the repository that cwd
+// belongs to, or "". For a linked worktree this is <common-dir>/worktrees/<name>.
+// Codex protects that exact path with a read-only bind even when a writable parent
+// was explicitly granted, so sandbox profiles must name it separately for git
+// add/commit.
+func GitDir(cwd string) string { return RepositoryOf(cwd).GitDir }
 
 // GitWorktreeWriteDirs returns the repository paths a sandboxed agent needs
 // beyond its launch directory in order to use Git there: the original/main
@@ -69,22 +91,35 @@ func gitRevParseDir(cwd, field string) (string, error) {
 // them. Sibling worktrees are instead created by agentd on the agent's behalf
 // (POST /v1/worktrees/prepare, `tclaude agent spawn --worktree`), which needs
 // only a proof over the repository itself.
+//
+// gitCommonDir is the one that was found for cwd; if cwd isn't in that repository
+// any more, there are none.
 func GitWorktreeWriteDirs(cwd, gitCommonDir string) []string {
-	gitDir, _ := GitDir(cwd)
-	return GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir)
+	if strings.TrimSpace(cwd) == "" {
+		return GitWorktreeWriteDirsForIdentity("", gitCommonDir, "")
+	}
+	repository := RepositoryOf(cwd)
+	if repository.CommonDir == "" || repository.CommonDir != filepath.Clean(strings.TrimSpace(gitCommonDir)) {
+		return nil
+	}
+	return repository.WriteDirs()
 }
 
 // GitWorktreeWriteDirsForIdentity derives repository grants from already
 // verified metadata paths. Offline resume uses this form so it never follows a
 // mutable cwd/.git indirection after validating durable target provenance.
-func GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir string) []string {
+//
+// A git directory elsewhere, whose work tree cwd is in, is opened without the
+// folder that it lies in.
+func GitWorktreeWriteDirsForIdentity(cwd, gitCommonDir, gitDir string) []string {
 	gitCommonDir = filepath.Clean(strings.TrimSpace(gitCommonDir))
 	if gitCommonDir == "." || !filepath.IsAbs(gitCommonDir) {
 		return nil
 	}
 
 	var dirs []string
-	if filepath.Base(gitCommonDir) != ".git" {
+	elsewhere := cwd != "" && gitDir == gitCommonDir && !sandboxpolicy.PathContainsOrEqual(filepath.Dir(gitCommonDir), cwd)
+	if filepath.Base(gitCommonDir) != ".git" || elsewhere {
 		dirs = []string{gitCommonDir}
 	} else {
 		// The main worktree is the narrowest root that covers its .git data.

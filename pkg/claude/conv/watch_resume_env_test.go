@@ -198,8 +198,7 @@ func TestResumeLaunchCmd_CodexManagedProfileIncludesGitWorktreeGrants(t *testing
 	require.Len(t, profiles, 1)
 	content, err := os.ReadFile(profiles[0])
 	require.NoError(t, err)
-	commonDir, err := harness.GitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	for _, dir := range harness.GitWorktreeWriteDirs(repo, commonDir) {
 		assert.Contains(t, string(content), strconv.Quote(dir)+" = \"write\"")
 	}
@@ -223,8 +222,7 @@ func TestResumeLaunchCmd_ClaudeSandboxIncludesGitWorktreeGrants(t *testing.T) {
 	}))
 	launch, _, _, err := resumeLaunchCmd(harness.DefaultName, resumeConvClaude[:8], resumeConvClaude, nil)
 	require.NoError(t, err)
-	commonDir, err := harness.GitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	for _, dir := range harness.GitWorktreeWriteDirs(repo, commonDir) {
 		assert.Contains(t, launch, dir)
 	}
@@ -542,8 +540,7 @@ func TestCodexDenyHomeWatchRendererHostSmoke(t *testing.T) {
 	cmd := exec.Command("git", "-C", workspace, "init")
 	output, err := cmd.CombinedOutput()
 	require.NoErrorf(t, err, "git init: %s", output)
-	common, err := harness.GitCommonDir(workspace)
-	require.NoError(t, err)
+	common := harness.GitCommonDir(workspace)
 
 	effective, err := sandboxpolicy.Resolve(sandboxpolicy.Scopes{Explicit: &sandboxpolicy.Profile{
 		Name: "deny-home", Filesystem: []sandboxpolicy.FilesystemGrant{{Path: home, Access: sandboxpolicy.AccessDeny}},

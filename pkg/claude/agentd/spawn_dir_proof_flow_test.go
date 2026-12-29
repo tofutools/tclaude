@@ -437,8 +437,7 @@ func TestSpawnDirProof_CodexManagedSpawnProvesAndPinsGitCommonDir(t *testing.T) 
 	const parent = "parent-wrgc-aaaa-bbbb-cccc-111111111111"
 	haveSpawnCapableSandboxParent(t, f, "alpha", parent, harness.DefaultName, harness.ClaudeSandboxInherit)
 	repo, repoParent := initRepoOnMain(t)
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	require.NotEmpty(t, commonDir)
 
 	body := map[string]any{"name": "codex-worker", "cwd": repo, "harness": harness.CodexName}
@@ -472,8 +471,7 @@ func TestSpawnDirProof_ClaudeSpawnProvesAndPinsWorktreeWriteDirs(t *testing.T) {
 	const parent = "parent-wrcc-aaaa-bbbb-cccc-111111111111"
 	haveSpawnCapableSandboxParent(t, f, "alpha", parent, harness.DefaultName, harness.ClaudeSandboxInherit)
 	repo, repoParent := initRepoOnMain(t)
-	commonDir, err := harness.GitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 
 	body := map[string]any{
 		"name": "claude-worker", "cwd": repo,
@@ -635,8 +633,7 @@ func TestSpawnDirProof_TemplatePerAgentWorktreeVouchesDaemonCreatedDirs(t *testi
 	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
 	require.NoError(t, db.GrantAgentPermission(parentConv, agentd.PermTemplatesUse, "test"))
 	repo, parentDir := initRepoOnMain(t)
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	require.NotEmpty(t, commonDir)
 
 	createBody := map[string]any{
@@ -704,8 +701,7 @@ func TestSpawnDirProof_TemplatePerAgentWorktreeNotCwdIsGranted(t *testing.T) {
 	haveSpawnCapableSandboxParent(t, f, "alpha", parentConv, harness.DefaultName, harness.ClaudeSandboxInherit)
 	require.NoError(t, db.GrantAgentPermission(parentConv, agentd.PermTemplatesUse, "test"))
 	repo, parentDir := initRepoOnMain(t)
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	require.NotEmpty(t, commonDir)
 
 	createBody := map[string]any{
@@ -784,8 +780,7 @@ func TestSpawnDirProof_CodexCloneCwdOverrideProvesAndPinsGitCommonDir(t *testing
 	f.HaveAliveCodexSession(caller, "spwn-codex-clone", "tclaude-spwn-codex-clone", t.TempDir())
 	require.NoError(t, db.GrantAgentPermission(caller, agentd.PermSelfClone, "test"))
 	repo, repoParent := initRepoOnMain(t)
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	require.NotEmpty(t, commonDir)
 
 	body := map[string]any{"no_copy_conv": true, "cwd": repo}
@@ -826,8 +821,7 @@ func TestSpawnDirProof_CodexCloneCopyForwardsPinnedGitCommonDirOnResume(t *testi
 	f.HaveAliveCodexSession(caller, "spwn-codex-copy", "tclaude-spwn-codex-copy", sourceCwd)
 	require.NoError(t, db.GrantAgentPermission(caller, agentd.PermSelfClone, "test"))
 	repo, repoParent := initRepoOnMain(t)
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 
 	body := map[string]any{"cwd": repo}
 	ch := decodeWriteProofChallenge(t,
@@ -959,8 +953,7 @@ func TestSpawnDirProof_CodexTemplateProvesAndPinsGitCommonDir(t *testing.T) {
 	haveSpawnCapableSandboxParent(t, f, "alpha", parent, harness.DefaultName, harness.ClaudeSandboxInherit)
 	require.NoError(t, db.GrantAgentPermission(parent, agentd.PermTemplatesUse, "test"))
 	repo, repoParent := initRepoOnMain(t)
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	require.NotEmpty(t, commonDir)
 
 	createBody := map[string]any{

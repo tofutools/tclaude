@@ -47,8 +47,7 @@ func TestEnsureCodexManagedProfilePinnedEmptyDoesNotDeriveFromCwd(t *testing.T) 
 	require.NoError(t, os.Mkdir(repo, 0o755))
 	cmd := exec.Command("git", "init", "-q", repo)
 	require.NoError(t, cmd.Run())
-	commonDir, err := harness.CodexGitCommonDir(repo)
-	require.NoError(t, err)
+	commonDir := harness.GitCommonDir(repo)
 	require.NotEmpty(t, commonDir)
 
 	pinnedEmpty := &NewParams{

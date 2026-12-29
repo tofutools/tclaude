@@ -139,11 +139,7 @@ func handleTemplateDeploy(w http.ResponseWriter, r *http.Request) {
 	}
 	// Dir write-proof for an agent caller — same gate as instantiate.
 	var proofDirs []string
-	codexGitCommonDir, err := templateCodexGitCommonDir(cwd, perAgentWorktrees)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "io", err.Error())
-		return
-	}
+	codexGitCommonDir := templateCodexGitCommonDir(cwd, perAgentWorktrees)
 	var verifiedProofToken string
 	cwd, worktreePath, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateProofs(w, r, caller, body.WriteProofToken, cwd, worktreePath,
 		perAgentWorktrees, codexGitCommonDir)
@@ -305,11 +301,7 @@ func handleTemplateReinforce(w http.ResponseWriter, r *http.Request) {
 	// group-owner bypass, so a group owner reinforcing into a dir it cannot
 	// itself write is exactly the escape this gate closes.
 	var proofDirs []string
-	codexGitCommonDir, err := templateCodexGitCommonDir(cwd, perAgentWorktrees)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "io", err.Error())
-		return
-	}
+	codexGitCommonDir := templateCodexGitCommonDir(cwd, perAgentWorktrees)
 	var verifiedProofToken string
 	cwd, worktreePath, codexGitCommonDir, proofDirs, verifiedProofToken, ok = requireTemplateProofs(w, r, caller, body.WriteProofToken, cwd, worktreePath,
 		perAgentWorktrees, codexGitCommonDir)

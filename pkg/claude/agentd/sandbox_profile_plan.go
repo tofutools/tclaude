@@ -263,18 +263,10 @@ func hypotheticalSandboxProfilePlan(body sandboxProfilePlanRequest) (sandboxProf
 	if cwd == "" {
 		return sandboxProfilePlanResponse{}, errors.New("--cwd is required for a hypothetical plan")
 	}
-	gitCommonDir, err := harness.GitCommonDir(cwd)
-	if err != nil {
-		return sandboxProfilePlanResponse{}, err
-	}
-	gitDir, err := harness.GitDir(cwd)
-	if err != nil {
-		return sandboxProfilePlanResponse{}, err
-	}
 	spec, err := session.BuildTclaudeLayerLaunchSpec(session.TclaudeLayerLaunchInput{
 		HarnessName:  target.harness.Name,
 		Cwd:          cwd,
-		GitWriteDirs: harness.GitWorktreeWriteDirsForIdentity(gitCommonDir, gitDir),
+		GitWriteDirs: harness.RepositoryOf(cwd).WriteDirs(),
 		Snapshot:     &snapshot,
 	})
 	if err != nil {
