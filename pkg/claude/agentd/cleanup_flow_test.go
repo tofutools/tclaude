@@ -429,58 +429,70 @@ func TestCleanup_Agents_InspectsLexicalWorktreePath(t *testing.T) {
 // The per-agent probe and delete operation both resolve it through the
 // surviving repo anchor; delete removes the registration but keeps its branch.
 func TestCleanup_Agents_DeleteRemovesMissingRegisteredWorktree(t *testing.T) {
-	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
-	f := newFlow(t)
+	// In a sandbox, only the worktree's own folder is the agent's; see
+	// TestAgentsOwnWorktree.
+	for name, tc := range map[string]struct {
+		in        string
+		sandboxed bool
+	}{"started in it": {"", true}, "started below it, without a sandbox": {"nested", false}} {
+		t.Run(name, func(t *testing.T) {
+			t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+			f := newFlow(t)
 
-	const conv = "wmrg-1111-2222-3333-4444"
-	repo := f.TestCwd("wt-registered-main")
-	missing := filepath.Join(filepath.Dir(repo), "wt-registered-missing")
-	f.HaveConvWithTitle(conv, "missing-worktree-worker")
-	f.HaveAliveSession(conv, "spwn-wmrg", "tmux-wmrg",
-		filepath.Join(missing, "nested"))
-	f.MarkOffline("tmux-wmrg")
-	require.NoError(t, os.RemoveAll(missing),
-		"the scenario requires an out-of-band deleted worktree directory")
-	f.HaveGroup("squad")
-	_, err := db.SetAgentGroupDefaultCwd("squad", repo)
-	require.NoError(t, err)
-
-	fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
-		repo: {Root: repo, Branch: "main", Kind: "main"},
-	})
-	fw.setRegisteredBranch(missing, "feature-missing")
-	t.Cleanup(agentd.SetSweepWorktreeFnsForTest(
-		func(string) ([]worktree.WorktreeInfo, error) {
-			return []worktree.WorktreeInfo{
-				{Path: repo, Branch: "main", IsMain: true},
-				{Path: missing, Branch: "feature-missing"},
-			}, nil
-		},
-		func(path string) (string, error) {
-			if path == repo {
-				return repo, nil
+			const conv = "wmrg-1111-2222-3333-4444"
+			repo := f.TestCwd("wt-registered-main")
+			missing := filepath.Join(filepath.Dir(repo), "wt-registered-missing")
+			f.HaveConvWithTitle(conv, "missing-worktree-worker")
+			f.HaveAliveSession(conv, "spwn-wmrg", "tmux-wmrg",
+				filepath.Join(missing, tc.in))
+			f.MarkOffline("tmux-wmrg")
+			if !tc.sandboxed {
+				ranWithoutSandbox(t, conv)
 			}
-			return "", assertNotRepo(path)
-		},
-		func(string) bool { return false },
-	))
+			require.NoError(t, os.RemoveAll(missing),
+				"the scenario requires an out-of-band deleted worktree directory")
+			f.HaveGroup("squad")
+			_, err := db.SetAgentGroupDefaultCwd("squad", repo)
+			require.NoError(t, err)
 
-	mux := agentd.BuildDashboardHandlerForTest()
-	probe := testharness.Serve(mux,
-		testharness.JSONRequest(t, http.MethodGet, "/api/agents/"+conv+"/worktree", nil))
-	require.Equal(t, http.StatusOK, probe.Code, "body=%s", probe.Body.String())
-	assert.Contains(t, probe.Body.String(), `"kind":"linked"`)
-	assert.Contains(t, probe.Body.String(), `"removable":true`)
-	assert.Contains(t, probe.Body.String(), `"branch":"feature-missing"`)
+			fw := installFakeWorktrees(t, map[string]worktree.WorktreeStatus{
+				repo: {Root: repo, Branch: "main", Kind: "main"},
+			})
+			fw.setRegisteredBranch(missing, "feature-missing")
+			t.Cleanup(agentd.SetSweepWorktreeFnsForTest(
+				func(string) ([]worktree.WorktreeInfo, error) {
+					return []worktree.WorktreeInfo{
+						{Path: repo, Branch: "main", IsMain: true},
+						{Path: missing, Branch: "feature-missing"},
+					}, nil
+				},
+				func(path string) (string, error) {
+					if path == repo {
+						return repo, nil
+					}
+					return "", assertNotRepo(path)
+				},
+				func(string) bool { return false },
+			))
 
-	resp := postCleanup(t, mux, "/api/cleanup/agents",
-		`{"agents":["`+conv+`"],"delete":true,"delete_worktrees":true}`)
-	assert.Equal(t, 1, resp.Deleted)
-	assert.True(t, fw.wasRemoved(missing))
-	assert.NotContains(t, fw.branchesRemoved(), "feature-missing",
-		"permanent delete keeps the branch")
-	require.Len(t, resp.Outcomes, 1)
-	assert.Contains(t, resp.Outcomes[0].Detail, "worktree removed")
+			mux := agentd.BuildDashboardHandlerForTest()
+			probe := testharness.Serve(mux,
+				testharness.JSONRequest(t, http.MethodGet, "/api/agents/"+conv+"/worktree", nil))
+			require.Equal(t, http.StatusOK, probe.Code, "body=%s", probe.Body.String())
+			assert.Contains(t, probe.Body.String(), `"kind":"linked"`)
+			assert.Contains(t, probe.Body.String(), `"removable":true`)
+			assert.Contains(t, probe.Body.String(), `"branch":"feature-missing"`)
+
+			resp := postCleanup(t, mux, "/api/cleanup/agents",
+				`{"agents":["`+conv+`"],"delete":true,"delete_worktrees":true}`)
+			assert.Equal(t, 1, resp.Deleted)
+			assert.True(t, fw.wasRemoved(missing))
+			assert.NotContains(t, fw.branchesRemoved(), "feature-missing",
+				"permanent delete keeps the branch")
+			require.Len(t, resp.Outcomes, 1)
+			assert.Contains(t, resp.Outcomes[0].Detail, "worktree removed")
+		})
+	}
 }
 
 // Composed fallback views are agent-specific: two agents can share the same
