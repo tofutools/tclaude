@@ -16,8 +16,8 @@ Work at the level that suits you right now:
 - **Work with one agent:** open its terminal and type, as in any coding CLI.
 - **Anywhere in between:** follow a team's channel, or step into one thread.
 
-Change level whenever you like. Your tools, your teams and their work stay as
-they are.
+One project may need you to read every change, another only a decision now and
+then. Change level whenever you like: your tools and your teams stay as they are.
 
 Other tools are a place to code in; tclaude is a place to run teams.
 
