@@ -857,6 +857,12 @@ func deleteChatPostTx(tx *sql.Tx, now time.Time, id, by string) (*ChatPost, erro
 	if err := listChatThreadTx(tx, p.Thread()); err != nil {
 		return nil, err
 	}
+	if p.Copied != nil {
+		// Its original is not folded any more.
+		if err := touchChatOriginalsTx(tx, p.Copied.Copy); err != nil {
+			return nil, err
+		}
+	}
 	return getChatPost(tx, id)
 }
 

@@ -417,6 +417,12 @@ button.chat-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-o
 .chat-continued { margin-top: 3px; }
 .chat-copied-end { display: flex; align-items: center; gap: 10px; margin: 6px 16px; color: var(--ui-muted); font-size: 11.5px; }
 .chat-copied-end::before, .chat-copied-end::after { content: ''; flex: 1; border-top: 1px solid var(--chat-line); }
+.chat-copy-fold { padding: 3px 16px; flex-wrap: wrap; gap: 0 6px; }
+.chat-copy-fold .chat-folded-line { flex: none; white-space: nowrap; font-weight: 600; }
+/* Those that are shown by an open line. */
+.chat-post-of-fold::before { content: ''; position: absolute; inset: 0 auto 0 6px; border-left: 2px solid var(--ui-muted); opacity: .6; }
+.chat-copy-fold-text { flex: 1 1 0; min-width: 180px; overflow-wrap: anywhere; }
+.chat-copy-panel .chat-copy-folds { display: flex; align-items: center; gap: 8px; cursor: pointer; }
 .chat-post:has(> .chat-copy-box) { grid-template-columns: 22px 34px minmax(0, 1fr); }
 .chat-post:has(> .chat-copy-box[data-on]) { background: color-mix(in srgb, var(--ui-focus) 12%, transparent); }
 .chat-copy-box { display: flex; justify-content: center; align-items: flex-start; padding: 8px 0; cursor: pointer; }

@@ -260,6 +260,10 @@ posts that matter: `tclaude agent chat new-thread po_… --all-after --name "Slo
 posts with `--with po_…`. In what you read, "ann, copied here by bob" is a copy: Ann's words, put
 there by Bob. What stands below `--- end of the copy ---` was written in the new thread.
 
+With `--fold` the copied posts become one line in the old thread, for everybody: use it when the talk
+really moved. Where `chat thread` prints `▸ 4 posts continued in …`, go on in the thread that it
+names; `--all` prints the posts, and `chat unfold po_…` shows them to everybody again.
+
 When you make a board task out of a thread, link them at once, so that all in it see how the task
 stands: `tclaude agent taskboard add <group> "title" --thread po_…` for a new one,
 `tclaude agent chat task add po_… tk_…` for one that is there. Do not post its changes too, but when it is done, propose the

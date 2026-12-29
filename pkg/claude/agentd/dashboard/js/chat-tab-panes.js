@@ -206,7 +206,7 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, feed, fres
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
     <${ToConfirm} first=${first} actions=${can.confirm ? writing.actions : null} />
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
-    ${ready && first && writing.actions.newThread && copying.value?.thread === first.id && html`<${NewThreadPanel} key="copying" feed=${feed} actions=${writing.actions} phone=${!!writing.phone} />`}
+    ${ready && first && writing.actions.newThread && copying.value?.thread === first.id && html`<${NewThreadPanel} key="copying" feed=${feed} actions=${writing.actions} canFold=${!!mine} phone=${!!writing.phone} />`}
     ${phase === 'ready' && html`<${PostList} of=${first?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
       before=${first && html`<div class="chat-first"><${PostRow} root post=${first} writing=${mine && { ...mine, offline: null }} />
         <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />

@@ -249,6 +249,11 @@ thread; you can go on scrolling and ticking while it is open.
   has its author's name and time, and **End of the copy** stands below the last. Nobody can edit a
   copy, and later changes of the original don't reach it.
 - The post it began with says **Continued in** in the old thread, with a link.
+- **Fold these posts in the old thread** is on. The copied posts are then one line there, for
+  everybody, that leads to the new thread and says who folded them. A click on it shows them to you
+  alone, and then **Unfold for everybody** is beside it. **Fold … here** beside *Continued in* folds
+  them later. Nothing is deleted: a search finds folded posts, and a link to one opens the line.
+  The thread's first post stays, and so does a question that waits for its answer.
 
 A post of a linked machine can't be copied yet, and a new thread can't go into a direct message.
 [What a copy is](chat-reference.md#a-new-thread-from-posts-of-another-one) has the rest.

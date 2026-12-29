@@ -298,6 +298,8 @@ chat_copies.made_by
 chat_copies.to_root
 chat_direct_list.channel_id
 chat_direct_list.participant
+chat_folds.by
+chat_folds.by_name
 chat_invitations.channel_id
 chat_invitations.invited_by
 chat_invitations.participant

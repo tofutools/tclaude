@@ -49,6 +49,7 @@ var chatRoutes = []struct {
 	{"PATCH /v1/chat/questions", handleChatQuestionEnd},
 	{"DELETE /v1/chat/posts", handleChatPostDelete},
 	{"POST /v1/chat/copies", handleChatCopy},
+	{"POST /v1/chat/folds", handleChatFold},
 	{"POST /v1/chat/reactions", handleChatReactionAdd},
 	{"DELETE /v1/chat/reactions", handleChatReactionRemove},
 	{"GET /v1/chat/emojis", handleChatEmojis},
@@ -219,6 +220,8 @@ type chatPostJSON struct {
 	// Copied is on a copy, and Continued on a post that new threads started with (chat_copies.go).
 	Copied    *chatCopiedJSON     `json:"copied,omitempty"`
 	Continued []chatContinuedJSON `json:"continued,omitempty"`
+	// Folded is on an answer that is folded for everybody in its thread (chat_folds.go).
+	Folded *chatFoldedJSON `json:"folded,omitempty"`
 	// Found is the answer that fits a channel's filter, when the post itself does not.
 	Found *chatFoundJSON `json:"found,omitempty"`
 }
@@ -347,6 +350,10 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 	if err != nil {
 		return nil, err
 	}
+	folded, err := chatFoldViews(by, posts, mentions)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
@@ -383,6 +390,9 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 		if view.Choices, view.Asked, err = chatQuestionViews(by, p); err != nil {
 			return nil, err
 		}
+		if !chatStillAsks(view) {
+			view.Folded = folded[p.ID]
+		}
 		view.WillExplain = p.EndsToExplain()
 		if p.Pick != nil {
 			view.Pick = &chatPickJSON{ChatPick: *p.Pick, Words: p.Pick.Words}
@@ -412,6 +422,8 @@ func writeChatError(w http.ResponseWriter, err error) {
 		core.WriteError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 	case errors.As(err, &limit):
 		core.WriteError(w, http.StatusConflict, "channel_limit", err.Error())
+	case errors.Is(err, db.ErrChatNoCopies):
+		core.WriteError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 	case errors.Is(err, db.ErrChatAgentAway):
 		core.WriteError(w, http.StatusConflict, "away", err.Error())
 	case errors.Is(err, db.ErrChatReadOnly):

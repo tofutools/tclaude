@@ -2285,12 +2285,26 @@ test('posts of a long thread are ticked and go on in a new one', async ({ page }
   await expect(page.getByText('Discard input?')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(panel.getByLabel('Name (optional)')).toHaveValue('Something else');
+  // The first post and the last two go on. The two are one line in the old thread then.
   await panel.getByRole('button', { name: 'None' }).click();
   await thread.locator('.chat-first .chat-copy-box input').press('Space');
+  await thread.getByLabel(/^Copy the post of/).last().click();
+  await thread.getByLabel(/^Copy the post of/).nth(-2).click();
+  await expect(panel.getByRole('status')).toHaveText('3 posts');
+  await expect(panel.getByLabel('Fold these posts in the old thread')).toBeChecked();
   await panel.getByRole('button', { name: 'Make the thread' }).click();
   await expect(thread.locator('.chat-copied-head')).toContainText('Copied here by you');
   await expect(thread.locator('.chat-copied-end')).toHaveText('End of the copy');
   await expect(panel).toHaveCount(0);
   await thread.locator('.chat-copied-head').getByText('to the original').click();
   await expect(thread.locator('.chat-first .chat-continued')).toContainText('Something else');
+  const fold = thread.locator('.chat-copy-fold');
+  await page.goto(`/chat/${root.channel_id}/${root.id}`);
+  await expect(fold).toContainText('continued in Something else · folded by you');
+  await expect(thread.getByText('Answer number 129', { exact: true })).toHaveCount(0);
+  await fold.getByRole('button', { name: '2 posts' }).click();
+  await expect(thread.getByText('Answer number 129', { exact: true })).toBeVisible();
+  await fold.getByRole('button', { name: 'Unfold for everybody' }).click();
+  await expect(fold).toHaveCount(0);
+  await expect(thread.getByText('Answer number 129', { exact: true })).toBeVisible();
 });
