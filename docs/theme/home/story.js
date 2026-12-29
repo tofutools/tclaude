@@ -1,9 +1,10 @@
 // story.js -- the steps of the story: who is in the house in each, at what time of the day, and
 // what happens there. The words are in ../home.html.
 
-import { $, $$, clamp, still } from './base.js';
-import { agents, live, moveIn, rooms } from './world.js';
-import { at, passTime, resize, starAt, stars, view } from './stage.js';
+import { $, $$, clamp, still } from '../house/base.js';
+import { agents, live, moveIn, rooms } from '../house/world.js';
+import { at, paintOn, resize, view } from '../house/stage.js';
+import { passTime, starAt, stars } from './sky.js';
 import { ASK, CLOSER, LESS, NIGHT, pins, send, steps, story } from './state.js';
 import { approach, camera, jump, look, wordsShown, zoom } from './camera.js';
 import { draw } from './draw.js';
@@ -218,8 +219,9 @@ watch.addEventListener('click', () => {
 });
 
 export function begin() {
-  resize();
-  addEventListener('resize', () => { resize(); jump(); });
+  paintOn($('#house'));
+  resize(innerWidth, innerHeight);
+  addEventListener('resize', () => { resize(innerWidth, innerHeight); jump(); });
   enter(0);
   document.fonts.ready.then(() => requestAnimationFrame(frame)); // the house has words on it
 }

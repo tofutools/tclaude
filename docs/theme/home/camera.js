@@ -1,14 +1,13 @@
 // camera.js -- goes closer: from the whole house to one room, and into the screen on a desk. In
 // the step "closer" the scrolling moves it, anywhere else a click does.
 
-import { $, $$, clamp, isPhone, lerp, smooth, still } from './base.js';
-import { agents, neededWidth, rooms, seat } from './world.js';
-import { along, at, project, turn, view } from './stage.js';
+import { $, $$, clamp, isPhone, lerp, smooth, still } from '../house/base.js';
+import { agents, neededWidth, rooms, seat } from '../house/world.js';
+import { along, at, project, turn, view } from '../house/stage.js';
+import { SCREEN } from '../house/rooms.js';
 import { ASK, CLOSER, LESS, steps, story } from './state.js';
 import { hide, inner, sayWayOut, show, terminal } from './terminal.js';
 
-// A screen's size, how far it is behind the middle of its desk and above the table, and its edge.
-export const SCREEN = { width: .96, height: .66, back: .12, above: .1, edge: .04 };
 const TABLE = .58;
 
 // toRoom and toScreen go from 0 to 1, one after the other. aim is where to, and onScreen whether

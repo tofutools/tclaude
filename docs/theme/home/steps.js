@@ -1,7 +1,7 @@
 // steps.js -- goes through the story step by step: two buttons, the arrow keys, and the list at
 // the right. Each glides to where a step stands best. One can scroll at any time.
 
-import { $, $$, clamp, still } from './base.js';
+import { $, $$, clamp, still } from '../house/base.js';
 import { CLOSER, NIGHT, pins, steps } from './state.js';
 
 // Where in a step it stops, as parts of its height.

@@ -1,7 +1,131 @@
-{% extends "base.html" %}
+{#- A page of the docs. docs.html, the first of them, and 404.html fill in other blocks. -#}
+{%- set sections = config.theme.sections -%}
+{%- set home = page.file.src_uri == "docs.md" if page else false -%}
+{%- set room = page.ancestors[-1] if page and page.ancestors else none -%}
 
-{% block extrahead %}
-  {# The theme keeps the colours of a visitor's last visit, also of one who never chose. Those of
-     the old purple site are forgotten once, so that everybody begins with the new ones. #}
-  <script>if (__md_get("__palette")?.color?.primary === "deep-purple" || __md_get("__palette")?.color?.primary === "deep purple") localStorage.removeItem(new URL(".", __md_scope).pathname + ".__palette")</script>
+{#- A small room in the colour of its section. -#}
+{%- macro tile(colour) -%}
+<svg class="tile" viewBox="0 0 32 32" aria-hidden="true" style="--room: {{ colour }}"><path class="left" d="M3 11.5 16 4v11L3 22.5z"/><path class="right" d="M16 4l13 7.5v11L16 15z"/><path class="floor" d="M16 15l13 7.5L16 30 3 22.5z"/></svg>
+{%- endmacro -%}
+
+{%- macro lens() -%}
+<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+{%- endmacro -%}
+
+{%- macro links(pages) -%}
+<ul>
+{%- for item in pages %}
+<li><a href="{{ item.url | url }}"{% if page and item.url == page.url %} aria-current="page"{% endif %}>{{ item.title }}</a></li>
+{%- endfor %}
+</ul>
+{%- endmacro -%}
+
+{%- macro contents(list) -%}
+<ul>
+{%- for section in list %}
+<li><a href="{{ section.url }}">{{ section.title }}</a>
+{%- if section.children %}
+<ul>{% for part in section.children %}<li><a href="{{ part.url }}">{{ part.title }}</a></li>{% endfor %}</ul>
+{%- endif %}</li>
+{%- endfor %}
+</ul>
+{%- endmacro -%}
+
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{{ page.meta.heading }} · tclaude docs{% endblock %}</title>
+<meta name="description" content="{{ page.meta.description if page and page.meta.description else config.site_description }}">
+{%- if page and page.canonical_url %}
+<link rel="canonical" href="{{ page.canonical_url }}">
+{%- endif %}
+<link rel="icon" type="image/svg+xml" href="{{ 'home/logo.svg' | url }}">
+<link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}">
+<link rel="stylesheet" href="{{ 'docs/docs.css' | url }}">
+<link rel="stylesheet" href="{{ 'docs/text.css' | url }}">
+<link rel="stylesheet" href="{{ 'docs/search.css' | url }}">
+{%- block styles %}{% endblock %}
+<script>
+  // Before anything is painted: dark, unless one chose light.
+  document.documentElement.classList.remove('no-js');
+  try { document.documentElement.dataset.theme = localStorage.getItem('tclaude-docs-theme') || 'dark'; } catch { /* no storage */ }
+</script>
+<script type="module" src="{{ 'docs/docs.js' | url }}"></script>
+{%- block scripts %}{% endblock %}
+</head>
+<body data-base="{{ base_url }}"{% if home %} class="first-page"{% endif %}>
+<a class="skip" href="#docs-text">Skip to the text</a>
+<header class="top">
+  <button type="button" id="docs-menu" aria-expanded="false" aria-controls="docs-panel"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="unseen">All pages</span></button>
+  <p class="logo"><a href="{{ '.' | url }}"><img src="{{ 'home/logo.svg' | url }}" alt="" width="28" height="28">tclaude</a><a href="{{ 'docs/' | url }}">docs</a></p>
+  <button type="button" class="ask-docs">{{ lens() }}<span>What do you want to do?</span><kbd>/</kbd></button>
+  <button type="button" id="docs-light" aria-pressed="false" aria-label="Light version" title="Light or dark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v1.8M12 19.2V21M3 12h1.8M19.2 12H21M5.6 5.6l1.3 1.3M17.1 17.1l1.3 1.3M18.4 5.6l-1.3 1.3M6.9 17.1l-1.3 1.3"/></svg></button>
+  <a class="wide-only" href="{{ config.repo_url }}">GitHub</a>
+</header>
+
+{% block body %}
+<div class="page{% if 'class="scene"' in page.content %} with-scenes{% endif %}">
+  {% block panel %}
+  <nav id="docs-panel" aria-label="All pages">
+    <ul class="rooms"{% if room %} hidden{% endif %}>
+      {%- for item in nav if item.is_section %}
+      <li><a href="{{ first_page_of(item).url | url }}" data-room="{{ loop.index }}">{{ tile(sections[item.title].colour) }}<span>{{ item.title }}<small>{{ sections[item.title].about }}</small></span></a></li>
+      {%- endfor %}
+    </ul>
+    {%- for item in nav if item.is_section %}
+    <section data-room="{{ loop.index }}" style="--room: {{ sections[item.title].colour }}"{% if item != room %} hidden{% endif %}>
+      <a class="all" href="{{ 'docs/' | url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>All docs</a>
+      <h2>{{ tile(sections[item.title].colour) }}{{ item.title }}</h2>
+      {%- if item.children[0].is_section %}
+      {%- for group in item.children %}
+      <h3>{{ group.title }}</h3>
+      {{ links(group.children) }}
+      {%- endfor %}
+      {%- else %}
+      {{ links(item.children) }}
+      {%- endif %}
+    </section>
+    {%- endfor %}
+  </nav>
+  {% endblock %}
+  <main id="docs-text">
+    {%- if room %}
+    <p class="where">{% for item in page.ancestors | reverse %}{% if not loop.first %} <i>›</i> {% endif %}{{ item.title }}{% endfor %}</p>
+    {%- endif %}
+    <h1{% if page.meta.heading_id %} id="{{ page.meta.heading_id }}"{% endif %}>{{ page.meta.heading }}</h1>
+    {%- set list = sections_of(page.toc) %}
+    {%- if list %}
+    <details class="contents"><summary><span>On this page</span> <b></b></summary>{{ contents(list) }}</details>
+    {%- endif %}
+    <article>
+{{ page.content }}
+    </article>
+    {%- if room %}
+    <nav class="around" aria-label="The pages before and after">
+      {%- for item, side in ((page.previous_page, "Before"), (page.next_page, "Next")) if item and not item.is_homepage %}
+      <a class="{{ side | lower }}" href="{{ item.url | url }}"><small>{{ side }}</small>{{ heading(item.file.src_uri) }}</a>
+      {%- endfor %}
+    </nav>
+    {%- endif %}
+    <p class="source"><a href="{{ config.repo_url }}/blob/main/docs/{{ page.file.src_uri }}">This page on GitHub</a></p>
+  </main>
+  <aside>
+    {%- if 'class="scene"' in page.content %}
+    <div class="stage"><canvas aria-hidden="true"></canvas><p></p></div>
+    {%- endif %}
+    {%- if list %}
+    <nav class="contents" aria-label="On this page"><p>On this page</p>{{ contents(list) }}</nav>
+    {%- endif %}
+  </aside>
+</div>
 {% endblock %}
+
+<dialog id="docs-search" aria-label="Search the docs">
+  <div class="field">{{ lens() }}<input type="text" role="combobox" aria-expanded="true" aria-controls="docs-results" aria-autocomplete="list" aria-label="What do you want to do?" placeholder="What do you want to do?" autocomplete="off" spellcheck="false"><button type="button">Esc</button></div>
+  <div class="found"><ul id="docs-results" role="listbox" aria-label="Results"></ul><div class="passage"></div></div>
+  <p class="keys"><span><kbd>↑</kbd> <kbd>↓</kbd> choose</span><span><kbd>Enter</kbd> open</span><span class="count" role="status"></span></p>
+</dialog>
+</body>
+</html>

@@ -57,13 +57,17 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="A small lit room at night in which one agent works at its desk">
 <meta name="twitter:card" content="summary_large_image">
-<script>document.documentElement.className = "js"</script>
+<script>
+  document.documentElement.className = "js"
+  // Sections of docs/index.md, which was this page before. What they lead to is on the first page of the docs.
+  if ({{ sections_of(page.toc) | map(attribute="id") | list | tojson }}.includes(location.hash.slice(1))) location.replace("{{ doc('docs.md') | url }}")
+</script>
 <link rel="preload" href="{{ 'fonts/familjen-grotesk.woff2' | url }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}">
 <link rel="stylesheet" href="{{ 'home/home.css' | url }}">
 <link rel="stylesheet" href="{{ 'home/question.css' | url }}">
-{%- for name in ["base", "world", "stage", "state", "draw", "terminal", "camera", "story", "question", "steps", "finder"] %}
-<link rel="modulepreload" href="{{ ('home/' ~ name ~ '.js') | url }}">
+{%- for name in ["house/base", "house/world", "house/stage", "house/rooms", "home/state", "home/sky", "home/draw", "home/terminal", "home/camera", "home/story", "home/question", "home/steps", "home/finder"] %}
+<link rel="modulepreload" href="{{ (name ~ '.js') | url }}">
 {%- endfor %}
 <script type="module" src="{{ 'home/home.js' | url }}" onerror="document.documentElement.className = 'no-js'"></script>
 </head>
@@ -81,7 +85,7 @@
 
 <header>
   <a class="logo" href="#one"><img src="{{ 'home/logo.svg' | url }}" alt="" width="28" height="28">tclaude</a>
-  <a href="{{ doc('learn/start.md') | url }}">Docs</a>
+  <a href="{{ doc('docs.md') | url }}">Docs</a>
   <a class="wide" href="{{ repository }}">GitHub</a>
   <a class="install" href="{{ doc('install.md') | url }}">Install</a>
 </header>
@@ -161,7 +165,7 @@
       {%- for wish, name, path, words in wishes %}
         <li><a href="{{ doc(path) | url }}" data-words="{{ words }}">{{ wish }}<span>{{ name }}</span></a></li>
       {%- endfor %}
-        <li id="search-all" hidden><a href="{{ doc('learn/start.md') | url }}">Search all of the docs<span></span></a></li>
+        <li id="search-all" hidden><a href="{{ doc('docs.md') | url }}">Search all of the docs<span></span></a></li>
       </ul>
     </div>
   </div>
@@ -182,7 +186,7 @@
 
   <footer>
     <span>tclaude is open source, MIT-licensed, and runs on your own machine.</span>
-    <a href="{{ doc('learn/start.md') | url }}">Docs</a>
+    <a href="{{ doc('docs.md') | url }}">Docs</a>
     <a href="{{ repository }}">GitHub</a>
     <a href="#one">Back to the top</a>
   </footer>

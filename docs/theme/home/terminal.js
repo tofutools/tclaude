@@ -1,7 +1,7 @@
 // terminal.js -- what is on an agent's screen when one flies into it.
 
-import { $, still } from './base.js';
-import { agents } from './world.js';
+import { $, still } from '../house/base.js';
+import { agents } from '../house/world.js';
 
 const session = (you, ...lines) => [`<i>&gt;</i> ${you}`, '', ...lines, '', '<i>&gt;</i> '];
 const SESSIONS = {

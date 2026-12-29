@@ -1,16 +1,68 @@
-"""What mkdocs does for the home page (mkdocs.yml, `hooks`).
+"""What mkdocs does for the website (mkdocs.yml, `hooks`), beside turning Markdown into pages.
 
-docs/index.md is what GitHub and the Steward show. On the website home.html stands in its place.
+The Markdown stays as GitHub and the Steward show it. What the website makes more of is found in
+the text itself:
+
+- A task that is written down in three ways becomes tabs: a quote that begins with "You, to", a
+  paragraph that begins with "In the dashboard:", and a fold called "With commands".
+- A picture whose name is in docs/theme/docs/scenes.js becomes a scene in the house.
+- docs/index.md is for GitHub and the Steward only. On the website home.html stands in its place,
+  and docs.html is the first page of the docs, at docs/.
+- The search has every section of every page in the menu, and the commands in them.
 """
 
+import json
+import re
+from html.parser import HTMLParser
+from pathlib import Path
+from xml.etree import ElementTree as etree
+
+from markdown import Extension
+from markdown.treeprocessors import Treeprocessor
 from mkdocs.exceptions import PluginError
+from mkdocs.structure.files import File
+
+THEME = Path(__file__).parent
+FIRST_PAGE = "docs.md"
+
+searched = {}  # the address of each page in the menu: (page, its HTML)
+
+
+def on_config(config):
+    searched.clear()
+    config.markdown_extensions.append(WebsiteExtension())
+    return config
+
+
+def on_files(files, config):
+    files.append(File.generated(config, FIRST_PAGE, content="# tclaude docs\n"))
+    return files
+
+
+def on_nav(nav, config, files):
+    for item in nav.items:
+        if item.is_section and item.title not in config.theme["sections"]:
+            raise PluginError(f"mkdocs.yml: theme.sections has nothing about {item.title!r}")
+    return nav
 
 
 def on_page_markdown(markdown, page, config, files):
     if page.is_homepage:
         page.meta["template"] = "home.html"
-        # A search would lead to words that the page there doesn't have.
-        page.meta["search"] = {"exclude": True}
+    elif page.file.src_uri == FIRST_PAGE:
+        page.meta["template"] = "docs.html"
+
+
+def on_page_content(html, page, config, files):
+    # The template has the title, and puts the list of sections between it and the text.
+    title = re.match(r'\s*<h1(?: id="([^"]*)")?[^>]*>(.*?)</h1>', html, flags=re.S)
+    if title:
+        html = html[title.end():]
+    page.meta["heading"] = plain(title[2]) if title else page.title
+    page.meta["heading_id"] = title[1] if title else ""
+    if page.ancestors:
+        searched[page.url] = (page, html)
+    return html
 
 
 def on_env(env, config, files):
@@ -18,8 +70,207 @@ def on_env(env, config, files):
         """The address of a page of the docs. The build fails when it isn't there."""
         file = files.get_file_from_path(path)
         if file is None:
-            raise PluginError(f"docs/theme/home.html leads to docs/{path}, which is not there")
+            raise PluginError(f"a template in docs/theme leads to docs/{path}, which is not there")
         return file.url
 
-    env.globals["doc"] = doc
+    def heading(path):
+        """What a page calls itself. In the menu it can have a shorter name."""
+        doc(path)
+        return files.get_file_from_path(path).page.meta["heading"]
+
+    env.globals.update(doc=doc, heading=heading, sections_of=sections_of, first_page_of=first_page_of)
     return env
+
+
+def sections_of(toc):
+    """The sections of a page, without its title."""
+    return [section for item in toc for section in (item.children if item.level == 1 else [item])]
+
+
+def first_page_of(item):
+    """The page that a section of the menu begins with."""
+    return item if item.is_page else first_page_of(item.children[0])
+
+
+def on_post_build(config):
+    pages, sections, commands, numbers = [], [], {}, {}
+    for url, (page, html) in searched.items():
+        number = numbers[page.file.src_uri] = len(pages)
+        pages.append([page.meta["heading"], url, page.ancestors[-1].title])
+        for part in Sections(page.meta["heading"], html).parts:
+            sections.append([number, part["id"], part["title"], tidy(part["text"])])
+            for command in commands_in(part["code"]):
+                commands.setdefault(command, [number, part["id"], part["title"]])
+    index = {
+        "pages": pages,
+        "sections": sections,
+        "commands": [[text, *where] for text, where in commands.items()],
+        "doors": {door["name"].lower(): [numbers[path] for path in door["pages"]] for door in config.theme["doors"]},
+    }
+    Path(config.site_dir, "docs", "search.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+
+
+# ---- the search
+
+
+def plain(html):
+    return tidy(Sections("", html).parts[0]["text"])
+
+
+def tidy(text):
+    text = re.sub(r"\s+", " ", text).strip()
+    return re.sub(r" ([.,;:!?)])(?=\s|$)", r"\1", text)
+
+
+def commands_in(blocks):
+    """The tclaude commands in blocks of code, without their comments."""
+    for block in blocks:
+        for line in re.sub(r"\\\n\s*", "", block).split("\n"):
+            line = re.sub(r"\s+#\s.*$", "", line).strip()
+            if line.startswith("tclaude ") and len(line) < 150:
+                yield line
+
+
+class Sections(HTMLParser):
+    """Takes a page apart at its headings, into parts of {id, title, text, code}."""
+
+    APART = {"p", "li", "td", "th", "tr", "div", "pre", "br", "button", "blockquote", "summary", "figcaption", "h4", "h5", "h6"}
+
+    def __init__(self, title, html):
+        super().__init__()
+        self.parts = [{"id": "", "title": title, "text": "", "code": []}]
+        self.in_heading = self.in_code = self.skips = False
+        self.feed(html)
+        self.close()
+        for part in self.parts:
+            part["title"] = tidy(part["title"])
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag in ("h2", "h3"):
+            self.in_heading = True
+            self.parts.append({"id": attrs.get("id", ""), "title": "", "text": "", "code": []})
+        elif attrs.get("class") == "headerlink" or attrs.get("role") == "tab":
+            self.skips = True
+        elif tag == "pre":
+            self.in_code = True
+            self.parts[-1]["code"].append("")
+        self.apart(tag)
+
+    def handle_endtag(self, tag):
+        if tag in ("h2", "h3"):
+            self.in_heading = False
+        elif tag in ("a", "button"):
+            self.skips = False
+        elif tag == "pre":
+            self.in_code = False
+        self.apart(tag)
+
+    def apart(self, tag):
+        if tag in self.APART:
+            self.parts[-1]["text"] += " "
+
+    def handle_data(self, data):
+        if self.skips:
+            return
+        self.parts[-1]["title" if self.in_heading else "text"] += data
+        if self.in_code:
+            self.parts[-1]["code"][-1] += data
+
+
+# ---- what the text becomes
+
+
+class WebsiteExtension(Extension):
+    def extendMarkdown(self, md):
+        # After the headings have their ids (toc, 5), before the links are resolved (mkdocs, 0).
+        md.treeprocessors.register(Website(md), "website", 4)
+
+
+class Website(Treeprocessor):
+    def run(self, root):
+        three_ways(root)
+        scenes = set(re.findall(r"^  '([\w-]+)':", (THEME / "docs/scenes.js").read_text(encoding="utf-8"), flags=re.M))
+        for parent in list(root.iter()):
+            for i, child in enumerate(list(parent)):
+                if child.tag == "table":
+                    parent[i] = scrolling(child)
+                elif child.tag == "blockquote":
+                    speech(child)
+                elif child.tag == "p" and len(child) == 1 and child[0].tag == "img":
+                    name = child[0].get("src", "").rsplit("/", 1)[-1].removesuffix(".svg")
+                    if name in scenes:
+                        parent[i] = scene(child[0], name)
+
+
+def three_ways(root):
+    """Puts the ways to do a task into one box, where the first of them stood."""
+    sections = {}
+    for element in root:
+        if element.tag == "h2":
+            here = sections.setdefault(element.get("id"), [])
+        elif sections:
+            here.append(element)
+    for section, elements in sections.items():
+        ways = {
+            "say": first(elements, "blockquote", "You, to"),
+            "click": first(elements, "p", "In the dashboard:"),
+            "type": first(elements, "details", "With commands"),
+        }
+        if ways["say"] is None or list(ways.values()).count(None) > 1:
+            continue
+        box = etree.Element("div", {"class": "ways"})
+        root.insert(list(root).index(ways["say"]), box)
+        tabs = etree.SubElement(box, "div", {"class": "tabs", "role": "tablist", "aria-label": "Ways to do it"})
+        for way, element in ways.items():
+            if element is None:
+                continue
+            name = f"{section}-{way}"
+            tab = etree.SubElement(tabs, "button", {"type": "button", "role": "tab", "id": f"{name}-tab", "aria-controls": name, "data-way": way})
+            tab.text = f"{way.capitalize()} it"
+            pane = etree.SubElement(box, "div", {"class": f"way {way}", "role": "tabpanel", "id": name, "aria-labelledby": f"{name}-tab"})
+            root.remove(element)
+            element.tail = None
+            if way == "type":
+                element.remove(element.find("summary"))
+                pane.extend(list(element))
+                continue
+            if way == "click":
+                if not element.text:
+                    raise PluginError(f"#{section}: write 'In the dashboard:' as plain words, not in bold")
+                rest = element.text.lstrip().removeprefix("In the dashboard:").lstrip()
+                element.text = rest[:1].upper() + rest[1:]
+            pane.append(element)
+
+
+def first(elements, tag, begins):
+    """The first one with this tag whose words begin so."""
+    return next((e for e in elements if e.tag == tag and text_of(e).startswith(begins)), None)
+
+
+def text_of(element):
+    return "".join(element.itertext()).strip()
+
+
+def scrolling(table):
+    """A wide table scrolls in itself, also with the keyboard."""
+    box = etree.Element("div", {"class": "table", "tabindex": "0", "role": "region", "aria-label": "Table"})
+    box.append(table)
+    return box
+
+
+def speech(quote):
+    """What one says to an agent is a quote whose first words are "You, …" in bold."""
+    who = quote.find("p/strong")
+    if who is not None and text_of(who).startswith("You, "):
+        quote.set("class", "said")
+        who.tag = "span"
+        who.set("class", "to")
+
+
+def scene(image, name):
+    figure = etree.Element("figure", {"class": "scene", "data-scene": name})
+    figure.append(image)
+    image.tail = None
+    etree.SubElement(figure, "figcaption").text = image.get("alt", "").rstrip(".") + "."
+    return figure
