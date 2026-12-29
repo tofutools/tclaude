@@ -265,7 +265,20 @@ export function createTransactionDialogActions({
       return finishSuccess(result, notice);
     },
 
-    async retireGroupPreview({ group, convs, shutdown, deleteWorktree, keepDependents }) {
+    // loadUnsavedChanges says which of these agents' worktrees would lose changes with them.
+    async loadUnsavedChanges(agents, mode, { signal } = {}) {
+      const response = await fetchImpl('/api/cleanup/unsaved', {
+        method: 'POST', credentials: 'same-origin', signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ agents, mode }),
+      });
+      const payload = await responsePayload(response);
+      if (!response.ok) throw responseError(response, payload);
+      if (!Array.isArray(payload?.unsaved)) throw new Error('no answer about unsaved changes');
+      return payload.unsaved;
+    },
+
+    async retireGroupPreview({ group, convs, shutdown, deleteWorktree, keepDependents, discardChanges }) {
       const response = await fetchImpl(
         `/api/groups/${encodeURIComponent(group)}/retire`,
         {
@@ -275,6 +288,7 @@ export function createTransactionDialogActions({
           body: JSON.stringify({
             convs, shutdown: !!shutdown, delete_worktree: !!deleteWorktree,
             ...(keepDependents === true ? { keep_dependents: true } : {}),
+            ...(discardChanges?.length ? { discard_changes: discardChanges } : {}),
           }),
         },
       );
@@ -283,7 +297,7 @@ export function createTransactionDialogActions({
       return payload;
     },
 
-    async retireAgentsPreview({ agents, shutdown, deleteWorktrees, keepDependents }) {
+    async retireAgentsPreview({ agents, shutdown, deleteWorktrees, keepDependents, discardChanges }) {
       const response = await fetchImpl(
         '/api/cleanup/agents',
         {
@@ -294,6 +308,7 @@ export function createTransactionDialogActions({
             agents, mode: 'retire', include_online: true,
             shutdown: !!shutdown, delete_worktrees: !!deleteWorktrees,
             ...(keepDependents === true ? { keep_dependents: true } : {}),
+            ...(discardChanges?.length ? { discard_changes: discardChanges } : {}),
           }),
         },
       );
@@ -302,7 +317,7 @@ export function createTransactionDialogActions({
       return payload;
     },
 
-    async deleteRetiredPreview({ agents, deleteWorktrees, keepDependents }) {
+    async deleteRetiredPreview({ agents, deleteWorktrees, keepDependents, discardChanges }) {
       const response = await fetchImpl(
         '/api/cleanup/agents',
         {
@@ -312,6 +327,7 @@ export function createTransactionDialogActions({
           body: JSON.stringify({
             agents, mode: 'delete', delete_worktrees: !!deleteWorktrees,
             ...(keepDependents === true ? { keep_dependents: true } : {}),
+            ...(discardChanges?.length ? { discard_changes: discardChanges } : {}),
           }),
         },
       );
@@ -335,6 +351,7 @@ export function createTransactionDialogActions({
         delete_worktrees: !!request.deleteWorktrees,
         shutdown: !!request.shutdown,
         ...(request.keepDependents === true ? { keep_dependents: true } : {}),
+        ...(request.discardChanges?.length ? { discard_changes: request.discardChanges } : {}),
       };
       let response;
       try {
