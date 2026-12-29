@@ -68,17 +68,19 @@ function useThreads(group, { on, load, wanted }) {
 // opened on a thread, the second.
 export function ChatStartSelect({ id, answer, value, thread = null, disabled = false, onChange, className = '', describedBy = null, loadThreads = loadChatThreads }) {
   const [typed, setTyped] = useState('');
-  const offers = isThreadID(value) && value !== thread?.id;
-  const { threads, names, phase, ask } = useThreads(answer.group, { on: !answer.there, load: loadThreads, wanted: offers ? value : '' });
+  const toName = isThreadID(value) && value !== thread?.id;
+  const { threads, names, phase, ask } = useThreads(answer.group, { on: !answer.there, load: loadThreads, wanted: toName ? value : '' });
   const own = answer.default || OWN;
   // What was chosen by its name keeps it, also when a failed start gives the thread another.
   const items = placeItems(answer, { thread: thread && names.has(thread.id) ? { ...thread, title: names.get(thread.id) } : thread, threads, names, value, all: !!typed.trim() });
+  // All channels, but of the threads only the chosen one: the others may be on no screen.
+  const offers = placeItems(answer, { thread, names, value, all: true });
   const now = value || own;
   const known = isThreadID(value) || items.some((item) => item.key === now);
   // A channel of the group before is not this one's.
   useEffect(() => { if (!known) onChange(''); }, [known]);
   const first = items.find((item) => item.key === own);
-  return html`<${ChoiceCombobox} id=${id} className=${className} value=${known ? now : own} items=${items} disabled=${disabled} ariaLabel="Chat thread"
+  return html`<${ChoiceCombobox} id=${id} className=${className} value=${known ? now : own} items=${items} offers=${offers} disabled=${disabled} ariaLabel="Chat thread"
     noneLabel=${known && now !== own ? first.label : ''} missing="a thread" cap=${PLACES_SHOWN} placeholder="Type to find a channel or a thread…" emptyHint=${NOTHING[phase] || 'No channel or open thread has that in its name.'}
     inputAttrs=${{ 'aria-describedby': describedBy }} attrs=${{ onFocusIn: () => ask((was) => was ?? '') }}
     onQuery=${(text) => { setTyped(text); ask(wordsOf(text)); }} onChange=${(key) => onChange(key === own ? '' : key)} />`;

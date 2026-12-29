@@ -65,6 +65,7 @@ test('the field offers the group’s channel first, then the others and the newe
   await one.key('Enter');
   assert.deepEqual([one.got, one.shown()], [['po_3'], 'Old paint']);
   assert.match(one.q('#x-hint').textContent, /reads all of the thread/);
+  assert.deepEqual(one.q('#x').choiceItems.map(({ key }) => key).filter((key) => key.startsWith('po_')), ['po_3'], 'a capture tells no other thread');
   await one.use();
   await one.pick('ch_web');
   assert.deepEqual(one.got, ['po_3', ''], 'the group’s own is the choice without a name');
@@ -99,6 +100,7 @@ test('many channels are few at first, and all are found', async (t) => {
   await one.use();
   assert.equal(one.rows().length, 15);
   assert.equal(one.rows().at(-1), '28 more: type to find them');
+  assert.equal(one.q('#x').choiceItems.length, 42, 'a form fill can choose any of them');
   await one.type('c39', () => one.rows().length === 1);
   assert.deepEqual(one.rows(), ['# c39']);
   await one.unmount();
