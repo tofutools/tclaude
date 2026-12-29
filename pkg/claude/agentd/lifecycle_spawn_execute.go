@@ -1464,7 +1464,10 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	goBackground(func() {
 		defer core.DeferredSpawnsRunning.Delete(label)
 		out, fail := executeSpawn(g, continuation)
-		if fail != nil {
+		// The queue tells an unconfirmed launch as tracked by this reservation,
+		// which the sweeper settles, as for the other harnesses.
+		tracked := p.capacityQueueHead && fail != nil && fail.Kind == core.SpawnUnconfirmedKind
+		if fail != nil && !tracked {
 			// The failed continuation cannot claim this reservation. Do not
 			// leave a forever-Pending ghost; a delete after a concurrent claim
 			// is an idempotent no-op. The private-root cleanup is separately

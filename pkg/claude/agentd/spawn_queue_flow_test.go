@@ -439,21 +439,33 @@ func TestSpawnQueue_CapacityRaceAtTheGateRequeues(t *testing.T) {
 // (spawn_unconfirmed). It may still be running, so the entry is recorded as
 // launched and tracked, not failed as refused.
 func TestSpawnQueue_UnconfirmedLaunchIsNotRecordedAsRefused(t *testing.T) {
-	f := newFlow(t)
-	f.HaveGroup("team")
-	setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1, WhenFull: config.CapacityWhenFullQueue})
-	first := f.AsHuman().Spawn("team", "first")
-	queued := queuedResp(t, f.AsHuman().SpawnWith("team", map[string]any{"name": "second"}))
+	for _, harness := range []string{"claude", "opencode"} {
+		t.Run(harness, func(t *testing.T) {
+			f := newFlow(t)
+			f.HaveGroup("team")
+			setCapacity(t, config.CapacityConfig{MaxLiveAgents: 1, WhenFull: config.CapacityWhenFullQueue})
+			first := f.AsHuman().Spawn("team", "first")
+			queued := queuedResp(t, f.AsHuman().SpawnWith("team", map[string]any{"name": "second", "harness": harness}))
+			next := queuedResp(t, f.AsHuman().SpawnWith("team", map[string]any{"name": "third"}))
 
-	t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(50 * time.Millisecond))
-	f.World.SkipSpawnRow = true
-	f.MarkOffline(first.TmuxSession)
-	agentd.RunSpawnQueueForTest()
+			t.Cleanup(agentd.SetAsyncSpawnInlineGraceForTest(50 * time.Millisecond))
+			f.World.SkipSpawnRow = true
+			f.MarkOffline(first.TmuxSession)
+			agentd.RunSpawnQueueForTest()
 
-	entry, err := db.GetSpawnQueueEntry(queued.QueueID)
-	require.NoError(t, err)
-	assert.Equal(t, db.SpawnQueueLaunched, entry.State, "reason=%q", entry.Reason)
-	assert.Contains(t, entry.Reason, "launch unconfirmed")
+			entry, err := db.GetSpawnQueueEntry(queued.QueueID)
+			require.NoError(t, err)
+			assert.Equal(t, db.SpawnQueueLaunched, entry.State, "reason=%q", entry.Reason)
+			assert.Contains(t, entry.Reason, "launch unconfirmed")
+			pending, err := db.ListPendingSpawns()
+			require.NoError(t, err)
+			require.Len(t, pending, 1, "it is tracked, as the message says")
+			assert.Equal(t, "second", pending[0].Name)
+			entry, err = db.GetSpawnQueueEntry(next.QueueID)
+			require.NoError(t, err)
+			assert.Equal(t, db.SpawnQueueQueued, entry.State, "it still holds its place")
+		})
+	}
 }
 
 // Scenario: an OpenCode agent's server takes longer to start than an answer to the
@@ -494,6 +506,17 @@ func TestSpawnQueue_OpenCodeIsLaunchedOnceItsServerIsUp(t *testing.T) {
 			require.Eventually(t, func() bool { return entry().State != db.SpawnQueueQueued }, 10*time.Second, 5*time.Millisecond, "the queue never launched it")
 			assert.Never(t, func() bool { return entry().State != db.SpawnQueueLaunching }, 300*time.Millisecond, 10*time.Millisecond,
 				"its server isn't up yet")
+			waits := queuedResp(t, f.AsHuman().SpawnWith("team", map[string]any{"name": "third"}))
+			codes := make(chan [2]int, 1)
+			go func() {
+				codes <- [2]int{cancelQueued(t, f, waits.QueueID, ""), cancelQueued(t, f, queued.QueueID, "")}
+			}()
+			select {
+			case got := <-codes:
+				assert.Equal(t, [2]int{http.StatusOK, http.StatusConflict}, got, "one that waits is cancelled, the one being launched isn't")
+			case <-time.After(10 * time.Second):
+				assert.Fail(t, "cancelling waits for the launch")
+			}
 
 			start()
 			select {
