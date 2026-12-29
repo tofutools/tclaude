@@ -225,6 +225,12 @@ func ChatRightsOfElsewhereForTest(t *testing.T, participant, channel string) (re
 	return read, post
 }
 
+// DecideChatForTest is what the daemon does at its start, before all else of the chat.
+func DecideChatForTest() error {
+	onlyInTests()
+	return decideChat()
+}
+
 // TellOfLinkChannelsForTest is what the daemon does at its start and every minute.
 func TellOfLinkChannelsForTest() error {
 	onlyInTests()

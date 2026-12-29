@@ -79,7 +79,7 @@ func TestChat_OffIsNoChat(t *testing.T) {
 	assert.Equal(t, otherRC, rc)
 	assert.Equal(t, strings.ReplaceAll(other, "xx:", "ch:"), chat)
 
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	_, texts := h.History(flowtest.ChatAnn, "channel=ch:alpha")
 	assert.Equal(t, []string{"kept"}, texts)
 }
@@ -160,7 +160,7 @@ func TestChat_MakingAndArchivingChannels(t *testing.T) {
 	h.MustPost(flowtest.ChatAnn, id2, "in the new one")
 	assert.Equal(t, http.StatusOK, h.Edit("", "ch:alpha/ux", map[string]any{"archived": false}))
 
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{MaxChannels: 1}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}, Chat: &config.ChatConfig{MaxChannels: 1}}))
 	rec := h.Call(flowtest.ChatAnn, http.MethodPost, "/v1/chat/channels", map[string]any{"name": "second"})
 	assert.Equal(t, http.StatusConflict, rec.Code)
 	assert.Contains(t, rec.Body.String(), "channel_limit")

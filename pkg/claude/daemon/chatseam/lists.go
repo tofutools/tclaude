@@ -437,6 +437,8 @@ type Groups struct {
 
 // Upkeep is what the daemon does for the chat by itself.
 type Upkeep struct {
+	// Decide settles whether the chat is on, where the config does not say. It comes before the rest.
+	Decide         func()
 	TidyFiles      func()
 	TellOfLinks    func()
 	RunLinksNotice func(stop <-chan struct{})

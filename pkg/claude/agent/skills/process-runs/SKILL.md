@@ -183,7 +183,7 @@ report again with them.
 
 Trigger rules fire on facts rather than a clock: `pr.opened`, `pr.updated`,
 `pr.merged`, `ci.failed`, `ci.succeeded`, and the dwell facts `agent.idle` /
-`agent.awaiting_input`. Their actions spawn a worker or send a message (they
+`agent.awaiting_input`, and `usage.reset` when a usage limit has reset. Their actions spawn a worker or send a message (they
 do not start process runs). The CLI is read-only; rules are authored in the
 dashboard or REST API.
 
@@ -192,6 +192,7 @@ tclaude agent triggers ls
 tclaude agent triggers show <name-or-id>      # rule + recent firing ledger
 tclaude agent triggers explain --source pr.opened --pr-url <url> --group <g>   # dry run, fires nothing
 tclaude agent triggers explain --source agent.idle --agent-id <agent-id>
+tclaude agent triggers explain --source usage.reset --usage-window anthropic:five_hour --usage-percent 95
 ```
 
 Reading needs `triggers.read` for global rules or `groups.triggers.read` for

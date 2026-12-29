@@ -459,7 +459,7 @@ test('Trigger editor uses stacked WHEN WHERE THEN steps and shows spawn authorit
   assert.match(mounted.container.textContent, /THEN/);
   let source = mounted.container.querySelector('.trigger-fields select');
   assert.deepEqual([...source.options].map((option) => option.value),
-    ['pr.opened', 'pr.updated', 'pr.merged', 'ci.failed', 'ci.succeeded', 'agent.idle', 'agent.awaiting_input']);
+    ['pr.opened', 'pr.updated', 'pr.merged', 'ci.failed', 'ci.succeeded', 'agent.idle', 'agent.awaiting_input', 'usage.reset']);
   await harness.input(controlForLabel(mounted.container, 'Debounce (seconds)'), '600');
   const then = [...mounted.container.querySelectorAll('.trigger-step-head')]
     .find((button) => button.textContent.includes('THEN'));
@@ -562,6 +562,67 @@ test('State-source trigger authoring persists dwell duration and targets the sel
   assert.equal(saved.payload.for_seconds, 120);
   assert.equal(saved.payload.actions[0].message.target, 'agent');
   await mounted.unmount();
+});
+
+test('A rule on a usage limit names the limit, how full it was, and whom it is for', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ createJobsState }, { TriggerDialogRoot, whenSummary, actionSummary }] = await Promise.all([
+    harness.importDashboardModule('js/jobs-state.js'),
+    harness.importDashboardModule('js/jobs-triggers.js'),
+  ]);
+  const snapshot = harness.signals.signal({ groups: [{ name: 'crew', members: [] }], harnesses: [], agents: [{ agent_id: 'agt_lead', conv_id: 'c1', title: 'Lead', online: false }] });
+  const state = createJobsState({ snapshot, prefs: prefs() });
+  state.initialize();
+  const edit = () => state.openTriggerEdit({
+    id: 21, name: 'go on', enabled: true, row_version: 1, source: 'usage.reset', scope: 'global', draft_filter: 'include',
+    usage_window: 'anthropic:five_hour', usage_min_percent: 90,
+    actions: [{ type: 'message', message: { target: 'agent', agent: 'agt_lead', body_template: 'Go on' } }],
+  });
+  edit();
+  let saved = null;
+  const mounted = await harness.mount(harness.html`<${TriggerDialogRoot} state=${state} actions=${{
+    loadUsageWindows: async () => ['github:monthly', 'anthropic:five_hour'], saveTrigger: async (request) => { saved = request; return {}; },
+  }} />`);
+  const root = mounted.container;
+  const submit = () => harness.act(() => harness.fireEvent(root.querySelector('#trigger-modal form'), 'submit'));
+  const step = (name) => harness.act(() => harness.fireEvent([...root.querySelectorAll('.trigger-step-head')].find((one) => one.textContent.includes(name)), 'click'));
+  const pick = (select, value) => harness.act(() => { choose(select, value); harness.fireEvent(select, 'change'); });
+  await harness.act(async () => { await Promise.resolve(); });
+  assert.match(root.querySelector('.trigger-step-summary').textContent, /Claude 5 hour · at least 90% used/);
+  assert.deepEqual([...controlForLabel(root, 'Limit').options].map((one) => one.value),
+    ['', 'anthropic:five_hour', 'anthropic:seven_day', 'openai:five_hour', 'openai:seven_day', 'github:monthly']);
+  assert.match(root.textContent, /resets several times a day/);
+  assert.match(root.textContent, /message Lead/);
+  assert.doesNotMatch(root.textContent, /Draft PRs|Sustained for/);
+  await harness.input(root.querySelector('[name="trigger-usage-min"]'), '');
+  assert.match(root.querySelector('.trigger-step-summary').textContent, /every reset/);
+  await submit();
+  assert.equal(saved.payload.usage_min_percent, 0);
+  assert.equal(saved.payload.usage_window, 'anthropic:five_hour');
+  assert.equal(saved.payload.actions[0].message.agent, 'agt_lead');
+
+  // For a group, or a new agent, the rule must name the group.
+  saved = null;
+  await harness.act(edit);
+  await step('THEN');
+  assert.match(root.querySelector('.trigger-placeholder-chips').textContent, /{{usage.window}}/);
+  await pick(root.querySelector('.trigger-action-fields select'), 'group');
+  await submit();
+  assert.equal(saved, null, 'not without one');
+  assert.match(root.textContent, /a group is required for what it does/);
+  await pick(root.querySelector('.trigger-action-fields select'), 'agent');
+
+  // Another event takes the limit and the agent away.
+  await step('WHEN');
+  await pick(root.querySelector('.trigger-fields select'), 'pr.merged');
+  await submit();
+  assert.equal(saved.payload.usage_window, '');
+  assert.equal(saved.payload.actions[0].message.target, 'pr.author_agent');
+  assert.equal(saved.payload.actions[0].message.agent, undefined);
+  await mounted.unmount();
+
+  assert.equal(whenSummary({ source: 'usage.reset' }), 'usage.reset · any limit · every reset');
+  assert.equal(actionSummary({ type: 'message', message: { target: 'agent', agent: 'agt_lead', agent_name: 'Lead' } }), 'message Lead');
 });
 
 test('State trigger inspector renders persisted unknown observations and firing facts honestly', async (t) => {

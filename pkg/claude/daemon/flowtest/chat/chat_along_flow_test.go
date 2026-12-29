@@ -113,10 +113,10 @@ func TestChatList_DirectMessagesInPages(t *testing.T) {
 	for _, name := range []string{"ann", "bob", "cat"} {
 		h.MustPost("", "dm:"+name, "hello")
 	}
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{DirectShown: new(int)}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}, Chat: &config.ChatConfig{DirectShown: new(int)}}))
 	assert.Len(t, h.Listed("", "direct=1").Of("", "direct"), 3, "0 is all")
 	one := 1
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{DirectShown: &one}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}, Chat: &config.ChatConfig{DirectShown: &one}}))
 	mine := h.Listed("", "direct=1")
 	assert.Equal(t, []string{"cat"}, mine.Of("", "direct"))
 	assert.Equal(t, map[string]int{"direct": 3}, mine.Totals)

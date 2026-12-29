@@ -45,7 +45,7 @@ var PushCategories = append([]string{PushAccessRequests, PushOperatorQuestions, 
 
 // pushDefaultOn is what a newly subscribed device gets: an agent stuck
 // waiting on the operator, for a permission or an answer, and what is written to
-// them in the chat, which is off until they switch it on. Everything else
+// them in the chat. Everything else
 // is off until asked for: an idle or exited agent, an error, a presented
 // PR, and a plain notify-human message, which is often a status update.
 var pushDefaultOn = []string{PushAccessRequests, PushOperatorQuestions, PushChatPosts, "awaiting_permission", "awaiting_input"}

@@ -84,7 +84,7 @@ func ForAgentd() chatseam.Chat {
 			StartChannel: groupChatStartChannel, StartShown: groupChatStartShown,
 		},
 		Upkeep: chatseam.Upkeep{
-			TidyFiles: tidyChatFilesThere, TellOfLinks: tellOfLinkChannelsNow, RunLinksNotice: runLinkChannelsNotice,
+			Decide: decideChatNow, TidyFiles: tidyChatFilesThere, TellOfLinks: tellOfLinkChannelsNow, RunLinksNotice: runLinkChannelsNotice,
 			SettleUntold: settleChatUntold, PassProposals: passChatProposals, Push: func(now time.Time) { tellChatBack(); chatPushes.release(now) },
 			SendNotices: flushChatNotices, NoticeCurrent: chatNoticeRowCurrent, AcceptNotice: acceptChatNotice,
 		},

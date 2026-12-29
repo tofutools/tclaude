@@ -169,7 +169,7 @@ func TestChatReactions_StatusTellsOnce(t *testing.T) {
 // one after that does not.
 func TestChatReactions_ComeWithTheNextNotice(t *testing.T) {
 	g := flowtest.NewGapFlow(t)
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	h := &flowtest.ChatFlow{T: t, F: g.Flow}
 	post, _ := h.Wakes(flowtest.UrRecipient, "/v1/chat/posts", map[string]any{"channel": "ch:team", "body": "it is done"})
 	h.Reacted(h.TryReact(flowtest.UrSender, post.ID, "✅"))

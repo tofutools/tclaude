@@ -55,7 +55,7 @@ func chatCmd() *cobra.Command {
 			"between. The operator of this machine can read all of them: every private channel and every direct message, also " +
 			"those between two agents. " +
 			"What you write in your own terminal is not in the chat.\n\n" +
-			"Off by default; features.chat turns it on.",
+			"On by default; features.chat: false turns it off.",
 		ParamEnrich: common.DefaultParamEnricher(),
 		SubCmds: []*cobra.Command{chatChannelsCmd(), chatHistoryCmd(), chatThreadCmd(), chatThreadsCmd(), chatUnreadCmd(), chatSearchCmd(), inboxStatusCmd(), chatWaitingCmd(),
 			chatDoneCmd(), chatConfirmCmd(), chatReopenCmd(), chatWithdrawCmd(), chatRenameCmd(), chatNewThreadCmd(), chatFoldCmd(true), chatFoldCmd(false), chatTaskCmd(), chatPRCmd(),

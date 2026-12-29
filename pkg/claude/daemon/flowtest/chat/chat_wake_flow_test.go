@@ -172,7 +172,7 @@ func TestChatWake_ChatOff(t *testing.T) {
 	h.F.HaveAliveSession(flowtest.ChatBob, "bob", "tclaude-spwn-bob", "/tmp")
 	agentd.FlushUndeliveredForTest(flowtest.ChatBob)
 	assert.True(t, flowtest.InboxOf(t, flowtest.ChatBob)[0].DeliveredAt.IsZero())
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	agentd.FlushUndeliveredForTest(flowtest.ChatBob)
 	assert.False(t, flowtest.InboxOf(t, flowtest.ChatBob)[0].DeliveredAt.IsZero())
 }

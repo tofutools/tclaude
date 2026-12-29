@@ -231,9 +231,11 @@ type FeaturesConfig struct {
 	Taskboard *bool `json:"taskboard,omitempty"`
 
 	// Chat enables the chat: channels, threads and direct messages for the
-	// operator and the agents. Off by default, and then nothing of it can be
-	// reached. Stored posts are kept either way.
-	Chat bool `json:"chat,omitempty"`
+	// operator and the agents. Off, nothing of it can be reached. Stored posts
+	// are kept either way. Absent is not decided yet, and off until then: the
+	// daemon decides it once at its start (decideChat), on for whoever never had
+	// it on, and writes that here.
+	Chat *bool `json:"chat,omitempty"`
 }
 
 // GroupAttachmentsMode values — config features.group_attachments.
@@ -493,7 +495,12 @@ func (c *Config) RecordedSandboxDetailsEnabled() bool {
 
 // ChatEnabled reports whether features.chat is on.
 func (c *Config) ChatEnabled() bool {
-	return c != nil && c.Features != nil && c.Features.Chat
+	return c.ChatDecided() && *c.Features.Chat
+}
+
+// ChatDecided reports whether features.chat says on or off.
+func (c *Config) ChatDecided() bool {
+	return c != nil && c.Features != nil && c.Features.Chat != nil
 }
 
 // TerminalImagesEnabled reports whether Claude Code may draw images in web

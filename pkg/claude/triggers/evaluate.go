@@ -44,17 +44,28 @@ func Evaluate(rule *db.TriggerRule, event db.TriggerPREvent, now time.Time, last
 	if spawnedByRule {
 		return Decision{Outcome: OutcomeSuppressedLoop, Detail: "selected agent was spawned by this rule"}
 	}
+	usageSource := rule.Source == db.TriggerSourceUsageReset
+	if usageSource {
+		if rule.UsageWindow != "" && rule.UsageWindow != event.UsageWindow {
+			return Decision{Outcome: OutcomeOutOfScope, Detail: "the rule is for " + rule.UsageWindow}
+		}
+		if event.UsagePercent < float64(rule.UsageMinPercent) {
+			return Decision{Outcome: OutcomeOutOfScope, Detail: fmt.Sprintf("%.0f%% of the limit was used, the rule is for %d%% or more", event.UsagePercent, rule.UsageMinPercent)}
+		}
+	}
 	stateSource := db.IsTriggerStateSource(rule.Source)
-	if !stateSource && rule.AuthorIsAgent != nil && !*rule.AuthorIsAgent {
+	prSource := !stateSource && !usageSource
+	if prSource && rule.AuthorIsAgent != nil && !*rule.AuthorIsAgent {
 		return Decision{Outcome: OutcomeOutOfScope, Detail: "PR observations are agent-authored"}
 	}
-	if rule.ScopeKind == db.TriggerScopeGroup && !containsID(event.GroupIDs, rule.GroupID) {
+	// A usage limit is the account's: the rule's group is where it acts.
+	if !usageSource && rule.ScopeKind == db.TriggerScopeGroup && !containsID(event.GroupIDs, rule.GroupID) {
 		if stateSource {
 			return Decision{Outcome: OutcomeOutOfScope, Detail: fmt.Sprintf("selected agent is not in group %d", rule.GroupID)}
 		}
 		return Decision{Outcome: OutcomeOutOfScope, Detail: fmt.Sprintf("PR author was not in group %d when the PR was presented", rule.GroupID)}
 	}
-	if !stateSource {
+	if prSource {
 		switch rule.DraftFilter {
 		case db.TriggerDraftExclude:
 			if event.Draft {
@@ -91,6 +102,7 @@ func containsID(ids []int64, want int64) bool {
 // RenderTemplate expands the finite, deliberately non-programmable event
 // vocabulary shared by spawn and message actions.
 func RenderTemplate(raw string, event db.TriggerPREvent, group string) string {
+	provider, window, _ := strings.Cut(event.UsageWindow, ":")
 	replacements := []string{
 		"{{event.source}}", event.Source,
 		"{{event.previous_state}}", event.PreviousState,
@@ -104,6 +116,10 @@ func RenderTemplate(raw string, event db.TriggerPREvent, group string) string {
 		"{{pr.number}}", fmt.Sprintf("%d", event.PRNumber),
 		"{{pr.branch}}", event.PRBranch,
 		"{{pr.author_agent}}", event.PRAuthorAgent,
+		"{{usage.provider}}", provider,
+		"{{usage.window}}", window,
+		"{{usage.percent}}", fmt.Sprintf("%.0f", event.UsagePercent),
+		"{{usage.reset_at}}", formatTriggerTime(event.UsageResetsAt),
 		"{{group}}", group,
 	}
 	return strings.NewReplacer(replacements...).Replace(raw)

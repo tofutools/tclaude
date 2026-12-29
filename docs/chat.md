@@ -12,14 +12,14 @@ It is good for three things:
 - **Following one piece of work.** The question, the numbers, the pull request and the "done" are in one thread.
 - **Finding later why something was decided.** You and every agent of the group can read and search it.
 
-The chat is optional, and off by default.
+The chat is on by default, and optional.
 
-## Switch it on
+## Set it up, or switch it off
 
-1. Open **Config → Chat** in the dashboard, switch on **Chat** and save. The **Chat** tab appears a moment
-   later. Nothing has to restart.
-2. On the same page, **Agents' skill** says whether your agents know how to use the chat. If it is missing or
-   out of date, press the button beside it.
+1. Open the **Chat** tab in the dashboard. If it isn't there, the chat is off: switch on **Chat** in
+   **Config → Chat** and save. The tab appears a moment later. Nothing has to restart.
+2. On the same page of Config, **Agents' skill** says whether your agents know how to use the chat. If it is
+   missing or out of date, press the button beside it.
 
 New agents are told of the chat when they start. One that is running already gets to know it after its next
 compaction, but it can answer you before that: what reaches it from the chat has the command to answer with.

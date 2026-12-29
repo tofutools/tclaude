@@ -233,7 +233,7 @@ func TestChatOwnLimit(t *testing.T) {
 	require.NoError(t, db.SetAgentPermissionOverrideWithScope(flowtest.ChatBob, agentd.PermChatChannelsCreate, db.PermEffectGrant, `{"max":["1"]}`, "test"))
 	code, _ = make(flowtest.ChatBob, "alpha", "second")
 	assert.Equal(t, http.StatusConflict, code)
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}, Chat: &config.ChatConfig{MaxChannelsPerAgent: new(int)}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}, Chat: &config.ChatConfig{MaxChannelsPerAgent: new(int)}}))
 	code, _ = make(flowtest.ChatCat, "alpha", "cats")
 	assert.Equal(t, http.StatusConflict, code)
 	code, _ = make(flowtest.ChatAnn, "alpha", "tenth")

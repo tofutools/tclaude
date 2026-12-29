@@ -414,7 +414,7 @@ func seedSandboxFull(t *testing.T, f *testharness.Flow) {
 	}
 	cfg.Features.Taskboard = new(true)
 	cfg.Features.GroupsRouteMap = true
-	cfg.Features.Chat = true
+	cfg.Features.Chat = new(true)
 	if cfg.Agent == nil {
 		cfg.Agent = &config.AgentConfig{}
 	}

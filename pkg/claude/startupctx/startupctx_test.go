@@ -23,7 +23,7 @@ func TestIdentityPrefix_TellsOfTheChatWhileItIsOn(t *testing.T) {
 	line := func(group string) string { return IdentityPrefix("spawned by the human", "ann", "", "", group, "", "") }
 
 	assert.NotContains(t, line("web"), "chat")
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	assert.Contains(t, line("web"), "tclaude agent chat channels")
 	assert.NotContains(t, line("web"), "\n")
 	assert.NotContains(t, line(""), "chat", "no group, no channels")

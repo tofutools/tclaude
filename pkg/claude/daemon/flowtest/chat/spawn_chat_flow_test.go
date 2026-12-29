@@ -270,7 +270,7 @@ func TestSpawnChat_ABrokenOffStartIsSettled(t *testing.T) {
 // would stand in the channel in the operator's name, whoever wrote the schedule.
 func TestSpawnChat_AScheduleStartsNoThread(t *testing.T) {
 	f, job := flowtest.CronSpawnFixture(t, db.CronConcurrencyAllow, 2)
-	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: true}}))
+	require.NoError(t, config.Save(&config.Config{Features: &config.FeaturesConfig{Chat: new(true)}}))
 	require.Equal(t, "spawned", flowtest.RunCronNow(t, f, job.ID))
 	h := &flowtest.ChatFlow{T: t, F: f}
 	assert.Empty(t, h.StartPosts("", "channel=ch:alpha"))

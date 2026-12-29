@@ -1847,7 +1847,7 @@ test.describe('the Chat section of the Config page', () => {
     await toggle.uncheck();
     await save();
     await expect(tab).toBeHidden({ timeout: 15000 });
-    expect(await chatIn()).toBeUndefined();
+    expect(await chatIn()).toBe(false);
     expect(await page.evaluate(async () => (await fetch('/v1/chat/channels')).status)).toBe(404);
 
     await toggle.check();

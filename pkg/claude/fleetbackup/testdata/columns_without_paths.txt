@@ -1096,6 +1096,7 @@ trigger_pr_events.pr_url
 trigger_pr_events.previous_state
 trigger_pr_events.source
 trigger_pr_events.status
+trigger_pr_events.usage_window
 trigger_pr_observations.branch_context
 trigger_pr_observations.ci_state
 trigger_rules.disabled_reason
@@ -1106,6 +1107,7 @@ trigger_rules.name
 trigger_rules.owner_agent
 trigger_rules.scope_kind
 trigger_rules.source
+trigger_rules.usage_window
 trigger_workers.agent_id
 trigger_workers.conv_id
 trigger_workers.detail
@@ -1125,6 +1127,7 @@ usage_profile_assignments.source
 usage_profiles.descr
 usage_profiles.name
 usage_profiles.rules
+usage_resets_passed.usage_window
 usage_rule_firings.action
 usage_rule_firings.period_key
 usage_rule_firings.rule_key

@@ -201,6 +201,10 @@ func (c *atomicConn) ExecContext(ctx context.Context, query string, args []drive
 		}
 		return c.st.conn.ExecContext(ctx, query, args)
 	case keyword == "PRAGMA" && strings.HasPrefix(rest, "FOREIGN_KEYS"):
+		if strings.Contains(strings.TrimRight(rest, " ;\r\n\t"), ";") {
+			// Only the first or the last of them would be looked at.
+			return nil, errors.New("migration step set foreign_keys together with other statements; give it one of its own")
+		}
 		if strings.HasSuffix(strings.TrimRight(rest, " ;"), "ON") {
 			// Turned back on once the work has committed or rolled back.
 			return driver.ResultNoRows, nil
