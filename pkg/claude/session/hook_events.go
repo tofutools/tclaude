@@ -163,7 +163,7 @@ func applyHookEvent(ev *hookEvent) hookOutcome {
 	case "UserPromptSubmit":
 		state.Status = StatusWorking
 		state.StatusDetail = "UserPromptSubmit"
-		state.HeardAt = state.LastHook
+		state.HeardAt, state.TurnAt = state.LastHook, state.LastHook
 
 	case "PreToolUse":
 		// Tool is about to execute

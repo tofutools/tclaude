@@ -62,6 +62,8 @@ type SessionRow struct {
 	// began, or a tool call of its own ended. What is typed into its terminal later it has
 	// not seen yet. Zero when no such hook has come.
 	HeardAt time.Time
+	// TurnAt is when its turn began.
+	TurnAt time.Time
 	// AwaitingSince is when the session began to wait for the human in its
 	// terminal (awaiting_permission, awaiting_input). Zero while it doesn't
 	// wait, and when the start isn't known. A trigger keeps it
@@ -333,10 +335,10 @@ func saveSession(s *SessionRow, preserveLaunchHook bool) error {
 	}
 	rotated := priorConv != "" && priorConv != s.ConvID
 	_, err = tx.Exec(`INSERT INTO sessions
-		(id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, approval_policy, approval_auto_review, resume_provenance, heard_at, agent_id,
+		(id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, approval_policy, approval_auto_review, resume_provenance, heard_at, turn_at, agent_id,
 		 exit_callback_generation, exit_callback_token_hash, exit_callback_pane_id, exit_callback_used_at,
 		 exit_intent, exit_intent_event_id, exit_intent_generation, exit_intent_at, exit_launch_gate_state, rc_session_url_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, `+agentForConvExpr+`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, `+agentForConvExpr+`,
 		 ?, '', '', NULL, '', '', '', NULL, ?, ?)
 		ON CONFLICT(id) DO UPDATE SET
 			tmux_session = excluded.tmux_session,
@@ -355,6 +357,7 @@ func saveSession(s *SessionRow, preserveLaunchHook bool) error {
 			last_hook = CASE WHEN `+keepHook+` THEN sessions.last_hook ELSE excluded.last_hook END,
 			-- Several write a row; an older one's save never takes it back.
 			heard_at = CASE WHEN excluded.heard_at IS NULL OR sessions.heard_at > excluded.heard_at THEN sessions.heard_at ELSE excluded.heard_at END,
+			turn_at = CASE WHEN excluded.turn_at IS NULL OR sessions.turn_at > excluded.turn_at THEN sessions.turn_at ELSE excluded.turn_at END,
 			harness = excluded.harness,
 			sandbox_mode = excluded.sandbox_mode,
 			sandbox_implementation = excluded.sandbox_implementation,
@@ -384,7 +387,7 @@ func saveSession(s *SessionRow, preserveLaunchHook bool) error {
 			rc_session_url_at = CASE WHEN excluded.exit_callback_generation <> '' THEN excluded.rc_session_url_at ELSE sessions.rc_session_url_at END`,
 		s.ID, s.TmuxSession, s.PID, s.Cwd, s.ConvID,
 		s.Status, s.StatusDetail, s.SubagentCount, s.SubagentsJSON, s.BgShellsJSON, s.MonitorsJSON, boolToInt(s.AutoRegistered),
-		dbTime(s.CreatedAt), dbTime(s.UpdatedAt), nullableDBTime(s.LastHook), harness, s.HarnessBuiltinMode, sandboxImplementation, s.HarnessBuiltinModeSource, s.OSSandboxState, s.OSSandboxSource, boolToInt(s.OSSandboxUnverified), s.AskUserQuestionTimeout, effectiveSandbox, s.ApprovalPolicy, boolToInt(s.ApprovalAutoReview), s.ResumeProvenance, nullableDBTime(s.HeardAt), s.ConvID,
+		dbTime(s.CreatedAt), dbTime(s.UpdatedAt), nullableDBTime(s.LastHook), harness, s.HarnessBuiltinMode, sandboxImplementation, s.HarnessBuiltinModeSource, s.OSSandboxState, s.OSSandboxSource, boolToInt(s.OSSandboxUnverified), s.AskUserQuestionTimeout, effectiveSandbox, s.ApprovalPolicy, boolToInt(s.ApprovalAutoReview), s.ResumeProvenance, nullableDBTime(s.HeardAt), nullableDBTime(s.TurnAt), s.ConvID,
 		s.ExitLaunchGeneration, s.ExitLaunchGateState, s.CreatedAt.UnixNano())
 	if err != nil {
 		return err
@@ -943,7 +946,7 @@ func scanSession(row *sql.Row) (*SessionRow, error) {
 }
 
 // sessionColumns is the sessions column list scanSessionRow reads, in order.
-const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, remote_control, auto_memory, peer_messaging, context_features, auto_compact_window, approval_policy, approval_auto_review, resume_provenance, rc_session_url, forks_json, awaiting_since, heard_at`
+const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_detail, subagent_count, subagents_json, bg_shells_json, monitors_json, auto_registered, created_at, updated_at, last_hook, harness, sandbox_mode, sandbox_implementation, sandbox_mode_source, os_sandbox_state, os_sandbox_source, os_sandbox_unverified, ask_user_question_timeout, effective_sandbox_config, remote_control, auto_memory, peer_messaging, context_features, auto_compact_window, approval_policy, approval_auto_review, resume_provenance, rc_session_url, forks_json, awaiting_since, heard_at, turn_at`
 
 // scanSessionRow scans one session row off a *sql.Row or *sql.Rows. It is the
 // shared per-row body of scanSession / scanSessions, and lets best-effort
@@ -952,10 +955,10 @@ const sessionColumns = `id, tmux_session, pid, cwd, conv_id, status, status_deta
 func scanSessionRow(s rowScanner) (*SessionRow, error) {
 	var row SessionRow
 	var autoReg, remoteCtl, autoMemory, peerMessaging, approvalAutoReview, osSandboxUnverified int
-	var createdAt, updatedAt, lastHook, awaitingSince, heardAt dbTimestamp
+	var createdAt, updatedAt, lastHook, awaitingSince, heardAt, turnAt dbTimestamp
 	var effectiveSandbox, contextFeatures string
 	if err := s.Scan(&row.ID, &row.TmuxSession, &row.PID, &row.Cwd, &row.ConvID,
-		&row.Status, &row.StatusDetail, &row.SubagentCount, &row.SubagentsJSON, &row.BgShellsJSON, &row.MonitorsJSON, &autoReg, &createdAt, &updatedAt, &lastHook, &row.Harness, &row.HarnessBuiltinMode, &row.SandboxImplementation, &row.HarnessBuiltinModeSource, &row.OSSandboxState, &row.OSSandboxSource, &osSandboxUnverified, &row.AskUserQuestionTimeout, &effectiveSandbox, &remoteCtl, &autoMemory, &peerMessaging, &contextFeatures, &row.AutoCompactWindow, &row.ApprovalPolicy, &approvalAutoReview, &row.ResumeProvenance, &row.RCSessionURL, &row.ForksJSON, &awaitingSince, &heardAt); err != nil {
+		&row.Status, &row.StatusDetail, &row.SubagentCount, &row.SubagentsJSON, &row.BgShellsJSON, &row.MonitorsJSON, &autoReg, &createdAt, &updatedAt, &lastHook, &row.Harness, &row.HarnessBuiltinMode, &row.SandboxImplementation, &row.HarnessBuiltinModeSource, &row.OSSandboxState, &row.OSSandboxSource, &osSandboxUnverified, &row.AskUserQuestionTimeout, &effectiveSandbox, &remoteCtl, &autoMemory, &peerMessaging, &contextFeatures, &row.AutoCompactWindow, &row.ApprovalPolicy, &approvalAutoReview, &row.ResumeProvenance, &row.RCSessionURL, &row.ForksJSON, &awaitingSince, &heardAt, &turnAt); err != nil {
 		return nil, err
 	}
 	row.AutoRegistered = autoReg != 0
@@ -975,6 +978,7 @@ func scanSessionRow(s rowScanner) (*SessionRow, error) {
 	row.LastHook = lastHook.Time()
 	row.AwaitingSince = awaitingSince.Time()
 	row.HeardAt = heardAt.Time()
+	row.TurnAt = turnAt.Time()
 	return &row, nil
 }
 

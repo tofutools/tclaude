@@ -261,6 +261,48 @@ func TestAnswersThatCross_TypedWhileAtWork(t *testing.T) {
 	assert.NotContains(t, out, "had not read")
 }
 
+// Scenario: Bob's answer waits while Ann's command runs, and is typed into her terminal just
+// after it has ended, as she writes hers.
+func TestAnswersThatCross_TypedJustAfterACommand(t *testing.T) {
+	h, root := crossedThread(t)
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "@ann plan B"})
+	h.F.HaveAliveSession(flowtest.ChatAnn, "spwn-ann", "tmux-ann", h.F.TestCwd("ann"))
+	hook := func(event string) {
+		t.Helper()
+		require.NoError(t, session.ApplyHook(session.HookCallbackInput{HookEventName: event, ConvID: flowtest.ChatAnn, ToolName: "Bash"}, "spwn-ann"))
+	}
+	hook("UserPromptSubmit")
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`UPDATE sessions SET turn_at = turn_at - 60000000000`) // she has been at it for a while
+	require.NoError(t, err)
+	hook("PostToolUse")
+	agentd.FlushUndeliveredForTest(flowtest.ChatAnn)
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
+	assert.NotZero(t, rc, out)
+	assert.Contains(t, out, "plan B")
+}
+
+// Scenario: Ann is held for a post that was typed in, and a long one that she has not got is only
+// shown in part: it stays unread.
+func TestAnswersThatCross_TypedAndALongOne(t *testing.T) {
+	h, root := crossedThread(t)
+	h.F.HaveAliveSession(flowtest.ChatAnn, "spwn-ann", "tmux-ann", h.F.TestCwd("ann"))
+	require.NoError(t, session.ApplyHook(session.HookCallbackInput{HookEventName: "UserPromptSubmit", ConvID: flowtest.ChatAnn}, "spwn-ann"))
+	typedPost(t, h, root, "plan B")
+	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "@silent " + strings.Repeat("long ", 1000)})
+	unread := func() int {
+		unseen, err := db.ChatUnseenIn(agentOf(t, flowtest.ChatAnn), channelOf(t, root), root, 0)
+		require.NoError(t, err)
+		return unseen.Posts
+	}
+	require.Equal(t, 1, unread())
+	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
+	assert.NotZero(t, rc, out)
+	assert.Contains(t, out, "NOT SENT: 2 new posts")
+	assert.Equal(t, 1, unread())
+}
+
 // Scenario: no hook tells when Ann got something to read. For a minute what is typed counts
 // as not seen by her.
 func TestAnswersThatCross_TypedWithoutHooks(t *testing.T) {
@@ -269,13 +311,13 @@ func TestAnswersThatCross_TypedWithoutHooks(t *testing.T) {
 	d, err := db.Open()
 	require.NoError(t, err)
 	typedPost(t, h, root, "plan B")
-	_, err = d.Exec(`UPDATE sessions SET heard_at = NULL`)
+	_, err = d.Exec(`UPDATE sessions SET heard_at = NULL, turn_at = NULL`)
 	require.NoError(t, err)
 	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
 	assert.NotZero(t, rc, out)
 
 	typedPost(t, h, root, "and C?")
-	_, err = d.Exec(`UPDATE sessions SET heard_at = NULL; UPDATE agent_messages SET created_at = created_at - 120000000000, delivered_at = delivered_at - 120000000000, read_at = read_at - 120000000000`)
+	_, err = d.Exec(`UPDATE sessions SET heard_at = NULL, turn_at = NULL; UPDATE agent_messages SET created_at = created_at - 120000000000, delivered_at = delivered_at - 120000000000, read_at = read_at - 120000000000`)
 	require.NoError(t, err)
 	out, _, rc = h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
 	assert.Zero(t, rc, out)

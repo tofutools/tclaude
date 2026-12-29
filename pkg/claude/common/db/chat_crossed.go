@@ -24,13 +24,17 @@ type ChatCrossed struct {
 	// Count is of all, and Posts are the newest of them, the oldest first.
 	Count int
 	Posts []*ChatPost
+	// Unread are those of Posts that also count as unread: one that was typed into the author's
+	// terminal does not.
+	Unread map[string]bool
 }
 
 // chatSeenAsMail: the author has read the message x and can have seen it. One that was typed
 // into their terminal counts as read at once (read_at is delivered_at), but an agent at
-// work sees it only with the next thing that it gets to read. ?6 is when that was last. A message
-// that begins a turn is noted as delivered a moment after the turn has begun: hence chatTypedLate.
-const chatSeenAsMail = `x.read_at IS NOT NULL AND (x.read_at IS NOT x.delivered_at OR x.created_at <= ?6 AND x.delivered_at <= ?6 + ?7)`
+// work sees it only with the next thing that it gets to read. ?6 is when that was last, and ?7 when
+// its turn began. The message that began the turn is noted as delivered a moment after that:
+// hence ?8, chatTypedLate.
+const chatSeenAsMail = `x.read_at IS NOT NULL AND (x.read_at IS NOT x.delivered_at OR x.delivered_at <= ?6 OR x.created_at <= ?7 AND x.delivered_at <= ?7 + ?8)`
 
 const (
 	chatTypedLate = 10 * time.Second
@@ -38,28 +42,29 @@ const (
 	chatTypedUnseen = time.Minute
 )
 
-// agentHeardAt is when the agent last got something to read (SessionRow.HeardAt).
-func agentHeardAt(q taskTx, agentID string) (any, error) {
-	var at dbTimestamp
-	err := q.QueryRow(`SELECT MAX(heard_at) FROM sessions WHERE conv_id IN (SELECT conv_id FROM agent_conversations WHERE agent_id = ?)`, agentID).Scan(&at)
-	if err == nil && at.Time().IsZero() {
-		return dbTime(time.Now().Add(-chatTypedUnseen)), nil
+// agentHeardAt is when the agent last got something to read, and when its turn began, 0 when
+// that is not known (SessionRow.HeardAt, TurnAt).
+func agentHeardAt(q taskTx, agentID string) (heard, turn int64, err error) {
+	err = q.QueryRow(`SELECT COALESCE(MAX(heard_at), 0), COALESCE(MAX(turn_at), 0) FROM sessions
+		WHERE conv_id IN (SELECT conv_id FROM agent_conversations WHERE agent_id = ?)`, agentID).Scan(&heard, &turn)
+	if heard == 0 {
+		heard = time.Now().Add(-chatTypedUnseen).UnixNano()
 	}
-	return dbTime(at.Time()), err
+	return heard, turn, err
 }
 
 var chatCrossedQuery = chatUnseenOwn + `
-	SELECT w.id, COUNT(*) OVER () FROM start m CROSS JOIN own p JOIN chat_posts w ON w.id = p.id
+	SELECT w.id, COUNT(*) OVER (), ` + chatNotReadAsMail + ` FROM start m CROSS JOIN own p JOIN chat_posts w ON w.id = p.id
 	WHERE p.author <> ?1 AND p.deleted_at IS NULL AND p.seq > ?5 AND w.source = '' AND TRIM(w.body) <> '' AND ` + chatNotAsMailBefore + chatSeenAsMail + chatNotAsMailBetween + chatSeenAsMail + chatNotAsMailAfter + `
 	ORDER BY p.seq DESC LIMIT ?4`
 
 func (c *ChatCrossed) look(q taskTx, agentID, channelID, root string) error {
-	c.Count, c.Posts = 0, nil
-	heard, err := agentHeardAt(q, agentID)
+	c.Count, c.Posts, c.Unread = 0, nil, map[string]bool{}
+	heard, turn, err := agentHeardAt(q, agentID)
 	if err != nil {
 		return err
 	}
-	rows, err := q.Query(chatCrossedQuery, agentID, channelID, root, ChatCrossedShown, c.After, heard, chatTypedLate.Nanoseconds())
+	rows, err := q.Query(chatCrossedQuery, agentID, channelID, root, ChatCrossedShown, c.After, heard, turn, chatTypedLate.Nanoseconds())
 	if err != nil {
 		return err
 	}
@@ -67,9 +72,11 @@ func (c *ChatCrossed) look(q taskTx, agentID, channelID, root string) error {
 	var ids []string
 	for rows.Next() {
 		var id string
-		if err := rows.Scan(&id, &c.Count); err != nil {
+		var unread bool
+		if err := rows.Scan(&id, &c.Count, &unread); err != nil {
 			return err
 		}
+		c.Unread[id] = unread
 		ids = append(ids, id)
 	}
 	if err := errors.Join(rows.Err(), rows.Close()); err != nil {

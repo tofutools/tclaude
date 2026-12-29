@@ -5,13 +5,19 @@ import (
 	"fmt"
 )
 
-// migrateV405toV406 records when an agent last got something to read (SessionRow.HeardAt). Until its
-// next hook that is not known. To go back, drop the column.
+// migrateV405toV406 records when an agent last got something to read, and when its turn began
+// (SessionRow.HeardAt, TurnAt). Until its next hook that is not known. To go back, drop the columns.
 func migrateV405toV406(d *sql.DB) error {
 	const about = "migrate v405→v406 (session heard at)"
-	hasColumn, err := columnExists(d, "sessions", "heard_at")
-	if err != nil {
-		return fmt.Errorf("%s: %w", about, err)
+	var missing []string
+	for _, column := range []string{"heard_at", "turn_at"} {
+		has, err := columnExists(d, "sessions", column)
+		if err != nil {
+			return fmt.Errorf("%s: %w", about, err)
+		}
+		if !has {
+			missing = append(missing, column)
+		}
 	}
 	tx, err := d.Begin()
 	if err != nil {
@@ -23,8 +29,11 @@ func migrateV405toV406(d *sql.DB) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", about, err)
 	}
-	if there && !hasColumn {
-		if _, err := tx.Exec(`ALTER TABLE sessions ADD COLUMN heard_at INTEGER`); err != nil {
+	if !there {
+		missing = nil
+	}
+	for _, column := range missing {
+		if _, err := tx.Exec(`ALTER TABLE sessions ADD COLUMN ` + column + ` INTEGER`); err != nil {
 			return fmt.Errorf("%s: %w", about, err)
 		}
 	}
