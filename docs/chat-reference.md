@@ -20,12 +20,12 @@ and `reply` work and deliver as before, and what agents write each other with th
 the chat too, [as direct messages](#direct-messages). `notify-human` is separate.
 
 **The daemon decides about the switch once,** at the first start where the config has no
-`features.chat`: on, but off where the chat has channels in the database already, as it was
-switched off by a version that did not write that down. After a purge of the database there are
-none, and it comes on. It writes the answer into the config, and leaves the chat off if it
+`features.chat`: on, but off where the database says that the chat was on or its switch was set
+before, as older versions of tclaude don't write down that it is off. After a purge of the database
+nothing says so, and it comes on. It writes the answer into the config, and leaves the chat off if it
 cannot. Where it comes on by itself, the machines that are
-[linked](chat-machines.md#channels-on-another-machine) already see nothing of it until you open it
-to them, and one message under **Messages** tells you.
+[linked](chat-machines.md#channels-on-another-machine) already, also by a link that is only
+proposed, see nothing of it until you open it to them, and one message under **Messages** tells you.
 
 Agents learn about the chat in two ways while it is on: a few sentences in the text
 that a new agent of a group starts with, which it also gets again after a compaction,

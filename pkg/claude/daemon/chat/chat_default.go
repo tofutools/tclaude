@@ -8,29 +8,33 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// decideChatNow is decideChat at the daemon's start. If it fails, the chat stays off until the next one.
+// decideChatNow is decideChat at the daemon's start. What fails before the answer is written leaves
+// the chat off until the next one.
 func decideChatNow() {
 	if err := decideChat(); err != nil {
-		slog.Warn("chat: not decided whether it is on, so it stays off until the daemon starts again", "error", err)
+		slog.Warn("chat: could not settle whether it is on; without an answer in the config it is off", "error", err)
 	}
 }
 
-// decideChat settles features.chat where it says nothing: on, but off where the chat was on once,
-// as switching it off took the key away until now. From then on it always says what holds.
+// decideChat settles features.chat where it says nothing: on, but off where the chat was on once or
+// its switch was set, as switching it off took the key away in older versions. From then on it says what holds.
 //
 // Coming on by itself, it opens nothing to the machines that are linked already, and that is
 // done before it is on. One message tells of it, but not on a new installation.
 func decideChat() error {
 	cfg, err := config.Load()
-	if err != nil || cfg.ChatDecided() {
+	if err != nil {
 		return err
 	}
-	used, err := db.ChatWasUsed()
+	if cfg.ChatDecided() {
+		return db.MarkChatChosen()
+	}
+	chosen, err := db.ChatWasChosen()
 	if err != nil {
 		return err
 	}
 	shut := false
-	if !used {
+	if !chosen {
 		if shut, err = db.ShutChatToMachines(); err != nil {
 			return err
 		}
@@ -42,17 +46,17 @@ func decideChat() error {
 		}
 		if decided = !cfg.ChatDecided(); decided {
 			cfg.Features = cmp.Or(cfg.Features, &config.FeaturesConfig{})
-			cfg.Features.Chat = new(!used)
+			cfg.Features.Chat = new(!chosen)
 		}
 		return nil
 	}); err != nil {
 		return err
 	}
-	slog.Info("chat: decided", "on", !used, "decided_here", decided)
-	if used || !decided {
-		return nil
+	slog.Info("chat: decided", "on", !chosen, "decided_here", decided)
+	if err := db.MarkChatChosen(); err != nil || chosen || !decided {
+		return err
 	}
-	if old, err := db.AnyAgents(); err != nil || !old {
+	if old, err := db.AnyAgents(); err != nil || !old && !shut {
 		return err
 	}
 	body := "The chat is on since this version: channels, threads and direct messages for you and your agents, in the Chat tab. Agents that are running go on as they are.\n\n" +
@@ -60,7 +64,7 @@ func decideChat() error {
 		"- To switch it off: Config > Chat.\n" +
 		"- So that your agents know how to use it, press the button at \"Agents' skill\" there, or run `tclaude setup --install-chat-skills`."
 	if shut {
-		body += "\n- The machines that you have linked see nothing of it. To open it to one, use \"chat channels\" at a link between groups, or `tclaude federation human-chat <machine> on` for what waits for you."
+		body += "\n- The machines that you have linked see nothing of it. To open it to one, press \"messages only\" at a link in a group's Links, or run `tclaude federation human-chat <machine> on` for what waits for you."
 	}
 	// Stored only: no popup and no push.
 	_, err = db.InsertHumanMessage(&db.HumanMessage{FromTitle: "tclaude update", Subject: "The chat is on now", Body: body})

@@ -59,7 +59,7 @@ Across the top, from left to right:
 | Tab | Use it to |
 |---|---|
 | [Groups](dashboard-groups.md) | See your agents, start new ones, open terminals |
-| [Chat](chat.md) | Talk with your agents in channels and threads. Hidden until you [switch it on](dashboard-config.md#chat). |
+| [Chat](chat.md) | Talk with your agents in channels and threads. Hidden if you [switch it off](dashboard-config.md#chat). |
 | [Collab](dashboard-terminals.md) | Work in terminals and [drawing boards](drawing-boards.md) in the browser. |
 | [Automations](dashboard-automations.md) | Schedule jobs, set standing orders and triggers, edit processes |
 | [Plugins](dashboard-automations.md#plugins) | Run shell-step plugins. Hidden until you have one. |

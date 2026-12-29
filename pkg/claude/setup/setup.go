@@ -84,7 +84,7 @@ func Cmd() *cobra.Command {
 			"replace it): --install-agent-skills, --install-chat-skills, --install-proxy-skills, --install-utility-skills, " +
 			"--install-default-agent-permissions, --install-sandbox-hardening, --install-resume-threshold-override. " +
 			"--install-all enables every standard extra; proxy and utility skills remain explicit opt-in, " +
-			"and the chat's skill is included only while the chat is on, or where it is installed already.\n\n" +
+			"and the chat's skill is left out only where the chat is switched off (features.chat: false) and the skill is not installed yet.\n\n" +
 			"Use --all-harnesses to also prepare hooks for harnesses whose CLIs are not installed, " +
 			"creating missing configuration directories. This is not implied by --install-all.",
 		ParamEnrich: common.DefaultParamEnricher(),

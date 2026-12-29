@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -91,6 +92,11 @@ func TestChatDefault_DecidedOnceAtTheStart(t *testing.T) {
 			sayChat(t, new(false))
 			require.NoError(t, chat.DecideChatForTest())
 			assert.False(t, *chatSays(t))
+			// Also when an older tclaude saves the config, which has no word for "off".
+			sayChat(t, nil)
+			require.NoError(t, chat.DecideChatForTest())
+			assert.False(t, *chatSays(t))
+			assert.Len(t, messagesAbout(t, chatIsOn), 1)
 		})
 	}
 }
@@ -133,7 +139,7 @@ func allStored(t *testing.T) map[string][]string {
 	}
 	out := map[string][]string{}
 	for _, table := range texts(`SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE '%VIRTUAL%' AND name NOT LIKE '%_fts%' AND name NOT LIKE 'sqlite_%'
-		AND name NOT IN ('human_messages', 'federation_peer_human_chat', 'federation_group_links') ORDER BY name`) {
+		AND name NOT IN ('human_messages', 'dashboard_prefs', 'federation_peer_human_chat', 'federation_group_links') ORDER BY name`) {
 		columns := texts(`SELECT 'quote("' || name || '")' FROM pragma_table_info('` + table + `')`)
 		if got := texts(`SELECT ` + strings.Join(columns, " || ',' || ") + ` AS line FROM "` + table + `" ORDER BY line`); got != nil {
 			out[table] = got
@@ -173,7 +179,7 @@ func TestChatDefault_LinkedMachinesSeeNothing(t *testing.T) {
 		assert.True(t, l.ChannelsOff)
 		_, _, _, mail, _ := agentd.LinkCarriesForTest(t, l)
 		assert.True(t, mail, "messages go on")
-		was.ChannelsOff = true
+		was.ChannelsOff, was.ChannelsTold = true, true
 		assert.Equal(t, was, *l)
 	}
 	tellOfLinks(t)
@@ -192,6 +198,58 @@ func TestChatDefault_LinkedMachinesSeeNothing(t *testing.T) {
 	is, err = db.GetPeerHumanChat(h.fh.Peer.Id.ID())
 	require.NoError(t, err)
 	assert.Equal(t, db.PeerHumanChat{Told: true}, is, "the operator opens it")
+}
+
+// Scenario: the config can't be written at the first start. The chat stays off, and nobody is told that
+// it is on. The next start settles it, and the machines that are linked still see nothing.
+func TestChatDefault_WhenItCannotBeWritten(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+	fh := flowtest.NewFedHarness(t)
+	fh.F.HaveGroup("web")
+	out, in := flowtest.OpenTwoWayLink(t, fh, "web", nil)
+	sayChat(t, nil)
+	dir := filepath.Dir(config.ConfigPath())
+	require.NoError(t, os.Chmod(dir, 0o500))
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o700) })
+	require.Error(t, chat.DecideChatForTest())
+	assert.Nil(t, chatSays(t))
+	assert.Empty(t, messagesAbout(t, chatIsOn))
+
+	require.NoError(t, os.Chmod(dir, 0o700))
+	require.NoError(t, chat.DecideChatForTest())
+	assert.True(t, *chatSays(t))
+	require.Len(t, messagesAbout(t, chatIsOn), 1)
+	assert.Contains(t, messagesAbout(t, chatIsOn)[0], "see nothing of it")
+	assert.False(t, linkOpens(t, out.ID))
+	assert.False(t, linkOpens(t, in.ID))
+}
+
+// Scenario: a link is proposed before the chat comes on by itself, and the other machine accepts it
+// afterwards. Whoever proposed it knew nothing of the chat, so it carries messages only until they open it.
+func TestChatDefault_ALinkThatIsAcceptedAfterwards(t *testing.T) {
+	fh := flowtest.NewFedHarness(t)
+	fh.F.HaveGroup("web")
+	accept := flowtest.ProposeTwoWayLink(t, fh, "web", nil)
+	sayChat(t, nil)
+	require.NoError(t, chat.DecideChatForTest())
+	require.True(t, *chatSays(t))
+
+	out, in := accept()
+	tellOfLinks(t)
+	assert.Empty(t, messagesAbout(t, linksOpen))
+	for _, id := range []string{out.ID, in.ID} {
+		assert.False(t, linkOpens(t, id))
+		l, err := db.GetFederationGroupLink(id)
+		require.NoError(t, err)
+		_, _, _, mail, _ := agentd.LinkCarriesForTest(t, l)
+		assert.True(t, mail)
+		off := false
+		_, err = db.SetFederationGroupLinkFlags(id, nil, nil, &off)
+		require.NoError(t, err)
+		assert.True(t, linkOpens(t, id), "the operator opens it")
+	}
 }
 
 // The chat comes on with many groups and agents: no agent is told of anything, and the first look at
