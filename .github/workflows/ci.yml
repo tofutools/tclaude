@@ -24,7 +24,8 @@ jobs:
   # the rules. Every gated job below skips only when its run_* output says so,
   # and ci-complete checks each job against the same verdict. Every doubt
   # (CI or go.mod touched, unknown path, empty diff, any error) runs
-  # everything, and release.yml runs everything on every merge regardless.
+  # everything, and release.yml runs everything on every merge regardless,
+  # but for the macOS tests (scripts/ci/mac-tests-due.py).
   changes:
     name: Changes
     runs-on: ubuntu-latest
@@ -76,6 +77,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 scripts/ci/test_classify_changes.py
+          python3 scripts/ci/test_mac_tests_due.py
           git fetch --no-tags --depth=1 origin "$BASE_SHA" "$HEAD_SHA"
           # Labels are read now, not from the event payload, so adding
           # ci:macos and rerunning this run picks it up. An unreadable label
@@ -176,8 +178,8 @@ jobs:
       #
       # PR CI runs on Linux only by default. Hosted macOS runners are
       # concurrency-capped, and starved macOS jobs kept PRs from merging, so
-      # darwin is measured by release.yml's three macOS jobs on every merge
-      # to main (build + Seatbelt smoke, agentd tests, rest-all tests). A PR opts
+      # darwin is measured by release.yml's three macOS jobs on main
+      # (build + Seatbelt smoke, agentd tests, rest-all tests). A PR opts
       # into macOS agentd + rest-all here (and the Seatbelt smoke above) with
       # the ci:macos label or a `CI-macOS: true` trailer on its head commit.
       # Those entries run on the self-hosted macOS runner for a
@@ -241,7 +243,7 @@ jobs:
   # is TCL-987's cwd spelling (/var/folders vs /private/var/folders), and that
   # is covered by pure unit tests in copilot_convstore_cwd_test.go and
   # copilot_dir_trust_test.go which need no CLI and run in release.yml's macOS
-  # `rest-all` shard on every merge. The lab workflow runs the macOS arm on
+  # `rest-all` shard on main. The lab workflow runs the macOS arm on
   # demand.
   #
   # It needs no GitHub credential and must never acquire one:

@@ -29,9 +29,10 @@ Modes:
 
 PR CI runs on Linux only unless the PR opts into macOS. Hosted macOS runners
 are concurrency-capped, and starved macOS jobs blocked PRs, so darwin is
-measured by release.yml on every merge to main instead (macOS agentd +
-rest-all tests, the Seatbelt smoke and the darwin build). release.yml also
-runs every job regardless of the diff, so a wrong skip here, or a darwin-only
+measured by release.yml on main instead: the darwin build and the Seatbelt
+smoke on every merge, the macOS agentd + rest-all tests when
+mac-tests-due.py says so. release.yml runs every other job regardless of the
+diff, so a wrong skip here, or a darwin-only
 break, delays a failure to the merge; it never ships one.
 
 macOS opt-in: the PR carries the `ci:macos` label (--labels), or the PR's head
