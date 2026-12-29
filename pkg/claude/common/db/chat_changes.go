@@ -74,7 +74,7 @@ var chatWaitingCount = chatThreadCount + `t.waits_for = ?1 AND t.waits_for <> ''
 var chatProposalCount = chatThreadCount + `t.proposed_to = ?1 AND t.proposed_to <> ''` + chatNotLater
 
 // chatNotLater leaves out what the operator muted until a time.
-var chatNotLater = ` AND NOT ` + chatThreadIsLater(`t.channel_id`, `t.root_id`, chatIsLater)
+var chatNotLater = ` AND NOT ` + chatThreadIsLater(`t.channel_id`, `t.root_id`, `COALESCE(`+chatMuteOf+`, 0)`)
 
 const chatThreadCount = `SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
 		LEFT JOIN agent_groups g ON g.id = c.group_id

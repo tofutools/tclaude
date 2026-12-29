@@ -91,8 +91,8 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // Nothing in a thread that is done is fresh or named for the operator: quiet has what they
 // have not seen there, in a thread that they opened before or that is for them.
 var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS MATERIALIZED (
-		SELECT id, kind, muted, later, opened, base, MAX(opened, base) AS seq FROM (
-		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, ` + chatIsLater + ` AS later, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
+		SELECT id, kind, mute IS NOT NULL AS muted, COALESCE(mute, 0) AS later, opened, base, MAX(opened, base) AS seq FROM (
+		SELECT c.id, c.kind, ` + chatMuteOf + ` AS mute, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
@@ -126,10 +126,11 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS MATERIALI
 		SELECT m.id AS channel, p.n, p.id, p.author, p.root_id, p.seq, CASE WHEN p.root_id IS NULL THEN 0 ELSE COALESCE(r.seq, 0) END AS thread_seq, ` + chatThreadIsDone + ` AS done
 		FROM names CROSS JOIN marks m ON m.id = names.id CROSS JOIN chat_posts p ON p.channel_id = names.id AND p.seq = names.seq
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = ` + chatThreadMarked + ` AND (p.root_id IS NOT NULL OR r.read_at > 0)
+		LEFT JOIN chat_mutes q ON ?1 = '` + ChatOperator + `' AND q.channel_id = p.channel_id AND q.root_id = COALESCE(p.root_id, p.id)
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
 		AND p.seq > MAX(COALESCE(r.seq, 0), CASE WHEN p.root_id IS NULL THEN m.opened ELSE 0 END)
-		AND NOT ` + chatThreadIsLater(`p.channel_id`, `COALESCE(p.root_id, p.id)`, `m.later`) + `
-		AND (NOT (m.muted OR ` + chatThreadIsMuted + `) OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.participant = ?1 AND x.channel_id = p.channel_id AND x.seq = p.seq))
+		AND NOT CASE WHEN q.id IS NULL THEN m.later ELSE q.ends_at IS NOT NULL END
+		AND (NOT (m.muted OR (q.id IS NOT NULL AND p.root_id IS NOT NULL)) OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.participant = ?1 AND x.channel_id = p.channel_id AND x.seq = p.seq))
 		AND ` + chatNotReadAsMail + `
 	), named AS (
 		SELECT * FROM named_all WHERE NOT done

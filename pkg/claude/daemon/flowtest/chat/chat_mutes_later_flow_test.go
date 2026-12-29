@@ -159,6 +159,9 @@ func TestChatMuteLater_ComesBackWithOneMessage(t *testing.T) {
 	h.Unmute("thread", off.ID)
 	assert.Empty(t, waitingLater(h).Back)
 
+	p.Advance(2 * time.Minute)
+	agentd.DrainPushForTest()
+	require.Len(t, p.Svc.Pushes(), before)
 	p.Advance(5 * time.Hour)
 	agentd.DrainPushForTest()
 	agentd.DrainPushForTest()

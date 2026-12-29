@@ -32,17 +32,16 @@ func (m ChatMute) longer(other ChatMute) bool {
 }
 
 const (
-	// chatMutedGroups are the groups that are muted for ?1, with their subgroups, and whether
-	// until a time. A group can be there twice.
-	chatMutedGroups = `muted_groups(id, later) AS (
-		SELECT group_id, ends_at IS NOT NULL FROM chat_mutes WHERE group_id IS NOT NULL AND ?1 = '` + ChatOperator + `'
-		UNION SELECT g.id, m.later FROM muted_groups m JOIN agent_groups g ON g.parent_id = m.id)`
-	// chatIsMuted: the channel c is muted for ?1, by itself or with its group.
-	chatIsMuted = `(?1 = '` + ChatOperator + `' AND (COALESCE(c.group_id, 0) IN (SELECT id FROM muted_groups)
-		OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = '')))`
-	// chatIsLater: the channel c is muted for ?1 until a time, by nothing for good.
-	chatIsLater = `(` + chatIsMuted + ` AND COALESCE(c.group_id, 0) NOT IN (SELECT id FROM muted_groups WHERE NOT later)
-		AND NOT EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = '' AND q.ends_at IS NULL))`
+	// chatMutedGroups are the groups that are muted for ?1, with their subgroups, and beside
+	// them the channels that are muted themselves; later: until a time. A group can be there twice.
+	// It is short, and so is what reads it: SQLite copies both for each use of chatUnreadRows' parts,
+	// and allows only so many.
+	chatMutedGroups = `muted_groups(id, channel, later) AS (
+		SELECT group_id, channel_id, ends_at IS NOT NULL FROM chat_mutes WHERE root_id = '' AND ?1 = '` + ChatOperator + `'
+		UNION SELECT g.id, NULL, m.later FROM muted_groups m JOIN agent_groups g ON g.parent_id = m.id)`
+	// chatMuteOf is NULL when the channel c is not muted for ?1, by itself or with its group. Else it
+	// is 1 when that is until a time, and 0 when anything mutes it for good.
+	chatMuteOf = `(SELECT MIN(y.later) FROM muted_groups y WHERE y.channel = c.id OR y.id = c.group_id)`
 	// chatThreadIsMuted: the thread that the post p is an answer in is muted for ?1.
 	chatThreadIsMuted = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = p.channel_id AND q.root_id = p.root_id))`
 )
@@ -162,7 +161,7 @@ func ChatPostMuted(p *ChatPost) (muted bool, err error) {
 		return false, err
 	}
 	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+`
-		SELECT `+chatIsMuted+` OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = ?3) FROM chat_channels c WHERE c.id = ?2`,
+		SELECT `+chatMuteOf+` IS NOT NULL OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = ?3) FROM chat_channels c WHERE c.id = ?2`,
 		ChatOperator, p.ChannelID, p.Thread()).Scan(&muted)
 	return muted, err
 }
