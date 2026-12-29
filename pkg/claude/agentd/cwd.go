@@ -31,10 +31,10 @@ func expandTilde(path string) string {
 
 // chosenFolder is a folder that the operator or an agent chose by its path, to
 // look at it, to start something there or to make something new. The name says who
-// chose, not that the folder was checked: whether the caller may use it is checked
-// beside it. CodeQL knows it (.github/codeql/extensions) and reports nothing about
-// its answer, so a path that nobody chose doesn't go through here, nor one that is
-// to be removed.
+// chose, not that the folder was checked. CodeQL knows it
+// (.github/codeql/extensions) and reports nothing about its answer. So use it only
+// where the one who chose may use the folder, or where that is checked too, and
+// never for something that is there already and is to be removed or renamed.
 func chosenFolder(path string) string {
 	return expandTilde(path)
 }

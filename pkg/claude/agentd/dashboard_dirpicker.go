@@ -95,6 +95,7 @@ func cleanDirectoryPath(raw string) (string, error) {
 		return "", errors.New("directory path is required")
 	}
 	path := raw
+	// Not chosenFolder: it's for renaming and deleting as well.
 	abs, err := filepath.Abs(expandTilde(path))
 	if err != nil {
 		return "", err

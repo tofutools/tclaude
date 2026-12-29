@@ -26,6 +26,6 @@ extensions:
       - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeFrom", "", "", "Parameter[1]", "path-injection", "manual"]
       - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeAt", "", "", "Parameter[1]", "path-injection", "manual"]
       # Chosen, not checked: a folder of the operator's or an agent's choice, and the
-      # folder of a sandbox rule.
+      # path that a sandbox rule names.
       - ["github.com/tofutools/tclaude/pkg/claude/agentd", "", True, "chosenFolder", "", "", "ReturnValue", "path-injection", "manual"]
       - ["github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy", "", True, "cleanDirectoryPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
