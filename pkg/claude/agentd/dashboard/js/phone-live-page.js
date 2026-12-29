@@ -22,7 +22,8 @@ import { signal } from '@preact/signals';
 import htm from 'htm';
 import { findLivePage, pageFrameSrc, pageLabel, pageSandboxRules, pageSender } from './page-pane-model.js';
 import { closeLivePage, markPageSeen, registerPhonePageOpener, unseenPages } from './page-place.js';
-import { PageFrame, usePageLive } from './page-view.js';
+import { PageFrame, PageLeftNote, usePageLive } from './page-view.js';
+import { usePageContent } from './page-whole.js';
 import { usePageProbe } from './page-draw.js';
 import { backLayers, useBackLayer } from './back-layers.js';
 import { closePhoneSheet, openPhoneSheet, phoneSheet, requestClosePhoneSheet } from './phone-sheet.js';
@@ -117,10 +118,13 @@ export function PhoneLivePage({ snapshot, notify, openTerminal = null, fetchImpl
   const page = open ? findLivePage(value, id) : null;
   const frameRef = useRef(null);
   const [manual, setManual] = useState(0);
-  const probe = usePageProbe(frameRef, { win, onReload: () => setManual((n) => n + 1) });
+  const contentRef = useRef(null);
+  const probe = usePageProbe(frameRef, { win, contentRef, onReload: () => setManual((n) => n + 1) });
   const live = usePageLive(open ? id : '', page?.origin || pageFrameSrc(page), {
     win, ...(WebSocketCtor && { WebSocketCtor }), onDom: probe.dom, onPatches: probe.syncPatches, onEval: probe.eval,
   });
+  const content = usePageContent(page, `${live.reloads}:${manual}`, { ...(fetchImpl && { fetchImpl }) });
+  contentRef.current = content;
   useEffect(() => { if (probe.scroll) live.report(probe.scroll); }, [probe.scroll]);
   useBackLayer(open, () => { closePhoneLivePage(); return true; });
   const box = useViewerBox(open, win);
@@ -153,13 +157,14 @@ export function PhoneLivePage({ snapshot, notify, openTerminal = null, fetchImpl
       ${!page
         ? html`<p class="phone-live-page-note">${value ? 'This page has closed.' : 'Loading the page…'}</p>`
         : src
-          ? html`<${PageFrame} src=${src} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} />`
+          ? html`<${PageFrame} content=${content} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} />`
           : html`<p class="phone-live-page-note">This page has no address on this connection: open it on the desktop dashboard. A page allowed to load other hosts, or a dashboard reached at a bare IPv6 address, cannot be framed here.</p>`}
       ${page && src && live.reach === 'unreachable' && html`<div class="page-unreachable phone-live-page-note" role="alert">
         <p><b>Nothing is answering for this page.</b> The agent's dev server or files may be gone.</p>
         <button data-ui-exempt type="button" class="phone-btn" onClick=${live.retry}>Retry</button>
       </div>`}
     </div>
+    <${PageLeftNote} content=${content} />
   </div>`;
 }
 

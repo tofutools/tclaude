@@ -664,6 +664,13 @@ body.wizard .mux-pane-xterm {
   padding: 24px; text-align: center; background: rgba(13, 17, 23, 0.94); color: var(--ui-text);
 }
 .page-unreachable p { margin: 0; }
+/* Why the frame shows nothing, and what a page in one piece lacks (page-whole.js). */
+.page-blocked {
+  flex: 1 1 auto; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  padding: 24px; text-align: center; background: var(--ui-bg); color: var(--ui-text);
+}
+.page-blocked p { margin: 0; max-width: 60ch; }
+.page-left-note { margin: 0; padding: 6px 10px; font-size: 12px; color: var(--ui-text); background: var(--ui-bg); border-top: 1px solid var(--ui-line, #30363d); overflow-wrap: anywhere; }
 .page-view-closed .page-head-title { font-weight: 400; color: var(--ui-muted-text); }
 /* Drawing on top (page-draw.js, tcl-2dwbad): the layer is the dashboard's,
    over the frame; it takes the pointer only in Draw mode. */

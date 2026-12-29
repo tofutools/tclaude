@@ -41,7 +41,7 @@ export function newProbeRequestId() {
 
 const parentMessage = (nonce, kind, rest = {}) => ({ type: 'tclaude-parent', v: 1, nonce, kind, ...rest });
 
-export const probeHello = (nonce) => parentMessage(nonce, 'hello');
+export const probeHello = (nonce, hash = '') => parentMessage(nonce, 'hello', hash ? { hash: String(hash).slice(0, PROBE_LIMITS.pagePath) } : {});
 
 export function probeElementsAt(nonce, id, points) {
   const pts = (Array.isArray(points) ? points : []).slice(0, PROBE_LIMITS.points)
@@ -203,6 +203,10 @@ export function acceptProbeMessage(event, frameWindow, nonce) {
     case 'hello': return { kind: 'hello' };
     case 'scroll': return checkScroll(d);
     case 'result': return checkResult(d);
+    // A page in one piece (page-whole.js): a link in it, and an address its
+    // policy refused.
+    case 'go': { const href = str(d.href, PROBE_LIMITS.pagePath); return href ? { kind: 'go', href } : null; }
+    case 'blocked': { const url = str(d.url, PROBE_LIMITS.path); return url ? { kind: 'blocked', url: cleanText(url), fetched: d.fetched === true } : null; }
     default: return null;
   }
 }

@@ -122,6 +122,10 @@ func TestSandboxServe(t *testing.T) {
 	if os.Getenv("TCLAUDE_SANDBOX_REMOTE") != "" {
 		sandboxRemoteListener(t, dir)
 	}
+	if pages := os.Getenv("TCLAUDE_SANDBOX_PAGES"); pages != "" {
+		sandboxPages(t, pages)
+		mux, page = agentd.BuildPopupHandlerForTest(), true // the listener that serves pages too
+	}
 	if who := os.Getenv("TCLAUDE_SANDBOX_AGENT_SOCKET"); who != "" {
 		sandboxAgentSocket(t, dir, sandboxAgentConv(t, sandboxStageReferer(mux), who))
 	}
@@ -129,6 +133,29 @@ func TestSandboxServe(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "keep-data")); err == nil {
 		sandboxCopyDB(t, db.DBPath(), kept)
 	}
+}
+
+// sandboxPages (TCLAUDE_SANDBOX_PAGES=<dir>) shows each folder in dir as a live
+// page of files, named after the folder, and one dev server's page beside them.
+// The seeded agents' own folders are made up, so they have none to show.
+func sandboxPages(t *testing.T, dir string) {
+	t.Helper()
+	owner, err := db.AgentIDForConv("d0c00000-0000-4000-8000-000000000002")
+	if err != nil || owner == "" {
+		t.Fatalf("checkout-ui agent: %v", err)
+	}
+	folders, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range folders {
+		if f.IsDir() {
+			if _, err := agentd.OpenStaticPageForTest(owner, f.Name(), f.Name(), filepath.Join(dir, f.Name())); err != nil {
+				t.Fatalf("page %s: %v", f.Name(), err)
+			}
+		}
+	}
+	seedDocPage(t)
 }
 
 // sandboxCopyDB puts a copy of one database file in the place of another, with

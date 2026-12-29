@@ -14,6 +14,7 @@
 //                    once, at start: asks the parent for a hello.
 //   parent → probe  {type:'tclaude-parent', v:1, nonce, kind:'hello'}
 //                    the nonce of this load; every later message carries it.
+//                    hash: where to scroll in a page sent in one piece.
 //   probe → parent  {..., nonce, kind:'scroll', x, y, vw, vh, docW, docH, path}
 //                    after the hello and on scroll/resize, throttled.
 //   parent → probe  {..., nonce, id, kind:'elementsAt', points:[[x,y],...]}
@@ -31,6 +32,12 @@
 //                    the agent's script, run once with an indirect eval; a
 //                    promise is awaited.
 //   probe → parent  {..., nonce, id, kind:'result', json} or {..., error}
+//
+// A page sent in one piece (stage_whole.go) also says:
+//
+//   probe → parent  {..., nonce, kind:'go', href}        a link to another file of the page
+//   probe → parent  {..., nonce, kind:'blocked', url, fetched}
+//                    an address it could not load; fetched: a script asked for it
 //
 // Only messages from window.parent are read. The parent's target origin is '*'
 // (the frame's origin is opaque), so nothing it sends is a secret.
@@ -70,6 +77,10 @@
   ];
 
   var nonce = '';
+  // What the policy of a page in one piece kept from loading.
+  var blocked = [];
+  // toHash follows a #link in one, whose address is about:srcdoc.
+  var toHash = null;
 
   function send(msg) {
     msg.type = 'tclaude-probe';
@@ -311,7 +322,12 @@
     if (d.kind === 'hello') {
       nonce = d.nonce;
       send({ kind: 'hello' });
+      if (toHash && typeof d.hash === 'string' && d.hash.charAt(0) === '#') {
+        var hash = d.hash.slice(0, 512);
+        whenParsed(function () { toHash(hash); });
+      }
       reportScroll();
+      for (var b = 0; b < blocked.length; b++) send(blocked[b]);
       return;
     }
     if (d.nonce !== nonce) return;
@@ -333,6 +349,41 @@
       whenParsed(function () { runEval(id, js); });
     }
   });
+  // A page sent in one piece (stage_whole.go) is a srcdoc: its addresses are
+  // at a host that is none, and its own is about:srcdoc. A #link is followed
+  // here; a link to another file of the page is asked of the parent,
+  // as is naming what the page's policy kept from loading.
+  if (String(location.href).split('#')[0] === 'about:srcdoc') {
+    toHash = function (hash) {
+      var before = location.href;
+      location.hash = hash;
+      if (location.href !== before) return;
+      // The same one again: the browser does nothing, so scroll there.
+      var id = hash.slice(1);
+      try { id = decodeURIComponent(id); } catch (e) { /* as written */ }
+      var to = id && document.getElementById(id);
+      if (to) to.scrollIntoView(); else if (!id || id === 'top') window.scrollTo(0, 0);
+    };
+    window.addEventListener('click', function (event) {
+      var a = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+      if (!a || event.defaultPrevented || event.button) return;
+      var href = String(a.getAttribute('href')).trim();
+      if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) return;
+      event.preventDefault();
+      if (href.charAt(0) === '#') toHash(href);
+      else if (nonce && href.length <= 512) send({ kind: 'go', href: href });
+    });
+    document.addEventListener('securitypolicyviolation', function (event) {
+      var url = String(event.blockedURI || '').slice(0, 300);
+      // connect-src is a script's own request: fetch, XMLHttpRequest, a socket.
+      var fetched = String(event.effectiveDirective || event.violatedDirective || '').indexOf('connect-src') === 0;
+      if (!/^(https?|wss?):/.test(url) || blocked.length >= 10) return;
+      for (var i = 0; i < blocked.length; i++) if (blocked[i].url === url) return;
+      var said = { kind: 'blocked', url: url, fetched: fetched };
+      blocked.push(said);
+      if (nonce) send(said);
+    });
+  }
   window.addEventListener('scroll', scheduleScroll, { passive: true });
   window.addEventListener('resize', scheduleScroll, { passive: true });
   window.addEventListener('load', scheduleScroll);

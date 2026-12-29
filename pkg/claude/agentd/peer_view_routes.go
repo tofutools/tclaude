@@ -413,7 +413,7 @@ var peerViewOwnNodeRoutes = []string{
 	// It writes into the home of this node's operator.
 	"GET /api/chat/skill", "POST /api/chat/skill",
 	// Live pages are this node's own agents' stage origins.
-	"POST /api/pages", "DELETE /api/pages/{id}", "GET /api/pages/{id}/live", "POST /api/pages/{id}/marks",
+	"POST /api/pages", "DELETE /api/pages/{id}", "GET /api/pages/{id}/live", "GET /api/pages/{id}/whole", "POST /api/pages/{id}/marks",
 	"POST /api/pages/{id}/reopen", "POST /api/pages/{id}/delete", "POST /api/pages/{id}/reload",
 	"POST /api/pages/{id}/title", "POST /api/pages/{id}/group",
 	// The operator's own Claude subscription token never serves a peer.

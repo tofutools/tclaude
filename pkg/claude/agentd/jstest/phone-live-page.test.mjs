@@ -89,7 +89,12 @@ async function setup(t, snapshot = SNAPSHOT) {
   const sockets = [];
   function WebSocketCtor(url) { sockets.push(url); this.readyState = 0; this.close = () => {}; }
   const calls = [];
-  const fetchImpl = async (url, init) => { calls.push(['fetch', url, init?.method]); return { ok: true, status: 204 }; };
+  const fetchImpl = async (url, init) => {
+    // The daemon's mark on a page's own address (page-whole.js).
+    if (init?.method === 'HEAD') return { ok: true, status: 200, headers: new Headers({ 'X-Tclaude-Page': '1' }) };
+    calls.push(['fetch', url, init?.method]);
+    return { ok: true, status: 204 };
+  };
   const stopOpener = live.installPhonePageOpener();
   t.after(() => { stopOpener(); live.closePhoneLivePage(); sheet.closePhoneSheet(); });
   const mounted = await harness.mount(harness.html`<div>
@@ -109,6 +114,7 @@ test('Pages lists the open pages; a tap opens the page full screen in the sandbo
   await tap(harness.getByRole(section, 'button', { name: /^Page Spell-check test, spellbot/ }));
   assert.equal(live.phoneLivePage.value, 'pg_0000000000000002');
   const viewer = harness.getByRole(root, 'dialog', { name: 'Page Spell-check test' });
+  for (let i = 0; i < 50 && !viewer.querySelector('iframe'); i++) await harness.act(() => new Promise((r) => { setTimeout(r, 5); }));
   const frame = viewer.querySelector('iframe');
   // The desktop's boundary, unchanged: no same-origin, pop-ups, top
   // navigation or downloads, no permissions, no referrer.

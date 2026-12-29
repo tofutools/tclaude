@@ -349,6 +349,45 @@ so the browser supplies its own scheme and host.
   `tailscale serve` keeps the client's `Host`. tclaude never trusts
   `X-Forwarded-*`.
 
+### Behind a login of your own
+
+Some proxies ask for a login before they let anything through, such as
+Cloudflare Access or oauth2-proxy. A page's frame carries no cookie, so such a
+proxy answers it with its login page. The dashboard notices this and does
+something else:
+
+- **A page of files** (a directory or an `.html` file) still shows, on the
+  desktop and on a phone. The dashboard fetches it with its own session, in
+  one piece: the document with its stylesheets, scripts, pictures and fonts
+  inside it.
+- **A dev server's page** can't show there, and the view says so. Ask the agent
+  to build the page and show the folder, or open the dashboard on the machine
+  itself or over a VPN.
+- **When your login has ended**, the view asks you to reload the dashboard.
+
+A page in one piece has these limits:
+
+- What the page asks for by its address, with `fetch`, an `import` of another
+  file or from another host, doesn't load. Neither does a frame inside the
+  page. A bundled script works.
+- The document can be 4 MB, each file 8 MB, and everything together 24 MB or
+  400 files. A picture that is used twice counts twice.
+- A line under the page names what isn't in it and why. When a script of the
+  page tries to fetch something, the line says that too, and what helps: ask
+  the agent to put the data into the page.
+
+Links to other files of the page and `#` links work, and so do marks, live
+patches and `page eval`.
+
+The page gets no more rights this way. It runs in the same sandboxed frame,
+with an opaque origin and no cookies. Its policy, which tclaude writes ahead of
+the page's own first byte, allows no address at all, so nothing in it loads
+from one or posts to one. As everywhere, it can still send its own frame to
+another address, which arrives there without cookies. Only the dashboard's own
+session can fetch a page like this. An agent, a linked instance and the page
+itself can't. The answer is JSON, so it never opens as a document on the
+dashboard's origin.
+
 ## Page sources
 
 A page comes from one of two sources, and the stage reaches nothing else. It
