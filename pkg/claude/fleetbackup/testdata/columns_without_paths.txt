@@ -1143,3 +1143,6 @@ wheels.mode
 wheels.name
 wheels.owner_agent
 wheels.updated_by
+worktrees_made.agent_id
+worktrees_made.branch
+worktrees_made.made_by

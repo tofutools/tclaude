@@ -124,6 +124,8 @@ var pathColumns = map[string]columnRule{
 	"process_run_events.payload_json":          keep,
 	// The name of a terminal on a tmux server that does not exist here.
 	"sessions.tmux_session": keep,
+	"worktrees_made.path":   rewritePath,
+	"worktrees_made.repo":   rewritePath,
 }
 
 // machineTables hold only what was true on the old machine: running servers,

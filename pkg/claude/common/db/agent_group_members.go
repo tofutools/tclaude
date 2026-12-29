@@ -380,6 +380,8 @@ func deleteAgentByConvID(convID string, unlaunched bool) (AgentDeletionCounts, e
 				// The startup snapshot is agent-keyed without an FK, and holds
 				// profile context text that should not outlive the actor.
 				{`DELETE FROM agent_startup_snapshots WHERE agent_id = ?`, nil},
+				// Its worktree may still be there: nobody's now, for the cleanup.
+				{`DELETE FROM worktrees_made WHERE agent_id = ?`, nil},
 				// More agent-keyed rows without an FK: its own lineage entry
 				// (its children keep theirs as history), the Steward seat and
 				// the permissions offered with it, its Claude subscription
