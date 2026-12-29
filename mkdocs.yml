@@ -6,23 +6,34 @@ repo_name: tofutools/tclaude
 
 theme:
   name: material
+  # The home page (docs/theme/home.html) and the fonts.
+  custom_dir: docs/theme
+  # The fonts are our own (docs/theme/fonts), none come from another host.
+  font: false
+  logo: home/logo.svg
+  favicon: home/logo.svg
+  # The colours are in docs/stylesheets/colours.css. The first is what one begins with.
   palette:
-    - scheme: default
-      primary: deep purple
-      accent: purple
-      toggle:
-        icon: material/brightness-7
-        name: Switch to dark mode
     - scheme: slate
-      primary: deep purple
-      accent: purple
+      primary: custom
+      accent: custom
       toggle:
         icon: material/brightness-4
         name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  # No navigation.instant: it swaps parts of a page without loading it, and the home page
+  # doesn't have those parts.
   features:
-    - navigation.instant
     - content.code.copy
     - search.highlight
+
+hooks:
+  - docs/theme/hooks.py
 
 markdown_extensions:
   - pymdownx.highlight:
@@ -122,15 +133,18 @@ nav:
       - Adding a harness: adding-a-harness.md
 
 extra_css:
+  - fonts/fonts.css
+  - stylesheets/colours.css
   - stylesheets/said.css
   - stylesheets/image-viewer.css
 
 extra_javascript:
   - javascripts/image-viewer.js
 
-# The Go file that embeds these pages in the binary is not a page.
+# The Go file that embeds these pages in the binary is not a page, nor is the theme.
 exclude_docs: |
   /embed.go
+  /theme/
 
 # Pages built but deliberately left out of the nav: a contributor runbook,
 # preliminary v2 designs that are not user guidance, and old addresses that

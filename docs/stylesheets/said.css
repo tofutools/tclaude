@@ -2,8 +2,8 @@
    the theme's pale grey quote becomes a speech bubble. */
 .md-typeset blockquote {
   color: var(--md-default-fg-color);
-  background: color-mix(in srgb, var(--md-primary-fg-color) 9%, transparent);
-  border-left: .2rem solid var(--md-primary-fg-color);
+  background: color-mix(in srgb, var(--quote-line) 9%, transparent);
+  border-left: .2rem solid var(--quote-line);
   border-radius: .3rem;
   padding: .1rem .8rem;
 }

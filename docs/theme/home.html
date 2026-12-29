@@ -1,0 +1,192 @@
+{#- The home page of the website. Its words are here, its looks in home/home.css, and the house that
+    follows the story in home/*.js. Without JavaScript it is a page of text. -#}
+{%- set title = "tclaude: from one agent to an organization, and back again" -%}
+{%- set description = "Run teams of coding agents on your own machine. Start with one, and let the rest follow the work." -%}
+{%- set repository = config.repo_url -%}
+
+{#- What a visitor may want, the name of its page, the page, and more words to find it by. The
+    first six are shown before one types. -#}
+{%- set wishes = [
+  ("Install tclaude", "Install", "install.md", ""),
+  ("Start one agent, then a team", "Start", "learn/start.md", ""),
+  ("Grow, split and shrink my teams", "Your organization changes", "changing-organization.md", ""),
+  ("Follow a day with a team", "Working with your agents", "working-with-agents.md", ""),
+  ("Decide what agents may do, touch and spend", "How much they may do", "how-much-they-may-do.md", ""),
+  ("Talk with my agents in channels and threads", "Chat", "chat.md", ""),
+  ("Answer from my phone", "Dashboard", "dashboard.md", "sofa mobile push"),
+  ("Set a limit on cost and usage", "Usage and costs", "usage-and-costs.md", "budget money"),
+  ("Keep agents in a sandbox", "Sandboxing", "sandboxing.md", "files safe security bubblewrap seatbelt"),
+  ("Choose which sites agents reach", "Network filtering", "network-filtering.md", "internet sandbox"),
+  ("Let agents use GitHub without my login", "Credential proxies", "proxies.md", "token git linear"),
+  ("Make a team from a template", "Teams at scale", "teams-at-scale.md", "task force"),
+  ("Start agents on a schedule, or when CI fails", "Automations", "dashboard-automations.md", "cron trigger"),
+  ("Work on branches side by side", "Git worktrees", "worktrees.md", "parallel"),
+  ("Link two machines", "Federation", "federation.md", "hub remote colleague"),
+  ("Move an agent to another coding CLI", "Portable Agent Format", "paf.md", "codex claude export"),
+  ("See what each coding CLI can do", "Harnesses", "harnesses.md", "codex claude gemini opencode copilot pi vibe"),
+  ("Keep a list of what comes next", "Task boards", "taskboard.md", "todo"),
+  ("Ask a quick question from the shell", "Ask", "ask.md", "terminal"),
+  ("Find an old conversation", "Conversations", "conversations.md", "history search resume"),
+] -%}
+
+{%- macro command(text) -%}
+<button type="button" class="command" data-copy="{{ text }}">{{ text }} <small>Copy</small></button>
+{%- endmacro -%}
+
+{%- macro answer(name, colour, text) -%}
+<div class="answer"><span class="avatar" style="background:{{ colour }}" aria-hidden="true">{{ name[0] | upper }}</span><span><b>{{ name }}</b> {{ text }}</span></div>
+{%- endmacro -%}
+
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<meta name="description" content="{{ description }}">
+<link rel="canonical" href="{{ page.canonical_url }}">
+<link rel="icon" type="image/svg+xml" href="{{ 'home/logo.svg' | url }}">
+<meta name="theme-color" content="#0b1230">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="tclaude">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta property="og:url" content="{{ page.canonical_url }}">
+<meta property="og:image" content="{{ config.site_url }}home/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A small lit room at night in which one agent works at its desk">
+<meta name="twitter:card" content="summary_large_image">
+<script>document.documentElement.className = "js"</script>
+<link rel="preload" href="{{ 'fonts/familjen-grotesk.woff2' | url }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}">
+<link rel="stylesheet" href="{{ 'home/home.css' | url }}">
+<link rel="stylesheet" href="{{ 'home/question.css' | url }}">
+{%- for name in ["base", "world", "stage", "state", "draw", "terminal", "camera", "story", "question", "steps", "finder"] %}
+<link rel="modulepreload" href="{{ ('home/' ~ name ~ '.js') | url }}">
+{%- endfor %}
+<script type="module" src="{{ 'home/home.js' | url }}" onerror="document.documentElement.className = 'no-js'"></script>
+</head>
+<body>
+<a class="skip" href="#end">Skip the story</a>
+<div id="sky" aria-hidden="true"></div>
+<canvas id="house" aria-hidden="true"></canvas>
+<div id="terminal" aria-hidden="true">
+  <div class="inner">
+    <div class="bar"><b></b><span></span></div>
+    <pre></pre>
+    <p class="out" hidden>Click anywhere to go out again.</p>
+  </div>
+</div>
+
+<header>
+  <a class="logo" href="#one"><img src="{{ 'home/logo.svg' | url }}" alt="" width="28" height="28">tclaude</a>
+  <a href="{{ doc('learn/start.md') | url }}">Docs</a>
+  <a class="wide" href="{{ repository }}">GitHub</a>
+  <a class="install" href="{{ doc('install.md') | url }}">Install</a>
+</header>
+
+<main>
+<section class="step" id="one" data-name="One light"><div class="pin">
+  <h1>From one agent to an organization, <em>and back again.</em></h1>
+  <p class="lead">Run teams of coding agents on your own machine. Start with one, and let the rest follow the work.</p>
+  <div>{{ command("brew install tofutools/tap/tclaude") }}</div>
+  <p class="hint">Scroll, and see ada get company</p>
+</div></section>
+
+<section class="step" id="begin" data-name="One agent"><div class="pin">
+  <h2>It starts with ada.</h2>
+  <p class="say"><b>You say</b>“Make a group for my webshop, and start an agent there called ada.”</p>
+  {{ answer("ada", "#c65c0b", "I’ve read the repository. Where do we begin?") }}
+  <p>One agent, one task. Open its terminal and type, as in any coding CLI.</p>
+</div></section>
+
+<section class="step" id="team" data-name="A team"><div class="pin">
+  <h2>There’s more to do than ada gets done.</h2>
+  <p class="say"><b>You say</b>“ada needs help. One more developer, ben, and cleo, who only reviews. ada leads.”</p>
+  {{ answer("ada", "#c65c0b", "Good. I give the checkout to ben, and cleo looks at it before you do.") }}
+  <p class="extra">They write to each other, and ada may now take on others in this team. ben can run on Claude Code and cleo on Codex.</p>
+  <button type="button" class="more" id="watch">Watch them do one task</button>
+  <ol id="watched" aria-live="polite"></ol>
+</div></section>
+
+<section class="step" id="split" data-name="It splits"><div class="pin">
+  <h2>Search has become a team of its own.</h2>
+  <p class="say"><b>You say</b>“Clone ada to lead it, and call the clone dora.”</p>
+  {{ answer("dora", "#a8640a", "I know the search code already. eli, shall we?") }}
+  <p>dora begins with everything ada has learned so far. Nobody drew this org chart in advance.</p>
+</div></section>
+
+<section class="step" id="sale" data-name="Extra hands"><div class="pin">
+  <h2>Two weeks until the sale.</h2>
+  <p class="say"><b>You say</b>“A small team for the summer sale: one tests the load, one does the banners. Then they go.”</p>
+  {{ answer("finn", "#c9343a", "The load test is running. I write here when I have numbers.") }}
+  <p>A task force, made from a template, with one mission. And next door, a team begins on an app.</p>
+</div></section>
+
+{# Three stops in one step: the house, one room, one screen. home/camera.js shows one at a time. #}
+<section class="step" id="closer" data-name="As close as you like"><div class="pin">
+  <div class="stop"><h2>Four teams.<br>One of you.</h2><p>Nine agents on two projects, and from up here you see them all. Say what you want, and decide what only you can decide.</p></div>
+  <div class="stop"><h2>Go closer, and it’s one team.</h2><p>Follow the webshop in its channel. See who does what, and say something when you want to.</p></div>
+  <div class="stop"><h2>Closer still, and it’s ben’s terminal.</h2><p>Read every line, type, interrupt. One project needs that, another never does. Same agents, same tools.</p></div>
+</div></section>
+
+<section class="step" id="ask" data-where="desk" data-name="They ask you"><div class="pin">
+  {% include "home/question.html" %}
+</div></section>
+
+<section class="step" id="less" data-name="Smaller again"><div class="pin">
+  <h2>The sale is over. So they go.</h2>
+  <p class="say"><b>You say</b>“The sale team can go. ben and eli are done too. The app waits until autumn.”</p>
+  {{ answer("ada", "#c65c0b", "Done. The sale team’s work is merged, and the app’s two are asleep.") }}
+  <p>The app’s two agents sleep. The others are retired, and what they knew stays.</p>
+</div></section>
+
+<section class="step" id="night" data-name="And back"><div class="pin">
+  <h2>One again. But never from zero.</h2>
+  <p>Every star is an agent you once had, with its whole conversation. Bring one back:</p>
+  <div class="stars" id="stars"></div>
+</div></section>
+
+<section id="end">
+  <h2>Other tools are a place to code in. tclaude is a place to run teams.</h2>
+  <p>And this is what it looks like. Each room is a channel, and what needs you is in one list.</p>
+  <img class="real" src="{{ 'assets/dashboard-chat.png' | url }}" width="1400" height="860" loading="lazy" alt="The tclaude dashboard with the chat open: a channel of the group webshop, and beside it a thread where an agent answers with a table of numbers">
+
+  <div class="split" id="docs">
+    <div><h2>What do you want to do?</h2><p>The docs begin with your question. Type it, or read the six short pages in order.</p></div>
+    <div>
+      <input class="find" id="find" type="search" autocomplete="off" placeholder="Try “phone”, “cost” or “sandbox”" aria-label="Search the docs">
+      <ul id="found">
+      {%- for wish, name, path, words in wishes %}
+        <li><a href="{{ doc(path) | url }}" data-words="{{ words }}">{{ wish }}<span>{{ name }}</span></a></li>
+      {%- endfor %}
+        <li id="search-all" hidden><a href="{{ doc('learn/start.md') | url }}">Search all of the docs<span></span></a></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="split" id="install">
+    <div><h2>Three commands.</h2><p>Linux, macOS and WSL. You need tmux and at least one coding CLI. <a href="{{ doc('install.md') | url }}">Install, step by step</a></p></div>
+    <ol class="commands">
+      <li>{{ command("brew install tofutools/tap/tclaude") }}</li>
+      <li>{{ command("tclaude setup --install-agent-skills --install-default-agent-permissions") }}</li>
+      <li>{{ command("tclaude agentd serve --persist-operator-token") }}</li>
+    </ol>
+  </div>
+
+  <div class="split">
+    <div><h2>Bring the agents you have.</h2><p>One team can mix them, and change as models get better.</p></div>
+    <p class="names">Claude Code, Codex CLI, OpenCode, Copilot CLI, Gemini CLI <small>beta</small>, pi <small>beta</small>, Mistral Vibe <small>beta</small></p>
+  </div>
+
+  <footer>
+    <span>tclaude is open source, MIT-licensed, and runs on your own machine.</span>
+    <a href="{{ doc('learn/start.md') | url }}">Docs</a>
+    <a href="{{ repository }}">GitHub</a>
+    <a href="#one">Back to the top</a>
+  </footer>
+</section>
+</main>
+</body>
+</html>
