@@ -45,7 +45,7 @@ Across the top, from left to right:
 
 | Control | What it does |
 |---|---|
-| Activity bots | One bot per state, with a count when several agents share it: a green dot for working, no mark for idle, ❓ asking, 💥 error, 💀 crashed. 💤 shows only when all are offline. They stand still by default; [Config › Appearance](dashboard-config.md#appearance) has the other styles. Hover or click for the agents by state. A `!` opens your newest notification. |
+| Activity bots | One bot per state, with a count when several agents share it: a green dot for working, no mark for idle, ❓ asking, 💥 error, 💀 crashed. 💤 shows only when all are offline. They stand still by default; [Config › Appearance](dashboard-config.md#appearance) has the other styles. A `!` opens your newest notification. Hover or click for **Worker activity**: **By activity** (who needs you first, then who works, then who is idle) or **By group** (the busy ones first). Who is offline is one line that opens. A name leads to the agent; the view and what you opened are kept. |
 | Usage | One line per provider with a bar, percentage and what's left. Claude shows 5-hour and 7-day windows, Codex 5-hour and weekly, Copilot its monthly allowance, plus API cost. A selector switches units where they apply (`% / ≈$ / AIC`). Click for [Usage](dashboard-usage.md). |
 | Bell | Browser notifications: an on/off switch, per-type rows and delivery. Groups have their own mute. See [Notifications](notifications.md). |
 | `live` | The connection to the daemon. |

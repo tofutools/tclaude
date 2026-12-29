@@ -572,17 +572,19 @@ function activityMembersForVisibility(members, visible) {
 // with the six counts shown by the pulse. Finer states and recovery lifecycle
 // information stay as bounded, fixed-vocabulary member annotations.
 // The summary suppresses clean-offline bots while anything live is present;
-// the hover panel includes those members and calls out the suppression
-// explicitly.
+// the hover panel folds those members away (activityPopoverView).
 const ACTIVITY_TITLE_RE = /^[A-Za-z0-9_\-[\]{}() ]+$/;
 const ACTIVITY_DETAIL_STATES = Object.freeze(Object.assign(Object.create(null), {
   error: { label: 'Error / stuck', wizardLabel: 'Spell backfired / stuck' },
-  asking: { label: 'Awaiting permission or input', wizardLabel: 'Awaiting a decree or key' },
+  asking: { label: 'Needs you', wizardLabel: 'Awaiting a decree or key' },
   working: { label: 'Working', wizardLabel: 'Channeling' },
   idle: { label: 'Idle', wizardLabel: 'Meditating' },
   crashed: { label: 'Crashed', wizardLabel: 'Slain by a grue' },
   offline: { label: 'Offline', wizardLabel: 'Departed' },
 }));
+// Not a state of the pulse: who is offline and about to run again.
+const ACTIVITY_STARTING = { key: 'starting', label: 'Starting', wizardLabel: 'Returning' };
+const ACTIVITY_RETURNS = new Set(['crashed', 'restarting', 'backoff']);
 const ACTIVITY_KNOWN_STATUSES = new Set([
   '', 'error', 'awaiting_permission', 'awaiting_input', 'working',
   'main_agent_idle', 'idle', 'exited',
@@ -664,6 +666,9 @@ function activityDetailEntry(member, key) {
     wizardLabel: vocabulary.wizardLabel,
     detail,
     annotation: activityMemberAnnotation(member, stateKey),
+    id: member?.agent_id || '',
+    at: member?.state?.last_hook || '',
+    returns: stateKey === 'offline' && !!(member?.waking || ACTIVITY_RETURNS.has(member?.state?.recovery_status)),
   };
 }
 
@@ -685,7 +690,8 @@ function activityDetailView(lists, groupNames, summary) {
       if (convID) seen.add(convID);
       const stateKey = activityDetailState(member);
       const key = convID || `${groupIndex}:${memberIndex}:${total}`;
-      const entry = activityDetailEntry(member, key);
+      // to: the group to show the member in; the last list is who has none.
+      const entry = { ...activityDetailEntry(member, key), to: groupIndex < lists.length - 1 ? String(groupNames?.[groupIndex] || '') : '' };
       let state = stateGroups.get(stateKey);
       if (!state) {
         const vocabulary = Object.hasOwn(ACTIVITY_DETAIL_STATES, stateKey)
@@ -717,6 +723,49 @@ function activityDetailView(lists, groupNames, summary) {
     // appears to disagree with the pulse row.
     suppressedOffline: summary?.counts?.offline > 0 && !summary?.present?.includes('offline')
       ? summary.counts.offline : 0,
+  };
+}
+
+// activityPopoverView arranges the details for the popover, what is going on first: states has the
+// members by what they do, each with its group, and groups has them by group, the busy ones first.
+// Who is just offline is apart: in a group's own offline, in quiet for the groups that have nobody
+// else, and in offline for all of them.
+export function activityPopoverView(details) {
+  const order = [...VARIANT_ORDER.slice(0, VARIANT_ORDER.indexOf('offline')), ACTIVITY_STARTING.key];
+  const states = new Map();
+  const [groups, quiet, offline] = [[], [], []];
+  const lately = (members) => [...members].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+  for (const { key, name, states: all } of details?.groups || []) {
+    const rows = [];
+    const add = (state, members) => {
+      if (!members.length) return;
+      rows.push({ ...state, members });
+      if (!states.has(state.key)) states.set(state.key, { ...state, members: [] });
+      states.get(state.key).members.push(...members.map((member) => ({ ...member, group: name })));
+    };
+    let gone = [];
+    for (const { members, ...state } of all) {
+      if (state.key !== 'offline') { add(state, members); continue; }
+      add(ACTIVITY_STARTING, members.filter((member) => member.returns));
+      gone = members.filter((member) => !member.returns);
+    }
+    if (gone.length) offline.push({ key, name, members: gone });
+    if (rows.length) groups.push({ key, name, states: rows, offline: gone });
+    else quiet.push({ key, name, members: gone });
+  }
+  const rank = ({ states: [first] }) => order.indexOf(first.key);
+  const count = (key) => states.get(key)?.members.length || 0;
+  return {
+    states: order.filter((key) => states.has(key)).map((key) => states.get(key))
+      .map((state) => (state.key === 'idle' || state.key === 'crashed' ? { ...state, members: lately(state.members) } : state)),
+    groups: groups.sort((a, b) => rank(a) - rank(b) || b.states[0].members.length - a.states[0].members.length),
+    quiet,
+    offline,
+    counts: {
+      online: ['error', 'asking', 'working', 'idle'].reduce((sum, key) => sum + count(key), 0),
+      starting: count('starting'), crashed: count('crashed'),
+      offline: offline.reduce((sum, { members }) => sum + members.length, 0),
+    },
   };
 }
 

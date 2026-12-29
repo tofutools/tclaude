@@ -27,8 +27,8 @@ func TestDashboardAssets_GroupActivityWired(t *testing.T) {
 		"export function aggregateActivity(",
 		"export function groupActivityPlacement(", // nested folded-group rollup
 		// activity-bots.js + groups-list.js — shared keyed native render.
-		"export function ActivityBot({ bot })",
-		"export function ActivityModes({ modes, modeTitles = false })",
+		"export function ActivityBot({ bot, tips = true })",
+		"export function ActivityModes({ modes, modeTitles = false, tips = true })",
 		"export function ActivityHover({",
 		"key=${mode.key}",
 		"key=${bot.key}",
@@ -47,7 +47,7 @@ func TestDashboardAssets_GroupActivityWired(t *testing.T) {
 		"const snapshot = state.snapshot.value",
 		"const visibility = groupsState?.visibility.value",
 		"const view = globalActivityView(snapshot, wizard, visibility)",
-		"<${ActivityModes} modes=${view.modes} />",
+		"<${ActivityModes} modes=${view.modes} tips=${false} />",
 		"details=${view.details}",
 		`id="shell-activity-root"`,
 		`id="global-activity"`,

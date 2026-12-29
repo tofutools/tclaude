@@ -496,7 +496,8 @@ test('global activity keeps keyed native bot identity across polls and wizard ch
   assertSameNode(mounted.container.querySelector('.ga-regular'), regular,
     'theme wording changes do not remount hidden animation rows');
   assertSameNode(regular.querySelector('.actbot-working'), working);
-  assert.match(mounted.container.querySelector('#global-activity').title, /heroes channeling/);
+  assert.match(mounted.container.querySelector('#global-activity').getAttribute('aria-description'), /heroes channeling/);
+  assertAbsent(mounted.container.querySelector('#global-activity [title]:not([title=""]), #global-activity[title]:not([title=""])'), 'no tooltip of the browser lies over the popover');
   await mounted.unmount();
 });
 

@@ -322,7 +322,7 @@ test('global activity details mirror pulse buckets, dedup members, and annotate 
   assert.deepEqual(builders.states.map((state) => state.key), [
     'asking', 'working', 'offline',
   ]);
-  assert.equal(builders.states[0].label, 'Awaiting permission or input');
+  assert.equal(builders.states[0].label, 'Needs you');
   assert.equal(builders.states[0].members[0].name, 'Needs Access');
   assert.equal(builders.states[2].members[0].name, 'Sleeping Worker');
   assert.equal(activity.details.groups[1].states[0].label, 'Error / stuck');
@@ -409,7 +409,7 @@ test('activity hover opens a text-only worker panel without changing the shared 
   await harness.act(() => harness.fireEvent(trigger, 'click'));
   assert.equal(root.classList.contains('is-open'), true);
   assert.match(root.textContent, /Alice/);
-  assert.match(root.textContent, /Bob/);
+  assert.doesNotMatch(root.textContent, /Bob/, 'who is offline is one line');
   await harness.act(() => harness.fireEvent(trigger, 'keydown', { key: 'Escape' }));
   assert.equal(root.classList.contains('is-open'), false);
 
@@ -438,6 +438,86 @@ test('activity hover opens a text-only worker panel without changing the shared 
   assert.equal(root.classList.contains('is-open'), true);
   await harness.act(() => harness.fireEvent(trigger, 'focusout', { relatedTarget: harness.document.body }));
   assert.equal(root.classList.contains('is-open'), false);
+  await mounted.unmount();
+});
+
+const busyFleet = () => {
+  const member = (id, online, status, more = {}) => ({ conv_id: `c-${id}`, agent_id: `agt_${id}`, title: id, online, state: { status, ...more.state }, waking: more.waking });
+  const at = (minutes) => ({ state: { last_hook: new Date(Date.now() - minutes * 60000).toISOString() } });
+  return {
+    groups: [
+      { name: 'asleep', members: [member('gone', false, 'idle'), member('left', false, 'idle')] },
+      { name: 'calm', members: [member('rests-long', true, 'idle', at(50)), member('rests', true, 'idle', at(5))] },
+      { name: 'busy', members: [member('works', true, 'working', at(1)), member('away', false, 'idle'), member('wakes', false, 'idle', { waking: true })] },
+      { name: 'asks', members: [member('waits', true, 'awaiting_input', { state: { status_detail: 'which one?' } })] },
+    ],
+    ungrouped: [member('alone', true, 'working')],
+    activity_bots: { regular: 'emoji', slop: 'off', wizard: 'off' },
+  };
+};
+
+test('the activity popover has what is going on first and who is offline apart', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { activityPopoverView, globalActivityView } = await harness.importDashboardModule('js/shell-model.js');
+  const view = activityPopoverView(globalActivityView(busyFleet()).details);
+  const names = (list) => list.map(({ name }) => name);
+  assert.deepEqual(view.states.map(({ key, members }) => [key, names(members)]), [
+    ['asking', ['waits']], ['working', ['works', 'alone']], ['idle', ['rests', 'rests-long']], ['starting', ['wakes']],
+  ]);
+  assert.deepEqual(view.states[1].members.map(({ group, to }) => [group, to]), [['busy', 'busy'], ['Ungrouped', '']]);
+  assert.deepEqual(names(view.groups), ['asks', 'busy', 'Ungrouped', 'calm']);
+  assert.deepEqual(names(view.groups[1].offline), ['away']);
+  assert.deepEqual(names(view.quiet), ['asleep']);
+  assert.deepEqual(names(view.offline), ['asleep', 'busy']);
+  assert.deepEqual(view.counts, { online: 5, starting: 1, crashed: 0, offline: 3 });
+  assert.deepEqual(activityPopoverView(null).states, []);
+});
+
+test('the activity popover switches its view, keeps it and what is open, and leads to an agent', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { ActivityHover } = await harness.importDashboardModule('js/activity-hover.js');
+  const { globalActivityView } = await harness.importDashboardModule('js/shell-model.js');
+  const { details } = globalActivityView(busyFleet());
+  const kept = new Map();
+  const prefs = { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, value) };
+  const shown = [];
+  const mount = () => harness.mount(harness.html`<${ActivityHover} id="global-activity" label="Activity" details=${details}
+    prefs=${prefs} show=${(target) => shown.push(target)}><span>bot</span></${ActivityHover}>`);
+  let mounted = await mount();
+  const $ = (selector) => mounted.container.querySelector(selector);
+  const button = (text) => [...mounted.container.querySelectorAll('.activity-hover-panel button')].find((one) => one.textContent.trim().startsWith(text));
+  const click = (el) => harness.act(() => harness.fireEvent(el, 'click'));
+  const said = () => $('.activity-hover-panel').textContent.replace(/\s+/g, ' ');
+
+  assert.equal(button('By activity').getAttribute('aria-pressed'), 'true');
+  assert.match(said(), /5 online, 1 starting, 3 offline/);
+  assert.match(said(), /Needs you\s?1\s?waits asks\s?which one\?/);
+  assert.match(said(), /rests calm\s?5m ago/);
+  assert.doesNotMatch(said(), /works busy\s?\d+m ago/);
+  assert.doesNotMatch(said(), /gone|away/);
+  await click(button('▸Offline'));
+  assert.match(said(), /asleep\s?gone, ?left\s?busy\s?away/);
+
+  await click(button('By group'));
+  assert.deepEqual([...mounted.container.querySelectorAll('.activity-hover-group h3')].map((one) => one.textContent), ['asks', 'busy', 'Ungrouped', 'calm']);
+  assert.match(said(), /Only offline\s?1\s?group, 2 agents/);
+  assert.doesNotMatch(said(), /gone|away/, 'each line opens by itself');
+  await click(button('▸Offline'));
+  assert.match(said(), /away/);
+  await mounted.unmount();
+
+  mounted = await mount();
+  assert.equal(button('By group').getAttribute('aria-pressed'), 'true', 'the view is kept');
+  assert.match(said(), /away/, 'and what was open');
+  await click($('.activity-hover-trigger'));
+  await click(button('works'));
+  await click(button('alone'));
+  assert.deepEqual(shown, [{ group: 'busy', node: '', id: 'agt_works' }, { group: '', node: '', id: 'agt_alone' }]);
+  assert.equal($('.activity-hover').classList.contains('is-open'), false, 'it closes on the way');
+  await harness.act(() => harness.fireEvent(button('works'), 'focusin'));
+  assert.equal($('.activity-hover').classList.contains('is-open'), true);
+  await harness.act(() => harness.fireEvent(button('works'), 'keydown', { key: 'Escape' }));
+  assert.equal($('.activity-hover').classList.contains('is-open'), false, 'Escape closes it from inside too');
   await mounted.unmount();
 });
 

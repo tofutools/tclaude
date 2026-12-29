@@ -282,12 +282,12 @@ function GlobalActivity({ state, groupsState }) {
       id="global-activity"
       className="global-activity"
       label=${label}
-      title=${view.title || null}
+      description=${view.title || null}
       details=${view.details}
       wizard=${wizard}
       badge=${badge}
     >
-      <${ActivityModes} modes=${view.modes} />
+      <${ActivityModes} modes=${view.modes} tips=${false} />
     </${ActivityHover}>
   `;
 }

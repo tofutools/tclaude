@@ -3173,29 +3173,51 @@ body.wizard header .activity-hover-trigger:hover { background: transparent; }
 .activity-hover-state + .activity-hover-state { margin-top: 7px; }
 .activity-hover-state-heading { display: flex; align-items: baseline; gap: 7px; }
 .activity-hover-state-label { color: #c9d1d9; font-weight: 600; }
+.activity-hover-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .activity-hover-workers {
   margin: 2px 0 0 13px; padding: 0; color: #8b949e; list-style: none;
 }
-.activity-hover-workers li { overflow-wrap: anywhere; }
+.activity-hover-workers li { display: flex; align-items: baseline; gap: 10px; padding: 2px 0; }
+.activity-hover-who { min-width: 0; overflow-wrap: anywhere; }
+.activity-hover-workers .activity-hover-worker-detail { flex: 1; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.activity-hover-worker-group { margin-left: 4px; }
+.activity-hover-worker-ago { flex: none; margin-left: auto; white-space: nowrap; }
 .activity-hover-worker-name { color: var(--ui-strong-text); }
+/* Two classes: the skins' `header button` box is not for these. */
+.activity-hover-panel :is(button.activity-hover-worker-name, .activity-hover-fold-line) {
+  appearance: none; margin: 0; padding: 0; border: 0; background: none;
+  font: inherit; text-align: left; cursor: pointer;
+}
+button.activity-hover-worker-name { overflow-wrap: anywhere; }
+.activity-hover-panel button.activity-hover-worker-name:hover { background: none; text-decoration: underline; }
+:is(button.activity-hover-worker-name, .activity-hover-fold-line):focus-visible {
+  border-radius: 3px; outline: 2px solid #58a6ff; outline-offset: 1px;
+}
+.activity-hover-rows { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 4px 10px; margin-left: 13px; }
+.activity-hover-row-label { overflow-wrap: anywhere; color: #8b949e; }
+.activity-hover-names { overflow-wrap: anywhere; }
+.activity-hover-fold { margin: 5px 0 0 13px; }
+.activity-hover-fold-line { display: flex; align-items: baseline; gap: 7px; width: 100%; color: #8b949e; }
+.activity-hover-panel button.activity-hover-fold-line:hover { background: none; }
+.activity-hover-fold-line .activity-hover-state-label { color: #8b949e; }
+.activity-hover-fold-line:hover .activity-hover-state-label { color: var(--ui-strong-text); }
+.activity-hover-fold > .activity-hover-rows, .activity-hover-folded { margin: 5px 0 0 15px; }
+.activity-hover-last { margin: 11px 0 0; padding-top: 9px; border-top: 1px solid #30363d; }
 .activity-hover-worker-detail,
+.activity-hover-worker-group,
+.activity-hover-worker-ago,
 .activity-hover-worker-annotation { color: #8b949e; }
 .activity-hover-state-error .activity-hover-state-label { color: #ff7b72; }
 .activity-hover-state-asking .activity-hover-state-label { color: #79c0ff; }
 .activity-hover-state-working .activity-hover-state-label { color: #56d364; }
 .activity-hover-state-crashed .activity-hover-state-label { color: #d29922; }
 .activity-hover-state-offline .activity-hover-state-label { color: #8b949e; }
-.activity-hover-note {
-  margin: 11px 0 0; padding-top: 9px; border-top: 1px solid #30363d;
-  color: #8b949e; font-size: 11px;
-}
 body.slop .activity-hover-panel-heading { color: #ffe88c; }
 body.slop .activity-hover-panel-summary,
 body.slop .activity-hover-worker-detail,
-body.slop .activity-hover-worker-annotation,
-body.slop .activity-hover-note { color: #d8b95e; }
+body.slop :is(.activity-hover-worker-annotation, .activity-hover-worker-group, .activity-hover-worker-ago) { color: #d8b95e; }
 body.slop .activity-hover-group + .activity-hover-group,
-body.slop .activity-hover-note { border-color: #684500; }
+body.slop .activity-hover-last { border-color: #684500; }
 body.slop .activity-hover-group h3 { color: #ffd700; }
 body.slop .activity-hover-worker-name { color: #fff4bd; }
 body.wizard .activity-hover-panel-heading {
@@ -3204,10 +3226,9 @@ body.wizard .activity-hover-panel-heading {
 }
 body.wizard .activity-hover-panel-summary,
 body.wizard .activity-hover-worker-detail,
-body.wizard .activity-hover-worker-annotation,
-body.wizard .activity-hover-note { color: #9a86c4; }
+body.wizard :is(.activity-hover-worker-annotation, .activity-hover-worker-group, .activity-hover-worker-ago) { color: #9a86c4; }
 body.wizard .activity-hover-group + .activity-hover-group,
-body.wizard .activity-hover-note { border-color: rgba(122, 93, 176, 0.5); }
+body.wizard .activity-hover-last { border-color: rgba(122, 93, 176, 0.5); }
 body.wizard .activity-hover-group h3 { color: var(--ui-wizard-gold); }
 @media (max-width: 560px) {
   .activity-hover-panel { left: -12px; width: min(360px, calc(100vw - 24px)); }
