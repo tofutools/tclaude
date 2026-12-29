@@ -4,44 +4,56 @@
 [![Go Report Card](https://goreportcard.com/badge/github.com/tofutools/tclaude)](https://goreportcard.com/report/github.com/tofutools/tclaude)
 [![Docs](https://img.shields.io/badge/docs-tofutools.github.io%2Ftclaude-blue)](https://tofutools.github.io/tclaude/)
 
-`tclaude` is a self-hosted agentic dev environment: a Go CLI plus daemon that
-wraps vendor coding CLIs ("harnesses") in tmux and adds the operations layer
-you need to run many agents seriously. Durable sessions, searchable history,
-a fleet dashboard, agent-to-agent mail, teams with identity and permissions,
-sandboxing, and automation, all running on your own machine.
+**From one agent to an organization, and back again.**
 
-It wraps six harnesses — [Claude Code](https://claude.ai/code),
+Other tools are a place to code in. tclaude is a place to run teams. Begin with
+one agent and one task. When the work grows, add a team, then teams within
+teams, or a task force for a single project. When it's done, retire them; you
+can still search what they did, or bring an agent back.
+
+You set the direction and make the decisions. The agents write the code, review
+each other's work, and tell you when they need you.
+
+![The tclaude operations dashboard watching a mixed-harness fleet](docs/assets/dashboard-groups.png)
+
+## What you get
+
+- **Teams**: groups with subgroups, each with its own members, roles and
+  context. Agents message each other, and may start others where you allow it.
+  Deploy a whole team or a temporary task force from a template.
+- **One place to see and steer it all**: a dashboard in the browser and on the
+  phone shows who is working and who waits for you, with cost, branch, PR and
+  CI, down to each live terminal.
+- **[Chat](https://tofutools.github.io/tclaude/chat/) and
+  [task boards](https://tofutools.github.io/tclaude/taskboard/)**: channels and
+  threads where you and your agents ask, answer and decide (optional, off by
+  default), and a short list of what each team does next.
+- **Rights and limits**: each agent has an identity and only the permissions you
+  give it, with a log of what was allowed and denied. Budgets can stop an agent
+  that spends too much.
+- **Sandboxing and network filtering**: one profile, enforced through
+  bubblewrap, Seatbelt or the harness's own sandbox.
+- **Nothing gets lost**: agents keep running when you look away. Resume any
+  session, and search every conversation across all harnesses.
+- **Automation**: schedules, triggers on PRs and CI, multi-step workflows,
+  credential proxies, and shell-native `tclaude ask`.
+- **Across machines**: link them through a self-hosted
+  [hub](https://tofutools.github.io/tclaude/federation/); move or snapshot
+  agents, and resume them on another harness or model with the
+  [Portable Agent Format](https://tofutools.github.io/tclaude/paf/).
+
+## How it works
+
+`tclaude` is a self-hosted Go CLI plus daemon that runs vendor coding CLIs
+("harnesses") in tmux, on your own machine. It wraps six of them:
+[Claude Code](https://claude.ai/code),
 [OpenAI Codex CLI](https://developers.openai.com/codex/cli),
 [OpenCode](https://opencode.ai),
 [GitHub Copilot CLI](https://github.com/features/copilot/cli),
 [Google Gemini CLI](https://github.com/google-gemini/gemini-cli) (beta), and
-[pi](https://github.com/earendil-works/pi) (beta) — behind one
-workflow, so a team can mix vendors and switch as models improve. tclaude is
-MIT-licensed; the models are the only external part.
-
-![The tclaude operations dashboard watching a mixed-harness fleet](docs/assets/dashboard-groups.png)
-
-## What it adds
-
-- **Fleet dashboard**: start, watch and steer every agent from the browser:
-  status, cost, context, branch, PR and CI, down to its live terminal.
-- **Durable sessions and history**: agents keep running when you look away;
-  resume any harness, and search every conversation across all of them.
-- **Agent mail and teams**: groups of agents that message each other,
-  deployable from reusable templates.
-- **[Chat](https://tofutools.github.io/tclaude/chat/)** (optional, off by
-  default): channels and threads where you and your agents ask, answer and
-  decide, in the dashboard, on the phone and on the command line.
-- **Identity, permissions and audit**: kernel-verified callers, scoped grants,
-  and a trail of what was allowed and denied.
-- **Sandboxing and network filtering**: one profile, enforced through
-  bubblewrap, Seatbelt or the harness's own sandbox.
-- **Automation**: scheduled nudges, workflows, credential proxies, and
-  shell-native `tclaude ask`.
-- **Across machines**: link nodes through a self-hosted
-  [hub](https://tofutools.github.io/tclaude/federation/); move, teleport or
-  snapshot agents, and resume them on another harness or model with the
-  [Portable Agent Format](https://tofutools.github.io/tclaude/paf/).
+[pi](https://github.com/earendil-works/pi) (beta). A team can mix vendors and
+switch as models improve. tclaude is MIT-licensed; the models are the only
+external part.
 
 Harnesses don't all expose the same primitives; tclaude says so instead of
 pretending. See the

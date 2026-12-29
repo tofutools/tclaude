@@ -1,16 +1,21 @@
 # tclaude
 
-`tclaude` is a self-hosted agentic dev environment: a Go CLI plus daemon that
-wraps vendor coding CLIs ("harnesses") in tmux and adds the operations layer
-for running many agents seriously — durable sessions, conversation history
-and search, an operations dashboard, agent-to-agent mail, teams, identity and
-permissions with audit, sandboxing, and automation.
+**From one agent to an organization, and back again.**
+
+Other tools are a place to code in. tclaude is a place to run teams. Begin with
+one agent and one task. When the work grows, add a team, then teams within
+teams, or a task force for a single project. When it's done, retire them; you
+can still search what they did, or bring an agent back.
+
+You set the direction and make the decisions. The agents write the code, review
+each other's work, and tell you when they need you.
 
 ![The operations dashboard watching a mixed-harness fleet](assets/dashboard-groups.png)
 
 *The operations dashboard watching a mixed-harness fleet*
 
-Six harnesses are supported behind one workflow: Claude Code, OpenAI Codex
+`tclaude` is a self-hosted Go CLI plus daemon that runs vendor coding CLIs
+("harnesses") in tmux, on your own machine. Six are supported behind one workflow: Claude Code, OpenAI Codex
 CLI, OpenCode, GitHub Copilot CLI, Google Gemini CLI, and pi. Gemini CLI and pi
 support is **beta**: it is new and less battle-tested than the others (see
 [Gemini CLI](harnesses.md#gemini-cli) and [pi](harnesses.md#pi)). tclaude records the harness on every
