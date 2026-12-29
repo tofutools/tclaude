@@ -216,6 +216,15 @@ class Decisions(unittest.TestCase):
         mode, run, _ = self.decide(paths[1:2], affected=never)
         self.assertEqual((mode, run["lint"]), ("ui", True))
 
+    def test_codeql_counts_unless_it_reads_nothing_of_the_change(self):
+        for paths in (["docs/x.md", "README.md"], ["docs/img/a.png", "pkg/claude/agentd/dashboard/a.css"], ["scripts/x.sh"]):
+            self.assertFalse(cc.codeql_reads(paths), paths)
+            for extra in ("pkg/a/a.go", "scripts/surface.py", "docs/javascripts/a.js", "docs/a.html", "mkdocs.yml",
+                          "pkg/a/package.json", "scripts/run-me", "pkg/a/.hidden", "pkg/a/x.tmpl", "go.mod",
+                          ".github/x.txt", "scripts/ci/x.sh"):
+                self.assertTrue(cc.codeql_reads([*paths, extra]), extra)
+        self.assertTrue(cc.codeql_reads([]))
+
     def test_go_beside_ui_is_code(self):
         for go in ("pkg/claude/agentd/dashboard/assets.go",
                    "pkg/claude/agentd/jstest/node_test.go",
@@ -606,6 +615,13 @@ class WorkflowConsistency(unittest.TestCase):
                 self.assertIsNotNone(env, path.name)
                 for name in ("GIT_HTTP_LOW_SPEED_LIMIT", "GIT_HTTP_LOW_SPEED_TIME"):
                     self.assertIn(f"  {name}: ", env.group(1), path.name)
+
+    def test_ci_complete_asks_for_new_codeql_reports(self):
+        self.assertIn("      codeql: ${{ steps.diff.outputs.codeql }}\n", self.job_block("changes"))
+        gate = self.job_block("ci-complete")
+        self.assertIn("needs.changes.outputs.codeql != 'false'", gate)
+        self.assertIn('codeql-new.py --pr "$PR_NUMBER" --commit "$HEAD_SHA" --from "$HEAD_REPO"', gate)
+        self.assertFalse(re.search(r"(?m)^ +[a-z-]+: write\b", self.ci), "ci.yml runs what a fork wrote")
 
     def test_always_on_jobs_are_ungated(self):
         for job in ("changes", "docs"):

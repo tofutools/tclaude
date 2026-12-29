@@ -10,6 +10,7 @@ Prints `key=value` lines for $GITHUB_OUTPUT (and the reasons to stderr):
   run_<job>       true | false, one per gated ci.yml job (see JOBS)
   run_<smoke>     true | false, one per step of the cli-smokes job (HARNESS_SMOKES)
   test_matrix     JSON {"include": [{"os": ..., "shard": ...}, ...]}
+  codeql          true | false: does the change touch a file that CodeQL reads
   macos_runner    JSON runs-on value of the macOS jobs (a label or a list)
   expected        JSON {job: true|false}; ci-complete checks every gated job
                   against it, so a job may only be skipped when this said so
@@ -139,6 +140,10 @@ JOBS = ("lint", "sandbox-v2-smoke", "sandbox-v2-seatbelt-smoke", "test",
 # What a change is judged on: those jobs, and the steps of cli-smokes.
 VERDICTS = JOBS + tuple(HARNESS_SMOKES)
 
+# Files that no language of CodeQL reads. Every other ending may be one that it
+# does (or a script without one), so ci-complete asks for its result.
+CODEQL_IGNORES = {"md", "css", "png", "icns", "svg", "txt", "sh", "bash", "zsh", "fish", "sql", "golden", "jsonl"}
+
 
 def is_doc(path):
     # docs/ is also a Go package (docs/embed.go embeds the tree for the
@@ -187,6 +192,11 @@ def is_sandbox(path):
 
 def basename(path):
     return path.rsplit("/", 1)[-1]
+
+
+def codeql_reads(paths):
+    """Whether CodeQL's result can depend on these paths."""
+    return not paths or any(is_full(p) or p.rsplit(".", 1)[-1] not in CODEQL_IGNORES for p in paths)
 
 
 def macos_runner(self_hosted):
@@ -349,6 +359,7 @@ def main(argv):
     for job in VERDICTS:
         print(f"run_{job.replace('-', '_')}={'true' if run[job] else 'false'}")
     print("test_matrix=" + json.dumps({"include": matrix}, separators=(",", ":")))
+    print(f"codeql={'true' if codeql_reads(paths) else 'false'}")
     print("macos_runner=" + json.dumps(macos_runner(self_hosted), separators=(",", ":")))
     print("expected=" + json.dumps({j: run[j] for j in JOBS}, separators=(",", ":"), sort_keys=True))
 
