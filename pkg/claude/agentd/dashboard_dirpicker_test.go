@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -94,6 +95,95 @@ func TestDirectoryMutations_PreserveTrailingSpaceInTargetPath(t *testing.T) {
 	require.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
 	require.DirExists(t, plain)
 	assert.NoDirExists(t, spaced)
+}
+
+// A folder can be reached through a link, and a listed one can itself be a link: it
+// is the link that is renamed or deleted then, never what it leads to.
+func TestDirectoryMutations_Links(t *testing.T) {
+	withDashboardAuth(t)
+	root := t.TempDir()
+	real, outside := filepath.Join(root, "real"), filepath.Join(root, "outside")
+	require.NoError(t, os.MkdirAll(real, 0o755))
+	require.NoError(t, os.MkdirAll(outside, 0o755))
+	kept := filepath.Join(outside, "kept.txt")
+	require.NoError(t, os.WriteFile(kept, []byte("x"), 0o644))
+	via := filepath.Join(root, "via") // as ~/git can be one
+	require.NoError(t, os.Symlink(real, via))
+	post := func(route string, body map[string]string) *httptest.ResponseRecorder {
+		raw, err := json.Marshal(body)
+		require.NoError(t, err)
+		w := httptest.NewRecorder()
+		servePickDir(w, dashboardRequest(http.MethodPost, route, string(raw)))
+		return w
+	}
+	answer := func(w *httptest.ResponseRecorder) string {
+		require.Equal(t, http.StatusOK, w.Code, "body=%s", w.Body.String())
+		var got directoryMutationResp
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+		return got.Path
+	}
+
+	// Through a link.
+	assert.Equal(t, filepath.Join(via, "one"), answer(post("/api/create-directory", map[string]string{"parent": via, "name": "one"})))
+	assert.DirExists(t, filepath.Join(real, "one"))
+	assert.Equal(t, filepath.Join(via, "two"), answer(post("/api/rename-directory", map[string]string{"path": filepath.Join(via, "one"), "name": "two"})))
+	assert.DirExists(t, filepath.Join(real, "two"))
+	two := filepath.Join(via, "two")
+	assert.Equal(t, two, answer(post("/api/delete-directory", map[string]string{"path": two, "confirm": two})))
+	assert.NoDirExists(t, filepath.Join(real, "two"))
+
+	// A link that leads out of the folder it's in.
+	for _, target := range []string{outside, filepath.Join("..", "outside")} {
+		link, renamed := filepath.Join(via, "link"), filepath.Join(via, "renamed")
+		require.NoError(t, os.Symlink(target, filepath.Join(real, "link")))
+		assert.Equal(t, renamed, answer(post("/api/rename-directory", map[string]string{"path": link, "name": "renamed"})))
+		got, err := os.Readlink(filepath.Join(real, "renamed"))
+		require.NoError(t, err)
+		assert.Equal(t, target, got)
+		assert.Equal(t, renamed, answer(post("/api/delete-directory", map[string]string{"path": renamed, "confirm": renamed})))
+		assert.NoFileExists(t, filepath.Join(real, "renamed"))
+		assert.FileExists(t, kept)
+	}
+
+	// Neither a folder nor a link to one.
+	require.NoError(t, exec.Command("mkfifo", filepath.Join(root, "pipe")).Run())
+	for name, target := range map[string]string{"file": kept, "nowhere": filepath.Join(root, "missing"), "waits": filepath.Join(root, "pipe")} {
+		at := filepath.Join(real, name)
+		require.NoError(t, os.Symlink(target, at))
+		for route, body := range map[string]map[string]string{
+			"/api/rename-directory": {"path": at, "name": "other"},
+			"/api/delete-directory": {"path": at, "confirm": at},
+			"/api/create-directory": {"parent": at, "name": "other"},
+		} {
+			w := post(route, body)
+			assert.Equal(t, http.StatusBadRequest, w.Code, "%s %s: %s", route, name, w.Body.String())
+		}
+		_, err := os.Lstat(at)
+		assert.NoError(t, err, "%s stays", name)
+	}
+}
+
+func TestDirectoryMutations_SayThatTheParentCantBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads everything")
+	}
+	withDashboardAuth(t)
+	closed := filepath.Join(t.TempDir(), "closed")
+	at := filepath.Join(closed, "folder")
+	require.NoError(t, os.MkdirAll(at, 0o755))
+	require.NoError(t, os.Chmod(closed, 0o300))
+	t.Cleanup(func() { _ = os.Chmod(closed, 0o755) })
+	for route, body := range map[string]string{
+		"/api/create-directory": `{"parent":` + strconv.Quote(closed) + `,"name":"new"}`,
+		"/api/rename-directory": `{"path":` + strconv.Quote(at) + `,"name":"new"}`,
+		"/api/delete-directory": `{"path":` + strconv.Quote(at) + `,"confirm":` + strconv.Quote(at) + `}`,
+	} {
+		w := httptest.NewRecorder()
+		servePickDir(w, dashboardRequest(http.MethodPost, route, body))
+		assert.Equal(t, http.StatusBadRequest, w.Code, route)
+		assert.Contains(t, w.Body.String(), closed+" can't be read", route)
+	}
+	assert.DirExists(t, at)
 }
 
 func TestDirectoryMutations_RequireAuthAndPost(t *testing.T) {

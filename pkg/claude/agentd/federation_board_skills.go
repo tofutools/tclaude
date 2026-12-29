@@ -181,7 +181,7 @@ func boardSkillImport(w http.ResponseWriter, r *http.Request, op string, ref boa
 		roots = append(roots, boardSkillRoot{ID: "group:" + group.Name, Label: "Group " + group.Name, Path: path, Kind: "group", GroupID: group.ID, BoundaryIdentity: boardRootIdentity(info)})
 	}
 	if in.CustomDir != "" {
-		custom, err := boardCustomRoot(in.CustomDir)
+		custom, err := boardCustomRoot(chosenFolder(in.CustomDir))
 		if err != nil {
 			writeError(w, 400, "custom_dir", err.Error())
 			return

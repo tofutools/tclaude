@@ -94,7 +94,7 @@ func handleFederationRepos(w http.ResponseWriter, r *http.Request) {
 			seen[g.ID] = true
 		}
 	}
-	def, e := jobrepo.Inspect(r.Context(), body.URL, body.Clone, groups)
+	def, e := jobrepo.Inspect(r.Context(), body.URL, chosenFolder(body.Clone), groups)
 	if e != nil {
 		writeError(w, 400, "repository", e.Error())
 		return

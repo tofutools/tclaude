@@ -259,7 +259,9 @@ func hypotheticalSandboxProfilePlan(body sandboxProfilePlanRequest) (sandboxProf
 			runtime.GOOS, target.platform)
 		return response, nil
 	}
-	cwd := strings.TrimSpace(body.Cwd)
+	// Whoever may manage sandbox profiles decides what agents can reach, so they may
+	// look at any folder here.
+	cwd := chosenFolder(strings.TrimSpace(body.Cwd))
 	if cwd == "" {
 		return sandboxProfilePlanResponse{}, errors.New("--cwd is required for a hypothetical plan")
 	}

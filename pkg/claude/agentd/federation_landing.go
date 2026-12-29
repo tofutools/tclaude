@@ -195,7 +195,7 @@ func resolveFederationLanding(ctx context.Context, o *db.FederationBundleOffer, 
 		return p, errors.New("git-ref requires its receiver allowlisted repository checkout")
 	}
 	if in.Cwd != "" {
-		cwd, exists, err := federationLandingDirectory(in.Cwd)
+		cwd, exists, err := federationLandingDirectory(chosenFolder(in.Cwd))
 		p.Preview.federationLandingCandidate = federationLandingCandidate{Cwd: cwd, Reason: "explicit", Exists: exists}
 		return p, err
 	}
