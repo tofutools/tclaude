@@ -576,7 +576,7 @@ test('A rule on a usage limit names the limit, how full it was, and whom it is f
   const edit = () => state.openTriggerEdit({
     id: 21, name: 'go on', enabled: true, row_version: 1, source: 'usage.reset', scope: 'global', draft_filter: 'include',
     usage_window: 'anthropic:five_hour', usage_min_percent: 90,
-    actions: [{ type: 'message', message: { target: 'agent', agent: 'agt_lead', agent_name: 'Lead', body_template: 'Go on' } }],
+    actions: [{ type: 'message', message: { target: 'agent', agent: 'agt_lead', body_template: 'Go on' } }],
   });
   edit();
   let saved = null;
@@ -592,6 +592,7 @@ test('A rule on a usage limit names the limit, how full it was, and whom it is f
   assert.deepEqual([...controlForLabel(root, 'Limit').options].map((one) => one.value),
     ['', 'anthropic:five_hour', 'anthropic:seven_day', 'openai:five_hour', 'openai:seven_day', 'github:monthly']);
   assert.match(root.textContent, /resets several times a day/);
+  assert.match(root.textContent, /message Lead/);
   assert.doesNotMatch(root.textContent, /Draft PRs|Sustained for/);
   await harness.input(root.querySelector('[name="trigger-usage-min"]'), '');
   assert.match(root.querySelector('.trigger-step-summary').textContent, /every reset/);

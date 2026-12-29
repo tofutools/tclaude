@@ -368,6 +368,12 @@ function savedDraft(draft) {
   }) };
 }
 
+// withAgentName is a draft's action with the picked agent's name: the server fills it in only on a saved rule.
+function withAgentName(action, agents) {
+  const agent = action.message?.agent && agents.find((one) => one.agent_id === action.message.agent);
+  return agent ? { ...action, message: { ...action.message, agent_name: agent.title } } : action;
+}
+
 // needsGroup: a reset is about no group, so the rule must name the one it acts in.
 const needsGroup = (draft) => isUsageSource(draft.source) && draft.scope !== 'group'
   && draft.actions.some((action) => action.type === 'spawn' || action.message?.target === 'group');
@@ -588,7 +594,7 @@ function TriggerDialog({ descriptor, state, actions }) {
         ${usageSource && html`<div class="trigger-dwell-timing-note">A usage limit is the whole account's. Pick the group whose members get the message, or where the new agent starts. A message to one agent needs none.</div>`}
       </${Step}>
       <${Step} name="THEN" expanded=${step === 'then'} onToggle=${() => setStep(step === 'then' ? '' : 'then')}
-        valid=${thenValid} summary=${draft.actions.length ? draft.actions.map(actionSummary).join(' → ') : 'action required'}>
+        valid=${thenValid} summary=${draft.actions.length ? draft.actions.map((action) => actionSummary(withAgentName(action, agents))).join(' → ') : 'action required'}>
         <div class="trigger-actions-editor">${draft.actions.map((action, index) => html`<${ActionEditor} key=${index} action=${action} index=${index}
           update=${(next) => updateAction(index, next)} remove=${() => removeAction(index)} profileOptions=${profileOptions} ruleSource=${draft.source} scope=${draft.scope} agents=${agents} loadWheels=${actions.loadWheels}
           onEditWheel=${actions.openWheelEdit ? (wheel) => actions.openWheelEdit(wheel, { over: true }) : null} />`)}
