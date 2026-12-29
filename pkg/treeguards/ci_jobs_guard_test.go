@@ -46,6 +46,7 @@ func TestPullRequestStartsNoMoreJobsThanAllowed(t *testing.T) {
 	files, err := filepath.Glob(filepath.Join(root, ".github/workflows/*.y*ml"))
 	require.NoError(t, err)
 	total, counted := codeQLJobs, []string{fmt.Sprintf("CodeQL %d", codeQLJobs)}
+	sawCI := false
 	for _, file := range files {
 		workflow := readWorkflow(t, file)
 		if !workflow.startsOnPullRequest() {
@@ -53,9 +54,11 @@ func TestPullRequestStartsNoMoreJobsThanAllowed(t *testing.T) {
 		}
 		n := workflow.jobs(t, root)
 		total += n
+		sawCI = sawCI || workflow.name == "ci.yml" && n > 1
 		counted = append(counted, fmt.Sprintf("%s %d", workflow.name, n))
 	}
 	list := strings.Join(counted, ", ")
+	require.True(t, sawCI, "ci.yml's jobs were not counted, so this test sees nothing (%s)", list)
 	require.LessOrEqual(t, total, maxPRJobs, "a pull request may start too many jobs: join two or drop one, see maxPRJobs (%s)", list)
 }
 
