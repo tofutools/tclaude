@@ -14,6 +14,7 @@
 //                    once, at start: asks the parent for a hello.
 //   parent → probe  {type:'tclaude-parent', v:1, nonce, kind:'hello'}
 //                    the nonce of this load; every later message carries it.
+//                    hash: where to scroll in a page sent in one piece.
 //   probe → parent  {..., nonce, kind:'scroll', x, y, vw, vh, docW, docH, path}
 //                    after the hello and on scroll/resize, throttled.
 //   parent → probe  {..., nonce, id, kind:'elementsAt', points:[[x,y],...]}
@@ -77,6 +78,8 @@
   var nonce = '';
   // What the policy of a page in one piece kept from loading.
   var blocked = [];
+  // toHash follows a #link in one, whose address is about:srcdoc.
+  var toHash = null;
 
   function send(msg) {
     msg.type = 'tclaude-probe';
@@ -318,6 +321,10 @@
     if (d.kind === 'hello') {
       nonce = d.nonce;
       send({ kind: 'hello' });
+      if (toHash && typeof d.hash === 'string' && d.hash.charAt(0) === '#') {
+        var hash = d.hash.slice(0, 512);
+        whenParsed(function () { toHash(hash); });
+      }
       reportScroll();
       for (var b = 0; b < blocked.length; b++) send({ kind: 'blocked', url: blocked[b] });
       return;
@@ -342,25 +349,26 @@
     }
   });
   // A page sent in one piece (stage_whole.go) is a srcdoc: its addresses are
-  // not its own, so a link would take the frame to the dashboard's. A #link
-  // scrolls here; a link to another file of the page is asked of the parent,
+  // at a host that is none, and its own is about:srcdoc. A #link is followed
+  // here; a link to another file of the page is asked of the parent,
   // as is naming what the page's policy kept from loading.
   if (String(location.href).split('#')[0] === 'about:srcdoc') {
+    toHash = function (hash) {
+      if (location.hash !== hash) { location.hash = hash; return; }
+      // The same one again: the browser does nothing, so scroll there.
+      var id = hash.slice(1);
+      try { id = decodeURIComponent(id); } catch (e) { /* as written */ }
+      var to = id && document.getElementById(id);
+      if (to) to.scrollIntoView(); else if (!id || id === 'top') window.scrollTo(0, 0);
+    };
     window.addEventListener('click', function (event) {
       var a = event.target && event.target.closest ? event.target.closest('a[href]') : null;
       if (!a || event.defaultPrevented || event.button) return;
       var href = String(a.getAttribute('href')).trim();
       if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(href)) return;
       event.preventDefault();
-      if (href.charAt(0) !== '#') {
-        if (nonce && href.length <= 512) send({ kind: 'go', href: href });
-        return;
-      }
-      var id = href.slice(1);
-      try { id = decodeURIComponent(id); } catch (e) { /* as written */ }
-      var to = id && (document.getElementById(id) || document.getElementsByName(id)[0]);
-      if (to) to.scrollIntoView();
-      else if (!id || id === 'top') window.scrollTo(0, 0);
+      if (href.charAt(0) === '#') toHash(href);
+      else if (nonce && href.length <= 512) send({ kind: 'go', href: href });
     });
     document.addEventListener('securitypolicyviolation', function (event) {
       var url = String(event.blockedURI || '').slice(0, 300);

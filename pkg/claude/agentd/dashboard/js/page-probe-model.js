@@ -41,7 +41,7 @@ export function newProbeRequestId() {
 
 const parentMessage = (nonce, kind, rest = {}) => ({ type: 'tclaude-parent', v: 1, nonce, kind, ...rest });
 
-export const probeHello = (nonce) => parentMessage(nonce, 'hello');
+export const probeHello = (nonce, hash = '') => parentMessage(nonce, 'hello', hash ? { hash: String(hash).slice(0, PROBE_LIMITS.pagePath) } : {});
 
 export function probeElementsAt(nonce, id, points) {
   const pts = (Array.isArray(points) ? points : []).slice(0, PROBE_LIMITS.points)

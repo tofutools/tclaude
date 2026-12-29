@@ -124,6 +124,7 @@ func TestSandboxServe(t *testing.T) {
 	}
 	if pages := os.Getenv("TCLAUDE_SANDBOX_PAGES"); pages != "" {
 		sandboxPages(t, pages)
+		mux, page = agentd.BuildPopupHandlerForTest(), true // the listener that serves pages too
 	}
 	if who := os.Getenv("TCLAUDE_SANDBOX_AGENT_SOCKET"); who != "" {
 		sandboxAgentSocket(t, dir, sandboxAgentConv(t, sandboxStageReferer(mux), who))

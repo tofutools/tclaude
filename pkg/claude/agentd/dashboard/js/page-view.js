@@ -208,7 +208,7 @@ export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad =
 
 // PageLeftNote names what a page in one piece lacks.
 export function PageLeftNote({ content }) {
-  const note = content.mode === 'whole' ? wholePageNote(content.left) : '';
+  const note = content.mode === 'whole' ? [content.said, wholePageNote(content.left)].filter(Boolean).join(' ') : '';
   return note ? html`<p class="page-left-note" role="status">${note}</p>` : null;
 }
 

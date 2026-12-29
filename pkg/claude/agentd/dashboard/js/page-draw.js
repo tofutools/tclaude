@@ -86,7 +86,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
       s.applied = [];
       s.results = new Map();
       setConnected(false);
-      post(probeHello(s.nonce));
+      post(probeHello(s.nonce, contentRef?.current?.mode === 'whole' ? contentRef.current.hash : ''));
     };
     const request = (build, timeout = PROBE_TIMEOUT_MS) => new Promise((resolve, reject) => {
       if (!s.acked) {

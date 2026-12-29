@@ -367,21 +367,24 @@ something else:
 
 A page in one piece has these limits:
 
-- What a script asks for later, with `fetch` or an `import` of another file,
-  doesn't load. Neither does a frame inside the page. A bundled script works.
+- What the page asks for by its address, with `fetch`, an `import` of another
+  file or from another host, doesn't load. Neither does a frame inside the
+  page. A bundled script works.
 - The document can be 4 MB, each file 8 MB, and everything together 24 MB or
   400 files. A picture that is used twice counts twice.
-- A line under the page names what is missing and why.
+- A line under the page names what isn't in it and why.
 
-Links to other files of the page work, and so do marks, live patches and
-`page eval`.
+Links to other files of the page and `#` links work, and so do marks, live
+patches and `page eval`.
 
 The page gets no more rights this way. It runs in the same sandboxed frame,
 with an opaque origin and no cookies. Its policy, which tclaude writes ahead of
-the page's own first byte, allows no address at all, so it can't load or send
-anything. Only the dashboard's own session can fetch a page like this. An
-agent, a linked instance and the page itself can't. The answer is JSON, so it
-never opens as a document on the dashboard's origin.
+the page's own first byte, allows no address at all, so nothing in it loads
+from one or posts to one. As everywhere, it can still send its own frame to
+another address, which arrives there without cookies. Only the dashboard's own
+session can fetch a page like this. An agent, a linked instance and the page
+itself can't. The answer is JSON, so it never opens as a document on the
+dashboard's origin.
 
 ## Page sources
 

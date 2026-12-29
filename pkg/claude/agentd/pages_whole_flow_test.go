@@ -66,7 +66,7 @@ func (e *pageEnv) wholeOK(t *testing.T, id, query string) wholeOut {
 	var out wholeOut
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
 	// The daemon's policy is ahead of the page's first byte.
-	assert.True(t, strings.HasPrefix(out.HTML, `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="`), "%.120s", out.HTML)
+	assert.True(t, strings.HasPrefix(out.HTML, `<!doctype html><meta charset="utf-8"><base href="https://page.invalid/`), "%.120s", out.HTML)
 	return out
 }
 
@@ -114,15 +114,11 @@ func TestPageBehindALoginProxyComesInOnePiece(t *testing.T) {
 	const mark = "X-Tclaude-Page"
 
 	// The frame's address, as the frame asks for it and as the dashboard does.
-	for _, h := range []map[string]string{iframe, {"Sec-Fetch-Dest": "empty"}} {
-		res := remoteGet(t, proxy, http.MethodGet, remoteHost, path, h, nil)
+	ask := map[string]string{"Sec-Fetch-Dest": "empty", mark: "1"}
+	for method, h := range map[string]map[string]string{http.MethodGet: iframe, http.MethodHead: ask} {
+		res := remoteGet(t, proxy, method, remoteHost, path, h, nil)
 		assert.Equal(t, http.StatusFound, res.StatusCode)
 		assert.Empty(t, res.Header.Get(mark), "an answer without the mark is not the daemon's")
-	}
-	// Without the proxy every answer has the mark, a refusal too.
-	for _, u := range []string{path, path + "none.html", "/p/" + strings.Repeat("0", 32) + "/"} {
-		res := remoteGet(t, e.srv, http.MethodHead, remoteHost, u, map[string]string{"Sec-Fetch-Dest": "empty"}, nil)
-		assert.Equal(t, "1", res.Header.Get(mark), u)
 	}
 
 	// With the login the page comes through, in one piece.
@@ -184,7 +180,7 @@ func TestPageInOnePieceNamesNoAddress(t *testing.T) {
 				assert.Contains(t, []string{"data:", "blob:", "'unsafe-inline'", "'unsafe-eval'", "'none'"}, s, "%s %s", f, d)
 			}
 		}
-		assert.NotContains(t, out.HTML, "<base", f)
+		assert.Equal(t, 1, strings.Count(out.HTML, "<base"), "%s: the daemon's alone", f)
 	}
 	assert.Contains(t, e.wholeOK(t, p.ID, "?path=/utf16.html").HTML, "<p>åäö")
 	assert.Equal(t, []string{"PNG"}, dataFiles(t, e.wholeOK(t, p.ID, "?path=/own.html").HTML)["image/png"])
@@ -200,11 +196,11 @@ func TestPageInOnePieceStaysInItsFolder(t *testing.T) {
 	site := writeSite(t, a.cwd, "site", map[string]string{
 		"index.html": `<link rel=stylesheet href="../secret.css"><link rel=stylesheet href="/../secret.css"><link rel=stylesheet href="%2e%2e/secret.css">
 			<link rel=stylesheet href="file:///etc/hosts"><link rel=stylesheet href="` + otherPath + `o.css"><img src=".hidden.png"><img src="link.png">
-			<link rel=stylesheet href="round-a.css"><img src="big.png"><script type=module src="m.js"></script><iframe src="sub.html"></iframe>
+			<link rel=stylesheet href="round-a.css"><img src="big.png"><script type=module src="m.js"></script><script src="n.js"></script><iframe src="sub.html"></iframe>
 			<img src="https://evil.example/x.png" srcset="p.png 1x, none.png 2x">`,
 		"round-a.css": `@import url(round-b.css); .a{}`, "round-b.css": `@import 'round-a.css'; .b{} </style><script>x</script>`,
 		".hidden.png": "HIDDEN", "p.png": "PNG", "sub.html": "SUB",
-		"m.js": `import { x } from './n.js'; import('/deep/o.js')`, "n.js": "",
+		"100% #1?.html": "ODDNAME", "m.js": `import { x } from './n.js'; import('/deep/o.js')`, "n.js": "NAMED",
 		"big.png": strings.Repeat("x", 8<<20+1),
 	})
 	require.NoError(t, os.Symlink(filepath.Join(a.cwd, "secret.css"), filepath.Join(site, "link.png")))
@@ -227,6 +223,8 @@ func TestPageInOnePieceStaysInItsFolder(t *testing.T) {
 	for _, s := range []string{"SECRET", "OTHERCSS", "HIDDEN", "SUB"} {
 		assert.NotContains(t, all, s)
 	}
+	assert.Contains(t, all, "NAMED", "a file that a module imports still comes when the page names it")
+	assert.Contains(t, e.wholeOK(t, p.ID, "?path="+url.QueryEscape("/100% #1?.html")).HTML, "ODDNAME")
 	assert.Contains(t, all, ".a{}")
 	assert.Contains(t, all, ".b{}")
 	assert.NotContains(t, out.HTML, "<script>x</script>")
@@ -242,7 +240,7 @@ func TestPageInOnePieceStaysInItsFolder(t *testing.T) {
 	for _, q := range []string{"?path=/../secret.css", "?path=/.hidden.png", "?path=/none.html"} {
 		assert.Equal(t, http.StatusNotFound, e.whole(t, p.ID, q).Code, q)
 	}
-	for _, q := range []string{"?path=https://evil.example/", "?path=//evil.example/x", "?path=index.html"} {
+	for _, q := range []string{"?path=https://evil.example/", "?path=//evil.example/x", "?path=index.html", "?path=/" + strings.Repeat("a", 3000)} {
 		assert.Equal(t, http.StatusBadRequest, e.whole(t, p.ID, q).Code, q)
 	}
 	assert.Equal(t, http.StatusUnsupportedMediaType, e.whole(t, p.ID, "?path=/p.png").Code)
@@ -301,4 +299,51 @@ func TestPageInOnePieceIsForTheOperatorAlone(t *testing.T) {
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
 	assert.Equal(t, http.StatusConflict, e.whole(t, dev.ID, "").Code)
 	assert.Equal(t, http.StatusNotFound, e.whole(t, "pg_0000000000000000", "").Code)
+}
+
+// A page cannot make the daemon work without end, whatever it names: a very
+// long base with many addresses, or one large script named again and again.
+func TestPageInOnePieceCostsLittle(t *testing.T) {
+	e := newPageEnv(t)
+	a := e.agent(t, "wholecost", true)
+	site := writeSite(t, a.cwd, "site", map[string]string{
+		"index.html": `<base href="/` + strings.Repeat("a", 1<<20) + `/">` + strings.Repeat("<img src=a>", 200_000),
+		"many.html":  strings.Repeat(`<img src="n?x">`, 200_000),
+		"big.html":   strings.Repeat(`<script src="a.js"></script><link rel=stylesheet href="a.css">`, 400),
+		"a.js":       strings.Repeat("import x ", 7<<20/9), "a.css": strings.Repeat("a{b:url(x)}", 7<<20/11),
+	})
+	p, rec := e.show(t, a, site, "site", "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	for _, f := range []string{"index.html", "many.html", "big.html"} {
+		reads := agentd.CountStaticReadsForTest(t, p.ID)
+		e.wholeOK(t, p.ID, "?path=/"+f)
+		assert.LessOrEqual(t, reads(), int64(60<<20), "%s: bytes read", f)
+	}
+}
+
+// The question whether the page's address reaches the daemon is the daemon's
+// to answer: a dev server that redirects its start is not taken for a login.
+func TestPageAddressQuestionIsAnsweredByTheDaemon(t *testing.T) {
+	e := newPageEnv(t)
+	a := e.agent(t, "wholeask", true)
+	asked := 0
+	dev := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead {
+			asked++
+		}
+		http.Redirect(w, r, "/app", http.StatusFound)
+	}))
+	t.Cleanup(dev.Close)
+	u, err := url.Parse(dev.URL)
+	require.NoError(t, err)
+	p, rec := e.show(t, a, ":"+u.Port(), "app", "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	asked = 0
+	const mark = "X-Tclaude-Page"
+	res := remoteGet(t, e.srv, http.MethodHead, remoteHost, e.remoteURL(t, p.ID), map[string]string{"Sec-Fetch-Dest": "empty", mark: "1"}, nil)
+	assert.Equal(t, http.StatusNoContent, res.StatusCode)
+	assert.Equal(t, "1", res.Header.Get(mark))
+	assert.Zero(t, asked, "the page's source is not asked")
+	res = remoteGet(t, e.srv, http.MethodGet, remoteHost, e.remoteURL(t, p.ID), iframe, nil)
+	assert.Empty(t, res.Header.Get(mark), "a page's own answers are as before")
 }

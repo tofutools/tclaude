@@ -2,12 +2,15 @@ package agentd
 
 import (
 	"context"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"strconv"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -156,6 +159,45 @@ func OpenStaticPageForTest(owner, name, title, dir string) (string, error) {
 	livePages.byID[id].stage.static.Store(true)
 	return id, nil
 }
+
+// CountStaticReadsForTest counts the bytes read from a page's source from now on.
+func CountStaticReadsForTest(t *testing.T, id string) func() int64 {
+	t.Helper()
+	livePages.mu.Lock()
+	stage := livePages.byID[id].stage
+	livePages.mu.Unlock()
+	stage.mu.Lock()
+	defer stage.mu.Unlock()
+	c := &countingTransport{up: stage.upstream}
+	stage.upstream = c
+	return func() int64 {
+		stage.mu.Lock()
+		defer stage.mu.Unlock()
+		stage.upstream = c.up
+		return c.n.Load()
+	}
+}
+
+type countingTransport struct {
+	up http.RoundTripper
+	n  atomic.Int64
+}
+
+func (c *countingTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := c.up.RoundTrip(r)
+	if err == nil {
+		body := res.Body
+		res.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.TeeReader(body, countingWriter{&c.n}), body}
+	}
+	return res, err
+}
+
+type countingWriter struct{ n *atomic.Int64 }
+
+func (w countingWriter) Write(p []byte) (int, error) { w.n.Add(int64(len(p))); return len(p), nil }
 
 // PageSnapshotJobForTest is what a page snapshot asked its renderer for.
 type PageSnapshotJobForTest struct {

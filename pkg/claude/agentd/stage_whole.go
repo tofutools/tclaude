@@ -11,6 +11,7 @@ import (
 	"path"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"golang.org/x/net/html"
@@ -50,11 +51,22 @@ const (
 	wholeMaxFiles = 400
 	wholeMaxDepth = 8 // stylesheets that import each other
 	wholeMaxLeft  = 50
+	// What the work may cost, whatever the page names: bytes read, addresses
+	// looked at, the length of one, the part of a script searched for imports,
+	// and the time for it all.
+	wholeMaxRead    = 48 << 20
+	wholeMaxRefs    = 4000
+	wholeMaxRef     = 2048
+	wholeMaxImports = 1 << 20
+	wholeTimeout    = 20 * time.Second
 )
 
-// stagePageMark is on every answer of a page's remote path, so that the
-// dashboard can tell it from the answer of something in front of it.
+// stagePageMark is on the dashboard's question to a page's remote path and on
+// the daemon's answer, which tells it from the answer of something in front.
 const stagePageMark = "X-Tclaude-Page"
+
+// wholeHost stands for the page in its own addresses (RFC 2606: never a host).
+const wholeHost = "page.invalid"
 
 // wholeSlots bounds how many pages are put together at once.
 var wholeSlots = make(chan struct{}, 4)
@@ -105,23 +117,31 @@ func handleDashboardPageWhole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if q := r.URL.Query().Get("path"); q != "" {
-		start = q
+		start = q // a plain path, already decoded
+	} else if u, err := url.Parse(start); err == nil {
+		start = u.Path // the page's own, as an address: it may hold a query
 	}
-	u, err := url.Parse(start)
-	if err != nil || u.Scheme != "" || u.Host != "" || !strings.HasPrefix(u.Path, "/") || strings.ContainsRune(u.Path, 0) {
+	if !strings.HasPrefix(start, "/") || strings.HasPrefix(start, "//") || strings.HasPrefix(start, `/\`) || len(start) > wholeMaxRef || strings.ContainsRune(start, 0) {
 		writeError(w, http.StatusBadRequest, "bad_path", "not a path of this page")
 		return
 	}
+	ctx, cancel := context.WithTimeout(r.Context(), wholeTimeout)
+	defer cancel()
 	select {
 	case wholeSlots <- struct{}{}:
 		defer func() { <-wholeSlots }()
-	case <-r.Context().Done():
+	case <-ctx.Done():
+		writeError(w, http.StatusServiceUnavailable, "busy", "too many pages are being put together; reload the page")
 		return
 	}
-	out, err := buildWholePage(r.Context(), up, u.Path)
+	out, err := buildWholePage(ctx, up, start)
 	var we *wholeError
 	if errors.As(err, &we) {
 		writeError(w, we.status, we.code, we.msg)
+		return
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		writeError(w, http.StatusGatewayTimeout, "too_slow", "this page takes too long to put together in one piece")
 		return
 	}
 	if err != nil {
@@ -137,12 +157,16 @@ type wholeBuilder struct {
 	up    http.RoundTripper
 	files int
 	total int
+	refs  int
+	got   int               // bytes read
+	done  map[string]string // files already in it, by path (no stylesheets)
+	out   map[string]bool   // files that stay out
 	left  []wholeLeft
 	named map[string]bool
 }
 
 func buildWholePage(ctx context.Context, up http.RoundTripper, start string) (*wholePage, error) {
-	b := &wholeBuilder{ctx: ctx, up: up, left: []wholeLeft{}, named: map[string]bool{}}
+	b := &wholeBuilder{ctx: ctx, up: up, left: []wholeLeft{}, named: map[string]bool{}, done: map[string]string{}, out: map[string]bool{}}
 	// It is the operator's frame loading a document (see serveStagePage).
 	doc, ctype, at, err := b.read(context.WithValue(ctx, stageFrameLoadKey{}, true), start, wholeMaxDocument)
 	switch {
@@ -163,7 +187,11 @@ func buildWholePage(ctx context.Context, up http.RoundTripper, start string) (*w
 	// Ours first. A second doctype, <html> or <head> in the page is taken by
 	// the parser as it takes any late one: the attributes of <html> and
 	// <body> still count, and the page's head goes on in this one.
-	out.WriteString(`<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(wholePageCSP) + `">`)
+	// The <base> is ahead of the policy that forbids one: an address without a
+	// host is then one of the page's, at a host that does not exist, and not
+	// one of the dashboard's.
+	out.WriteString(`<!doctype html><meta charset="utf-8"><base href="` + html.EscapeString((&url.URL{Scheme: "https", Host: wholeHost, Path: at}).String()) +
+		`"><meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(wholePageCSP) + `">`)
 	out.Write(stageProbeTag)
 	out.Write(body)
 	return &wholePage{HTML: out.String(), Path: at, Left: b.left}, nil
@@ -243,12 +271,18 @@ func (b *wholeBuilder) leave(p, why string) {
 	b.left = append(b.left, wholeLeft{Path: p, Why: why})
 }
 
+// refuse leaves a file out for good: naming it again costs nothing.
+func (b *wholeBuilder) refuse(p, why string) {
+	b.out[p] = true
+	b.leave(p, why)
+}
+
 // resolveIn resolves an address in the page against the path it stands in. ok
 // is false for one that is not a file of the page: another host's, a data:
 // address, a bare #fragment.
 func resolveIn(ref, base string) (p, fragment string, ok bool) {
 	ref = strings.TrimSpace(ref)
-	if ref == "" || ref[0] == '#' {
+	if ref == "" || ref[0] == '#' || len(ref) > wholeMaxRef || len(base) > wholeMaxRef {
 		return "", "", false
 	}
 	u, err := url.Parse(ref)
@@ -268,22 +302,41 @@ func resolveIn(ref, base string) (p, fragment string, ok bool) {
 // inline answers the data: address of a file the page names, or "" when it
 // stays out. stack holds the stylesheets being read, outermost first.
 func (b *wholeBuilder) inline(ref, base string, stack []string) string {
-	p, fragment, ok := resolveIn(ref, base)
-	if !ok || b.ctx.Err() != nil {
+	if b.refs++; b.refs > wholeMaxRefs || b.ctx.Err() != nil {
 		return ""
 	}
-	if b.files >= wholeMaxFiles || b.total >= wholeMaxTotal {
-		b.leave(p, "limit")
+	p, fragment, ok := resolveIn(ref, base)
+	if !ok || b.out[p] {
+		return ""
+	}
+	// What still fits, as bytes before base64.
+	room := min((wholeMaxTotal-b.total)/4*3, wholeMaxRead-b.got)
+	if b.files >= wholeMaxFiles || room <= 0 {
+		b.refuse(p, "limit")
 		return ""
 	}
 	b.files++
-	body, ctype, _, err := b.read(b.ctx, p, wholeMaxFile)
+	if d, ok := b.done[p]; ok {
+		if b.total+len(d) > wholeMaxTotal {
+			b.refuse(p, "limit")
+			return ""
+		}
+		b.total += len(d)
+		return d + fragment
+	}
+	body, ctype, _, err := b.read(b.ctx, p, int64(min(room, wholeMaxFile)))
+	b.got += len(body)
 	if errors.Is(err, errWholeTooBig) {
-		b.leave(p, "too_big")
+		why := "too_big"
+		if room < wholeMaxFile {
+			why = "limit"
+		}
+		b.got += min(room, wholeMaxFile)
+		b.refuse(p, why)
 		return ""
 	}
 	if err != nil {
-		b.leave(p, "missing")
+		b.refuse(p, "missing")
 		return ""
 	}
 	kind, _, _ := strings.Cut(ctype, ";")
@@ -295,7 +348,7 @@ func (b *wholeBuilder) inline(ref, base string, stack []string) string {
 			}
 		}
 		if len(stack) >= wholeMaxDepth {
-			b.leave(p, "limit")
+			b.refuse(p, "limit")
 			return ""
 		}
 		body = []byte(b.css(wholeText(body), p, append(append([]string{}, stack...), p)))
@@ -309,11 +362,15 @@ func (b *wholeBuilder) inline(ref, base string, stack []string) string {
 	}
 	size := base64.StdEncoding.EncodedLen(len(body))
 	if b.total+size > wholeMaxTotal {
-		b.leave(p, "limit")
+		b.refuse(p, "limit")
 		return ""
 	}
 	b.total += size
-	return "data:" + ctype + ";base64," + base64.StdEncoding.EncodeToString(body) + fragment
+	d := "data:" + ctype + ";base64," + base64.StdEncoding.EncodeToString(body)
+	if kind != "text/css" { // what a stylesheet holds depends on what imports it
+		b.done[p] = d
+	}
+	return d + fragment
 }
 
 // wholeImport finds a module's imports of other files, which a script in a
@@ -321,7 +378,7 @@ func (b *wholeBuilder) inline(ref, base string, stack []string) string {
 var wholeImport = regexp.MustCompile(`(?:\bfrom|\bimport)\s*\(?\s*["'](\.{0,2}/[^"'\n]{1,300})["']`)
 
 func (b *wholeBuilder) imports(js, base string) {
-	for _, m := range wholeImport.FindAllStringSubmatch(js, 20) {
+	for _, m := range wholeImport.FindAllStringSubmatch(js[:min(len(js), wholeMaxImports)], 20) {
 		if p, _, ok := resolveIn(m[1], base); ok {
 			b.leave(p, "module")
 		}
@@ -336,6 +393,9 @@ func (b *wholeBuilder) document(doc []byte, at string) []byte {
 	baseSeen, inStyle, inScript := false, false, false
 	z := html.NewTokenizer(bytes.NewReader(doc))
 	for {
+		if b.ctx.Err() != nil {
+			return nil // the caller sees it
+		}
 		tt := z.Next()
 		if tt == html.ErrorToken {
 			out.Write(z.Raw()) // what an unfinished tag left behind

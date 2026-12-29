@@ -412,9 +412,6 @@ func serveStagePage(w http.ResponseWriter, r *http.Request, page *stagePage, sit
 			slog.Debug("stage: upstream error", "page", page.name, "path", r.URL.Path, "err", err)
 			eh := ew.Header()
 			clear(eh)
-			if site.prefix != "" {
-				eh.Set(stagePageMark, "1")
-			}
 			eh.Set("X-Content-Type-Options", "nosniff")
 			eh.Set("Referrer-Policy", "no-referrer")
 			eh.Set("Content-Security-Policy", stageRefusalCSP)
@@ -443,9 +440,6 @@ func stagePageHeaders(page *stagePage, site stageSite, nullOrigin bool) http.Hea
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", stageSiteCSP(site, page.otherHostsAllowed()))
-	if site.prefix != "" {
-		h.Set(stagePageMark, "1")
-	}
 	if nullOrigin {
 		h.Set("Access-Control-Allow-Origin", "null")
 		h.Set("Access-Control-Expose-Headers", "*")

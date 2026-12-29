@@ -70,12 +70,20 @@ func remoteStageRoute(dashboard http.Handler) http.Handler {
 // listener); on the dashboard listener the remote token is the only key.
 func serveRemoteStage(w http.ResponseWriter, r *http.Request, token, rest string, certified bool) {
 	h := w.Header()
-	h.Set(stagePageMark, "1")
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Content-Security-Policy", stageRefusalCSP)
 	if certified && (r.TLS == nil || len(r.TLS.PeerCertificates) == 0) {
 		stageNotFound(w)
+		return
+	}
+	// The dashboard asks whether the page's address reaches the daemon at all
+	// (stage_whole.go). The answer is the daemon's own: the page's source is
+	// not asked, so a redirect or an error of its own is no part of it.
+	if r.Method == http.MethodHead && r.Header.Get(stagePageMark) != "" {
+		h.Set(stagePageMark, "1")
+		h.Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 	// A path that leaves itself (dot segments) is not served: the prefix

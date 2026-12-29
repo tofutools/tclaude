@@ -49,6 +49,7 @@ test('where the daemon answers, the frame loads its address as ever, and is aske
   assert.equal(frame.getAttribute('src'), `/p/${T}/`);
   assert.equal(frame.hasAttribute('srcdoc'), false);
   assert.deepEqual(calls.map((c) => [c.url, c.method, c.credentials, c.redirect]), [[`/p/${T}/`, 'HEAD', 'omit', 'manual']]);
+  assert.equal(new Headers(calls[0].headers).get('X-Tclaude-Page'), '1', 'the daemon answers this one itself');
 });
 
 test('nothing answering at all is not a login: the frame loads its address', async (t) => {
@@ -72,7 +73,7 @@ test('behind a login a page of files comes in one piece, into the same sandbox, 
 
 test('its links go to another file of the page only, told by the window they come from', async (t) => {
   const { harness, root, calls, sockets, until, say } = await setup(t, (url) => (url.startsWith('/p/') ? login
-    : json(200, { html: `<p>${url}`, path: url.includes('two') ? '/docs/two.html' : '/docs/', left: [] })));
+    : json(200, { html: `<p>${url}`, path: url.includes('two') ? '/guide/two.html' : '/guide/', left: [] })));
   const frame = await until('the frame', () => root.querySelector('iframe'));
   const posted = [];
   const own = { postMessage: (m) => posted.push(m) };
@@ -82,7 +83,7 @@ test('its links go to another file of the page only, told by the window they com
   await say(own, { kind: 'hello', nonce });
   await say(own, { kind: 'scroll', nonce, x: 0, y: 0, vw: 800, vh: 600, docW: 800, docH: 600, path: 'srcdoc' });
   const report = await until('the view report', () => sockets[0].sent.find((m) => m.type === 'view') || (sockets[0].onopen?.(), null));
-  assert.equal(report.path, '/docs/', 'the page is where it was fetched, whatever the frame says');
+  assert.equal(report.path, '/guide/', 'the page is where it was fetched, whatever the frame says');
   const whole = () => calls.filter((c) => c.url.includes('/whole')).map((c) => c.url);
   // Another window with the same words, and another host, go nowhere.
   await say({ postMessage() {} }, { kind: 'go', nonce, href: 'two.html' });
@@ -90,11 +91,37 @@ test('its links go to another file of the page only, told by the window they com
   await say(own, { kind: 'go', nonce, href: '//evil.example/x' });
   await harness.act(() => new Promise((r) => { setTimeout(r, 20); }));
   assert.equal(whole().length, 1);
-  await say(own, { kind: 'blocked', nonce, url: 'https://dash.test/data.json' });
-  assert.match(root.querySelector('.page-left-note').textContent, /\/data\.json \(a script asked for it later\)/);
-  await say(own, { kind: 'go', nonce, href: '../docs/two.html?x=1#y' });
-  await until('the other file', () => whole().length === 2);
-  assert.equal(whole()[1], `/api/pages/${ID}/whole?path=${encodeURIComponent('/docs/two.html')}`);
+  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/guide/data.json' });
+  await say(own, { kind: 'blocked', nonce, url: 'https://cdn.example/x.js' });
+  assert.match(root.querySelector('.page-left-note').textContent, /\/guide\/data\.json \(asked for by its address\), cdn\.example\/x\.js/);
+  await say(own, { kind: 'go', nonce, href: '../guide/two.html?x=1#y' });
+  await until('the other file', () => /two/.test(root.querySelector('iframe').srcdoc ?? root.querySelector('iframe').getAttribute('srcdoc')));
+  assert.equal(whole()[1], `/api/pages/${ID}/whole?path=${encodeURIComponent('/guide/two.html')}`);
+  // The new load is told where to scroll.
+  const next = root.querySelector('iframe');
+  Object.defineProperty(next, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  assert.equal(posted.at(-1).hash, '#y');
+});
+
+test('a link that fails leaves the page as it is and says why, and Reload starts from the start', async (t) => {
+  const { harness, root, calls, sockets, until, say } = await setup(t, (url) => {
+    if (url.startsWith('/p/')) return login;
+    return url.includes('gone') ? json(404, { error: 'this page has no such file', code: 'no_file' }) : json(200, { html: '<p>start', path: '/', left: [] });
+  });
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  await say(own, { kind: 'go', nonce, href: 'gone.html' });
+  await until('the sentence', () => /\/gone\.html: this page has no such file/.test(root.querySelector('.page-left-note')?.textContent || ''));
+  assert.equal(root.querySelector('iframe'), frame, 'the same document, not loaded again');
+  await harness.act(() => sockets[0].onmessage({ data: JSON.stringify({ type: 'reload' }) }));
+  await until('a fresh load', () => root.querySelector('iframe') !== frame && !root.querySelector('.page-left-note'));
+  assert.equal(calls.at(-1).url, `/api/pages/${ID}/whole`);
 });
 
 test('a dev server page behind a login says why it cannot show and what helps', async (t) => {
