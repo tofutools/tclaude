@@ -239,12 +239,17 @@ func TestTmuxRouteMatchesExec(t *testing.T) {
 		if err := TmuxRun("set-option", "-t", "=r:", "@probe", v); err != nil {
 			t.Fatalf("set %q: %v", v, err)
 		}
-		out, err := command("show-options", "-v", "-t", "=r:", "@probe").Output()
+		// Compared inside tmux with the value set over exec: tmux 3.4 prints
+		// a $ with a backslash that the value does not hold.
+		if out, err := command("set-option", "-t", "=r:", "@want", v).CombinedOutput(); err != nil {
+			t.Fatalf("set %q over exec: %v %s", v, err, out)
+		}
+		out, err := command("display-message", "-p", "-t", "=r:", "#{==:#{@probe},#{@want}} #{n:@probe}").Output()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if string(out) != v+"\n" {
-			t.Errorf("round trip %q: got %q", v, out)
+		if want := fmt.Sprintf("1 %d\n", len(v)); string(out) != want {
+			t.Errorf("round trip %q: got %q, want %q", v, out, want)
 		}
 	}
 

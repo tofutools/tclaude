@@ -78,7 +78,7 @@ type backgroundTmuxSession struct {
 	cwd string
 }
 
-const backgroundTmuxFormat = "#{session_name}\t#{session_attached}\t#{session_activity}\t#{session_created}\t#{pane_current_path}"
+const backgroundTmuxFormat = "#{session_name}\t#{session_attached}\t#{session_activity}\t#{session_created}\t#{pane_current_path}\t#{n:pane_current_path}"
 
 // handleDashboardBackgroundTerminals lists the unattached tclaude tmux sessions.
 //
@@ -165,6 +165,9 @@ func listBackgroundTmuxSessions() ([]backgroundTmuxSession, error) {
 		}
 		if len(fields) > 4 {
 			s.cwd = fields[4]
+		}
+		if len(fields) > 5 {
+			s.cwd = clcommon.TmuxText(s.cwd, fields[5])
 		}
 		sessions = append(sessions, s)
 	}
