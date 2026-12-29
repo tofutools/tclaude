@@ -135,5 +135,4 @@ covers the spawn options.
   You will use these two all the time.
 - The status dot stops and wakes an agent.
 
-**Next:** [Set up your team](team-setup.md), or try the optional
-[Ask the Steward](steward.md) first.
+**Next:** [Ask the Steward](steward.md), your guide to the rest.

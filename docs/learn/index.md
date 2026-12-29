@@ -21,7 +21,7 @@ You need:
 - on Linux, `bubblewrap`, which agents' default sandbox uses;
 - at least one harness CLI, installed and logged in. The tutorials use
   [Claude Code](https://claude.ai/code), the default. Codex CLI, OpenCode,
-  Copilot CLI, Gemini CLI and pi work too: pick one under **Harness** when you
+  Copilot CLI, Gemini CLI, pi and Mistral Vibe work too: pick one under **Harness** when you
   start an agent.
 
 You do not need to read anything else first. Each tutorial explains the terms
@@ -34,20 +34,23 @@ want it.
 |---|---|---|---|
 | 1 | [Get started](get-started.md) | Install tclaude, start its daemon, and open the dashboard | 10 min |
 | 2 | [Your first agent](first-agent.md) | Create a group, start an agent, watch it, open its terminal and message it | 15 min |
-| Optional | [Ask the Steward](steward.md) | Get a brief of what needs you, and let the helper agent set things up | 10 min |
-| 3 | [Set up your team](team-setup.md) | Give a group a startup context, save a spawn profile, and start agents from it | 10 min |
-| 4 | [Run a team through a lead](team-lead.md) | Make an agent the lead, let it run workers, follow their mail and pull requests, and answer its notifications | 25 min |
-| 5 | [Keep agents going](keep-agents-going.md) | Watch an agent's context, schedule check-ins, stop and wake it, clone, reincarnate or morph it, and bring back earlier work | 25 min |
-| 6 | [Work in parallel with worktrees](parallel-worktrees.md) | Start agents on their own branches and checkouts, and clean up after merging | 15 min |
-| 7 | [Link two machines](../federation-setup.md) | Connect two tclaude instances through a hub so agents on each can mail each other. Start with a group and an agent on each machine, as in step 4 | 45 min |
+| 3 | [Ask the Steward](steward.md) | Meet your guide: ask it how things work and what needs you, and let it set things up | 10 min |
+| 4 | [Set up your team](team-setup.md) | Give a group a startup context, save a spawn profile, and start agents from it | 10 min |
+| 5 | [Run a team through a lead](team-lead.md) | Make an agent the lead, let it run workers, follow their mail and pull requests, and answer its notifications | 25 min |
+| 6 | [Keep agents going](keep-agents-going.md) | Watch an agent's context, schedule check-ins, stop and wake it, clone, reincarnate or morph it, and bring back earlier work | 25 min |
+| 7 | [Work in parallel with worktrees](parallel-worktrees.md) | Start agents on their own branches and checkouts, and clean up after merging | 15 min |
+| 8 | [Link two machines](../federation-setup.md) | Connect two tclaude instances through a hub so agents on each can mail each other. Start with a group and an agent on each machine, as in step 5 | 45 min |
 
 The last step is optional and more advanced: it needs a second machine,
 and it uses [permissions](../permissions-and-audit.md) the earlier steps did
 not cover.
 
+How teams change over time, with one example all the way, is in
+[Your organization changes](../changing-organization.md).
+
 ## The command line
 
-Everything the dashboard does has a CLI equivalent: `tclaude` alone starts
+Nearly everything the dashboard does has a CLI equivalent: `tclaude` alone starts
 your harness in a tmux session from the shell, and `tclaude agent …` drives
 agents. It suits scripting and terminal-only machines. The tutorials show it
 in short **From the terminal** notes; [Sessions](../sessions.md),

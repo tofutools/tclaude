@@ -1,8 +1,8 @@
 # Ask the Steward
 
-In this tutorial you turn on the Steward, a helper agent that knows tclaude and
-can see your fleet. You ask it what needs you, and let it help with setup. It is
-optional.
+tclaude can do a lot, and you don't have to learn it all first. It brings its own
+guide: the Steward, an agent that knows tclaude and can see your agents and teams. In
+this tutorial you start it, ask it what needs you, and let it set something up.
 
 **You need:** [Your first agent](first-agent.md) completed.
 
@@ -81,7 +81,7 @@ to two options to answer with one click, and **Open ⤢** for all of them.
 - Stewards are on by default; **Config › Steward › Stewards** turns them off.
 - **✦ Steward** summons it; **Ctrl .** opens and hides the window.
 - "Brief me" tells you what needs you.
-- The Steward asks before it acts, and you approve in the dashboard.
+- For what it has no permission for, the Steward asks, and you approve in the dashboard.
 
 !!! info "Go deeper"
     [Companion and Steward](../companion.md) covers the window, decisions, voice,

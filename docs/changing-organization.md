@@ -1,0 +1,226 @@
+# Your organization changes
+
+You don't plan your teams before you begin. You start with one agent, and change
+the organization when the work asks for it: more people, a team of its own for
+something that has grown, a few extra hands for a week, and fewer again when it's
+done.
+
+There are two ways to make each change:
+
+- **Say it.** Describe what you want to an agent, and it sets it up, as far as you've
+  allowed it to. The [Steward](learn/steward.md) is made for this: it looks at what you
+  have, shows you a plan, and asks for the rights it lacks.
+- **Do it by hand,** in the [dashboard](dashboard-groups.md) or with a command.
+
+This page follows one example, a small webshop, from one agent to several teams
+and back. It isn't a recipe: your teams will look different, and you can begin with
+any of the steps.
+
+## One agent
+
+![The group webshop with one agent in it, ada, who is working](assets/org-one.png)
+
+You have a webshop and one agent, `ada`. You open her terminal, tell her what you
+want, and read what she does.
+
+> **You, to the Steward:** Make a group for my webshop in ~/git/webshop, and start an
+> agent there called ada.
+
+By hand:
+
+```bash
+tclaude agent groups create webshop
+tclaude agent groups set-default-dir webshop ~/git/webshop
+tclaude agent spawn webshop --name ada --cwd ~/git/webshop
+```
+
+Never started an agent before? [Your first agent](learn/first-agent.md) goes through it
+click by click.
+
+## A team
+
+![The group webshop with three agents: ada, the lead and owner, ben, a developer with a pull request, and cleo, a reviewer that runs on Codex](assets/org-team.png)
+
+There's more to do than `ada` gets done.
+
+> **You, to the Steward:** ada needs help in the webshop. One more developer, ben, and
+> cleo, who only reviews and runs on Codex. ada leads the team.
+
+A lead is an agent that owns the group. From now on `ada` can start and retire agents
+in `webshop` herself, and in no other group. So the next time, you can tell her:
+
+> **You, to ada:** The checkout has too many steps. Get it done, and take on somebody
+> if you need to.
+
+By hand, with the spawn button in the group and **make owner** in `ada`'s **⚙** menu, or:
+
+```bash
+tclaude agent spawn webshop --name ben --role developer --cwd ~/git/webshop
+tclaude agent spawn webshop --name cleo --role reviewer --harness codex --cwd ~/git/webshop
+tclaude agent groups grant-owner webshop ada
+```
+
+You can still open any agent's terminal and work with it directly.
+
+## A team of its own
+
+![webshop with its subgroups search and summer-sale, and mobile-app beside it, each with its agents and their work](assets/org-grown.png)
+
+*Some weeks later. This section and the next two tell how it came to this.*
+
+Search has become a subject of its own. `eli`, who joined later, does nothing else,
+and `ada` knows the most about it.
+
+> **You, to the Steward:** Search needs a team of its own, under the webshop. Clone ada
+> to lead it, call the clone dora, and move eli there. The two teams should still be able
+> to write to each other.
+
+By hand:
+
+1. **Make the team:** a subgroup `search` in `webshop`.
+2. **Clone `ada`.** The clone begins with a copy of her conversation, so with what
+   she has learned so far. It's called `ada-c-1`; you rename it `dora`.
+3. **Move `dora` and `eli`** by dragging their rows to `search`.
+4. **Make `dora` the owner,** and link the two teams.
+
+```bash
+tclaude agent groups create search
+tclaude agent groups nest search --under webshop
+tclaude agent clone --target ada
+tclaude agent rename --target ada-c-1 dora
+tclaude agent groups move webshop dora search
+tclaude agent groups move webshop eli search
+tclaude agent groups grant-owner search dora
+tclaude agent groups link add webshop search
+```
+
+There's no single button that splits a team: whoever does it, you or the Steward, makes
+the new group and moves the agents one by one. And a subgroup takes over nothing from
+the group around it, neither its context, its rights nor its members. It keeps the
+picture in order. What `search` should know stands in its own settings.
+
+An agent that moves keeps its conversation, its role and the rights that are its
+own. The rights that come from a group change with the group. The new group's sandbox
+and environment apply from the agent's next start. More in
+[Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups).
+
+## Extra hands for a while
+
+The summer sale is in two weeks. It needs a load test and new banners, and after that
+nobody needs a sale team. That's a **task force**: a team with one mission, made
+from a template.
+
+> **You, to the Steward:** I need a small team for the summer sale: one who tests the
+> load, and one developer for prices and banners. Two weeks, then they go.
+
+By hand, with a template that you made or changed to fit, here `sale-team`:
+
+```bash
+tclaude agent task-force deploy sale-team --group summer-sale \
+  --cwd ~/git/webshop --mission "Get the shop ready for the summer sale"
+tclaude agent groups nest summer-sale --under webshop
+```
+
+tclaude brings three templates to begin with: `tclaude agent templates starters ls`.
+If a team already exists and only needs more people for a time, `tclaude agent templates
+reinforce` puts a template's agents into it.
+
+## A second project
+
+You begin on an app, and the way the webshop's team works suits you.
+
+> **You, to the Steward:** Start a team for the app in ~/git/mobile-app, set up like the
+> webshop's. cleo can review for both.
+
+By hand, you keep the team as a template and make the new one from it: **⧉ save as
+template…** in the group's **⚙** menu, then **+ new group** and **Start from: Template**.
+Or:
+
+```bash
+tclaude agent templates from-group webshop shop-team
+tclaude agent templates instantiate shop-team --group mobile-app --cwd ~/git/mobile-app
+tclaude agent groups add mobile-app cleo --role reviewer
+```
+
+The template holds the team's shape: its roles, owners, rights and context. It makes an
+agent for each one in the webshop, and you retire those that the app doesn't need. The
+new ones, such as `mobile-app-ada`, know nothing of what the first have learned. If you
+want the knowledge too, clone the whole group instead: **⧉ clone…** in the same menu.
+
+## Smaller again
+
+![webshop with ada and cleo, its subgroup search with dora, and mobile-app, whose own two agents are switched off](assets/org-small.png)
+
+The sale is over, the checkout is done, search is fast, and the app has to wait until
+autumn.
+
+> **You, to the Steward:** The sale is over, so the sale team can go. ben and eli are done
+> too. The app waits until autumn: switch its two agents off, but keep the team.
+
+By hand:
+
+```bash
+tclaude agent task-force stand-down summer-sale
+tclaude agent groups rm summer-sale
+tclaude agent retire ben
+tclaude agent retire eli
+tclaude agent stop mobile-app-ada
+tclaude agent stop mobile-app-ben
+```
+
+- **Stand down** retires all of the task force. In the dashboard: **⏻ stand down** on its
+  card.
+- **Retire** ends an agent's work, and its conversation is kept. In the dashboard: the
+  bin on its row. The worktree that was made for it goes too; if something in there
+  isn't committed, tclaude stops and tells you.
+- **Stop** switches an agent off, and it stays in its team. In the dashboard: the dot on
+  its row.
+
+## And back
+
+In autumn the app goes on, and the checkout needs `ben` again, who built it.
+
+> **You, to the Steward:** Wake the app's team. And bring ben back to the webshop.
+
+By hand, the green button on the group's **Agents** line wakes a whole team, and you drag
+`ben` from **Retired** to `webshop`. Or:
+
+```bash
+tclaude agent groups resume mobile-app
+tclaude agent reinstate ben
+tclaude agent groups add webshop ben --role developer
+tclaude agent resume ben
+```
+
+He has his whole conversation from before. His old groups and rights don't come back by
+themselves, so he gets what he needs now.
+
+## How far an agent may go
+
+An agent changes your organization only as far as you let it:
+
+- **The Steward** can always look. For most changes it asks you first: a card with the plan,
+  the rights it needs and for how long, and **Approve** or **Deny**.
+  [What the Steward may do](companion.md#what-the-steward-may-do) is yours to set.
+- **An agent that owns a group** starts and retires agents in that group without asking,
+  within [limits](spawning-and-lifecycle.md#the-seven-spawn-guardrails). For anything
+  beyond, such as a new group, it asks you, or you give it the right once and for all.
+- **Any other agent** has only the rights that you, or its group, gave it.
+
+Or show it instead of saying it: the Steward can draw your teams as a map on a
+[drawing board](drawing-boards.md#mapping-the-fleet). Drag an agent to another team or
+delete its card, and the Steward reads that as a proposal and carries it out once you agree.
+
+No team reorganizes itself unasked: somebody, you or an agent that you allowed to,
+decides on each step.
+
+## Go deeper
+
+| About | Page |
+|---|---|
+| Your guide through all of this | [Ask the Steward](learn/steward.md) |
+| Groups, members, rights and links | [Agents and groups](agents-and-groups.md) |
+| Starting, cloning, changing and retiring agents | [Spawning and lifecycle](spawning-and-lifecycle.md) |
+| Templates and task forces | [Teams at scale](teams-at-scale.md) |
+| Talking with your teams | [Chat](chat.md) |
+| Teams on several machines | [Federation](federation.md) |

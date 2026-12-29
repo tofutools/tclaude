@@ -22,6 +22,16 @@ Work at the level that suits you right now:
 One project may need you to read every change, another only a decision now and
 then. Change level whenever you like: your tools and your teams stay as they are.
 
+**Say what you want, or do it by hand.** Drag agents and teams around yourself, or
+describe the organization you need: "one more developer on the shop, one who only
+reviews, and a small team for the release". Your agents set it up, as far as you allow
+them to. [An example, from one agent to several teams and back](https://tofutools.github.io/tclaude/changing-organization/).
+
+**You don't have to learn it all first.** tclaude can do a lot, and it brings its own
+guide: [the Steward](https://tofutools.github.io/tclaude/learn/steward/), an agent that knows tclaude and sees your setup. Ask it
+"what can I do here?", "what needs me?" or "set up a team for this repo". It
+explains, points at the button, or does it for you once you approve.
+
 Other tools are a place to code in; tclaude is a place to run teams.
 
 ![The chat: you ask in the team's channel why search is slow, and an agent answers in the thread with numbers](docs/assets/chat-channel.png)

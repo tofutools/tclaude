@@ -36,6 +36,7 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Your organization changes: changing-organization.md
   - Learn:
       - Learning path: learn/index.md
       - Get started: learn/get-started.md
