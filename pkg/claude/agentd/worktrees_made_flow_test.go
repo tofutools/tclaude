@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"os"
@@ -206,7 +207,9 @@ func TestRetireAsksAboutUnsavedChanges(t *testing.T) {
 	// Deleting for good asks too.
 	gone, goneDir := spawn("gone", true)
 	del := func(query string) int {
-		return testharness.Serve(mux, testharness.JSONRequest(t, http.MethodDelete, "/api/agents/"+gone+"?delete_worktree=1"+query, nil)).Code
+		rec := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodDelete, "/api/agents/"+gone+"?delete_worktree=1"+query, nil))
+		assert.Equal(t, rec.Code == http.StatusConflict, strings.Contains(rec.Body.String(), `"code":"unsaved_changes"`))
+		return rec.Code
 	}
 	assert.Equal(t, http.StatusConflict, del(""))
 	assert.True(t, live(gone))
@@ -228,13 +231,26 @@ func TestRetireAsksAboutUnsavedChanges(t *testing.T) {
 	}
 
 	// The dashboard lists them, and only what was ticked goes.
-	code, body = post(mux, "/api/cleanup/unsaved", map[string]any{"agents": []string{clean, two, three}, "mode": "retire"})
-	require.Equal(t, http.StatusOK, code, body)
-	assert.Contains(t, body, twoDir)
-	assert.Contains(t, body, threeDir)
-	assert.NotContains(t, body, cleanDir)
+	shown := func(mode string, convs ...string) map[string]string {
+		t.Helper()
+		code, body := post(mux, "/api/cleanup/unsaved", map[string]any{"agents": convs, "mode": mode})
+		require.Equal(t, http.StatusOK, code, body)
+		var is struct {
+			Unsaved []struct{ ID, Path string }
+		}
+		require.NoError(t, json.Unmarshal([]byte(body), &is))
+		ids := map[string]string{}
+		for _, one := range is.Unsaved {
+			ids[one.Path] = one.ID
+		}
+		return ids
+	}
+	ids := shown("retire", clean, two, three)
+	require.Len(t, ids, 2)
+	// Something came after it was shown, so the tick isn't for that.
+	require.NoError(t, os.WriteFile(filepath.Join(threeDir, "later"), nil, 0o600))
 	code, body = post(mux, "/api/groups/alpha/retire", map[string]any{"convs": []string{clean, two, three},
-		"delete_worktree": true, "discard_changes": []string{two}})
+		"delete_worktree": true, "discard_changes": []string{ids[twoDir], ids[threeDir]}})
 	require.Equal(t, http.StatusOK, code, body)
 	assert.False(t, live(clean) || live(two) || live(three))
 	assert.NoDirExists(t, cleanDir)
@@ -247,7 +263,7 @@ func TestRetireAsksAboutUnsavedChanges(t *testing.T) {
 		kept, keptDir := spawn("kept-"+mode, true)
 		ticked, tickedDir := spawn("ticked-"+mode, true)
 		code, body = post(mux, "/api/cleanup/agents", map[string]any{"agents": []string{kept, ticked}, "mode": mode,
-			"include_online": true, "delete_worktrees": true, "discard_changes": []string{ticked}})
+			"include_online": true, "delete_worktrees": true, "discard_changes": []string{shown(mode, kept, ticked)[tickedDir]}})
 		require.Equal(t, http.StatusOK, code, body)
 		assert.DirExists(t, keptDir)
 		assert.NoDirExists(t, tickedDir)

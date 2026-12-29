@@ -573,13 +573,14 @@ func dashboardAgentWorktree(w http.ResponseWriter, r *http.Request, convSelector
 		others = append(others, offered{o.id(), o.Path, o.Branch, o.Why, o.Shared, o.Unsaved, o.Removable()})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"kind":      wt.Kind,
-		"path":      wt.Path,
-		"branch":    wt.Branch,
-		"shared":    wt.Shared,
-		"removable": wt.Removable(),
-		"unsaved":   wt.Unsaved,
-		"others":    others,
+		"kind":       wt.Kind,
+		"path":       wt.Path,
+		"branch":     wt.Branch,
+		"shared":     wt.Shared,
+		"removable":  wt.Removable(),
+		"unsaved":    wt.Unsaved,
+		"unsaved_id": wt.id(), // for expected_unsaved
+		"others":     others,
 	})
 }
 
@@ -643,6 +644,10 @@ func applyOneWorktreeCleanup(wt agentWorktreeView) string {
 			note = strongerSharedNote(note, claimant)
 		}
 		return sharedKeptNote(note)
+	}
+	// Last, as anything may still write there.
+	if kept := keptForUnsaved(wt); kept != "" {
+		return kept
 	}
 	if kept := wt.deleteFolder(); kept != "" {
 		return kept
@@ -719,6 +724,10 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 		}
 	}
 	checked, hadFolder := wt.Branch, wt.RepoRoot == ""
+	// Last, as anything may still write there.
+	if kept := keptForUnsaved(wt); kept != "" {
+		return kept, false
+	}
 	if kept := wt.deleteFolder(); kept != "" {
 		return kept, false
 	}
@@ -901,7 +910,7 @@ func worktreeNotAsSeen(wt agentWorktreeView) string {
 			retireBranchLabel(st.Branch) + " since confirmation (confirmed " +
 			retireBranchLabel(wt.Branch) + ")"
 	}
-	return keptForUnsaved(wt)
+	return ""
 }
 
 func worktreeOfOthers(wt agentWorktreeView) string {
@@ -1039,6 +1048,8 @@ func scheduleOneWorktreeCleanup(convID string, wt agentWorktreeView, shutdownReq
 			note, ok := applyRetireWorktreeCleanup(wt, true)
 			slog.Info("retire: worktree cleanup after exit", "conv", convID, "detail", note, "ok", ok)
 			switch {
+			case !ok && strings.HasPrefix(note, "worktree kept"):
+				postRetireWorktreeNotice(title, "Retire worktree kept", note)
 			case !ok:
 				postRetireWorktreeNotice(title, "Retire worktree cleanup failed", note)
 			case strings.HasPrefix(note, retireBranchKeptPrefix) && strings.Contains(note, " kept: "):

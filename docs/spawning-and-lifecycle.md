@@ -715,8 +715,10 @@ When the worktree that would go has changes that aren't committed, or new files,
 the worktree, how many files it is about and a few of them, and the command exits
 with 6 (the API answers 409 with the code `unsaved_changes`). Call it again with
 `--discard-changes` to delete them too, or with `--no-delete-worktree` to keep the
-worktree. The dashboard's dialogs for many agents list those with unsaved changes;
-without a tick their worktrees stay, and the agents are retired. tclaude looks once
+worktree. The flag is for all that is unsaved when the command is given, so look at
+the answer first. The dashboard's dialogs for many agents list those with unsaved
+changes; without a tick their worktrees stay, and the agents are retired. The tick is
+only for what was listed: if a file came since, that worktree stays. tclaude looks once
 more just before it deletes: changes that weren't there when it was asked keep the
 worktree, and the outcome says so. So do any changes when nobody can be asked, as
 when an agent is retired because its issue was closed. When it can't be told whether

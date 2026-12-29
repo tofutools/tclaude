@@ -261,7 +261,7 @@ func otherAgentWorktrees(convID string, own agentWorktreeView) []agentWorktreeVi
 // id tells what was shown of a worktree from anything else, also when only its
 // branch changed, or something unsaved came since.
 func (v agentWorktreeView) id() string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %s %t", v.Path, v.Branch, v.Identity, v.Unsaved))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%q %q %s %t %t %q", v.Path, v.Branch, v.Identity, v.Unsaved, v.Unknown, v.Changes))
 	return hex.EncodeToString(sum[:12])
 }
 

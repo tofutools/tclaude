@@ -327,7 +327,7 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	require.False(t, changed)
 	require.Nil(t, ask)
 	require.NoError(t, os.WriteFile(filepath.Join(late, "unsaved"), nil, 0o600))
-	assert.Contains(t, worktreeNotAsSeen(is), "has unsaved changes")
+	assert.Contains(t, keptForUnsaved(is), "has unsaved changes")
 	_, changed, _ = is.askedUnsaved("late", url.Values{"expected_unsaved": {"0"}})
 	assert.True(t, changed)
 	_, changed, ask = is.askedUnsaved("late", nil)
@@ -338,18 +338,32 @@ func TestAgentsOwnWorktree(t *testing.T) {
 	// Those that were known may go; one that came later keeps the worktree.
 	is, _, ask = is.askedUnsaved("late", url.Values{"discard_changes": {"1"}})
 	require.Nil(t, ask)
-	assert.Empty(t, worktreeNotAsSeen(is))
+	assert.Empty(t, keptForUnsaved(is))
 	require.NoError(t, os.WriteFile(filepath.Join(late, "later"), nil, 0o600))
-	assert.Contains(t, worktreeNotAsSeen(is), "that weren't there when it was asked: 1 file (later)")
+	assert.Contains(t, keptForUnsaved(is), "that weren't there when it was asked: 1 file (later)")
 
 	// Not to be able to tell counts as changes, also when it's only so at the end.
 	restore := worktreeChangesFn
 	worktreeChangesFn = func(string) ([]string, error) { return nil, errors.New("can't tell") }
-	assert.Contains(t, worktreeNotAsSeen(is), "can't be told")
+	assert.Contains(t, keptForUnsaved(is), "can't be told")
 	_, _, ask = is.askedUnsaved("late", nil)
 	require.NotNil(t, ask)
 	assert.True(t, ask.Worktrees[0].Unknown)
+	assert.Empty(t, keptForUnsaved(func() agentWorktreeView { is := is; is.Discard, is.Unknown = true, true; return is }()), "that was said, and accepted")
 	worktreeChangesFn = restore
+
+	// Consent is for what was shown, not for what came until it was given.
+	saw := is.withUnsaved().id()
+	allowed, changed, _ := is.askedUnsaved("late", url.Values{"expected_unsaved": {saw}})
+	assert.True(t, allowed.Discard && !changed)
+	require.NoError(t, os.WriteFile(filepath.Join(late, "latest"), nil, 0o600))
+	_, changed, _ = is.askedUnsaved("late", url.Values{"expected_unsaved": {saw}})
+	assert.True(t, changed)
+
+	// Where the agent couldn't write it stays anyway, so nobody is asked.
+	is.OutOfReach = true
+	_, changed, ask = is.askedUnsaved("late", nil)
+	assert.True(t, !changed && ask == nil)
 
 	// Picking up an AWB issue has it made in the daemon itself.
 	var picked agentwire.WorktreePrepareResponse

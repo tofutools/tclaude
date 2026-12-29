@@ -385,13 +385,13 @@ func bulkRetireGroupMembers(g *db.AgentGroup, caller, reason string, shutdown, d
 // before something happens. If not, those worktrees stay.
 type unsavedChoice struct {
 	ask     bool
-	discard func(convID string) bool
+	discard func(agentWorktreeView) bool
 }
 
 // askUnsaved is for a caller who gets the question as an answer.
 func askUnsaved(r *http.Request) unsavedChoice {
 	may := mayDiscard(r.URL.Query())
-	return unsavedChoice{ask: true, discard: func(string) bool { return may }}
+	return unsavedChoice{ask: true, discard: func(agentWorktreeView) bool { return may }}
 }
 
 // retireGroupMember retires one member as part of the bulk retire. It

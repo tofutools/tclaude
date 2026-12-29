@@ -25,6 +25,7 @@ const codeUnsavedChanges = "unsaved_changes"
 
 // unsavedWorktree is one that would lose changes, as the caller is told.
 type unsavedWorktree struct {
+	ID      string   `json:"id"` // what was shown; consent goes by it
 	AgentID string   `json:"agent_id,omitempty"`
 	ConvID  string   `json:"conv_id"`
 	Title   string   `json:"title,omitempty"`
@@ -42,7 +43,9 @@ func (v agentWorktreeView) withUnsaved() agentWorktreeView {
 	if v.Kind == "linked" && worktreeOfOthers(v) == "" {
 		var err error
 		v.Changes, err = worktreeChangesFn(v.Path)
-		v.Unknown = err != nil
+		if v.Unknown = err != nil; v.Unknown {
+			v.Changes = nil
+		}
 		v.Unsaved = v.Unknown || len(v.Changes) > 0
 	}
 	// Nothing unsaved is lost that wasn't said.
@@ -53,8 +56,11 @@ func (v agentWorktreeView) withUnsaved() agentWorktreeView {
 // keptForUnsaved is why the worktree stays: it has changes now that the caller
 // didn't know of, or didn't say may go. "" when there are none.
 func keptForUnsaved(wt agentWorktreeView) string {
+	if wt.Discard && wt.Unknown {
+		return "" // nothing more can be told than that they may go
+	}
 	now, err := worktreeChangesFn(wt.Path)
-	if err != nil && (!wt.Discard || !wt.Unknown) {
+	if err != nil {
 		return "worktree kept — it can't be told whether " + wt.Path + " has unsaved changes"
 	}
 	since := ""
@@ -105,7 +111,7 @@ func plainName(file string) string {
 
 // unsavedOf is what the caller is told of the agent's worktree.
 func unsavedOf(convID string, wt agentWorktreeView) unsavedWorktree {
-	u := unsavedWorktree{AgentID: peerAgentID(convID), ConvID: convID, Title: agentwire.FreshTitle(convID),
+	u := unsavedWorktree{ID: wt.id(), AgentID: peerAgentID(convID), ConvID: convID, Title: agentwire.FreshTitle(convID),
 		Path: wt.Path, Branch: wt.Branch, Files: []string{}, Unknown: wt.Unknown}
 	if !wt.Unknown {
 		u.Count = len(wt.Changes)
@@ -148,23 +154,28 @@ func writeUnsaved(w http.ResponseWriter, e *unsavedError) {
 	writeJSON(w, http.StatusConflict, map[string]any{"code": codeUnsavedChanges, "error": e.Error(), "unsaved": e.Worktrees})
 }
 
-// mayDiscard: the caller said that unsaved changes may go, or was shown them.
+// mayDiscard: the caller said that all unsaved changes that are there now may go.
 func mayDiscard(query url.Values) bool {
-	return query.Get("discard_changes") == "1" || query.Get("discard_changes") == "true" || query.Get("expected_unsaved") == "1"
+	return query.Get("discard_changes") == "1" || query.Get("discard_changes") == "true"
 }
 
+// losesUnsaved: it's one that would be deleted, so its changes matter.
+func (v agentWorktreeView) losesUnsaved() bool { return v.Removable() && !v.OutOfReach }
+
 // askedUnsaved is wt as the caller wants it removed. The error says that nothing
-// may be done before they have been asked; changed, that it isn't as it was shown.
+// may be done before they have been asked; changed, that it isn't as it was shown:
+// expected_unsaved is 0 when they saw no changes, or else the id of what they saw.
 func (v agentWorktreeView) askedUnsaved(convID string, query url.Values) (_ agentWorktreeView, changed bool, ask *unsavedError) {
-	if !v.Removable() {
+	if !v.losesUnsaved() {
 		return v, false, nil
 	}
 	v = v.withUnsaved()
-	v.Discard = mayDiscard(query)
+	shown := query.Get("expected_unsaved")
+	v.Discard = mayDiscard(query) || shown != "" && shown == v.id()
 	switch {
 	case !v.Unsaved || v.Discard:
 		return v, false, nil
-	case query.Get("expected_unsaved") == "0":
+	case shown != "":
 		return v, true, nil
 	}
 	return v, false, &unsavedError{[]unsavedWorktree{unsavedOf(convID, v)}}
@@ -173,13 +184,13 @@ func (v agentWorktreeView) askedUnsaved(convID string, query url.Values) (_ agen
 // lookForUnsaved looks through the worktrees of many agents, by their
 // conversations, and marks those that may go with their changes. The others with
 // changes are given back, in the order of convs.
-func lookForUnsaved(views map[string]agentWorktreeView, convs []string, discard func(convID string) bool) []unsavedWorktree {
+func lookForUnsaved(views map[string]agentWorktreeView, convs []string, discard func(agentWorktreeView) bool) []unsavedWorktree {
 	looked := make([]agentWorktreeView, len(convs))
 	forEachAgentConcurrently(convs, batchAgentOpConcurrency, func(i int, convID string) {
 		looked[i] = views[convID]
-		if looked[i].Removable() {
+		if looked[i].losesUnsaved() {
 			looked[i] = looked[i].withUnsaved()
-			looked[i].Discard = discard(convID)
+			looked[i].Discard = discard(looked[i])
 		}
 	})
 	list := []unsavedWorktree{}
@@ -192,15 +203,9 @@ func lookForUnsaved(views map[string]agentWorktreeView, convs []string, discard 
 	return list
 }
 
-// resolvedConvs are the agents that a page named, as their conversations.
-func resolvedConvs(selectors []string) map[string]bool {
-	convs := map[string]bool{}
-	for _, selector := range selectors {
-		if convID, ok := resolveCleanupConv(selector); ok {
-			convs[convID] = true
-		}
-	}
-	return convs
+// asShown is for a page: only what it showed may go, by the ids of that.
+func asShown(ids []string) func(agentWorktreeView) bool {
+	return func(wt agentWorktreeView) bool { return slices.Contains(ids, wt.id()) }
 }
 
 // dashboardUnsavedWorktrees says which of these agents' worktrees would lose
@@ -215,7 +220,12 @@ func dashboardUnsavedWorktrees(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "decode body: "+err.Error(), http.StatusBadRequest)
 		return
 	}
-	leaving := resolvedConvs(body.Agents)
+	leaving := map[string]bool{}
+	for _, selector := range body.Agents {
+		if convID, ok := resolveCleanupConv(selector); ok {
+			leaving[convID] = true
+		}
+	}
 	claims := captureAgentWorktreeClaims()
 	views, convs := map[string]agentWorktreeView{}, []string{}
 	for _, selector := range body.Agents {
@@ -231,5 +241,5 @@ func dashboardUnsavedWorktrees(w http.ResponseWriter, r *http.Request) {
 		convs = append(convs, convID)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"unsaved": lookForUnsaved(views, convs, func(string) bool { return false })})
+		"unsaved": lookForUnsaved(views, convs, func(agentWorktreeView) bool { return false })})
 }

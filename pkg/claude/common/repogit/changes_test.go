@@ -132,6 +132,30 @@ func TestChanges(t *testing.T) {
 	files, err = Changes(context.Background(), dir)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"in/f ü", "new/x", "new/y", "run", "sub/p", "sub/q"}, files)
+
+	// Also what is in a submodule at another commit, and in a repository that
+	// git only names.
+	git(t, filepath.Join(dir, "sub"), "commit", "-q", "--allow-empty", "-m", "x")
+	git(t, dir, "init", "-q", "nest")
+	write(t, filepath.Join(dir, "nest", "n"), "n")
+	files, err = Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"in/f ü", "nest/", "nest/n", "new/x", "new/y", "run", "sub", "sub/p", "sub/q"}, files)
+}
+
+// Of files that git converts, only those that changed.
+func TestChanges_ofConvertedFiles(t *testing.T) {
+	dir := repo(t)
+	write(t, filepath.Join(dir, ".gitattributes"), "*.txt text eol=crlf\n")
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		write(t, filepath.Join(dir, name), "one\r\ntwo\r\n")
+	}
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-qm", "converted")
+	write(t, filepath.Join(dir, "b.txt"), "other\r\n")
+	files, err := Changes(context.Background(), dir)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"b.txt"}, files)
 }
 
 func TestHasChanges_ofAFreshAndACopiedWorktree(t *testing.T) {

@@ -302,8 +302,8 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 		IncludeOwners   bool     `json:"include_owners"`
 		IncludeOnline   bool     `json:"include_online"`
 		DeleteWorktrees bool     `json:"delete_worktrees"`
-		// DiscardChanges are the agents whose worktrees may go with the unsaved
-		// changes that were shown. Any other with changes stays.
+		// DiscardChanges are the ids of the unsaved changes that were shown and may
+		// go; see dashboardUnsavedWorktrees. A worktree with any others stays.
 		DiscardChanges []string `json:"discard_changes"`
 		Shutdown       *bool    `json:"shutdown"` // (retire) nil → default ON
 		// KeepDependents keeps what refers to each agent instead of removing
@@ -378,8 +378,7 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	discard := resolvedConvs(body.DiscardChanges)
-	mayDiscard := func(convID string) bool { return discard[convID] }
+	mayDiscard := asShown(body.DiscardChanges)
 	if len(retireWorktrees) > 0 {
 		lookForUnsaved(retireWorktrees, slices.Collect(maps.Keys(retireWorktrees)), mayDiscard)
 	}
@@ -495,9 +494,9 @@ func dashboardCleanupAgents(w http.ResponseWriter, r *http.Request) {
 			// wipes the session rows the resolution reads from.
 			wt := claimSnapshot.resolve(tg.convID, willDelete)
 			wt.OfMany = true
-			if body.DeleteWorktrees && wt.Removable() {
+			if body.DeleteWorktrees && wt.losesUnsaved() {
 				wt = wt.withUnsaved()
-				wt.Discard = mayDiscard(tg.convID)
+				wt.Discard = mayDiscard(wt)
 			}
 			// Capture owned groups before the purge so the warning
 			// sweep can tell which ones lose their last owner.

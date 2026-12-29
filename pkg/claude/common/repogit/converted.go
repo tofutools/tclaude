@@ -13,20 +13,20 @@ import (
 	"strings"
 )
 
-// convertedChanged compares files whose content isn't the one stored, as git
+// converted compares files whose content isn't the one stored, as git
 // would store it: with the line ends it converts, or as the note that Git LFS
 // keeps in its place. Both are done here; no filter is asked.
-func convertedChanged(ctx context.Context, root *os.Root, top string, files []indexFile, left *int64) (bool, error) {
+func (c *changed) converted(ctx context.Context, root *os.Root, top, prefix string, files []indexFile, left *int64) error {
 	if len(files) == 0 {
-		return false, nil
+		return nil
 	}
 	attributes, err := attributesOf(ctx, top, files)
 	if err != nil {
-		return false, err
+		return err
 	}
 	auto, err := local(ctx, top, "config", "--default=false", "--get", "core.autocrlf")
 	if err != nil {
-		return false, err
+		return err
 	}
 	var kept []indexFile
 	for _, file := range files {
@@ -38,7 +38,10 @@ func convertedChanged(ctx context.Context, root *os.Root, top string, files []in
 		case about["filter"] != "unspecified" && about["filter"] != "unset",
 			about["working-tree-encoding"] != "unspecified" && about["working-tree-encoding"] != "unset",
 			!convertsLineEnds(about, strings.TrimSpace(auto) == "true"):
-			return true, nil
+			if c.add(prefix + file.path) {
+				return nil
+			}
+			continue
 		}
 		// Where the file only might be text, git looks at it and leaves alone
 		// what doesn't seem to be. Here anything odd counts as changed.
@@ -51,19 +54,25 @@ func convertedChanged(ctx context.Context, root *os.Root, top string, files []in
 			odd = lines.odd
 			return err
 		})
-		if err != nil || (odd && !forced) {
-			return err == nil, err
+		if err != nil {
+			return err
+		}
+		if odd && !forced {
+			if c.add(prefix + file.path) {
+				return nil
+			}
+			continue
 		}
 		var id string
 		err = readFile(ctx, root, file.path, left, func(content io.Reader, _ int64) error {
 			id = contentID(file.id, length, &unixLines{in: bufio.NewReader(content)})
 			return nil
 		})
-		if err != nil || id != file.id {
-			return err == nil, err
+		if err != nil || id != file.id && c.add(prefix+file.path) {
+			return err
 		}
 	}
-	return keptByLFSChanged(ctx, root, top, kept, left)
+	return c.keptByLFS(ctx, root, top, prefix, kept, left)
 }
 
 func convertsLineEnds(about map[string]string, auto bool) bool {
@@ -134,9 +143,9 @@ func attributesReadable(ctx context.Context, top string) error {
 // maxNote is more than any note of Git LFS has.
 const maxNote = 1024
 
-func keptByLFSChanged(ctx context.Context, root *os.Root, top string, files []indexFile, left *int64) (bool, error) {
+func (c *changed) keptByLFS(ctx context.Context, root *os.Root, top, prefix string, files []indexFile, left *int64) error {
 	if len(files) == 0 {
-		return false, nil
+		return nil
 	}
 	var ids strings.Builder
 	for _, file := range files {
@@ -144,48 +153,59 @@ func keptByLFSChanged(ctx context.Context, root *os.Root, top string, files []in
 	}
 	sizes, err := localWith(ctx, top, ids.String(), "cat-file", "--batch-check=%(objecttype) %(objectsize)")
 	if err != nil {
-		return false, err
+		return err
 	}
 	lines := strings.Split(strings.TrimSuffix(sizes, "\n"), "\n")
 	if len(lines) != len(files) {
-		return false, errors.New("git cat-file answered in a form that is not known")
+		return errors.New("git cat-file answered in a form that is not known")
 	}
-	for _, line := range lines {
+	var notes []indexFile // of the others the whole content is stored, from before LFS was to keep it
+	var sized []string
+	ids.Reset()
+	for i, line := range lines {
 		size, ok := strings.CutPrefix(line, "blob ")
 		n, err := strconv.Atoi(size)
 		if !ok || err != nil {
-			return false, errors.New("git cat-file can't tell a file's size")
+			return errors.New("git cat-file can't tell a file's size")
 		}
 		if n > maxNote {
-			return true, nil // stored before LFS was to keep it
+			if c.add(prefix + files[i].path) {
+				return nil
+			}
+			continue
 		}
+		notes, sized = append(notes, files[i]), append(sized, line)
+		ids.WriteString(files[i].id + "\n")
 	}
-	notes, err := localWith(ctx, top, ids.String(), "cat-file", "--batch")
+	if len(notes) == 0 {
+		return nil
+	}
+	answer, err := localWith(ctx, top, ids.String(), "cat-file", "--batch")
 	if err != nil {
-		return false, err
+		return err
 	}
-	for i, file := range files {
-		n, _ := strconv.Atoi(strings.TrimPrefix(lines[i], "blob "))
-		head := file.id + " " + lines[i] + "\n"
-		if !strings.HasPrefix(notes, head) || len(notes) < len(head)+n+1 {
-			return false, errors.New("git cat-file answered in a form that is not known")
+	for i, file := range notes {
+		n, _ := strconv.Atoi(strings.TrimPrefix(sized[i], "blob "))
+		head := file.id + " " + sized[i] + "\n"
+		if !strings.HasPrefix(answer, head) || len(answer) < len(head)+n+1 {
+			return errors.New("git cat-file answered in a form that is not known")
 		}
-		note := notes[len(head) : len(head)+n]
-		notes = notes[len(head)+n+1:]
+		note := answer[len(head) : len(head)+n]
+		answer = answer[len(head)+n+1:]
 		sum := sha256.New()
 		var size int64
 		if err := readFile(ctx, root, file.path, left, func(content io.Reader, _ int64) (err error) {
 			size, err = io.Copy(sum, content)
 			return err
 		}); err != nil {
-			return false, err
+			return err
 		}
 		if note != "version https://git-lfs.github.com/spec/v1\noid sha256:"+hex.EncodeToString(sum.Sum(nil))+
-			"\nsize "+strconv.FormatInt(size, 10)+"\n" {
-			return true, nil
+			"\nsize "+strconv.FormatInt(size, 10)+"\n" && c.add(prefix+file.path) {
+			return nil
 		}
 	}
-	return false, nil
+	return nil
 }
 
 // unixLines reads with "\r\n" as "\n". odd: there was something else that text

@@ -112,6 +112,16 @@ func (c *changed) look(ctx context.Context, dir, prefix string, depth int, left 
 	if c.add(names(prefix, untracked)...) {
 		return nil
 	}
+	if c.all {
+		for _, name := range names("", untracked) {
+			// git names a repository in there, but nothing of what is in it.
+			if strings.HasSuffix(name, "/") {
+				if err := c.look(ctx, filepath.Join(top, name), prefix+name, depth+1, left); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	// Before the index is read: were it written again meanwhile, its files
 	// would seem older than it is.
 	written, err := indexWritten(ctx, top)
@@ -242,20 +252,7 @@ func (c *changed) files(ctx context.Context, top, prefix string, files []indexFi
 			return err
 		}
 	}
-	if is, err := convertedChanged(ctx, root, top, others, left); err != nil || !is {
-		return err
-	} else if !c.all || len(others) == 1 {
-		c.add(prefix + others[0].path)
-		return nil
-	}
-	for _, file := range others {
-		if is, err := convertedChanged(ctx, root, top, []indexFile{file}, left); err != nil {
-			return err
-		} else if is {
-			c.add(prefix + file.path)
-		}
-	}
-	return nil
+	return c.converted(ctx, root, top, prefix, others, left)
 }
 
 // isFolder: path and all above it are folders and no links. known has those
@@ -294,12 +291,12 @@ func (c *changed) submodule(ctx context.Context, root *os.Root, top string, file
 	if err != nil {
 		return false, nil, err
 	}
-	if strings.TrimSpace(head) != file.id {
+	if other = strings.TrimSpace(head) != file.id; other && !c.all {
 		return true, nil, nil
 	}
 	in := changed{all: c.all, paths: map[string]bool{}}
 	err = in.look(ctx, dir, "", depth+1, left)
-	return false, slices.Collect(maps.Keys(in.paths)), err
+	return other, slices.Collect(maps.Keys(in.paths)), err
 }
 
 // fileChanged: other says that only the content differs from what is stored,
