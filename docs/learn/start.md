@@ -12,10 +12,12 @@ logged in.
 
 Agents live in **groups**. A group is a team that works in the same folder.
 
+In the dashboard:
+
 1. In **Groups**, click **+ new group**. Name it `hello`, choose **Use existing directory**,
    pick your project's folder, and click **Create group**.
 2. In the new group, on the **Agents** line, click the blue button with a person and a plus.
-3. Name the agent `alice`, and write its first task under **Initial msg**:
+3. Name the agent alice, and write its first task under **Initial msg**:
 
     > **“Read this project and tell me in three sentences what it does.”**
 
@@ -24,17 +26,30 @@ Agents live in **groups**. A group is a team that works in the same folder.
 
 ![The spawn dialog, joining group hello. Name is alice, the initial message asks for a three-sentence summary of the project, and Harness and Model are left at their defaults.](../assets/learn-dashboard-spawn.png)
 
-`alice`'s terminal opens in **Collab**. If it asks whether you trust the folder, answer it
-there. Until then `alice` waits under **Pending spawns** in **Groups**, where **focus** opens
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups create hello
+tclaude agent groups set-default-dir hello ~/code/my-project
+tclaude agent spawn hello --name alice --worktree alice \
+  --initial-message "Read this project and tell me in three sentences what it does."
+```
+
+</details>
+
+alice's terminal opens in **Collab**; after the commands, open it with the **eye** on alice's
+row in **Groups**. If it asks whether you trust the folder, answer it
+there. Until then alice waits under **Pending spawns** in **Groups**, where **focus** opens
 the terminal again.
 
-In a git repository `alice` gets a checkout and a branch of its own, so it doesn't touch your
-files. They begin at the newest state on the remote, without what you haven't pushed. If that
-can't be fetched, the agent doesn't start: untick **Fetch latest worktree base**, or choose
-**(no worktree — use CWD above)** under **Worktree**.
+In a git repository alice gets a checkout and a branch of its own, so it doesn't touch your
+files. The dialog begins them at the newest state on the remote, without what you haven't
+pushed. If that can't be fetched, the agent doesn't start: untick **Fetch latest worktree
+base**, or choose **(no worktree — use CWD above)** under **Worktree**.
 [Worktrees](parallel-worktrees.md) tells more.
 
-**This is the real session.** Type in it, as in any coding CLI. Back in **Groups**, `alice`
+**This is the real session.** Type in it, as in any coding CLI. Back in **Groups**, alice
 has a row that shows whether it works, waits for you, or is done:
 
 ![The group hello lists alice, which is working, with its model below the buttons.](../assets/learn-dashboard-groups.png)
@@ -51,6 +66,7 @@ tclaude can do a lot, and you don't have to learn it all first. Click **✦ Stew
 bottom right, then **Summon the Steward**. It's an agent that knows tclaude and sees your
 setup.
 
+> **You, to the Steward:**
 > **“What can I do on this page?”**
 
 ![The Steward answering "What can I do on this page?" on the Groups tab, listing what you can do from there and offering to show you the spawn button.](../assets/learn-steward-guide.png)
@@ -68,16 +84,31 @@ Some more things to say to it:
 ## 3. A team
 
 There's more to do than one agent gets done. You could start two more agents yourself. Or
-you make `alice` the lead, and it takes on whom it needs: open its **⚙** menu and choose
-**make owner**. An owner may start and retire agents in its own group.
+you make alice the lead, and it takes on whom it needs. An owner of a group may start and
+retire agents in it.
+
+> **You, to the Steward:**
+> **“Make alice an owner of hello.”**
+
+In the dashboard: in **Groups**, open alice's **⚙** menu and choose **make owner**.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups grant-owner hello alice
+```
+
+</details>
 
 Then open **Chat**, click the channel `hello`, and write:
 
+> **You, in #hello:**
 > **“@alice The README has typos, and the config loader has no tests. Take on two people,
 > each in a worktree of its own, have each open a pull request, and tell me here when I should
 > look.”**
 
-`alice` answers under your post, and the work goes on in that thread:
+alice answers under your post, and the work goes on in that thread:
 
 ![The chat: in the channel hello you asked alice for two things. In the thread, alice says that bob and carol are on it, and later that both pull requests are up, and asks with two buttons whether to retire them once they're merged](../assets/learn-chat-team.png)
 
@@ -85,9 +116,9 @@ Then open **Chat**, click the channel `hello`, and write:
   chat's list, also on your phone. Often you only pick one of the options.
 - **No answer?** The agent may be asking for a permission in its own terminal. Then it's under
   **Stuck in a terminal** in the same list: open the terminal from there and allow it.
-- **You want to see for yourself?** In **Groups**, `bob` and `carol` have rows like `alice`,
+- **You want to see for yourself?** In **Groups**, bob and carol have rows like alice,
   with their branch, their pull request and its checks. Open any terminal and type.
-- **What's next?** The group's [task board](../taskboard.md) lists it, if you or `alice`
+- **What's next?** The group's [task board](../taskboard.md) lists it, if you or alice
   put it there.
 
 [Working with your agents](../working-with-agents.md) goes on from here.
@@ -100,17 +131,3 @@ Then open **Chat**, click the channel `hello`, and write:
   and save how your agents start.
 - **[Keep agents going](keep-agents-going.md):** full contexts, check-ins, and bringing back
   earlier work.
-
-<details markdown="1">
-<summary>With commands</summary>
-
-```bash
-tclaude agent groups create hello
-tclaude agent groups set-default-dir hello ~/code/my-project
-tclaude agent spawn hello --name alice \
-  --initial-message "Read this project and tell me in three sentences what it does."
-tclaude agent groups grant-owner hello alice
-tclaude agent chat post ch:hello/main --ask alice "What did you find?"
-```
-
-</details>

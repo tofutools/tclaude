@@ -89,6 +89,8 @@ article details > :last-child { margin-bottom: 0; }
 .way[hidden] { height: 0; padding: 0; overflow: hidden; }
 .way > :last-child { margin-bottom: 0; }
 .way.click p { color: var(--strong); font-size: 18px; }
+.way.click ol p { font-size: inherit; }
+.way blockquote:not(.said) { background: var(--well); }
 
 .said { position: relative; width: fit-content; max-width: 100%; margin: 0 0 26px; padding: 17px 22px 19px; border-radius: 20px 20px 20px 5px; color: var(--bubble-text); background: var(--bubble); }
 .said p { margin: 0; }
