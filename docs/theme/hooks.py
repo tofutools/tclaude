@@ -3,7 +3,7 @@
 The Markdown stays as GitHub and the Steward show it. What the website makes more of is found in
 the text itself:
 
-- A task that is written down in three ways becomes tabs: a quote that begins with "You, to", a
+- A task that is written down in two or three ways becomes tabs: a quote that begins with "You, to", a
   paragraph that begins with "In the dashboard:", and a fold called "With commands".
 - A picture whose name is in docs/theme/docs/scenes.js becomes a scene in the house.
 - docs/index.md is for GitHub and the Steward only. On the website home.html stands in its place,
@@ -204,7 +204,7 @@ class Website(Treeprocessor):
 
 
 def three_ways(root):
-    """Puts the ways to do a task into one box, where the first of them stood."""
+    """Puts the ways to do a task into one box, where the first of them stood. One way alone stays as it is."""
     sections = {}
     for element in root:
         if element.tag == "h2":
@@ -217,10 +217,11 @@ def three_ways(root):
             "click": first(elements, "p", "In the dashboard:"),
             "type": first(elements, "details", "With commands"),
         }
-        if ways["say"] is None or list(ways.values()).count(None) > 1:
+        there = [element for element in elements if element in ways.values()]
+        if len(there) < 2:
             continue
         box = etree.Element("div", {"class": "ways"})
-        root.insert(list(root).index(ways["say"]), box)
+        root.insert(list(root).index(there[0]), box)
         tabs = etree.SubElement(box, "div", {"class": "tabs", "role": "tablist", "aria-label": "Ways to do it"})
         for way, element in ways.items():
             if element is None:
@@ -240,7 +241,16 @@ def three_ways(root):
                     raise PluginError(f"#{section}: write 'In the dashboard:' as plain words, not in bold")
                 rest = element.text.lstrip().removeprefix("In the dashboard:").lstrip()
                 element.text = rest[:1].upper() + rest[1:]
+                if not text_of(element):  # the clicks are the list after it
+                    element = elements[elements.index(element) + 1]
+                    root.remove(element)
+                    element.tail = None
             pane.append(element)
+            if element.tag == "ol":  # and a picture of them
+                after = elements[elements.index(element) + 1:][:1]
+                if after and after[0].find("img") is not None:
+                    root.remove(after[0])
+                    pane.append(after[0])
 
 
 def first(elements, tag, begins):

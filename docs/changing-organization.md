@@ -23,7 +23,7 @@ any of the steps.
 
 ![One box, webshop, with one agent in it: ada](assets/org-step-one.svg)
 
-You open `ada`'s terminal, tell it what you want, and read what it does. That's all
+You open ada's terminal, tell it what you want, and read what it does. That's all
 there is to begin with.
 
 In the dashboard: **+ new group**, then the spawn button in the group.
@@ -42,7 +42,7 @@ tclaude agent spawn webshop --name ada
 
 ## A team
 
-There's more to do than `ada` gets done.
+There's more to do than ada gets done.
 
 > **You, to the Steward:**
 > **“ada needs help in the webshop. One more developer, ben, and cleo, who only reviews
@@ -50,7 +50,7 @@ There's more to do than `ada` gets done.
 
 ![webshop now has three agents: ada, the lead, and two new ones, ben the developer and cleo the reviewer](assets/org-step-team.svg)
 
-A lead is an agent that owns the group. From now on `ada` can start and retire agents
+A lead is an agent that owns the group. From now on ada can start and retire agents
 in `webshop` itself, and in no other group. So the next time, you tell the team, in its
 [channel](chat.md):
 
@@ -60,7 +60,7 @@ in `webshop` itself, and in no other group. So the next time, you tell the team,
 
 You can still open any agent's terminal and work with it directly.
 
-In the dashboard: the spawn button in the group, and **make owner** in `ada`'s **⚙** menu.
+In the dashboard: the spawn button in the group, and **make owner** in ada's **⚙** menu.
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -76,8 +76,8 @@ tclaude agent groups update-member webshop ada --role lead
 
 ## A team of its own
 
-Search has become a subject of its own. `eli`, who joined later, does nothing else,
-and `ada` knows the most about it.
+Search has become a subject of its own. eli, who joined later, does nothing else,
+and ada knows the most about it.
 
 > **You, to the Steward:**
 > **“Search needs a team of its own, under the webshop. Clone ada to lead it, call the
@@ -86,8 +86,8 @@ and `ada` knows the most about it.
 
 ![webshop has a new subgroup, search, with dora, its new lead, and eli](assets/org-step-split.svg)
 
-A clone begins with a copy of the conversation, so `dora` knows what `ada` has learned so
-far. `eli` keeps its conversation, its role and the rights that are its own; the rights that
+A clone begins with a copy of the conversation, so dora knows what ada has learned so
+far. eli keeps its conversation, its role and the rights that are its own; the rights that
 come from a group change with the group.
 
 There's no single button that splits a team: whoever does it, you or the Steward, makes
@@ -96,7 +96,7 @@ doesn't share the members or rights of the group around it, and what you change 
 doesn't reach it.
 
 In the dashboard: the button on the **Subgroups** line, which fills in the outer group's
-folder and context as a start; **clone…** and **rename** in `ada`'s **⚙** menu; then drag
+folder and context as a start; **clone…** and **rename** in ada's **⚙** menu; then drag
 the rows to `search`. More in
 [Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups).
 
@@ -184,7 +184,7 @@ tclaude agent groups add mobile-app cleo --role reviewer
 tclaude agent retire mobile-app-cleo
 ```
 
-The template makes an agent for each one in `webshop`, so also a second `cleo`, which
+The template makes an agent for each one in `webshop`, so also a second cleo, which
 isn't needed here.
 
 </details>
@@ -230,18 +230,18 @@ force and keeps the worktrees;
 
 ## And back
 
-In autumn the app goes on, and the checkout needs `ben` again, who built it.
+In autumn the app goes on, and the checkout needs ben again, who built it.
 
 > **You, to the Steward:**
 > **“Wake the app's team. And bring ben back to the webshop.”**
 
 ![ben is back in webshop, and the two agents of mobile-app are awake again](assets/org-step-back.svg)
 
-`ben` has its whole conversation from before. Its old groups and rights don't come back by
+ben has its whole conversation from before. Its old groups and rights don't come back by
 themselves, so it gets what it needs now.
 
 In the dashboard: the green button on the group's **Agents** line wakes a whole team. For
-`ben`, tick **show retired** under **▾ view**, drag it from **Retired** to `webshop`, and click
+ben, tick **show retired** under **▾ view**, drag it from **Retired** to `webshop`, and click
 its dot to wake it.
 
 <details markdown="1">
@@ -265,7 +265,7 @@ An agent changes your organization only as far as you let it:
   [What the Steward may do](companion.md#what-the-steward-may-do) is yours to set.
 - **An agent that owns a group** starts and retires agents in that group without asking,
   within [limits](spawning-and-lifecycle.md#the-seven-spawn-guardrails). An agent that is
-  also in another team, as `cleo` is, it can retire only if it owns that one too. For
+  also in another team, as cleo is, it can retire only if it owns that one too. For
   anything beyond, such as a new group, it asks you, or you give it the right once and for all.
 - **Any other agent** has only the rights that you, or its group, gave it.
 
