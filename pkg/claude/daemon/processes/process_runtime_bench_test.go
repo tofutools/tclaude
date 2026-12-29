@@ -68,9 +68,20 @@ func BenchmarkProcessRuntimeSequentialMVP(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
+	// Tests start from a database with small pages; this is to be like a real one.
+	conn, err := database.Conn(b.Context())
+	if err != nil {
+		b.Fatal(err)
+	}
+	if _, err := conn.ExecContext(b.Context(), "PRAGMA journal_mode = DELETE; PRAGMA page_size = 4096; VACUUM; PRAGMA journal_mode = WAL"); err != nil {
+		b.Fatal(err)
+	}
+	if err := conn.Close(); err != nil {
+		b.Fatal(err)
+	}
 	sqlite := readBenchmarkSQLiteConfig(b, database)
-	if sqlite.JournalMode != "wal" || sqlite.Synchronous == 0 || sqlite.ForeignKeys != 1 || sqlite.BusyTimeout != 5000 {
-		b.Fatalf("benchmark requires production SQLite durability; got %+v", sqlite)
+	if sqlite.JournalMode != "wal" || sqlite.Synchronous == 0 || sqlite.ForeignKeys != 1 || sqlite.BusyTimeout != 5000 || sqlite.PageSize != 4096 {
+		b.Fatalf("benchmark requires production SQLite durability and page size; got %+v", sqlite)
 	}
 
 	fs, err := store.NewFS(root)
