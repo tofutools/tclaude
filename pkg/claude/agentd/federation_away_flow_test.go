@@ -166,7 +166,7 @@ func TestFederation_AwayInvalidation(t *testing.T) {
 				require.Equal(t, 200, r.Code, r.Body.String())
 				r = fedHuman(t, fh.F, http.MethodPost, "/v1/federation/config", map[string]any{"enabled": true})
 				require.Equal(t, 200, r.Code, r.Body.String())
-				fedEventually(t, "reconnected after restart", func() bool { v := fedStatus(t, fh.F); return v.Hub != nil && v.Hub.State == "connected" })
+				fh.AwaitReachable()
 			case "untrust-retrust":
 				r := fedHuman(t, fh.F, http.MethodPost, "/v1/federation/peers/untrust", map[string]any{"instance": "bob"})
 				require.Equal(t, 200, r.Code, r.Body.String())
