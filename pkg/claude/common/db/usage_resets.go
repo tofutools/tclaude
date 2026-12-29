@@ -33,8 +33,8 @@ func splitUsageWindow(spec string) (provider, window string, ok bool) {
 // once a limit is used up no new readings come.
 //
 // Only the newest passed reset of a limit counts, so a time switched off brings no row of them, and
-// none older than usageResetMaxAge. A reset time counts only if the last reading before it still
-// named it: a window that is not in use moves on with each reading, and a provider may move one.
+// none older than usageResetMaxAge. A reset time counts only if the last reading before it that has
+// a reset time still named it: a window that is not in use moves on with each reading, and a provider may move one.
 func RecordPassedUsageResets(now time.Time) ([]UsageReset, error) {
 	d, err := Open()
 	if err != nil {

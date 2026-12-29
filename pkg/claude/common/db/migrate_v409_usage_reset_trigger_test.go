@@ -33,8 +33,16 @@ func TestMigrateV408toV409_KeepsTriggers(t *testing.T) {
 		require.NotEmpty(t, before[table], table)
 	}
 
-	require.NoError(t, migrateV408toV409(d))
-	require.NoError(t, migrateV408toV409(d), "again")
+	// As migrate runs it, with the foreign keys on as in a real database.
+	var enforced int
+	require.NoError(t, d.QueryRow(`PRAGMA foreign_keys`).Scan(&enforced))
+	require.Equal(t, 1, enforced)
+	require.NoError(t, runAtomically(d, 408, migrateV408toV409))
+	require.NoError(t, runAtomically(d, 409, migrateV408toV409), "again")
+	require.NoError(t, d.QueryRow(`PRAGMA foreign_keys`).Scan(&enforced))
+	assert.Equal(t, 1, enforced, "on again")
+	require.NoError(t, d.QueryRow(`PRAGMA legacy_alter_table`).Scan(&enforced))
+	assert.Zero(t, enforced)
 	for _, table := range tables {
 		assert.Equal(t, before[table], tableText(t, d, table, columns[table]), table)
 	}
@@ -54,6 +62,16 @@ func TestMigrateV408toV409_KeepsTriggers(t *testing.T) {
 	var rule sql.NullInt64
 	require.NoError(t, d.QueryRow(`SELECT rule_id FROM trigger_firings WHERE id = 31`).Scan(&rule))
 	assert.False(t, rule.Valid, "the firing stays, without its rule")
+}
+
+// Set together with something else, the foreign keys would silently stay on.
+func TestRunAtomically_ForeignKeysNeedAStatementOfTheirOwn(t *testing.T) {
+	d := fixtureDBAt(t, 408)
+	err := runAtomically(d, 408, func(d *sql.DB) error {
+		_, err := d.Exec(`PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON`)
+		return err
+	})
+	assert.ErrorContains(t, err, "one of its own")
 }
 
 // rowText is an expression with every column of table as it is now.

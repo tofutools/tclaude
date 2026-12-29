@@ -27,12 +27,24 @@ func migrateV408toV409(d *sql.DB) error {
 		return fmt.Errorf("%s: connection: %w", about, err)
 	}
 	defer func() { _ = conn.Close() }()
-	// Connection-scoped, and foreign_keys only changeable outside a transaction. The legacy rename
-	// leaves the rest of the schema alone: the other one fails on any broken SQL trigger in it.
-	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON`); err != nil {
+	// Connection-scoped, only changeable outside a transaction, and a statement of its own
+	// (atomicConn). Looked at afterwards: with them on, dropping a table empties those that refer to it.
+	if _, err := conn.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
 		return fmt.Errorf("%s: disable foreign keys: %w", about, err)
 	}
-	defer func() { _, _ = conn.ExecContext(ctx, `PRAGMA legacy_alter_table = OFF; PRAGMA foreign_keys = ON`) }()
+	defer func() { _, _ = conn.ExecContext(ctx, `PRAGMA foreign_keys = ON`) }()
+	var enforced int
+	if err := conn.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&enforced); err != nil {
+		return fmt.Errorf("%s: read foreign keys: %w", about, err)
+	} else if enforced != 0 {
+		return fmt.Errorf("%s: foreign keys are still on", about)
+	}
+	// The legacy rename leaves the rest of the schema alone: the other one fails on any broken SQL
+	// trigger in it.
+	if _, err := conn.ExecContext(ctx, `PRAGMA legacy_alter_table = ON`); err != nil {
+		return fmt.Errorf("%s: legacy rename: %w", about, err)
+	}
+	defer func() { _, _ = conn.ExecContext(ctx, `PRAGMA legacy_alter_table = OFF`) }()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("%s: begin: %w", about, err)

@@ -63,7 +63,7 @@ var (
 	peerTriggerActKeys = []string{"type", "spawn", "message"}
 	peerTriggerSpawn   = []string{"profile", "roles", "name_template", "max_live_workers", "worker_deadline_seconds"}
 	peerTriggerMessage = []string{"target", "subject_template", "body_template"}
-	peerTriggerFiring  = []string{"id", "rule_id", "rule_revision", "source", "previous_state", "current_state", "agent_id", "agent_harness", "fact_result", "fact_observed_at", "dwell_started_at", "outcome", "started_at", "finished_at", "actions"}
+	peerTriggerFiring  = []string{"id", "rule_id", "rule_revision", "source", "previous_state", "current_state", "agent_id", "agent_harness", "fact_result", "fact_observed_at", "dwell_started_at", "usage_window", "usage_percent", "usage_resets_at", "outcome", "started_at", "finished_at", "actions"}
 	peerTriggerOutcome = []string{"action_index", "action_type", "outcome", "spawned_agent", "message_id", "created_at"}
 	peerTriggerDwell   = []string{"rule_id", "agent_id", "rule_revision", "episode", "result", "harness", "fact_observed_at", "true_since", "fired_at", "updated_at"}
 )
