@@ -118,5 +118,5 @@
 }
 
 .no-js #question { position: static; width: 100%; margin-top: 26px; }
-.no-js .where, .no-js .at-desk { display: none; }
+.no-js .where { display: none; }
 .no-js #question .choice { pointer-events: none; }
