@@ -53,18 +53,15 @@ func (e *importFolderError) Error() string { return e.msg }
 
 // importWriteDirs are the folders in which members that land so can write: the target, and
 // what git keeps elsewhere for it.
-func importWriteDirs(folder string, landings []*groupMemberLanding) ([]string, error) {
+func importWriteDirs(folder string, landings []*groupMemberLanding) []string {
 	dirs := []string{folder}
 	if !slices.ContainsFunc(landings, func(l *groupMemberLanding) bool {
 		return spawnUsesPinnedGitCommonDir(l.Harness, l.Posture.mode, l.Posture.SandboxImplementation)
 	}) {
-		return dirs, nil
+		return dirs
 	}
-	common, err := harness.GitCommonDir(folder)
-	if err != nil {
-		return nil, err
-	}
-	return appendUniqueDirs(dirs, spawnRepositoryWriteDirs(folder, common, "")...), nil
+	common := harness.GitCommonDir(folder)
+	return appendUniqueDirs(dirs, spawnRepositoryWriteDirs(folder, common, "")...)
 }
 
 // importProof asks whoever imports for a proof of the folders. done takes its traces away.
@@ -77,10 +74,7 @@ type importProof struct {
 }
 
 func (p *importProof) require(folder string, landings []*groupMemberLanding) error {
-	dirs, err := importWriteDirs(folder, landings)
-	if err != nil {
-		return err
-	}
+	dirs := importWriteDirs(folder, landings)
 	resolved, token, ok := requireDirWriteProofToken(p.w, p.r, p.convID, p.r.Header.Get(agentwire.WriteProofHeader), dirs)
 	if !ok {
 		return errImportAnswered

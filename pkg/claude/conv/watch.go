@@ -3206,10 +3206,12 @@ func createSessionForConv(conv *SessionEntry) error {
 	if err != nil {
 		return err
 	}
-	if launchEffectiveSandbox != nil {
-		for _, notice := range launchEffectiveSandbox.Effective.AccessNotices {
-			fmt.Fprintf(cliStdout, "Warning: %s\n", notice.Detail)
-		}
+	notices, err := relaunch.noticesToShow(h, cwd, launchEffectiveSandbox)
+	if err != nil {
+		return err
+	}
+	for _, notice := range notices {
+		fmt.Fprintf(cliStdout, "Warning: %s\n", notice)
 	}
 	// The same gate `tclaude conv resume` applies, for the same reason: this
 	// launch cannot produce the Copilot API channel either. There is no flag

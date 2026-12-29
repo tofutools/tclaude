@@ -773,8 +773,9 @@ outside the sandbox:
 
 Or allow writing the Git directory in the agent's sandbox profile.
 
-The profile's rules come first. A `deny` on the repository, or on a folder around
-it, keeps it closed. Only when the same `deny` covers the start folder too, as
+The profile's `deny` rules come first. A `deny` on the repository, or on a folder
+around it, keeps it closed. A `read` doesn't: the start still opens the repository
+for writing. Only when the same `deny` covers the start folder too, as
 `deny ~` does, may the start still open the repository's Git directories, but not
 its main folder. And if the profile itself opens the inside of a Git directory, the start
 doesn't add the main folder to that.

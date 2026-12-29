@@ -104,19 +104,20 @@ func findElsewhere(ctx context.Context, root string) (string, error) {
 	if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if isGitFolder(gitDir) {
-		if strings.HasPrefix(gitDir, root+"/") {
-			return gitDir, nil
+	if !isGitFolder(gitDir) {
+		return "", fmt.Errorf("the .git of %s leads to %s, and no git directory is there", root, gitDir)
+	}
+	if strings.HasPrefix(gitDir, root+"/") {
+		return gitDir, nil
+	}
+	for _, name := range []string{"config", "config.worktree"} {
+		path := filepath.Join(gitDir, name)
+		if !isFile(path) {
+			continue
 		}
-		for _, name := range []string{"config", "config.worktree"} {
-			path := filepath.Join(gitDir, name)
-			if !isFile(path) {
-				continue
-			}
-			value, _ := local(ctx, gitDir, "config", "--file", path, "--get", "core.worktree")
-			if value = strings.TrimSuffix(value, "\n"); value != "" && isRoot(gitDir, value, root) {
-				return gitDir, nil
-			}
+		value, _ := local(ctx, gitDir, "config", "--file", path, "--get", "core.worktree")
+		if value = strings.TrimSuffix(value, "\n"); value != "" && isRoot(gitDir, value, root) {
+			return gitDir, nil
 		}
 	}
 	bare, _ := local(ctx, gitDir, "config", "--file", filepath.Join(gitDir, "config"), "--type=bool", "--get", "core.bare")

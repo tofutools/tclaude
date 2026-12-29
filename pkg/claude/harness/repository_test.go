@@ -113,6 +113,15 @@ func TestRepositoryOf_opensTheRepositoryThatKnowsTheFolder(t *testing.T) {
 			w.mkdir("tree/a")
 			w.init("tree", "--separate-git-dir", w.path("tree/a/.git"))
 		}, "tree", nil},
+		"beside a git directory deeper in the work tree": {func(w *repositoryWorld) {
+			w.mkdir("tree/a")
+			w.mkdir("tree/b")
+			w.init("tree", "--separate-git-dir", w.path("tree/a/.git"))
+		}, "tree/b", []string{"tree/a/.git"}},
+		"bare one in another's work tree": {func(w *repositoryWorld) { w.git(".", "init", "-q", "--bare", w.path("main/bare.git")) },
+			"main/bare.git", []string{"main/bare.git"}},
+		"folder in a bare one in another's work tree": {func(w *repositoryWorld) { w.git(".", "init", "-q", "--bare", w.path("main/bare.git")) },
+			"main/bare.git/hooks", []string{"main/bare.git"}},
 		"placeholder": {func(w *repositoryWorld) { w.mkdir("tree"); w.write("tree/.git", "") }, "tree", nil},
 	} {
 		t.Run(name, func(t *testing.T) {

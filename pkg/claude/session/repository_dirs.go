@@ -26,32 +26,35 @@ const AccessNoticeReasonRepositoryNotOpened = "repository_not_opened"
 //   - Where the rules open the inside of a git directory but not the folder around
 //     it, the agent can enter a work tree there itself. Such an entry opens nothing.
 func RepositoryDirs(rules []sandboxpolicy.FilesystemGrant, cwd string, dirs []string) (kept []string) {
-	kept, _ = repositoryDirs(rules, cwd, dirs)
-	return kept
-}
-
-func repositoryDirs(rules []sandboxpolicy.FilesystemGrant, cwd string, dirs []string) (kept []string, denied string) {
 	if len(dirs) == 0 {
-		return nil, ""
+		return nil
 	}
-	cwd = CanonicalSandboxPath(cwd)
+	cwd = ruleSpelling(cwd)
 	root := harness.RepositoryOf(cwd).Root
 	for _, dir := range dirs {
-		path := CanonicalSandboxPath(dir)
+		path := ruleSpelling(dir)
 		rule := closestRule(rules, path)
-		switch {
-		case path == cwd:
-		case rule.Access == sandboxpolicy.AccessDeny && !sandboxpolicy.PathContainsOrEqual(rule.Path, cwd):
-			if denied == "" {
-				denied = rule.Path
-			}
-			continue
-		case path != root && rule.Access != sandboxpolicy.AccessWrite && opensEntries(rules, path):
+		if path != cwd && (keptShut(rule, cwd) ||
+			path != ruleSpelling(root) && rule.Access != sandboxpolicy.AccessWrite && opensEntries(rules, path)) {
 			continue
 		}
 		kept = append(kept, dir)
 	}
-	return kept, denied
+	return kept
+}
+
+// keptShut: rule is a deny that a start in cwd isn't below itself.
+func keptShut(rule sandboxpolicy.FilesystemGrant, cwd string) bool {
+	return rule.Access == sandboxpolicy.AccessDeny && !sandboxpolicy.PathContainsOrEqual(rule.Path, cwd)
+}
+
+// ruleSpelling is path as the profiles' rules spell it: without links, and on macOS
+// in the case that the folder has.
+func ruleSpelling(path string) string {
+	if path = CanonicalSandboxPath(path); path == "" {
+		return ""
+	}
+	return sandboxpolicy.CanonicalHostSpelling(path)
 }
 
 // opensEntries: a rule lets the agent write among the work trees that are entered in
@@ -102,9 +105,13 @@ func RepositoryNotice(snapshot *sandboxpolicy.Snapshot, cwd string) *sandboxpoli
 			detail = fmt.Sprintf("This agent may not be able to commit: which repository %s belongs to can't be told, so the sandbox opens none. "+
 				"Git's files there can't be read, or aren't as they should be: %s", shown(repository.Root), printable(repository.Unknown.Error()))
 		}
-	} else if _, denied := repositoryDirs(rules, cwd, repository.WriteDirs()); denied != "" {
-		detail = fmt.Sprintf("This agent can't commit: %s belongs to the repository in %s, and the sandbox profile denies %s. "+
-			"To let it commit, allow writing %s in the profile.", shown(repository.Root), shown(repository.CommonDir), shown(denied), shown(repository.CommonDir))
+	} else if shut, rule := repositoryShut(rules, cwd, repository); shut {
+		why := "opens only a part of its git directory"
+		if rule.Access == sandboxpolicy.AccessDeny {
+			why = "denies " + shown(rule.Path)
+		}
+		detail = fmt.Sprintf("This agent can't commit: %s belongs to the repository in %s, and the sandbox profile %s. "+
+			"To let it commit, allow writing %s in the profile.", shown(repository.Root), shown(repository.CommonDir), why, shown(repository.CommonDir))
 	}
 	if detail == "" {
 		return nil
@@ -113,6 +120,30 @@ func RepositoryNotice(snapshot *sandboxpolicy.Snapshot, cwd string) *sandboxpoli
 		Class: sandboxpolicy.AccessNoticeClassLaunch, Axis: "filesystem", Reason: AccessNoticeReasonRepositoryNotOpened,
 		Effect: sandboxpolicy.AccessNoticeEffectNarrowed, Detail: detail,
 	}
+}
+
+// repositoryShut: a start in cwd can't write one of its repository's git
+// directories, by the profile's rule.
+func repositoryShut(rules []sandboxpolicy.FilesystemGrant, cwd string, repository harness.Repository) (bool, sandboxpolicy.FilesystemGrant) {
+	dirs := repository.WriteDirs()
+	if len(dirs) == 0 {
+		return false, sandboxpolicy.FilesystemGrant{}
+	}
+	cwd = ruleSpelling(cwd)
+	open := []string{cwd}
+	for _, dir := range RepositoryDirs(rules, cwd, dirs) {
+		open = append(open, ruleSpelling(dir))
+	}
+	for _, dir := range []string{ruleSpelling(repository.CommonDir), ruleSpelling(repository.GitDir)} {
+		rule := closestRule(rules, dir)
+		if rule.Access == sandboxpolicy.AccessWrite {
+			continue
+		}
+		if keptShut(rule, cwd) || !slices.ContainsFunc(open, func(d string) bool { return sandboxpolicy.PathContainsOrEqual(d, dir) }) {
+			return true, rule
+		}
+	}
+	return false, sandboxpolicy.FilesystemGrant{}
 }
 
 func elsewhereDetail(e *repogit.ElsewhereError) string {

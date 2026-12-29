@@ -22,6 +22,9 @@ type Repository struct {
 	CommonDir, GitDir string
 	// Unknown is why no repository knows the folder although it has a .git, or nil.
 	Unknown error
+
+	// start is the folder that was asked for, without links.
+	start string
 }
 
 // repositoryTime bounds what RepositoryOf asks git. Mostly it asks nothing.
@@ -33,11 +36,15 @@ func RepositoryOf(cwd string) Repository {
 	if cwd = strings.TrimSpace(cwd); cwd == "" {
 		return Repository{}
 	}
-	root, err := repogit.Root(cwd)
+	start, err := filepath.EvalSymlinks(cwd)
 	if err != nil {
 		return Repository{}
 	}
-	repository := Repository{Root: root}
+	root, err := repogit.StartRoot(start)
+	if err != nil || root == "" {
+		return Repository{}
+	}
+	repository := Repository{Root: root, start: start}
 	// setup plants an empty file where no repository is.
 	if info, err := os.Lstat(filepath.Join(root, ".git")); err == nil && info.Mode().IsRegular() && info.Size() == 0 {
 		return repository
@@ -45,23 +52,27 @@ func RepositoryOf(cwd string) Repository {
 	ctx, cancel := context.WithTimeout(context.Background(), repositoryTime)
 	defer cancel()
 	common, err := repogit.Find(ctx, root)
+	gitDir := repogit.WorktreeDir(root, common)
+	if err == nil {
+		err = repogit.Trusted(ctx, root, common, gitDir)
+	}
 	if err != nil {
 		repository.Unknown = err
 		return repository
 	}
-	repository.CommonDir, repository.GitDir = common, repogit.WorktreeDir(root, common)
+	repository.CommonDir, repository.GitDir = common, gitDir
 	return repository
 }
 
 // WriteDirs are the folders that a start in the repository opens for writing
 // beside its own; see GitWorktreeWriteDirs.
 func (r Repository) WriteDirs() []string {
-	if below, err := filepath.Rel(r.Root, r.CommonDir); r.CommonDir != "" && r.CommonDir == r.GitDir && err == nil &&
+	if below, err := filepath.Rel(r.start, r.CommonDir); r.CommonDir != "" && r.CommonDir == r.GitDir && err == nil &&
 		filepath.IsLocal(below) && strings.ContainsRune(below, filepath.Separator) {
-		// Deeper in the work tree the sandbox's own rules say what is writable.
+		// Deeper in the start folder the sandbox's own rules say what is writable.
 		return nil
 	}
-	return GitWorktreeWriteDirsForIdentity(r.Root, r.CommonDir, r.GitDir)
+	return GitWorktreeWriteDirsForIdentity(r.start, r.CommonDir, r.GitDir)
 }
 
 // GitCommonDir is the common git directory of the repository that cwd belongs to

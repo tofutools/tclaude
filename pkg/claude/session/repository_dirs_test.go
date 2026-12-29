@@ -37,20 +37,21 @@ func TestRepositoryDirs_keepToTheProfile(t *testing.T) {
 		want   []string
 		denied bool
 	}{
-		"no rules":                       {nil, both, false},
-		"read around it":                 {rules{"git": read}, both, false},
-		"deny on it":                     {rules{"git/main": deny}, nil, true},
-		"deny around it":                 {rules{"git": deny}, nil, true},
-		"deny around it and the start":   {rules{".": deny}, both, false},
-		"closer deny":                    {rules{".": deny, "git": deny}, nil, true},
-		"deny on the git directory":      {rules{"git/main/.git": deny}, []string{at("git/main")}, true},
-		"write below a deny":             {rules{"git": deny, "git/main": write}, both, false},
-		"write on the git directory":     {rules{"git/main/.git": write}, []string{at(entry)}, false},
-		"write on the entries":           {rules{"git/main/.git/worktrees": write}, []string{at(entry)}, false},
-		"write on another folder in it":  {rules{"git/main/docs": write}, both, false},
-		"write around it":                {rules{"git": write}, both, false},
-		"write around it, read on it":    {rules{"git": write, "git/main": read}, both, false},
-		"write inside, read on the main": {rules{"git/main": read, "git/main/.git": write}, []string{at(entry)}, false},
+		"no rules":                               {nil, both, false},
+		"deny on it, write on its git directory": {rules{"git/main": deny, "git/main/.git": write}, []string{at(entry)}, false},
+		"read around it":                         {rules{"git": read}, both, false},
+		"deny on it":                             {rules{"git/main": deny}, nil, true},
+		"deny around it":                         {rules{"git": deny}, nil, true},
+		"deny around it and the start":           {rules{".": deny}, both, false},
+		"closer deny":                            {rules{".": deny, "git": deny}, nil, true},
+		"deny on the git directory":              {rules{"git/main/.git": deny}, []string{at("git/main")}, true},
+		"write below a deny":                     {rules{"git": deny, "git/main": write}, both, false},
+		"write on the git directory":             {rules{"git/main/.git": write}, []string{at(entry)}, false},
+		"write on the entries":                   {rules{"git/main/.git/worktrees": write}, []string{at(entry)}, true},
+		"write on another folder in it":          {rules{"git/main/docs": write}, both, false},
+		"write around it":                        {rules{"git": write}, both, false},
+		"write around it, read on it":            {rules{"git": write, "git/main": read}, both, false},
+		"write inside, read on the main":         {rules{"git/main": read, "git/main/.git": write}, []string{at(entry)}, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var grants []sandboxpolicy.FilesystemGrant
@@ -70,7 +71,11 @@ func TestRepositoryDirs_keepToTheProfile(t *testing.T) {
 			if tc.denied {
 				notice := RepositoryNotice(snapshot, at("work/tree"))
 				require.NotNil(t, notice)
-				assert.Contains(t, notice.Detail, "the sandbox profile denies "+at("git"))
+				if name == "write on the entries" {
+					assert.Contains(t, notice.Detail, "the sandbox profile opens only a part of its git directory")
+				} else {
+					assert.Contains(t, notice.Detail, "the sandbox profile denies "+at("git"))
+				}
 				assert.Contains(t, notice.Detail, "allow writing "+at("git/main/.git"))
 			} else {
 				assert.Nil(t, RepositoryNotice(snapshot, at("work/tree")))
@@ -135,4 +140,16 @@ func TestRepositoryNotice_unprintable(t *testing.T) {
 	assert.Equal(t, notice.Detail, printable(notice.Detail))
 	assert.NotContains(t, notice.Detail, "git -C")
 	assert.Contains(t, notice.Detail, "allow writing "+filepath.Join(root, "store.git"))
+}
+
+// Where the .git leads to nothing, no command would help.
+func TestRepositoryNotice_noGitDirectoryThere(t *testing.T) {
+	root := testutil.CanonicalTempDir(t)
+	tree, store := filepath.Join(root, "tree"), filepath.Join(root, "store.git")
+	repositoryGit(t, "init", "-q", "--separate-git-dir", store, tree)
+	require.NoError(t, os.RemoveAll(store))
+	notice := RepositoryNotice(nil, tree)
+	require.NotNil(t, notice)
+	assert.Contains(t, notice.Detail, "leads to "+store+", and no git directory is there")
+	assert.NotContains(t, notice.Detail, "git -C")
 }
