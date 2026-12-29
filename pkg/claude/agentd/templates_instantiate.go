@@ -610,8 +610,8 @@ func resolveTemplateWorktreeInputs(w http.ResponseWriter, rawSharedPath string, 
 		writeError(w, http.StatusBadRequest, "invalid_worktree", "per_agent_worktrees.branch_prefix is required")
 		return "", nil, false
 	}
-	// Only what was looked at here is taken over, never the request as a whole:
-	// Borrow, for one, is the daemon's to set.
+	// Field by field, never the request as a whole: Borrow, for one, is the
+	// daemon's to set.
 	return sharedPath, &db.WavePerAgentWorktrees{
 		Repo:          root,
 		FromBranch:    strings.TrimSpace(rawPerAgent.FromBranch),
