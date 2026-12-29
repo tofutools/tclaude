@@ -284,6 +284,21 @@ func TestChatMuteLater_OnePushForTheLastMoment(t *testing.T) {
 	assert.Len(t, p.Svc.Pushes(), 1)
 }
 
+// Scenario: the operator mutes a thread from the list, without having opened its channel. Its first
+// post isn't new either.
+func TestChatMuteLater_TheFirstPostToo(t *testing.T) {
+	const main = "ch:alpha/main"
+	h := flowtest.NewChatFlow(t)
+	one := h.Say(flowtest.ChatAnn, "a plan")
+	require.Equal(t, "1 0", h.Unread(main))
+	for _, mute := range []map[string]any{{"thread": one.ID, "for": "1h"}, {"thread": one.ID}} {
+		require.Equal(t, http.StatusOK, h.Mute(mute))
+		assert.Empty(t, h.Unread(main))
+	}
+	h.Unmute("thread", one.ID)
+	assert.Equal(t, "1 0", h.Unread(main))
+}
+
 // Scenario: questions between agents, in what is muted until later, are not the operator's.
 func TestChatMuteLater_OnlyWhatTheOperatorIsAsked(t *testing.T) {
 	const main = "ch:alpha/main"
