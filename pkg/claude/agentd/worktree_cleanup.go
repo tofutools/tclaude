@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/confine"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/claude/worktree"
@@ -68,6 +70,9 @@ var (
 	// othersFilesFn is asked before git is, about what an agent has written in. Not
 	// the settings: a file that they include is nothing to a removal.
 	othersFilesFn = refuseOthersFiles
+	// emptyWorktreeFn deletes the worktree of an agent in a sandbox, before its
+	// registration is removed.
+	emptyWorktreeFn = worktree.EmptyLinkedWorktree
 )
 
 // agentWorktreeView is the cleanup-oriented view of the git worktree
@@ -108,6 +113,8 @@ type agentWorktreeView struct {
 	AskedBy string `json:"-"`
 	// Sandboxed: the agent ran in a sandbox, or it can't be told.
 	Sandboxed bool `json:"-"`
+	// OutOfReach: an agent in a sandbox couldn't write in it.
+	OutOfReach bool `json:"-"`
 	// Why another worktree than the one made for the agent is offered, "" for that one.
 	Why string `json:"-"`
 	// Unsaved: it had changes that aren't committed when it was looked at.
@@ -630,6 +637,9 @@ func applyOneWorktreeCleanup(wt agentWorktreeView) string {
 		}
 		return sharedKeptNote(note)
 	}
+	if kept := wt.deleteFolder(); kept != "" {
+		return kept
+	}
 	var removed bool
 	var err error
 	if wt.RepoRoot != "" {
@@ -701,6 +711,9 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 			deleteBranch, keptWhy = false, fmt.Sprintf("%d unmerged commit%s", n, pluralSuffix(n))
 		}
 	}
+	if kept := wt.deleteFolder(); kept != "" {
+		return kept, false
+	}
 	switch {
 	case deleteBranch && wt.BranchTip != "":
 		// One call covers both removal shapes: its anchor argument is
@@ -724,10 +737,7 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 	}
 	switch {
 	case err != nil:
-		if wt.AskedBy != "" {
-			return "worktree kept: " + withoutGitsWords(wt.AskedBy, "remove the worktree "+wt.Path, err), false
-		}
-		return "worktree removal failed: " + err.Error(), false
+		return worktreeRemovalFailed(wt, err), false
 	case removed && branchDeleted:
 		return "worktree + branch " + wt.Branch + " removed", true
 	case removed && keptWhy != "":
@@ -742,6 +752,40 @@ func applyRetireWorktreeCleanup(wt agentWorktreeView, requested bool) (note stri
 		note := worktreeNotRemoved(wt)
 		return note, note == worktreeGone
 	}
+}
+
+// deleteFolder deletes the folder of the worktree that was made for an agent in a
+// sandbox, with no more access than the agent had: only where it could write, and
+// only in this folder. Its registration is left to the caller, by RepoRoot. It
+// says why the worktree is kept, or "".
+//
+// It comes below the checks of which worktree is the agent's. So where a program
+// can't be confined, the worktree is removed as any other. One that the operator
+// picked is theirs to remove.
+func (v *agentWorktreeView) deleteFolder() string {
+	if !v.Sandboxed || v.Why != "" || v.RepoRoot != "" {
+		return ""
+	}
+	if v.OutOfReach {
+		return "worktree kept: the agent couldn't write in " + v.Path + "; the dashboard's worktree cleanup can remove it"
+	}
+	mainPath, err := emptyWorktreeFn(v.Path, v.Identity, !v.Unsure)
+	if errors.Is(err, confine.ErrUnavailable) {
+		slog.Warn("worktree: removed without bounds", "path", v.Path, "error", err)
+		return ""
+	}
+	if err != nil {
+		return worktreeRemovalFailed(*v, err)
+	}
+	v.RepoRoot = mainPath
+	return ""
+}
+
+func worktreeRemovalFailed(wt agentWorktreeView, err error) string {
+	if wt.AskedBy != "" {
+		return "worktree kept: " + withoutGitsWords(wt.AskedBy, "remove the worktree "+wt.Path, err)
+	}
+	return "worktree removal failed: " + err.Error()
 }
 
 const worktreeGone = "worktree already gone"
