@@ -211,7 +211,7 @@ export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad =
 export function PageLeftNote({ content }) {
   const refused = content.refused || [];
   const note = content.mode === 'whole'
-    ? [content.said, wholePageNote([...content.left, ...refused])].filter(Boolean).join(' ')
+    ? [content.said, wholePageNote([...content.left, ...refused.filter((f) => !content.left.some((l) => l.path === f.path))])].filter(Boolean).join(' ')
     : content.mode === 'src' ? refusedNote(refused) : '';
   return note ? html`<p class="page-left-note" role="status">${note}</p>` : null;
 }

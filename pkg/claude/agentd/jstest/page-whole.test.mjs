@@ -204,3 +204,32 @@ for (const [where, over, answer] of [
     assert.equal(root.querySelector('.page-left-note'), null);
   });
 }
+
+test('a file left out of a page in one piece is named once, with the reason it was left out', async (t) => {
+  const { root, until, say } = await setup(t, (url) => (url.startsWith('/p/') ? login : json(200, { html: '<p>x', path: '/', left: [{ path: '/img/x.png', why: 'missing' }] })));
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/img/x.png', fetched: false });
+  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/img/y.png', fetched: false });
+  const text = root.querySelector('.page-left-note').textContent;
+  assert.equal(text.split('/img/x.png').length, 2, text);
+  assert.match(text, /\/img\/y\.png \(asked for by its address\)/);
+});
+
+test('on its remote path a page that asks at the top of the address is told what helps there', async (t) => {
+  const { root, until, say } = await setup(t, () => marked);
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  await say(own, { kind: 'blocked', nonce, url: 'https://dash.test/app.js', fetched: false });
+  assert.match(root.querySelector('.page-left-note').textContent, /^The page asked for \/app\.js at the top.*relative to the page.*--base that tclaude printed\.$/);
+});

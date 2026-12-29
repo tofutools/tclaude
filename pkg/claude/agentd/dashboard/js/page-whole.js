@@ -94,12 +94,17 @@ export function wholePageNote(left, max = 4) {
   return said.join(' ');
 }
 
-// refusedNote says what the policy of a page at its own address refused.
+// refusedNote says what the policy of a page at its own address refused. On
+// its remote path a page's /file is one at the top of the dashboard's address
+// (why 'top'): the agent may well serve it, but not there.
 export function refusedNote(refused, max = 4) {
-  const names = (refused || []).map((f) => f.path);
-  if (!names.length) return '';
-  const said = names.slice(0, max).join(', ') + (names.length > max ? `, and ${names.length - max} more` : '');
-  return `The page tried to load ${said}, and that was blocked. A live page gets only what its agent serves with it, nothing from other addresses. Ask the agent to serve that along with the page.`;
+  const some = (list) => list.slice(0, max).map((f) => f.path).join(', ') + (list.length > max ? `, and ${list.length - max} more` : '');
+  const top = (refused || []).filter((f) => f.why === 'top');
+  const others = (refused || []).filter((f) => f.why !== 'top');
+  const said = [];
+  if (top.length) said.push(`The page asked for ${some(top)} at the top of the dashboard’s address, and that was blocked: here the page has a path of its own. Ask the agent to use addresses relative to the page, or to start its dev server with the --base that tclaude printed.`);
+  if (others.length) said.push(`The page tried to load ${some(others)}, and that was blocked. A live page gets only what its agent serves with it, nothing from other addresses. Ask the agent to serve that along with the page.`);
+  return said.join(' ');
 }
 
 export const WHOLE_RULE = 'Sent in one piece, because something in front of the dashboard asks for a login: what its scripts ask for later does not load.';
@@ -171,10 +176,13 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
     }
   }, [src, id, at]);
   const blocked = useCallback((url, fetched) => setRefused((list) => {
-    const name = blockedName(url);
+    let name = blockedName(url);
+    let why = fetched ? 'fetched' : 'asked';
+    const top = `${globalThis.window?.location?.host}/`;
+    if (remote && name.startsWith(top)) { name = name.slice(top.length - 1); why = 'top'; }
     if (list.length >= 10 || list.some((f) => f.path === name)) return list;
-    return [...list, { path: name, why: fetched ? 'fetched' : 'asked' }];
-  }), []);
+    return [...list, { path: name, why }];
+  }), [remote]);
   const fresh = useCallback(() => setRefused((list) => (list.length ? [] : list)), []);
   const more = { src, refused, go, blocked, fresh };
   if (!remote) return { mode: 'src', ...more };
