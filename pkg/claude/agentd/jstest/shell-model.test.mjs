@@ -514,6 +514,10 @@ test('the activity popover switches its view, keeps it and what is open, and lea
   await click(button('alone'));
   assert.deepEqual(shown, [{ group: 'busy', node: '', id: 'agt_works' }, { group: '', node: '', id: 'agt_alone' }]);
   assert.equal($('.activity-hover').classList.contains('is-open'), false, 'it closes on the way');
+  await harness.act(() => harness.fireEvent(button('works'), 'focusin'));
+  assert.equal($('.activity-hover').classList.contains('is-open'), true);
+  await harness.act(() => harness.fireEvent(button('works'), 'keydown', { key: 'Escape' }));
+  assert.equal($('.activity-hover').classList.contains('is-open'), false, 'Escape closes it from inside too');
   await mounted.unmount();
 });
 

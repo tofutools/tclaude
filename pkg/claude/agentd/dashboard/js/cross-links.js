@@ -133,6 +133,14 @@ export function jumpToAgent(target) {
   } catch (_) { /* a link must never break the page */ }
 }
 
+// showAgentInGroups leaves for the Groups tab, from any other, and shows the agent's row there.
+export async function showAgentInGroups(target) {
+  if (!target?.id) return;
+  const { findAgentRoute } = await import('./agent-route.js');
+  await findAgentRoute(target.id);
+  jumpToAgent(target);
+}
+
 // jumpToGroup leaves for the Groups tab and shows a group of this node there; the phone
 // opens the group's page (agent-route.js).
 export async function jumpToGroup(group) {

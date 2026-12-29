@@ -299,9 +299,8 @@ export function createChatActions({ api, state, notify = shellToast, confirm = s
     }),
     // showInGroups goes to the agent's row there.
     showInGroups: (agent, group) => orToast(async () => {
-      const [{ findAgentRoute }, { jumpToAgent }] = await Promise.all([import('./agent-route.js'), import('./cross-links.js')]);
-      await findAgentRoute(agent.agent_id);
-      jumpToAgent({ group: agent.groups?.includes(group) ? group : agent.groups?.[0] || '', node: '', id: agent.agent_id });
+      const { showAgentInGroups } = await import('./cross-links.js');
+      await showAgentInGroups({ group: agent.groups?.includes(group) ? group : agent.groups?.[0] || '', node: '', id: agent.agent_id });
     }),
     copyId: (id) => orToast(async () => {
       const { writeClipboard } = await import('./insecure-origin.js');

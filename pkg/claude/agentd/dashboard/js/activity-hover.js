@@ -1,7 +1,7 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { jumpToAgent } from './cross-links.js';
+import { showAgentInGroups } from './cross-links.js';
 import { relTime } from './helpers.js';
 import { useDismissablePopover, useExclusivePopover, useLeaveGrace } from './hover-popover.js';
 import { dashPrefs } from './prefs.js';
@@ -137,7 +137,7 @@ export function ActivityHover({
   wizard = false,
   badge = null,
   prefs = dashPrefs,
-  show = jumpToAgent,
+  show = showAgentInGroups,
   children,
 }) {
   const rootRef = useRef(null);
@@ -163,7 +163,7 @@ export function ActivityHover({
     if (!rootRef.current?.contains(event.relatedTarget)) setFocused(false);
   };
   const onKeyDown = (event) => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || !open) return;
     event.preventDefault();
     event.stopPropagation();
     close();
@@ -181,6 +181,7 @@ export function ActivityHover({
       onMouseLeave=${leave.schedule}
       onFocusIn=${() => setFocused(true)}
       onFocusOut=${onBlur}
+      onKeyDown=${onKeyDown}
     >
       ${badge}
       <button data-ui-exempt
@@ -193,7 +194,6 @@ export function ActivityHover({
         aria-label=${label}
         aria-description=${description || null}
         onClick=${onTriggerClick}
-        onKeyDown=${onKeyDown}
       >
         <span class="activity-hover-trigger-visual" aria-hidden="true">${children}</span>
       </button>
