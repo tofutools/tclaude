@@ -179,7 +179,7 @@ jobs:
       # PR CI runs on Linux only by default. Hosted macOS runners are
       # concurrency-capped, and starved macOS jobs kept PRs from merging, so
       # darwin is measured by release.yml's three macOS jobs on main
-      # to main (build + Seatbelt smoke, agentd tests, rest-all tests). A PR opts
+      # (build + Seatbelt smoke, agentd tests, rest-all tests). A PR opts
       # into macOS agentd + rest-all here (and the Seatbelt smoke above) with
       # the ci:macos label or a `CI-macOS: true` trailer on its head commit.
       # Those entries run on the self-hosted macOS runner for a
