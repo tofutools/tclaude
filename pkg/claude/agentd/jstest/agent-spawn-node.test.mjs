@@ -313,3 +313,14 @@ test('the dialog begins with what that node takes without a harness, and marks w
   const sparse = model.applySpawnProfile(draft, { name: 'p', model: 'opus' }, context);
   assert.deepEqual([sparse.harness, sparse.model], ['claude', 'opus'], 'one without a harness is Claude Code\'s, as for the daemon');
 });
+
+test('a model typed by hand stays when a profile of the same harness names none', async (t) => {
+  const harness = await createPreactHarness(t);
+  const model = await harness.importDashboardModule('js/agent-spawn-model.js');
+  const context = { groups: [{ name: 'build' }], harnesses: [...harnesses, { ...harnesses[0], name: 'codex' }] };
+  const draft = { ...model.createSpawnDraft({ ...context, groupName: 'build' }), model: 'my-own-model', customModel: true };
+  const applied = (profile) => { const d = model.applySpawnProfile(draft, { name: 'p', ...profile }, context); return [d.harness, d.model, d.customModel]; };
+  assert.deepEqual(applied({ harness: 'claude' }), ['claude', 'my-own-model', true]);
+  assert.deepEqual(applied({ harness: 'claude', model: 'opus' }), ['claude', 'opus', false], 'the profile\'s own wins');
+  assert.deepEqual(applied({ harness: 'codex' }), ['codex', '', false], 'it is not carried to another harness');
+});

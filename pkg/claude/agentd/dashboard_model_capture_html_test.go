@@ -92,10 +92,6 @@ func TestDashboardHTML_CustomModelFreeText(t *testing.T) {
 			t.Errorf("dashboard JS missing %q — per-harness model catalog is not wired across every editor", call)
 		}
 	}
-	if !strings.Contains(dashboardAssets, "const keepModel = profile.harness === next.harness ? next.model : ''") ||
-		!strings.Contains(dashboardAssets, "if (keepModel) next.model = keepModel") {
-		t.Error("spawn harness re-apply must preserve a manual model when a sparse same-harness profile is applied")
-	}
 
 	if !strings.Contains(dashboardAssets, `{ name: MODEL_CUSTOM_VALUE, label: 'Custom model id…' }`) {
 		t.Error("Preact spawn model choice must offer the Custom model sentinel")
