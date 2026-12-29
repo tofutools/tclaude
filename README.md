@@ -32,8 +32,8 @@ each other's work, and tell you when they need you.
   that spends too much.
 - **Sandboxing and network filtering**: one profile, enforced through
   bubblewrap, Seatbelt or the harness's own sandbox.
-- **Lasting sessions and history**: agents keep running when you look away. Resume any
-  session, and search every conversation across all harnesses.
+- **Lasting sessions and history**: agents keep running when you look away. Resume a
+  session, and search the conversations of nearly every harness in one place.
 - **Automation**: schedules, triggers on PRs and CI, multi-step workflows,
   credential proxies, and shell-native `tclaude ask`.
 - **Across machines**: link them through a self-hosted

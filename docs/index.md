@@ -404,7 +404,7 @@ tclaude ask --new "start a fresh topic"
 tclaude ask -i "help me refactor this interactively"
 ```
 
-All six agent harnesses support ask. The [Ask guide](ask.md) covers continuity,
+All agent harnesses except Mistral Vibe support ask. The [Ask guide](ask.md) covers continuity,
 capture safety, and how the harness is chosen.
 
 ## Operate a fleet
