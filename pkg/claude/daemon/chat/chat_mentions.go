@@ -493,7 +493,7 @@ func resolveChatMentions(body string, c *db.ChatChannel, before []db.ChatMention
 		text = text[n:]
 		before := prev
 		prev = r
-		if r != '@' || before == '_' || before == '/' || before == '.' || before == '@' || before == '`' || unicode.IsLetter(before) || unicode.IsDigit(before) {
+		if r != '@' || !agentwire.ChatNameBegins(string(before)) {
 			continue
 		}
 		var who chatParticipant

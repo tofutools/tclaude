@@ -289,7 +289,7 @@ func (v *chatMachineView) post(p chatPostJSON) (out chatPostJSON, ok bool) {
 		}
 		out.Pick = one
 	}
-	out.WillExplain = p.WillExplain
+	out.WillExplain, out.Waking = p.WillExplain, chatOutsideWord(p.Waking)
 	if a := p.Asked; a != nil {
 		one := &chatAskedJSON{To: v.who(a.To.ID, a.To.Name), Words: a.Words}
 		if e := a.Ended; e != nil {

@@ -54,6 +54,7 @@ type ChatPost struct {
 	Asks    string          `json:"asks,omitempty"`
 	Choices json.RawMessage `json:"choices,omitempty"`
 	Pick    json.RawMessage `json:"pick,omitempty"`
+	Waking  string          `json:"waking,omitempty"`
 	Ended   *ChatEnded      `json:"ended,omitempty"`
 	// Ends: the post ended a question, and is no answer to another one.
 	Ends     bool          `json:"ends,omitempty"`

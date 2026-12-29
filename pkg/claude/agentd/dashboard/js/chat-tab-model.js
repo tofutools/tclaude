@@ -534,12 +534,23 @@ export function nameQuery(text, caret) {
 }
 
 const EVERYBODY = { id: 'channel', name: 'channel', hint: 'everybody in the channel' };
-// Words at the very start of a post that choose whom it wakes (agentwire/chat_waking.go).
+// Words that choose whom a post wakes, wherever they stand in it (agentwire/chat_waking.go).
 const SILENT = { id: 'silent', name: 'silent', hint: 'wakes nobody; they read it later' };
-const ONLY = { id: 'only', name: 'only', hint: 'wakes only those you name after it' };
+const ONLY = { id: 'only', name: 'only', hint: 'wakes only those you name' };
 const WORDS = new Set([EVERYBODY, SILENT, ONLY]);
-// wakingWord is how long the word is that the text begins with, up to its end, 0 for none.
-export const wakingWord = (text) => /^\s*@(?:silent|only)(?![\p{L}\p{N}_]|[-./@][\p{L}\p{N}_])/iu.exec(text)?.[0].length || 0;
+// wakingParts splits a text at these words, which are { waking } then. Where they don't count, as in
+// code, a quote or a link, it isn't asked.
+export function wakingParts(text, word = 'silent|only') {
+  const parts = [];
+  let at = 0;
+  for (const match of text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}_/.@\`])@(?:${word})(?![\\p{L}\\p{N}_]|[-./@][\\p{L}\\p{N}_])`, 'giu'))) {
+    if (match.index > at) parts.push(text.slice(at, match.index));
+    parts.push({ waking: match[0] });
+    at = match.index + match[0].length;
+  }
+  if (at < text.length) parts.push(text.slice(at));
+  return parts;
+}
 // So many are in the list; it scrolls.
 const NAME_ROWS = 50;
 // So many of those who are not in the channel, before anything is typed.
@@ -582,11 +593,11 @@ const writtenThere = ({ id, name }) => !id.includes('@') || (name.endsWith(id.sl
 // lately are who wrote here or was named, and group is that of the channel. steady keeps
 // an open list as it is (useSteady). operator is the operator's name for themselves.
 // An agent goes by its id when another one has its name too, or the name cannot be used
-// (writtenThere). everybody offers @channel, starts the words that a post can begin with, and
+// (writtenThere). everybody offers @channel, waking the words that choose whom a post wakes, and
 // direct leaves out @only.
 // Those who are not in the channel (away) come after all others, and few until one types.
 // The Steward goes by its short name, and is found by its whole one too (full).
-export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true, starts = false, direct = false } = {}) {
+export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true, waking = false, direct = false } = {}) {
   const typed = query.toLowerCase();
   all = all.map((person) => (person.id && person.id === theSteward()?.id && !person.whole ? { ...person, name: theSteward().name, full: person.name, steward: true } : person));
   const people = all.filter(({ away }) => !away);
@@ -599,7 +610,7 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   const rank = (those, part) => steady(fitting(those, typed, order), part);
   // Everybody comes after all that fit as well, also after those who were read later: Enter takes the first.
   const here = rank(people, 'here');
-  for (const word of [everybody && EVERYBODY, starts && SILENT, starts && !direct && ONLY].filter(Boolean)) {
+  for (const word of [everybody && EVERYBODY, waking && SILENT, waking && !direct && ONLY].filter(Boolean)) {
     const fit = personFit(word, typed);
     if (fit >= 0) here.splice(here.findLastIndex((person) => personFit(person, typed) <= fit) + 1, 0, word);
   }

@@ -71,7 +71,7 @@ func chatWakeViews(wakes []db.ChatWake, post *db.ChatPost) []chatWakeJSON {
 }
 
 // chatWakes decides whom a post wakes: in the channel, or in the thread that
-// starts at root, by whom it names and asks, and by the word that it begins with
+// starts at root, by whom it names and asks, and by the word for it in the post
 // (agentwire.ChatWaking).
 func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask, waking string) ([]db.ChatWake, error) {
 	if waking == agentwire.ChatSilent {
@@ -187,21 +187,23 @@ func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatP
 	return out, nil
 }
 
-// checkChatWaking refuses a post that begins with such a word and says something else as well.
+// checkChatWaking refuses a post with such a word that says something else as well.
 // elsewise: it has an @ that names nobody here, of which the answer to the post tells.
 func checkChatWaking(waking string, c *db.ChatChannel, named []chatParticipant, elsewise bool, ask string) error {
 	refuse := func(message string) error {
-		return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: message}
+		return &chatRefError{status: http.StatusBadRequest, code: "invalid_arg", message: message + ". If the post only talks about the word, put it in backticks"}
 	}
 	everyone := slices.ContainsFunc(named, func(p chatParticipant) bool { return p.ID == db.ChatEveryone })
 	switch {
 	case waking == "":
+	case waking == agentwire.ChatSilentAndOnly:
+		return refuse("@silent and @only contradict each other: leave one of them out")
 	case waking == agentwire.ChatOnly && c.Kind == db.ChatDirect:
 		return refuse("@only has no meaning in a direct message, which has one reader. @silent sends it without waking them")
 	case everyone:
 		return refuse("@" + waking + " and @channel contradict each other: leave one of them out")
 	case waking == agentwire.ChatSilent && ask != "":
-		return refuse("@silent wakes nobody, and a question or a proposal has to reach whom it is for: leave out @silent, or begin with @only to wake them alone")
+		return refuse("@silent wakes nobody, and a question or a proposal has to reach whom it is for: leave out @silent, or use @only to wake them alone")
 	case waking == agentwire.ChatOnly && len(named) == 0 && !elsewise && ask == "":
 		return refuse("@only names nobody: name whom to wake with @, or use @silent to wake nobody")
 	}

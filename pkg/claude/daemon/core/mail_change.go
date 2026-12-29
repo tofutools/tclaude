@@ -69,10 +69,10 @@ func MailTakenBackText(conv string) string {
 func CheckMailText(m *db.AgentMessage, body string) error {
 	silent := m.NudgeCancelReason == db.NudgeCancelReasonSilent || m.NudgeCancelReason == db.NudgeCancelReasonSilentTold
 	switch word, _ := agentwire.ChatWaking(body); {
-	case word == agentwire.ChatOnly:
-		return errors.New("@only has no meaning in a message, which goes to those it is written to")
+	case word == agentwire.ChatOnly || word == agentwire.ChatSilentAndOnly:
+		return errors.New("@only has no meaning in a message, which goes to those it is written to. If it only talks about the word, put it in backticks")
 	case word == agentwire.ChatSilent && !silent:
-		return errors.New("the message was sent with a notice, and a new text can't make it @silent. Take it back and send it again")
+		return errors.New("the message was sent with a notice, and a new text can't make it @silent. Take it back and send it again. If it only talks about the word, put it in backticks")
 	}
 	return nil
 }

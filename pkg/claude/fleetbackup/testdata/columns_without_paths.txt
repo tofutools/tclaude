@@ -348,6 +348,7 @@ chat_posts.root_id
 chat_posts.sent
 chat_posts.source
 chat_posts.title
+chat_posts.waking
 chat_reactions.emoji
 chat_reactions.name
 chat_reactions.participant

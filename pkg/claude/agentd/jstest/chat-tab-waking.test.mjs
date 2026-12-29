@@ -1,4 +1,4 @@
-// js/chat-tab-waking.js: @silent and @only at the start of a post.
+// js/chat-tab-waking.js: @silent and @only in a post.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createPreactHarness } from './preact-harness.mjs';
@@ -13,19 +13,21 @@ test('the word stands out only where it counts, and says what it does', async (t
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const show = async (body, more = {}, direct = false) => (await harness.mount(harness.html`<${PlaceContext.Provider} value=${{ place: '', direct }}><${PostText} post=${{ id: 'po_1', body, mentions: [], ...more }} /><//><${WakingNote} />`)).container;
   const word = (root) => root.querySelector('.chat-waking');
-  for (const body of ['hello @silent', '`@silent` is a word', '@silently', '@only-one hi', '> @only @ann', 'first\n\n@silent second', '```\n@silent\n```']) assert.equal(word(await show(body)), null, body);
-  for (const body of ['@silent a\n\n@silent b', '@silent a\n\n- @silent b', '@silent uses **@silent** here']) assert.equal((await show(body)).querySelectorAll('.chat-waking').length, 1, body);
-  const root = await show('@Only @ann look\n\n@only here it is text', { mentions: [ann] });
-  assert.equal(word(root).textContent, '@Only');
-  assert.match(root.textContent, /^\s*@Only @ann look\s*@only here it is text\s*$/);
+  for (const body of ['`@silent` is a word', '@silently', '@silent-one hi', '> thanks @silent', '- > @silent', '```\n@silent\n```', '[@silent](https://a.example)']) assert.equal(word(await show(body, { waking: 'silent' })), null, body);
+  assert.equal(word(await show('thanks @silent')), null, 'an older post, in which it chose nothing');
+  assert.equal(word(await show('thanks @silent', { waking: 'x|y' })), null);
+  for (const [body, n] of [['thanks @silent', 1], ['@silent a\n\n- **@silent** b', 2], ['> @silent\n\nyes, @silent', 1], ['# All done @silent', 1]]) assert.equal((await show(body, { waking: 'silent' })).querySelectorAll('.chat-waking').length, n, body);
+  const root = await show('Your turn, @Only @ann, as @silent is', { waking: 'only', mentions: [ann] });
+  assert.deepEqual([...root.querySelectorAll('.chat-waking')].map((one) => one.textContent), ['@Only']);
+  assert.match(root.textContent, /^\s*Your turn, @Only @ann, as @silent is\s*$/);
   assert.equal(root.querySelector('.chat-mention').textContent, '@ann');
 
   const says = async (...args) => word(await show(...args)).getAttribute('aria-label');
-  assert.equal(await says('@only @ann x', { mentions: [ann] }), '@only: Wakes only the recipients named in this post.');
-  assert.equal(await says('@silent x'), '@silent: Wakes nobody. Agents find this post when they next look.');
-  assert.equal(await says('@silent x', {}, true), '@silent: For the next turn: it wakes nobody now.');
+  assert.equal(await says('@only @ann x', { waking: 'only', mentions: [ann] }), '@only: Wakes only the recipients named in this post.');
+  assert.equal(await says('@silent x', { waking: 'silent' }), '@silent: Wakes nobody. Agents find this post when they next look.');
+  assert.equal(await says('@silent x', { waking: 'silent' }, true), '@silent: For the next turn: it wakes nobody now.');
 
-  const page = await show('@only @ann look', { mentions: [ann] });
+  const page = await show('look, @only @ann', { waking: 'only', mentions: [ann] });
   const note = () => page.querySelector('.chat-waking-note')?.textContent || '';
   const send = (at, type, init) => harness.act(() => { const event = Object.assign(new harness.window.Event(type, { bubbles: true, cancelable: true }), init); at.dispatchEvent(event); return event; });
   const event = (type, init) => send(word(page), type, init);

@@ -66,13 +66,13 @@ function covered(nodes) {
 // component rather than for the DOM.
 //
 // `decorate` may turn a piece of plain text into vnodes. It is not asked about
-// code or the text of a link, and is told whether the document begins with that piece.
+// code or the text of a link, and is told whether that piece is in a quote.
 // `CodeBlock` is a component around each block of code, which gets its text.
 // `thing(id, words)` draws a link to a thing of tclaude; words is null for a bare address.
 // `Cover` is a component around covered words, which gets their text.
-function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing = null, begins = true, Cover = null) {
+function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing = null, quoted = false, Cover = null) {
   return nodes.map((node, index) => {
-    if (typeof node === 'string') return decorate ? decorate(node, begins && index === 0) : node;
+    if (typeof node === 'string') return decorate ? decorate(node, quoted) : node;
     if (node.tag === REMOTE_IMAGE) {
       return h(RemoteImage, {
         ...node.attrs,
@@ -83,10 +83,10 @@ function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing =
         onError: remote.fail,
       });
     }
-    if (node.tag === COVER) return h(Cover, { key: index, text: textOf(node.children) }, nodesToVNodes(node.children, remote, decorate, CodeBlock, thing, false, Cover));
+    if (node.tag === COVER) return h(Cover, { key: index, text: textOf(node.children) }, nodesToVNodes(node.children, remote, decorate, CodeBlock, thing, quoted, Cover));
     if (node.tag === THING) return h(Fragment, { key: index }, thing(node.attrs.id, node.attrs.bare ? null : nodesToVNodes(node.children, remote, null, null, null, false, Cover)));
     const props = { ...node.attrs, key: index };
-    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock, thing, begins && index === 0, Cover);
+    const children = nodesToVNodes(node.children || [], remote, PLAIN.has(node.tag) ? null : decorate, CodeBlock, thing, quoted || node.quoted || node.tag === 'blockquote', Cover);
     if (CodeBlock && node.tag === 'pre') return h(CodeBlock, { key: index, text: node.children[0].children.join('') }, h(node.tag, node.attrs, children));
     return children.length ? h(node.tag, props, children) : h(node.tag, props);
   });
@@ -103,8 +103,8 @@ function nodesToVNodes(nodes, remote, decorate = null, CodeBlock = null, thing =
 // no attachment list to give still gets.
 //
 // `flow` may make other nodes of the document's, such as one run of text for a preview; the
-// remote images are not offered then. `begins` is false for a document that goes on from another.
-export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null, thingOf = null, thing = null, flow = null, Cover = null, begins = true }) {
+// remote images are not offered then.
+export function MarkdownDocument({ source, attachments, className = 'markdown-document', decorate = null, CodeBlock = null, thingOf = null, thing = null, flow = null, Cover = null }) {
   const [parser, setParser] = useState(markdownParser);
   const [parserFailed, setParserFailed] = useState(false);
   // The remote images the operator has asked for, the ones whose fetch then
@@ -193,6 +193,6 @@ export function MarkdownDocument({ source, attachments, className = 'markdown-do
 
   return html`<div class=${className}>
     <${RemoteImageNotice} count=${held.length} onLoadAll=${() => choose(held)} />
-    <${Fragment}>${nodesToVNodes(nodes, remote, decorate, CodeBlock, thing, begins, Cover)}</${Fragment}>
+    <${Fragment}>${nodesToVNodes(nodes, remote, decorate, CodeBlock, thing, false, Cover)}</${Fragment}>
   </div>`;
 }

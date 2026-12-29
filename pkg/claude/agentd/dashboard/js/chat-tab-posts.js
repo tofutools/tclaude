@@ -75,22 +75,22 @@ export function PostText({ post, cut = false }) {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const named = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
       : html`<span key=${index} class=${`chat-mention${part.mention.id === OPERATOR ? ' chat-mention-you' : ''}`} ...${nameCard(part.mention.id, part.mention.name)} title=${part.mention.id === OPERATOR ? '@operator' : null} aria-label=${part.mention.id === OPERATOR && !you ? '@you' : null}>${part.mention.id !== OPERATOR ? mentionText(part) : you ? `@${you}` : html`<span class="chat-you-said" data-you="@you">${part.text}</span>`}</span>`));
-    const mark = (text, begins) => {
-      const waking = begins && wakingIn(post.body, text);
-      return waking ? [html`<${WakingWord} key="waking" word=${waking[0]} post=${post} />`, ...named(waking[1])] : named(text);
+    const mark = (text, quoted) => {
+      const parts = wakingIn(post, text, quoted);
+      return parts.length === 1 && parts[0] === text ? named(text) : parts.map((part, index) => (part.waking ? html`<${WakingWord} key=${index} word=${part.waking} post=${post} />` : html`<${Fragment} key=${index}>${named(part)}<//>`));
     };
-    const doc = (source, begins) => html`<${MarkdownDocument} source=${source} begins=${begins} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} Cover=${Cover} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
-    if (cut) return doc(withoutSpoilers(post.body), true);
-    const draw = (body, files, begins) => {
+    const doc = (source) => html`<${MarkdownDocument} source=${source} className=${`markdown-document chat-text${cut ? ' chat-text-cut' : ''}`} flow=${cut ? flowOf : null} decorate=${mark} CodeBlock=${CodeBlock} Cover=${Cover} thingOf=${refOf} thing=${(id, own) => html`<${RefById} id=${id} words=${own} />`} />`;
+    if (cut) return doc(withoutSpoilers(post.body));
+    const draw = (body, files) => {
       const parts = spoilerParts(body);
       const last = parts.findLastIndex(({ block }) => block);
-      if (last < 0) return doc(parts[0].text, begins);
+      if (last < 0) return doc(parts[0].text);
       return parts.map((part, index) => (part.block
         ? html`<${SpoilerFold} key=${`${index} ${part.text}`} title=${part.title} text=${part.text} files=${index === last ? files : []}
-          draw=${() => html`${part.text.trim() && draw(part.text, [], false)}${index === last && files.length > 0 && html`<${PostFiles} post=${post} />`}`} />`
-        : html`<${Fragment} key=${index}>${doc(part.text, begins && index === 0)}<//>`));
+          draw=${() => html`${part.text.trim() && draw(part.text, [])}${index === last && files.length > 0 && html`<${PostFiles} post=${post} />`}`} />`
+        : html`<${Fragment} key=${index}>${doc(part.text)}<//>`));
     };
-    return draw(post.body, post.files || [], true);
+    return draw(post.body, post.files || []);
   }, [post, you, steward, cut]);
 }
 

@@ -101,14 +101,16 @@ func withoutWaking(m *db.AgentMessage) {
 	}
 	silent := m.Chat.Silent
 	if !m.Chat.InChat {
-		silent = mailWaking(m.Chat, m.Body) == agentwire.ChatSilent
+		if silent = mailWaking(m.Chat, m.Body) == agentwire.ChatSilent; silent {
+			m.Chat.Post.Waking = agentwire.ChatSilent
+		}
 	}
 	if silent {
 		m.NudgeCancelledAt, m.NudgeCancelReason = time.Now(), db.NudgeCancelReasonSilent
 	}
 }
 
-// mailWaking is the word that a message begins with to choose whom it wakes. It has a meaning
+// mailWaking is the word in a message that chooses whom it wakes. It has a meaning
 // only for one that is a direct message in the chat.
 func mailWaking(inChat *db.AgentMessageChat, body string) string {
 	if inChat == nil {
@@ -129,10 +131,10 @@ func wakingOf(m *db.AgentMessage) string {
 
 // requireNotOnly refuses a message with @only: whom it wakes is said already.
 func requireNotOnly(w http.ResponseWriter, inChat *db.AgentMessageChat, body string) bool {
-	if mailWaking(inChat, body) != agentwire.ChatOnly {
+	if word := mailWaking(inChat, body); word != agentwire.ChatOnly && word != agentwire.ChatSilentAndOnly {
 		return true
 	}
-	writeError(w, http.StatusBadRequest, "invalid_arg", "@only has no meaning in a message, which goes to those it is written to. @silent sends it without waking them")
+	writeError(w, http.StatusBadRequest, "invalid_arg", "@only has no meaning in a message, which goes to those it is written to. @silent sends it without waking them. If it only talks about the word, put it in backticks")
 	return false
 }
 
