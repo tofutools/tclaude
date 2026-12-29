@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -48,18 +49,10 @@ func InstanceID(pub ed25519.PublicKey) string {
 	return InstanceIDPrefix + strings.ToLower(b32.EncodeToString(sum[:]))[:instanceIDHashChars]
 }
 
+var instanceIDForm = regexp.MustCompile(fmt.Sprintf(`^%s[a-z2-7]{%d}$`, InstanceIDPrefix, instanceIDHashChars))
+
 // ValidInstanceID reports whether s is syntactically an instance id.
-func ValidInstanceID(s string) bool {
-	if !strings.HasPrefix(s, InstanceIDPrefix) || len(s) != len(InstanceIDPrefix)+instanceIDHashChars {
-		return false
-	}
-	for _, c := range s[len(InstanceIDPrefix):] {
-		if (c < 'a' || c > 'z') && (c < '2' || c > '7') {
-			return false
-		}
-	}
-	return true
-}
+func ValidInstanceID(s string) bool { return instanceIDForm.MatchString(s) }
 
 // Fingerprint renders the instance id hash in 4-char groups for humans
 // comparing ids out of band.

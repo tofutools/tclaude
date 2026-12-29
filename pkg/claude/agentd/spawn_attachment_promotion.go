@@ -106,10 +106,10 @@ func openDaemonStagedAttachment(
 	}
 	configuredBase := filepath.Clean(spawnAttachmentsBaseDir())
 	relative, err := filepath.Rel(configuredBase, rawPath)
-	if err != nil || relative == "." || relative == ".." ||
-		strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+	if err != nil || relative == "." || !filepath.IsLocal(relative) {
 		return nil, fmt.Errorf("path is outside the daemon attachment staging root")
 	}
+	rawPath = filepath.Join(configuredBase, relative)
 	parts := strings.Split(relative, string(filepath.Separator))
 	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 		return nil, fmt.Errorf("path is not a daemon-issued batch file")

@@ -108,11 +108,14 @@ func chatCrossedView(by chatseam.Caller, c *db.ChatChannel, root string, crossed
 	if err != nil {
 		return nil, err
 	}
-	shown := []string{}
+	shown, unread := []string{}, 0
 	for i, p := range views {
 		views[i] = chatShorten(p, chatCrossedChars)
 		if views[i].LeftOut == 0 && !p.Cut {
 			shown = append(shown, p.ID)
+			if crossed.Unread[p.ID] {
+				unread++
+			}
 		}
 	}
 	last := crossed.Posts[len(crossed.Posts)-1].Seq
@@ -123,7 +126,7 @@ func chatCrossedView(by chatseam.Caller, c *db.ChatChannel, root string, crossed
 	if err := db.SeenChatPosts(by.ID, shown); err != nil {
 		return nil, err
 	}
-	if unseen.Posts == len(shown) {
+	if unseen.Posts == unread {
 		// Nothing else is unread up to the last: no long post, no older one, no file without words.
 		if err := db.SetChatRead(by.ID, db.ChatReading{ChannelID: c.ID, Thread: root, Seq: last}); err != nil {
 			return nil, err

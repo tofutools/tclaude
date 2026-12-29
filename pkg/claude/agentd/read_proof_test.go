@@ -49,10 +49,11 @@ func TestPlaceWaveAgent_BorrowsWhatWasShown(t *testing.T) {
 	require.NoError(t, os.Remove(refs))
 
 	// It's the daemon that says so, not the request.
-	_, asked, ok := resolveTemplateWorktreeInputs(httptest.NewRecorder(), "", &db.WavePerAgentWorktrees{
-		Repo: repo, BranchPrefix: "wave", Borrow: &[]string{objects}})
+	request := db.WavePerAgentWorktrees{Repo: " " + repo + " ", FromBranch: " main ", BranchPrefix: " wave ", WorktreeAsCwd: true, Borrow: &[]string{objects}}
+	_, asked, ok := resolveTemplateWorktreeInputs(httptest.NewRecorder(), "", &request)
 	require.True(t, ok)
-	assert.Nil(t, asked.Borrow)
+	assert.Equal(t, &db.WavePerAgentWorktrees{Repo: repo, FromBranch: "main", BranchPrefix: "wave", WorktreeAsCwd: true}, asked)
+	assert.Equal(t, " wave ", request.BranchPrefix, "the request stays as it came")
 }
 
 func TestRequestApprovals_NotForever(t *testing.T) {

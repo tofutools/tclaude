@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -88,7 +89,9 @@ type Service struct {
 	started   func(Job, Request) error
 }
 
-func ValidID(id string) bool { return len(id) == 32 && strings.Trim(id, "0123456789abcdef") == "" }
+var idForm = regexp.MustCompile(`^[0-9a-f]{32}$`)
+
+func ValidID(id string) bool { return idForm.MatchString(id) }
 func New(dir string, execute Execute, finished func(Job)) (*Service, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, err

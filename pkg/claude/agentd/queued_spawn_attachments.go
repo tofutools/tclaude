@@ -96,9 +96,13 @@ func storeQueuedSpawnAttachments(id int64, draft string) (string, func(), error)
 		if entry.Staged != "" {
 			continue
 		}
+		notStored := fmt.Errorf("attachment %d: %q is not stored with this queued spawn", i, entry.Name)
+		if !filepath.IsLocal(entry.Name) || core.SanitizeAttachmentFilename(entry.Name) != entry.Name {
+			return "", nil, notStored
+		}
 		info, err := os.Lstat(filepath.Join(dir, entry.Name))
-		if entry.Name == "" || core.SanitizeAttachmentFilename(entry.Name) != entry.Name || err != nil || !info.Mode().IsRegular() {
-			return "", nil, fmt.Errorf("attachment %d: %q is not stored with this queued spawn", i, entry.Name)
+		if err != nil || !info.Mode().IsRegular() {
+			return "", nil, notStored
 		}
 		entries[i].Size = info.Size()
 		kept[entry.Name] = true
