@@ -64,7 +64,7 @@ so a job the change cannot need never claims a runner:
 
 - **docs**: only docs changed — only the mkdocs and Learn-commands checks run.
 - **ui**: only dashboard/jstest assets, agentd's `dashboard_*_test.go` and
-  docs changed — the Linux agentd, flowtest, jstest and rest shards run (plus lint when
+  docs changed — the Linux agentd, flowtest, rest and both jstest shards run (plus lint when
   a Go test changed); every smoke is skipped.
 - **code**: everything else runs every test shard. Sandbox, proxy, session
   and harness-launch code also runs the filtered-proxy and proxy-posture
@@ -116,7 +116,7 @@ anything having been tested. So:
   The two test jobs run on the self-hosted runner (below), one after the
   other: agentd about 3.5 minutes, rest-all about 1.5. The build job runs on
   hosted `macos-latest`, about 6 minutes. macOS skips the
-  `jstest` shard, which runs browser JS under Node and LinkeDOM and does not vary by OS. A darwin-only
+  `jstest` shards, which run browser JS under Node and LinkeDOM and do not vary by OS. A darwin-only
   break can therefore show up as a red Release some hours after the merge, and
   then blocks publishing until it is fixed on main.
 
