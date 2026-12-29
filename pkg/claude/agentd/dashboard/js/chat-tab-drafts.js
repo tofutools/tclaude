@@ -15,8 +15,9 @@ export const FILE_LIMITS = { maxFiles: 8, maxBytes: 25 * MB, maxAllBytes: 100 * 
 
 // tried has the key of every post that was sent from here and not confirmed, by
 // what it says. again: the error says that this very post can be sent again. sent is how much of
-// its files has gone to another machine, { bytes, of }.
-const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, sent: null, error: '', again: false };
+// its files has gone to another machine, { bytes, of }. replyTo is the post that it answers
+// (chat-tab-reply.js), or null.
+const EMPTY = { text: '', asking: false, ask: '', files: [], tried: {}, busy: false, sent: null, error: '', again: false, replyTo: null };
 
 // postText drops empty lines around a text, not the indent of its first line,
 // which can be code, and an empty item of a list at its end.
@@ -57,9 +58,9 @@ export function createDrafts({ uuid = randomUUID } = {}) {
     knowFile: (file, id) => { ids.set(file, id); },
     // sentBefore is whether what the field has was sent and not confirmed: { ask }, whom it asked, or null.
     sentBefore(at) {
-      const { text, files: its, tried } = of(at).peek();
-      const now = JSON.stringify([postText(text), its.map(idOf)]);
-      const what = Object.keys(tried).map((one) => JSON.parse(one)).findLast(([body, , of]) => JSON.stringify([body, of]) === now);
+      const { text, files: its, tried, replyTo } = of(at).peek();
+      const now = JSON.stringify([postText(text), its.map(idOf), replyTo?.id]);
+      const what = Object.keys(tried).map((one) => JSON.parse(one)).findLast(([body, , of, to]) => JSON.stringify([body, of, to]) === now);
       return what ? { ask: what[1] } : null;
     },
     change: (at, patch) => edit(at, { error: '', ...patch }),
@@ -74,7 +75,7 @@ export function createDrafts({ uuid = randomUUID } = {}) {
       of(at).value = EMPTY;
       for (const file of draft.files) if (file.url) URL.revokeObjectURL(file.url);
     },
-    // send sends it with post({ channel, thread, body, ask, files, key, went }), which
+    // send sends it with post({ channel, thread, body, replyTo, ask, files, key, went }), which
     // answers the post, and calls went with how much of the files has gone.
     // The same post sent again after a failure has the same key, so that it is
     // not there twice when only the answer was lost. It answers whether the post
@@ -89,11 +90,12 @@ export function createDrafts({ uuid = randomUUID } = {}) {
         return true;
       }
       const body = postText(draft.text);
-      const what = JSON.stringify([body, draft.ask, draft.files.map(idOf)]);
+      const to = draft.replyTo?.id;
+      const what = JSON.stringify([body, draft.ask, draft.files.map(idOf), ...(to ? [to] : [])]);
       const key = draft.tried[what] || uuid();
       set(at, { busy: true, error: '', tried: { ...draft.tried, [what]: key } });
       try {
-        const send = (its) => post({ channel, thread, body, ask: draft.ask, files: draft.files, key: its, went: (sent) => set(at, { sent }) });
+        const send = (its) => post({ channel, thread, body, ...(to ? { replyTo: to } : {}), ask: draft.ask, files: draft.files, key: its, went: (sent) => set(at, { sent }) });
         const answer = await send(key);
         // The first try was stored, and deleted since: this is a new post.
         if (answer?.deleted_at) {

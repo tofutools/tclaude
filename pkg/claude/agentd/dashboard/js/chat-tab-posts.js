@@ -45,6 +45,7 @@ import { shellToast } from './shell-state.js';
 import { PRMarks } from './chat-tab-prs.js';
 import { Cover, SpoilerFold } from './chat-tab-spoiler.js';
 import { TaskLines } from './chat-tab-tasks.js';
+import { ReplyContext, ReplyLine } from './chat-tab-reply.js';
 import { WakingWord, wakingIn } from './chat-tab-waking.js';
 import { Button } from './ui-components.js';
 
@@ -182,6 +183,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const folded = useFold({ post, canFold: !!onThread, shown: found }) && !editing && !post.found;
   const line = useMutedLine({ post, muted, shown: found });
   const muteFolded = line.on && !folded && !editing && !post.found;
+  const reply = useContext(ReplyContext);
   const agents = useContext(AgentsContext);
   // In the thread all of it stands.
   const settled = onThread && !post.found ? settledText(post, writing?.picks?.picks.value[post.id], (id) => agents.get(id)?.title) : '';
@@ -196,7 +198,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
   const replies = post.state?.replies || 0;
   const { named, text } = unreadOf(news?.[post.id]);
   const state = withPicks(post.state, post.id, writing?.picks);
-  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing({}), react: reactions?.open }).flat().filter((entry) => entry.bar);
+  const buttons = postEntries({ post, onThread: onThread && ((id) => { if (!threadOpen) onThread(id); }), writing, actions: writing?.actions || {}, edit: () => setEditing({}), react: reactions?.open, reply: post.sending ? null : reply }).flat().filter((entry) => entry.bar);
   // The replies, beside the time.
   const about = onThread && isThread(post.state) && html`<button data-ui-exempt type="button" class="chat-thread-chip" aria-expanded=${threadOpen} title="Open the thread"
     data-waits=${threadStatus(state).kind === 'you' ? 'you' : null} onClick=${() => onThread(post.id)}>
@@ -209,6 +211,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
     ${follows ? html`${time}<${FoldArrow} short=${short} />` : html`<${Avatar} post=${by} click /><${NewestMark} post=${post} />`}
     <div class="chat-post-main">
       ${!follows && html`<div class="chat-post-head"><strong class="chat-author" ...${nameCard(by.author, authorName(by))}>${authorName(by)}</strong> <${OperatorMark} id=${by.author} /><${Signs} id=${by.author} /><${StatusSign} id=${by.author} /><${StatusDot} id=${by.author} /><${ModelName} id=${by.author} /> ${time}<${FoldArrow} short=${short} />${about}${muted && html`<${MutedState} text=${muted} onFold=${line.turn && (() => line.turn(true))} />`}</div>`}
+      ${!onThread && html`<${ReplyLine} post=${post} />`}
       ${!post.deleted_at && html`<${TaskFor} start=${post.task_for} />`}
       ${settled && !editing ? html`${post.state?.name && html`<div class="chat-post-title">${post.state.name}</div>`}<${Settled} post=${post} text=${settled} />`
         : post.deleted_at ? html`<p class="chat-deleted">This post was deleted.</p>` : editing && writing ? html`<${EditPost} post=${post} writing=${writing} how=${editing} onClose=${() => setEditing(null)} />`
@@ -230,7 +233,7 @@ export function PostRow({ post, follows = false, onThread = null, threadOpen = f
         ${post.sending && html`<${Sending} sending=${post.sending} />`}
         ${onThread && post.state?.done && html`<${FoldButton} post=${post} />`}
         ${!post.deleted_at && !editing && buttons.length > 0 && html`<div class="chat-post-tools">
-          ${buttons.map(({ key, sign, run, bar }) => html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onClick=${(event) => run(event.currentTarget)}><${PostSign} name=${sign} /><//>`)}
+          ${buttons.map(({ key, sign, run, bar }) => html`<${Button} key=${key} size="sm" class=${bar.class} aria-label=${bar.words} title=${bar.title || bar.words} onMouseDown=${key === 'reply' ? (event) => event.preventDefault() : null} onClick=${(event) => run(event.currentTarget)}><${PostSign} name=${sign} /><//>`)}
         </div>`}
       </div>
     </div>
@@ -418,7 +421,9 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   const filter = useContext(FilterContext);
   const words = !!(filter?.words ?? readFilter(filter?.item).q) && !!onThread;
   const direct = isDirect(feed.view.value.channel);
-  const inPlace = useMemo(() => ({ place: of, direct, reading, readTo: reading.readTo, words, newest: () => newestOf(feed) }), [of, direct, reading, reading.readTo, words, feed]);
+  const went = useRef(null);
+  const alone = (anchor?.state?.replies || 0) <= 1;
+  const inPlace = useMemo(() => ({ goTo: (to) => went.current(to), root: anchor?.id || '', alone, place: of, direct, reading, readTo: reading.readTo, words, newest: () => newestOf(feed) }), [of, direct, reading, reading.readTo, words, feed, anchor?.id, alone]);
   const [lineAbove, setLineAbove] = useState(false);
   const lineSeen = useRef(false);
   const goingToLine = useRef(false);
@@ -592,12 +597,12 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
       const { error, posts: now } = feed.view.peek();
       if (error) return; // the pane says it
       if (hidden && !now.some((post) => post.id === id)) { hidden(); return; }
-      if (!now.some((post) => post.id === id)) { shellToast('That thread is not there any more.', true); return; }
+      if (!now.some((post) => post.id === id)) { shellToast(`That ${onThread ? 'thread' : 'post'} is not there any more.`, true); return; }
       filled.current = 0;
     }
     begun.current = true;
     reveal(id);
-    jump.at.value = id;
+    if (jump) jump.at.value = id;
     setLit(id);
     atPost.current = id;
     atDay.current = false;
@@ -606,6 +611,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     // Once more when it is lit already.
     for (const animation of rowsOf(boxRef.current, id)[0]?.getAnimations?.() || []) animation.currentTime = 0;
   };
+  went.current = ({ id, seq }) => (id === anchor?.id ? toFirst() : void goTo({ id, seq, at: shown.some((one) => one.id === id) ? 'here' : '' }));
   const sideOf = ({ id, at }) => {
     if (at !== 'here') return at === 'older' ? -1 : 1;
     const row = rowsOf(boxRef.current, id)[0]?.getBoundingClientRect();

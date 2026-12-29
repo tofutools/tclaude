@@ -122,8 +122,8 @@ export function createChatAPI({ fetchImpl } = {}) {
     // same key posts once, however often it is sent. Who writes has read the channel, but only
     // to readTo if that is given.
     // later: one with files to another machine is answered at once, { sending, key, size_bytes }.
-    post: ({ channel, thread, body, ask, done, token, key, readTo, later }) => send('POST', 'posts', {
-      body, key, ...(thread ? { thread } : { channel }), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(later ? { later } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
+    post: ({ channel, thread, body, replyTo, ask, done, token, key, readTo, later }) => send('POST', 'posts', {
+      body, key, ...(thread ? { thread } : { channel }), ...(replyTo ? { reply_to: replyTo } : {}), ...(ask ? { ask } : {}), ...(done ? { done } : {}), ...(token ? { attachment_token: token } : {}), ...(later ? { later } : {}), ...(readTo !== undefined ? { read_to: readTo } : {}),
     }),
     // newThread makes a thread of copies of posts: { posts, channel, name, body, fold, key }.
     newThread: (what) => send('POST', 'copies', what),

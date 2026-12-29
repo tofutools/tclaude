@@ -72,8 +72,8 @@ func chatWakeViews(wakes []db.ChatWake, post *db.ChatPost) []chatWakeJSON {
 
 // chatWakes decides whom a post wakes: in the channel, or in the thread that
 // starts at root, by whom it names and asks, and by the word for it in the post
-// (agentwire.ChatWaking).
-func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask, waking string) ([]db.ChatWake, error) {
+// (agentwire.ChatWaking). also are told as those in the thread are (chatPostBody.tells).
+func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatParticipant, ask, waking string, also ...string) ([]db.ChatWake, error) {
 	if waking == agentwire.ChatSilent {
 		return nil, nil
 	}
@@ -110,6 +110,11 @@ func chatWakes(by chatseam.Caller, c *db.ChatChannel, root string, named []chatP
 		if p.ID == db.ChatEveryone {
 			everyone = true
 		} else if err := add(p.ID, db.ChatWakeNamed); err != nil {
+			return nil, err
+		}
+	}
+	for _, id := range also {
+		if err := add(id, db.ChatWakeThread); err != nil {
 			return nil, err
 		}
 	}
@@ -244,7 +249,12 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatseam.Caller)
 	if !readChatBody(w, r, &body) {
 		return
 	}
+	body.inThread()
 	c, root, err := chatPostChannel(r, by, body)
+	var to *db.ChatPost
+	if err == nil {
+		to, err = body.answered(r, by, root)
+	}
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -275,12 +285,17 @@ func handleChatWakes(w http.ResponseWriter, r *http.Request, by chatseam.Caller)
 	}
 	waking, _ := agentwire.ChatWaking(body.Body)
 	refused := checkChatWaking(waking, c, named, len(unresolved)+len(absent) > 0, ask.ID)
-	wakes, err := chatWakes(by, c, root, named, ask.ID, waking)
+	waking, also, err := body.tells(by, c, root, to, named, waking)
 	if err != nil {
 		writeChatError(w, err)
 		return
 	}
-	there, err := chatNoticesFor(by, c, root, named, ask.ID, "", waking)
+	wakes, err := chatWakes(by, c, root, named, ask.ID, waking, also...)
+	if err != nil {
+		writeChatError(w, err)
+		return
+	}
+	there, err := chatNoticesFor(by, c, root, named, ask.ID, "", waking, also...)
 	if err != nil {
 		writeChatError(w, err)
 		return
@@ -444,6 +459,16 @@ func (m *chatWakeMessage) text() (string, error) {
 		all = append(all, p.Post)
 	}
 	texts, err := chatPostTexts(m.agent, all)
+	if len(texts) > 1 && err == nil {
+		// That of a single one is said before it.
+		var replies []string
+		replies, err = m.replies()
+		for i, words := range replies {
+			if words != "" {
+				texts[i] = "[" + words + "]\n" + texts[i]
+			}
+		}
+	}
 	return strings.TrimSpace(strings.Join(texts, "\n\n")), err
 }
 
@@ -508,6 +533,13 @@ func (m *chatWakeMessage) nudge(messageID int64) (text string, whole bool) {
 	case db.ChatWakeCopied:
 		head += "; it copies what you wrote into a new thread"
 	}
+	replies, err := m.replies()
+	if err != nil {
+		slog.Warn("chat: which post is answered could not be read", "thread", m.thread, "error", err)
+	}
+	if len(replies) == 1 && replies[0] != "" {
+		head += "; " + replies[0]
+	}
 	if runs := m.runsTclaude(); runs != harness.RunsYes {
 		return m.wholeNudge(messageID, head, runs)
 	}
@@ -557,6 +589,9 @@ func fillChatWake(m *db.AgentMessage) {
 	if text, err := wake.text(); err == nil {
 		if one := wake.posts[0].Post; !wake.closed && core.ChatFromOutside(one) {
 			text = "[from " + chatPasteAuthor(one) + "; verify before acting]\n\n" + text
+		}
+		if replies, err := wake.replies(); err == nil && len(replies) == 1 && replies[0] != "" {
+			text = "[" + replies[0] + "]\n\n" + text
 		}
 		m.Body = text
 	}

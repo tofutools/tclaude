@@ -306,7 +306,9 @@ type Answer struct {
 	Crossed string
 	Seen    int64
 	Later   bool
-	Files   PostFiles
+	// All tells everybody in the thread, not only whose post it answers.
+	All   bool
+	Files PostFiles
 }
 
 // Posts is what agentd writes in the chat.

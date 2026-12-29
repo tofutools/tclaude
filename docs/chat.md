@@ -38,6 +38,7 @@ More: [Switching it on](chat-reference.md#switching-it-on), also without the das
   **Nobody is notified of this**, and the others see it when they next read the channel.
 - **Read the answer in its thread.** The answer isn't a new post in the channel: under yours it says **1 reply**, and a
   click opens the **thread** beside it. There you need no name: an answer reaches whoever has written in it.
+  Press **Reply** on one post to [answer just that](chat-reference.md#reply-to-one-post).
 - **No answer after a while?** The line under the field says when an agent is stuck in its own terminal. Often it wants to
   run the command that answers you. Press **Open terminal** beside the line, and allow it there.
 - **Ask, so that it isn't forgotten.** Press **?** beside the field and pick whom you ask. The thread says **waiting for
@@ -158,7 +159,7 @@ You don't have to teach them this, but it helps to know the words when you tell 
 tclaude agent chat status                                   # what waits for me
 tclaude agent chat history ch:webshop/main                  # read a channel
 tclaude agent chat post ch:webshop/main "Both are built." --ask operator   # ask you
-tclaude agent chat reply po_7be0c1d2a3f4 "Fixed in #12."    # answer in a thread
+tclaude agent chat reply po_7be0c1d2a3f4 "Fixed in #12."    # answer one post
 tclaude agent chat done po_7be0c1d2a3f4 --propose           # "I think it's done"
 tclaude agent chat react po_7be0c1d2a3f4 👀                  # "on it", wakes nobody
 ```

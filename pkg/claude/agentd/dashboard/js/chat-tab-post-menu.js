@@ -45,7 +45,7 @@ export const asked = signal(null);
 // write, react and edit where these are possible. onMute opens the form, and mute is the
 // thread's now; line is whether such a post is one line (lineOf). unread is the post from which on Mark unread counts. An entry with sign
 // has that one of chat-tab-post-signs.js. One with bar is one of the buttons too: words says to a screen reader what it does.
-export function postEntries({ post, channel, onThread, writing, actions, edit, react, mute = null, onMute = null, line = null, unread = post }) {
+export function postEntries({ post, channel, onThread, writing, actions, edit, react, reply = null, mute = null, onMute = null, line = null, unread = post }) {
   const { notify } = actions || {};
   const done = !!post.state?.done;
   const first = !post.thread;
@@ -56,6 +56,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   return [[
     onThread && (there || post.state) && { key: 'thread', icon: '💬', sign: 'thread', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
       bar: !isThread(post.state) && { words: 'Thread', title: 'Open the thread of this post', class: 'chat-post-reply' } },
+    there && reply && { key: 'reply', icon: '↩', sign: 'reply', label: 'Reply', run: () => reply(post), bar: { words: 'Reply', title: 'Reply to this post: only its author is told, unless you say otherwise', class: 'chat-post-answer' } },
     there && react && { key: 'react', icon: '☺', sign: 'react', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
   ], [
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
@@ -86,7 +87,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
 
 // What is about the whole thread, in the menu's order. The rest is about the post itself.
 const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'line', 'task', 'pr', 'new-task', 'start-agent'];
-const OF_POST = ['thread', 'react', 'copy', 'link', 'new-thread', 'unread', 'end', 'ask-again', 'edit'];
+const OF_POST = ['reply', 'thread', 'react', 'copy', 'link', 'new-thread', 'unread', 'end', 'ask-again', 'edit'];
 
 // menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
 // itself at the end. A post without anything of a thread has no titles.
@@ -112,20 +113,20 @@ export function postRowOf(element) {
 
 // postMenu are the entries for a row of the page: a post in the channel or in its thread, a
 // done line, or a thread of the Threads page: { post, parts }. open(where) goes to a thread, and edit(post, pane)
-// changes a post. short is what is folded (chat-tab-short.js). The parts are as menuParts says; without such a post there are none.
-export function postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open, onMute, edit, short = null }) {
+// changes a post. reply(post, channel) answers one, in its thread. short is what is folded (chat-tab-short.js). The parts are as menuParts says; without such a post there are none.
+export function postMenu({ row, state, opened, threadView, channelPosts, writing, actions, open, onMute, edit, reply = null, short = null }) {
   const { mutes, channels } = state.list.peek();
   const entries = (post, channel, may, more) => {
     if (!post || !channel) return { parts: [] };
     const { along } = channel;
-    return { post, parts: menuParts(postEntries({ post, channel, writing: may ? writing : null, actions, react: may ? writing.reactions?.open : null, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, ...more })) };
+    return { post, parts: menuParts(postEntries({ post, channel, writing: may ? writing : null, actions, react: may ? writing.reactions?.open : null, mute: mutes?.threads.find((one) => one.thread === post.id), onMute: along ? null : onMute, reply: may && reply ? (one) => reply(one, channel) : null, ...more })) };
   };
   if (row.matches('.chat-thread-row')) {
     const listed = state.threads.view.peek().rows.find((one) => one.thread === row.dataset.thread);
     const post = threadPost(listed?.moved === 'gone' && mutes?.threads.some((one) => one.thread === listed.thread) ? { ...listed, moved: '' } : listed);
     const channel = post && channels.find((one) => one.id === post.channel_id);
     // What can be seen only there is done there.
-    return entries(post, channel, canWrite(channel), { react: null, unread: listed?.last ? { ...listed.last, thread: listed.thread, seq: listed.last_seq } : post, onThread: (thread) => { state.threads.last = thread; open({ channel: post.channel_id, thread }); } });
+    return entries(post, channel, canWrite(channel), { react: null, reply: null, unread: listed?.last ? { ...listed.last, thread: listed.thread, seq: listed.last_seq } : post, onThread: (thread) => { state.threads.last = thread; open({ channel: post.channel_id, thread }); } });
   }
   const id = row.dataset.post;
   if (row.closest('.chat-thread-pane')) {

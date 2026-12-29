@@ -18,6 +18,8 @@ type ChatThereText struct {
 	Begin   string
 	LeftOut int
 	Deleted bool
+	// InReplyTo says which post it answers, "" for none.
+	InReplyTo string
 	// Group is what the machine calls it.
 	Group string
 	// Silent: the machine did not answer. refused: it did, but not with the post. The rest is empty.

@@ -17,6 +17,7 @@ const TEXTS = 'tclaude.phone.chat.drafts';
 const TRIED = 'tclaude.phone.chat.tried';
 const TEXTS_KEPT = 50;
 const FILES = 'tclaude.phone.chat.files';
+const REPLIES = 'tclaude.phone.chat.replies'; // which post each text answers
 
 // keptDrafts are the drafts of chat-tab-drafts.js whose texts and files outlive the
 // page: a phone drops an app that is out of sight. The key of a post that was not confirmed is kept
@@ -41,11 +42,20 @@ export function keptDrafts(store, drafts = createDrafts(), files = createFileSto
       watched.add(at);
       const kept = new Map(read(store, TEXTS, [])).get(at);
       const keptTried = new Map(read(store, TRIED, [])).get(at) || {};
-      if (kept) drafts.change(at, { text: kept, tried: keptTried });
+      const keptReply = new Map(read(store, REPLIES, [])).get(at) || null;
+      if (kept || keptReply) drafts.change(at, { text: kept || '', tried: keptTried, replyTo: keptReply });
       let last = kept || '';
       let lastTried = draft.peek().tried;
+      let lastReply = draft.peek().replyTo;
       effect(() => {
-        const { text, tried } = draft.value;
+        const { text, tried, replyTo } = draft.value;
+        if (replyTo !== lastReply) {
+          lastReply = replyTo;
+          const all = new Map(read(store, REPLIES, []));
+          all.delete(at);
+          if (replyTo) all.set(at, replyTo);
+          write(store, REPLIES, [...all].slice(-TEXTS_KEPT));
+        }
         if (tried !== lastTried) {
           lastTried = tried;
           const all = new Map(read(store, TRIED, []));

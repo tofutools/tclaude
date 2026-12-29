@@ -37,6 +37,7 @@ import { LinkPRDialog } from './chat-tab-prs.js';
 import { LinkTaskDialog, NewTaskFromThread } from './chat-tab-tasks.js';
 import { asInList } from './chat-tab-direct.js';
 import { ChannelPane, ThreadPane } from './chat-tab-panes.js';
+import { startReply } from './chat-tab-reply.js';
 import { asked, PostMenu, postMenu } from './chat-tab-post-menu.js';
 import { RenameDialog } from './chat-tab-rename.js';
 import { useChatWriting } from './chat-tab-writing.js';
@@ -181,7 +182,8 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const [menu, setMenu] = useState(null);
   const menuFor = useRef(null);
   menuFor.current = (row, at) => {
-    const { parts } = postMenu({ row, state, short, opened, threadView, channelPosts, writing, actions, open: (at) => state.show(at), onMute: actions.mute && ((id) => setManaging({ what: 'mute', thread: id })), edit: (post, pane) => { asked.value = { id: post.id, pane }; } });
+    const { parts } = postMenu({ row, state, short, opened, threadView, channelPosts, writing, actions, open: (at) => state.show(at), onMute: actions.mute && ((id) => setManaging({ what: 'mute', thread: id })), edit: (post, pane) => { asked.value = { id: post.id, pane }; },
+      reply: (post, at) => { if (!row.closest('.chat-thread-pane') && thread !== post.id) state.show({ channel: at.id, thread: post.id }); startReply({ post, drafts: writing.drafts, people, direct: isDirect(at) }); } });
     if (!parts.length) return false;
     setMenu({ parts, at, from: row, n: (menu?.n || 0) + 1 });
     return true;

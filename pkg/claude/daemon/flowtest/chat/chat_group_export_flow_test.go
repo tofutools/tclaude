@@ -41,7 +41,7 @@ func newTeamFlow(t *testing.T) (h *flowtest.ChatFileFlow, root flowtest.ChatSent
 	}
 	root = h.Send(teamAnn, main(map[string]any{"body": "plan @rob"}))
 	h.Send(teamBob, map[string]any{"thread": root.ID, "body": "see " + root.ID + " of " + flowtest.ChatAgentID(t, teamAnn)})
-	h.Send("", map[string]any{"thread": root.ID, "body": "go @channel"})
+	h.Send("", map[string]any{"thread": root.ID, "reply_to": root.ID, "body": "go @channel"})
 	require.Equal(t, http.StatusOK, h.Call(teamAnn, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": root.ID, "name": "The plan"}).Code)
 	h.Send(teamAnn, main(map[string]any{"body": "Blue or green?", "ask": "operator",
 		"options": []map[string]any{{"label": "Blue"}, {"label": "Green"}}}))
@@ -138,6 +138,9 @@ func TestChatGroupExport_RoundTrip(t *testing.T) {
 			assert.Equal(t, "see "+first.ID+" of "+ann, answers.Replies[0].Body, "ids in the text go along")
 			assert.Equal(t, db.ChatImportedOperator, answers.Replies[1].Author)
 			assert.Equal(t, db.ChatImportedOperator, answers.Replies[1].AuthorName)
+			answer, err := db.GetChatPost(answers.Replies[1].ID)
+			require.NoError(t, err)
+			assert.Equal(t, first.ID, answer.InReplyTo, "it answers the copy")
 
 			outside := h.TeamPosts("", "ch:copy/ops")
 			require.Len(t, outside, 1)

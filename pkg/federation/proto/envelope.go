@@ -309,6 +309,8 @@ type CatalogPayload struct {
 	ChatNotices bool `json:"chat_notices,omitempty"`
 	// ChatConfirms: they can confirm there that a thread is done (ChatNoticePayload.Confirm).
 	ChatConfirms bool `json:"chat_confirms,omitempty"`
+	// ChatReplies: a post from here can say which one it answers, and tell its author alone.
+	ChatReplies bool `json:"chat_replies,omitempty"`
 	// SpawnThreads: the node takes SpawnRequestPayload.Chat.
 	SpawnThreads bool `json:"spawn_threads,omitempty"`
 	// PAFVersions lists the PAF versions (MAJOR.MINOR) this peer imports

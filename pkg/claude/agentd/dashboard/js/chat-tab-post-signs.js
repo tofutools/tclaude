@@ -10,6 +10,7 @@ const html = htm.bind(h);
 const BUBBLE = 'M3.4 2.4h9.2a1.4 1.4 0 0 1 1.4 1.4v6a1.4 1.4 0 0 1-1.4 1.4H7.6L4.4 14v-2.8h-1A1.4 1.4 0 0 1 2 9.8v-6a1.4 1.4 0 0 1 1.4-1.4z';
 const PATHS = {
   thread: BUBBLE,
+  reply: 'M6.4 3.2L2.6 7l3.8 3.8M2.8 7h6.4a4 4 0 0 1 4 4v2',
   done: 'M2.8 8.6l3.4 3.4 7-7.6',
   // Said to somebody, who confirms it.
   propose: `${BUBBLE}M5.4 6.9l1.9 1.9 3.4-3.8`,

@@ -55,7 +55,9 @@ type ChatPost struct {
 	Choices json.RawMessage `json:"choices,omitempty"`
 	Pick    json.RawMessage `json:"pick,omitempty"`
 	Waking  string          `json:"waking,omitempty"`
-	Ended   *ChatEnded      `json:"ended,omitempty"`
+	// InReplyTo is the post of its thread that it answers.
+	InReplyTo string     `json:"in_reply_to,omitempty"`
+	Ended     *ChatEnded `json:"ended,omitempty"`
 	// Ends: the post ended a question, and is no answer to another one.
 	Ends     bool          `json:"ends,omitempty"`
 	Mentions []ChatMention `json:"mentions,omitempty"`

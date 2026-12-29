@@ -33,7 +33,7 @@ func crossedUnknown(err error, payload map[string]any) bool {
 	if !errors.As(err, &de) || de.Status != http.StatusBadRequest {
 		return false
 	}
-	for _, field := range []string{"seen", "crossed"} {
+	for _, field := range []string{"seen", "crossed", "reply_to", "only"} {
 		if _, sent := payload[field]; sent && strings.Contains(de.Msg, `unknown field "`+field+`"`) {
 			delete(payload, field)
 			return true

@@ -87,8 +87,9 @@ export function createShort(prefs) {
 export const ShortContext = createContext(null);
 // PlaceContext is the list that a post is in: { place, direct, reading, readTo, words }, the channel or
 // thread, what useReading keeps, and whether words are searched for in it. newest() is its newest
-// post's number.
-export const PlaceContext = createContext({ place: '', reading: null, readTo: null, words: false, newest: () => 0 });
+// post's number. goTo({ id, seq }) goes to a post of it. root is a thread's first post, and alone
+// that it has one answer at most.
+export const PlaceContext = createContext({ place: '', reading: null, readTo: null, words: false, newest: () => 0, goTo: null, root: '', alone: false });
 
 // useReading is for the pane of a channel or thread, from its opening until it is left, whatever
 // is filtered meanwhile: { readTo, long }, up to where it was read as it was opened, null until

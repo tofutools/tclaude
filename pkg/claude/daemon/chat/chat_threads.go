@@ -154,6 +154,11 @@ type chatPostBody struct {
 	Thread  string `json:"thread"`
 	Body    string `json:"body"`
 	Key     string `json:"key"`
+	// ReplyTo is the post that it answers, the thread's first one or an answer. Thread may be left
+	// out with it. Only has its author told, and those whom the text names, unless the text says
+	// it with a word.
+	ReplyTo string `json:"reply_to"`
+	Only    bool   `json:"only"`
 	// Ask names the participant that the thread waits for from now on.
 	Ask  string `json:"ask"`
 	Done bool   `json:"done"`
@@ -212,6 +217,7 @@ func handleChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller) 
 		return
 	}
 	defer files.finish()
+	body.inThread()
 	if files.token = body.AttachmentToken; !files.check(w, by) {
 		return
 	}
@@ -235,7 +241,7 @@ type chatSent struct {
 	toOperator bool
 	// done: it marked its thread done.
 	done bool
-	// waking is the word that it begins with to choose whom it wakes.
+	// waking is what chose whom it wakes (db.ChatPost.Waking).
 	waking string
 	// crossed is what the sender had not read.
 	crossed *chatCrossedJSON
@@ -314,6 +320,11 @@ func (s chatSent) addMuted(out map[string]any) {
 // sendChatPost checks and stores a post, or answers with a refusal.
 func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, body chatPostBody, files *chatPostFiles) (sent chatSent, ok bool) {
 	c, root, err := chatPostChannel(r, by, body)
+	if err != nil {
+		writeChatError(w, err)
+		return sent, false
+	}
+	to, err := body.answered(r, by, root)
 	if err != nil {
 		writeChatError(w, err)
 		return sent, false
@@ -466,12 +477,17 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 			writeChatError(w, err)
 			return sent, false
 		}
-		sent.waking = waking
-		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID), waking); err != nil {
+		waking, also, err := body.tells(by, c, root, to, named, waking)
+		if err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
-		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID, waking); err != nil {
+		sent.waking = waking
+		if sent.wakes, err = chatWakes(by, c, root, named, cmp.Or(ask.ID, confirmer.ID), waking, also...); err != nil {
+			writeChatError(w, err)
+			return sent, false
+		}
+		if sent.notices, err = chatNoticesFor(by, c, root, named, ask.ID, confirmer.ID, waking, also...); err != nil {
 			writeChatError(w, err)
 			return sent, false
 		}
@@ -500,7 +516,7 @@ func sendChatPost(w http.ResponseWriter, r *http.Request, by chatseam.Caller, bo
 			return sent, false
 		}
 	}
-	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, Author: by.ID, AuthorName: name, Title: body.title,
+	in := db.NewChatPost{ChannelID: c.ID, ReplyTo: body.Thread, InReplyTo: body.ReplyTo, Author: by.ID, AuthorName: name, Title: body.title,
 		Body: text, Key: body.Key, Choices: choices, Pick: pick, Ends: body.ends, EndWhy: body.endWhy, EndExplains: body.endExplains, Mentions: ids, Names: names, Links: links, WaitsFor: ask.ID, AskedAs: body.Ask, Done: body.Done,
 		Waking: sent.waking, Reopen: body.reopen, Confirm: body.confirm, Seen: body.seen, Propose: body.propose, ProposeTo: confirmer.ID, ReadTo: body.ReadTo, Start: body.start,
 		Files: files.stored, HasFiles: files.any(), Crossed: crossed}
@@ -644,7 +660,7 @@ func answerChatMessage(w http.ResponseWriter, r *http.Request, conv string, mess
 	if err != nil || !by.Agent() {
 		return false
 	}
-	body.Thread = p.Thread()
+	body.Thread, body.ReplyTo = p.Thread(), p.ID
 	if sent, ok := sendChatPost(w, r, by, body, files); ok {
 		answer := sent.answer(by)
 		answer["chat"] = true
@@ -953,7 +969,7 @@ func handleChatThread(w http.ResponseWriter, r *http.Request, by chatseam.Caller
 		out["url"] = link
 	}
 	if !by.Here() {
-		out["can"] = []string{chatCanReact, chatCanDone}
+		out["can"] = []string{chatCanReact, chatCanDone, chatCanReply}
 	}
 	if by.Operator() {
 		// Where the page draws its line "New", also in a muted thread, which counts nothing.

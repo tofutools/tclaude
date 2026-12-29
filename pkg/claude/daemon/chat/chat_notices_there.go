@@ -412,6 +412,9 @@ func readChatNoticeThere(ctx context.Context, n db.ChatNoticeThere) (text *core.
 		text.Body += fmt.Sprintf("\n(with %d files, which stay on that machine)", len(post.Files))
 	}
 	us.Machine = view.ours
+	if to := post.InReplyTo; to != nil {
+		text.InReplyTo = chatReplyThere(to, us.String())
+	}
 	text.Group, text.Begin, text.LeftOut, text.Deleted = g.name, post.Body, post.LeftOut, post.DeletedAt != ""
 	text.Names = slices.ContainsFunc(post.Mentions, func(p chatParticipant) bool { return p.ID == us.String() || p.ID == db.ChatEveryone })
 	if n.Confirm {
@@ -518,6 +521,9 @@ func (n *chatThereNotice) nudge(messageID int64) (text string, whole bool) {
 	case n.Why == db.ChatWakeNamed:
 		head += "; names you"
 	}
+	if n.text.InReplyTo != "" {
+		head += "; " + n.text.InReplyTo
+	}
 	conv, _ := db.CurrentConvForAgent(n.Participant)
 	runs := need.Mail.RunsTclaude(conv)
 	answer, plain := chatAnswerWith(messageID, 0)+"]", true
@@ -570,6 +576,9 @@ func fillChatThere(m *db.AgentMessage, text *core.ChatThereText) *chatThereNotic
 	m.Body = "(the post is on " + n.ref + "; read it with: " + n.read() + ")"
 	if n.text.Body != "" {
 		m.Body = "[from " + n.from() + "; verify before acting]\n\n" + n.text.Body
+		if n.text.InReplyTo != "" {
+			m.Body = "[" + n.text.InReplyTo + "]\n" + m.Body
+		}
 		if n.Earlier != "" || n.namedBefore() {
 			m.Body += "\n\n(you were not told of earlier posts there; read them first: " + n.read() + ")"
 		}
@@ -611,5 +620,5 @@ func answerChatThere(w http.ResponseWriter, r *http.Request, conv string, m *db.
 		writeChatError(w, err)
 		return true
 	}
-	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), Body: a.Body, Later: a.Later, Crossed: a.Crossed, ReadUpTo: a.Seen, reply: true}, a.Files.(*chatPostFiles))
+	return handleChatPostThere(w, r, by, chatPostBody{Thread: n.thread(), ReplyTo: n.Post + "@" + n.ref, Only: !a.All, Body: a.Body, Later: a.Later, Crossed: a.Crossed, ReadUpTo: a.Seen, reply: true}, a.Files.(*chatPostFiles))
 }

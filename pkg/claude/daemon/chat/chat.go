@@ -194,8 +194,10 @@ type chatPostJSON struct {
 	EditedAt  string `json:"edited_at,omitempty"`
 	DeletedAt string `json:"deleted_at,omitempty"`
 	Version   int64  `json:"version"`
-	// Waking is the word in Body that chose whom it woke: "silent", "only" or "".
+	// Waking is what chose whom it woke: "silent", "only" or "", mostly by the word in Body.
 	Waking string `json:"waking,omitempty"`
+	// InReplyTo is the post of its thread that it answers.
+	InReplyTo *chatInReplyToJSON `json:"in_reply_to,omitempty"`
 	// Mentions are the participants it names, as they were called then, with
 	// the id "channel" for everybody.
 	Mentions []chatParticipant                       `json:"mentions,omitempty"`
@@ -358,6 +360,10 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 	if err != nil {
 		return nil, err
 	}
+	replied, err := db.ChatRepliedOf(posts)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatPostJSON, 0, len(posts))
 	for _, p := range posts {
 		view := chatPostJSON{ID: p.ID, ChannelID: p.ChannelID, Seq: p.Seq, Thread: p.RootID, Author: p.Author, AuthorName: p.AuthorName,
@@ -372,6 +378,9 @@ func chatPostViews(by chatseam.Caller, posts []*db.ChatPost) ([]chatPostJSON, er
 		if !by.Here() {
 			// Another machine may not know what a copy is.
 			view.Body = chatCopyText(p)
+		}
+		if p.DeletedAt.IsZero() {
+			view.InReplyTo = chatInReplyToView(by, replied, p.InReplyTo)
 		}
 		view.TaskFor = chatStartView(starts[p.ID])
 		view.Outside = by.Here() && core.ChatFromOutside(p)
