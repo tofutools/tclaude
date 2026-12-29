@@ -94,7 +94,8 @@ Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
   PRs an actual CodeRabbit review is enough.
 - The maintainers (GiGurra, mikaelstaldal, Taure) may merge their own PRs after a
   cold review. PRs from anybody else are read by a maintainer too, and one of them
-  merges.
+  merges. An agent's PR counts as that of the maintainer it works for; how they
+  handle the merge is up to them.
 - GiGurra and mikaelstaldal know the core that everything builds on: the database,
   permissions, the sandbox, starting and stopping agents, messages between them.
   Anybody else talks with one of them before changing or removing something there.
