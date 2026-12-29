@@ -2,12 +2,17 @@ package session
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/common/convops"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // The session row's key: an explicit label beats a resumed conversation's
@@ -73,4 +78,27 @@ func TestClaimLaunchIdentityHoldsTheReservationOnlyOnSuccess(t *testing.T) {
 		require.NoError(t, reject, "release frees the conversation")
 		again()
 	})
+}
+
+// A resume starts in the conversation's own folder, unless the daemon decided on one.
+func TestResolveLaunchIdentityFolder(t *testing.T) {
+	home := testutil.CanonicalTempDir(t)
+	t.Setenv("HOME", home)
+	db.ResetForTest()
+	t.Cleanup(db.ResetForTest)
+	const conv = "1c9d9a6e-3c8c-4f43-9d0c-2b8b6f1e7a11"
+	own, decided := filepath.Join(home, "own"), filepath.Join(home, "decided")
+	require.NoError(t, os.MkdirAll(convops.GetClaudeProjectPath(own), 0o755))
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{
+		ConvID: conv, ProjectDir: convops.GetClaudeProjectPath(own), ProjectPath: own, Created: "2026-01-01T00:00:00Z",
+	}))
+	for want, params := range map[string]*NewParams{
+		own:     {Resume: conv, Global: true},
+		decided: {Resume: conv, Global: true, CwdDecided: true},
+	} {
+		id, err := resolveLaunchIdentity(harness.MustGet(harness.DefaultName), params, decided)
+		require.NoError(t, err)
+		assert.Equal(t, conv, id.fullConvID)
+		assert.Equal(t, want, id.cwd)
+	}
 }

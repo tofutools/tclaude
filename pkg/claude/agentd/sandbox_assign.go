@@ -397,6 +397,10 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 		writeError(w, http.StatusConflict, claudeSubscriptionLostCode, err.Error())
 		return
 	}
+	if failure := restartStartFolderFailure(convID, true); failure != nil {
+		writeSpawnFailure(w, failure)
+		return
+	}
 	// Park attached clients across the stop/resume gap; the deferred finish
 	// returns them to a still-live old pane on any error path.
 	clientHandoff := beginAgentRestartTmuxHandoff(liveSession.TmuxSession)
@@ -416,7 +420,7 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 	if fail := persist(); fail != nil {
 		// The posture did not change, so bring the agent back under the old one
 		// before reporting the persistence failure.
-		resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+		resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 		clientHandoff.finishForConv(convID)
 		if resume.Action != "resumed" && resume.Action != "skipped:already_online" {
 			fail.Msg += "; restoring the stopped agent also failed: " + resume.Detail
@@ -424,7 +428,7 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 		writeSpawnFailure(w, fail)
 		return
 	}
-	resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+	resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 	switchedClients := clientHandoff.finishForConv(convID)
 	if resume.Action != "resumed" {
 		msg := "the sandbox change was recorded, but the agent could not be restarted: " +

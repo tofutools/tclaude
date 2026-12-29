@@ -175,7 +175,14 @@ export function StewardFab({ snapshot, actions, fetchImpl = globalThis.fetch, do
   async function start(how) {
     try {
       if (how === 'resume') {
-        await resumeAgent(fetchImpl, fab.returning.agentId);
+        try {
+          await resumeAgent(fetchImpl, fab.returning.agentId);
+        } catch (error) {
+          if (!error?.recoverable) throw error;
+          const { resumeAgentReq } = await import('./dashboard-operations.js');
+          if (await resumeAgentReq(fab.returning.agentId, fab.returning.name)) setStarting(fab.returning.agentId);
+          return;
+        }
         setStarting(fab.returning.agentId);
         actions.notify?.(`Resuming ${fab.returning.name}…`);
         return;

@@ -214,6 +214,18 @@ func createExportJob(w http.ResponseWriter, r *http.Request, convID string) {
 		return
 	}
 
+	// The clone works where the original does.
+	if cfg, err := durableRelaunchConfigForConv(convID); err == nil {
+		if was := recordedStartFolder(cfg); was != "" {
+			folder, change := resolveStartFolder(convID, cfg, was, startFolderAnswer{}, startFolderNotCloned)
+			if change != nil {
+				writeSpawnFailure(w, startFolderFailure(change))
+				return
+			}
+			cwd = folder
+		}
+	}
+
 	id, err := db.InsertExportJob(&db.ExportJob{
 		ConvID:       convID,
 		Title:        title,

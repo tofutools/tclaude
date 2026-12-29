@@ -50,7 +50,7 @@ func handleGroupResume(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 			selected[member.ConvID] = true
 		}
 	}
-	_, ok := requireGroupPermission(w, r, PermGroupsMembersResume, g,
+	caller, ok := requireGroupPermission(w, r, PermGroupsMembersResume, g,
 		ActionContext{affectedConvs: affected})
 	if !ok {
 		return
@@ -72,7 +72,7 @@ func handleGroupResume(w http.ResponseWriter, r *http.Request, g *db.AgentGroup)
 				return memberOpResult{ConvID: m.ConvID, AgentID: peerAgentID(m.ConvID),
 					Title: agentwire.FreshTitle(m.ConvID), Action: action}, true
 			}
-			res := resumeOneConvLocked(m.ConvID, false)
+			res := resumeOneConvLocked(m.ConvID, resumeOptions{StartFolder: startFolderAnswer{Person: startedByOperator(r, caller)}})
 			confirmResumedConvOnline(m.ConvID, &res)
 			res.AgentID = peerAgentID(m.ConvID)
 			res.Title = agentwire.FreshTitle(m.ConvID)
@@ -195,24 +195,11 @@ func resolveConvLaunchMetadata(convID string) (cwd, effort, model, harnessName s
 	return "", "", "", "", false
 }
 
-// resumeOneConv resumes convID without recreating a deleted launch dir:
-// a resume into a vanished cwd surfaces as `error:missing_cwd` (Detail =
-// the path) so the caller can decide whether to recreate it. Thin wrapper
-// over resumeOneConvRecreate — the default for the bulk groups.members.resume /
-// power-on loops, which must not silently recreate directories en masse.
-func resumeOneConv(convID string) memberOpResult {
-	return resumeOneConvRecreate(convID, false)
-}
-
-// resumeOneConvRecreate is resumeOneConv with an explicit opt-in for the
-// deleted-launch-dir case. When recreateMissingDir is true and the recorded
-// cwd no longer exists, it recreates that directory empty before relaunching
-// — the "recreate the local dir so the agent can start" path the dashboard's
-// wake button and `tclaude agent resume --recreate-dir` drive after the human
-// confirms. When false, a missing cwd short-circuits to `error:missing_cwd`
-// instead of spawning a child that would wedge at startup.
-func resumeOneConvRecreate(convID string, recreateMissingDir bool) memberOpResult {
-	return resumeOneConvLocked(convID, recreateMissingDir)
+// resumeOptions are the choices of whoever resumes an agent.
+type resumeOptions struct {
+	// RecreateMissingDir creates a start folder that is gone, empty.
+	RecreateMissingDir bool
+	StartFolder        startFolderAnswer
 }
 
 var resumeLaunchLocks sync.Map         // map[stable actor or unowned conv]*sync.Mutex
@@ -253,7 +240,7 @@ func recoveryLaunchCommitLock(convID string) *sync.Mutex {
 	return lock.(*sync.Mutex)
 }
 
-func resumeOneConvLocked(convID string, recreateMissingDir bool) memberOpResult {
+func resumeOneConvLocked(convID string, options resumeOptions) memberOpResult {
 	// Flag the whole attempt — including time queued on the launch lock — so
 	// dashboards render the multi-second wake as "waking" rather than a dead
 	// offline dot. See waking.go.
@@ -261,12 +248,12 @@ func resumeOneConvLocked(convID string, recreateMissingDir bool) memberOpResult 
 	launchLock := resumeLaunchLock(convID)
 	launchLock.Lock()
 	defer launchLock.Unlock()
-	return resumeOneConvClaimedUnderLaunchLock(convID, recreateMissingDir)
+	return resumeOneConvClaimedUnderLaunchLock(convID, options)
 }
 
-func resumeOneConvClaimedUnderLaunchLock(convID string, recreateMissingDir bool) memberOpResult {
+func resumeOneConvClaimedUnderLaunchLock(convID string, options resumeOptions) memberOpResult {
 	if isConvOnline(convID) {
-		return resumeOneConvUnderLaunchLock(convID, recreateMissingDir, nil)
+		return resumeOneConvUnderLaunchLock(convID, options, nil)
 	}
 	now := time.Now()
 	manualClaim, err := db.BeginManualAgentRecovery(convID, now)
@@ -275,7 +262,7 @@ func resumeOneConvClaimedUnderLaunchLock(convID string, recreateMissingDir bool)
 	} else if manualClaim != nil {
 		_ = db.RecordAgentRecoveryAudit(*manualClaim, db.AuditVerbAgentRecoveryManual, "manual_resume", now)
 	}
-	res := resumeOneConvUnderLaunchLock(convID, recreateMissingDir, manualClaim)
+	res := resumeOneConvUnderLaunchLock(convID, options, manualClaim)
 	if manualClaim != nil && res.Action != "resumed" && res.Action != "skipped:already_online" {
 		if cancelled, cancelErr := db.CancelAgentRecoveryGeneration(*manualClaim, "manual_resume_failed", time.Now()); cancelErr != nil {
 			slog.Warn("resume: cancel failed manual recovery claim", "conv", short8(convID), "error", cancelErr)
@@ -296,7 +283,7 @@ var setAgentCodexAppServerSelectionForConv = db.SetAgentCodexAppServerSelectionF
 var unregisterCodexNativePermissionProfile = session.UnregisterCodexNativePermissionProfile
 var restoreCodexNativePermissionProfile = session.RestoreCodexNativePermissionProfile
 
-func resumeOneConvWithCodexRollbackLocked(convID string, recreateMissingDir bool) memberOpResult {
+func resumeOneConvWithCodexRollbackLocked(convID string, options resumeOptions) memberOpResult {
 	launchLock := resumeLaunchLock(convID)
 	launchLock.Lock()
 	defer launchLock.Unlock()
@@ -313,7 +300,7 @@ func resumeOneConvWithCodexRollbackLocked(convID string, recreateMissingDir bool
 		return res
 	}
 	if profile.CodexAppServer == nil || !*profile.CodexAppServer {
-		return resumeOneConvClaimedUnderLaunchLock(convID, recreateMissingDir)
+		return resumeOneConvClaimedUnderLaunchLock(convID, options)
 	}
 	runtime, err := db.GetCodexAppServerRuntimeByConvID(convID)
 	if err != nil || runtime == nil ||
@@ -366,7 +353,7 @@ func resumeOneConvWithCodexRollbackLocked(convID string, recreateMissingDir bool
 		return res
 	}
 	removeCodexAppServerGeneration(runtime.SocketPath)
-	return resumeOneConvClaimedUnderLaunchLock(convID, recreateMissingDir)
+	return resumeOneConvClaimedUnderLaunchLock(convID, options)
 }
 func errorString(err error) string {
 	if err == nil {
@@ -379,10 +366,10 @@ func errorString(err error) string {
 // per-conversation launch mutex has been acquired. Automatic recovery calls it
 // directly so it does not cancel its own durable lease; every manual wrapper
 // above cancels a pending automatic attempt first under the same mutex.
-func resumeOneConvUnderLaunchLock(convID string, recreateMissingDir bool, recoveryClaim *db.AgentRecovery) memberOpResult {
-	return resumeOneConvUnderLaunchLockForTeleport(convID, recreateMissingDir, recoveryClaim, false)
+func resumeOneConvUnderLaunchLock(convID string, options resumeOptions, recoveryClaim *db.AgentRecovery) memberOpResult {
+	return resumeOneConvUnderLaunchLockForTeleport(convID, options, recoveryClaim, false)
 }
-func resumeOneConvUnderLaunchLockForTeleport(convID string, recreateMissingDir bool, recoveryClaim *db.AgentRecovery, teleportRecovery bool) memberOpResult {
+func resumeOneConvUnderLaunchLockForTeleport(convID string, options resumeOptions, recoveryClaim *db.AgentRecovery, teleportRecovery bool) memberOpResult {
 	if !teleportRecovery {
 		if err := teleportResumeBlocked(convID); err != nil {
 			return memberOpResult{ConvID: convID, Action: "error", Detail: err.Error()}
@@ -419,7 +406,7 @@ func resumeOneConvUnderLaunchLockForTeleport(convID string, recreateMissingDir b
 		return res
 	}
 	if conversationProfile == nil {
-		_, recoverErr := recoverMissingConversationResumeProfile(convID, recreateMissingDir)
+		_, recoverErr := recoverMissingConversationResumeProfile(convID, options.RecreateMissingDir)
 		if recoverErr != nil {
 			var missing *missingResumeAnchorCwdError
 			if errors.As(recoverErr, &missing) {
@@ -456,8 +443,24 @@ func resumeOneConvUnderLaunchLockForTeleport(convID string, recreateMissingDir b
 		res.Detail = dirErr.Error()
 		return res
 	}
+	if recorded := recordedStartFolder(launchConfig); !missingCwd && recorded != "" {
+		answer, without, tied := options.StartFolder, startFolderNotWoken, startFolderTied(launchConfig)
+		if tied != "" {
+			answer.Accepted, without = "", "It wasn't started. "+tied+"."
+		}
+		folder, change := resolveStartFolder(convID, launchConfig, recorded, answer, without)
+		if change != nil {
+			res.Action, res.Detail, res.StartFolder = actionStartFolder, startFolderFailure(change).Msg, change
+			if tied != "" {
+				change.Decide = false
+				res.Detail += ". " + tied
+			}
+			return res
+		}
+		cwd = folder
+	}
 	if missingCwd {
-		if !recreateMissingDir {
+		if !options.RecreateMissingDir {
 			res.Action = "error:missing_cwd"
 			res.Detail = cwd
 			return res
@@ -587,6 +590,7 @@ func resumeOneConvUnderLaunchLockForTeleport(convID string, recreateMissingDir b
 		InitialPrompt:           managedInstructionResumePrompt(managedParams),
 		EffectiveSandbox:        effectiveSandbox,
 		AgentID:                 persistedAgentID,
+		CwdDecided:              recordedStartFolder(launchConfig) != "",
 		ConvID:                  convID,
 		Cwd:                     cwd,
 		Effort:                  launchConfig.Effort,

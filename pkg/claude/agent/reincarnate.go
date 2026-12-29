@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,10 +25,11 @@ import (
 // for the orchestration design.
 
 type reincarnateParams struct {
-	FollowUp string `pos:"true" optional:"true" help:"First-turn prompt for the new agent (REQUIRED — give it inline here or via --file). Quote multi-word strings. If you have no concrete next directive, summarise your previous 'life' (what you were doing, where the relevant files are) so the successor has something to start from."`
-	File     string `long:"file" short:"f" optional:"true" help:"Read the follow-up from this file instead of the positional argument ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing follow-ups. Mutually exclusive with the positional argument."`
-	Target   string `long:"target" optional:"true" help:"Reincarnate ANOTHER agent instead of self. Selector: title, full conv-id, or 8+-char prefix."`
-	AskHuman string `long:"ask-human" optional:"true" help:"Deprecated compatibility no-op for self-reincarnation, which needs no permission; cross-agent calls still require an explicit grant or group ownership."`
+	FollowUp    string `pos:"true" optional:"true" help:"First-turn prompt for the new agent (REQUIRED — give it inline here or via --file). Quote multi-word strings. If you have no concrete next directive, summarise your previous 'life' (what you were doing, where the relevant files are) so the successor has something to start from."`
+	File        string `long:"file" short:"f" optional:"true" help:"Read the follow-up from this file instead of the positional argument ('-' reads stdin). Sidesteps shell quoting — best for long, multi-line, or backtick-containing follow-ups. Mutually exclusive with the positional argument."`
+	Target      string `long:"target" optional:"true" help:"Reincarnate ANOTHER agent instead of self. Selector: title, full conv-id, or 8+-char prefix."`
+	AskHuman    string `long:"ask-human" optional:"true" help:"Deprecated compatibility no-op for self-reincarnation, which needs no permission; cross-agent calls still require an explicit grant or group ownership."`
+	StartFolder string `long:"start-folder" optional:"true" help:"Start the new agent in this folder although the agent's start folder leads elsewhere now. It has to be the very folder that the refusal names. Only the operator's counts"`
 }
 
 func reincarnateCmd() *cobra.Command {
@@ -110,8 +112,7 @@ func runReincarnate(p *reincarnateParams, stdin io.Reader, stdout, stderr io.Wri
 	if rc := RequireDaemonOrExit(stderr); rc != rcOK {
 		return rc
 	}
-	_, err := ParseAskHuman(askHuman)
-	if err != nil {
+	if _, err := ParseAskHuman(askHuman); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
@@ -147,9 +148,18 @@ func runReincarnate(p *reincarnateParams, stdin io.Reader, stdout, stderr io.Wri
 		ConvID string `json:"conv_id,omitempty"`
 		remoteReply
 	}
-	if err := agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{}); err != nil {
+	started, err := newStartFolderPrompt(stdin, stderr).startInFolder(cmp.Or(target, "The agent"), p.StartFolder, func(folder string) error {
+		if folder != "" {
+			body["start_folder"] = folder
+		}
+		return agentwire.DaemonRequest(http.MethodPost, path, body, &resp, agentwire.DaemonOpts{})
+	})
+	if err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return MapDaemonErrorToRC(err)
+	}
+	if !started {
+		return rcAuth
 	}
 	resp.printRemoteBanner(stdout)
 	defer resp.printRemoteNote(stdout)

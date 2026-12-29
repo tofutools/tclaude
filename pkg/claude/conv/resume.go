@@ -26,6 +26,8 @@ type ResumeParams struct {
 	// at exactly the moment agentd is the thing that is broken. See
 	// resumeCopilotDriveGate.
 	SendKeys bool `long:"send-keys" help:"Proceed even though this conversation chose the Copilot API drive: this resume is on tmux send-keys either way, and without the flag a live managed agent is refused rather than launched. The API channel exists only under tclaude agentd, so an agent resumed this way keeps holding its mail until it is relaunched with 'tclaude agent resume'"`
+	// StartFolder answers askStartFolder's question.
+	StartFolder string `long:"start-folder" optional:"true" help:"Start in this folder although the conversation's start folder leads elsewhere now. It has to be the very folder that the resume names"`
 }
 
 func ResumeCmd() *cobra.Command {
@@ -175,13 +177,13 @@ func RunResume(params *ResumeParams, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	return runResumeWithSession(rc, !params.Detached, params.SendKeys, stdout, stderr)
+	return runResumeWithSession(rc, !params.Detached, params.SendKeys, params.StartFolder, stdout, stderr)
 }
 
 // errResumeReported is a resume failure already printed to the operator.
 var errResumeReported = errors.New("resume failure already reported")
 
-func runResumeWithSession(rc *resolvedConv, attach, sendKeys bool, stdout, stderr io.Writer) int {
+func runResumeWithSession(rc *resolvedConv, attach, sendKeys bool, startFolder string, stdout, stderr io.Writer) int {
 	// Check tmux is installed
 	if err := session.CheckTmuxInstalled(); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
@@ -214,6 +216,15 @@ func runResumeWithSession(rc *resolvedConv, attach, sendKeys bool, stdout, stder
 		return 1
 	}
 	defer release()
+	folder, start, err := askStartFolder(rc, startFolder, os.Stdin, stdinIsTerminal(), stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "Error: %v\n", err)
+		return 1
+	}
+	if !start {
+		return 1
+	}
+	rc.ProjectPath = folder
 	if err := session.ReinstateRetiredForResume(rc.ConvID, rc.ProjectPath); err != nil {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return 1
@@ -366,6 +377,9 @@ func runResumeWithSession(rc *resolvedConv, attach, sendKeys bool, stdout, stder
 		if err := session.SaveSessionStateAfterLaunch(state); err != nil {
 			fmt.Fprintf(stderr, "Failed to save session state: %v\n", err)
 			return errResumeReported
+		}
+		if err := session.RecordLaunchFolder(tmuxSession, sessionID); err != nil {
+			fmt.Fprintf(stderr, "Warning: could not note the start folder: %v\n", err)
 		}
 		return nil
 	})

@@ -436,6 +436,9 @@ func sessionResumeArgs(a clcommon.SpawnArgs) []string {
 	args = appendTrustDirFlag(args, a.TrustDir)
 	if a.Cwd != "" {
 		args = append(args, "-C", a.Cwd)
+		if a.CwdDecided {
+			args = append(args, "--cwd-decided")
+		}
 	}
 	if a.SandboxSnapshotPath != "" {
 		args = append(args, "--sandbox-snapshot-path", a.SandboxSnapshotPath,

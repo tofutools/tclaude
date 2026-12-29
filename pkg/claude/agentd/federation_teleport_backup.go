@@ -384,7 +384,7 @@ func (rt *fedRuntime) resumeTeleportBackup(l *db.FederationTeleportLease) {
 	lock := resumeLaunchLock(l.SourceConv)
 	lock.Lock()
 	// The private boolean bypass is only used after the durable recovery CAS.
-	res := resumeOneConvUnderLaunchLockForTeleport(l.SourceConv, false, nil, true)
+	res := resumeOneConvUnderLaunchLockForTeleport(l.SourceConv, resumeOptions{}, nil, true)
 	lock.Unlock()
 	if res.Action != "resumed" && res.Action != "skipped:already_online" {
 		l.LastError = res.Action + ": " + res.Detail

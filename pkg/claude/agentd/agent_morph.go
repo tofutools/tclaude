@@ -1025,6 +1025,9 @@ func applyMorphFormUnderLaunchLock(agentID, convID string, pending db.AgentPendi
 	if _, err := durableRelaunchConfigForConvWith(convID, pending.Target.ApplyTo); err != nil {
 		return fail(http.StatusConflict, "relaunch_profile", "the new form cannot be launched: "+err.Error())
 	}
+	if failure := restartStartFolderFailure(convID, false); failure != nil {
+		return fail(failure.Status, failure.Kind, failure.Msg)
+	}
 	// Nor stop an agent whose Claude subscription token is gone.
 	if agentID, _ := db.AgentIDForConv(convID); agentID != "" {
 		if err := claudeSubscriptionRelaunchBlocked(agentID); err != nil {
@@ -1052,7 +1055,7 @@ func applyMorphFormUnderLaunchLock(agentID, convID string, pending db.AgentPendi
 		return fail(http.StatusInternalServerError, "io",
 			"the agent stopped, but its new form could not be recorded: "+err.Error()+"; use the normal wake action to resume it")
 	}
-	resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+	resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 	clientHandoff.finishForConv(convID)
 	if resume.Action != "resumed" {
 		return fail(http.StatusInternalServerError, "restart_failed",

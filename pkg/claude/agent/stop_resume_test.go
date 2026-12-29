@@ -47,7 +47,7 @@ func TestRunResumePassesAskHumanToDaemon(t *testing.T) {
 	}
 
 	var stdout, stderr bytes.Buffer
-	rc := runResume(&resumeParams{Selector: "worker", AskHuman: "30s"}, &stdout, &stderr)
+	rc := runResume(&resumeParams{Selector: "worker", AskHuman: "30s"}, startFolderPrompt{}, &stdout, &stderr)
 	require.Equal(t, rcOK, rc, "stderr=%s", stderr.String())
 	assert.Equal(t, 30*time.Second, gotOpts.AskHuman)
 	assert.Contains(t, stdout.String(), "worker-c: resumed")
@@ -73,7 +73,7 @@ func TestRunResumeSendKeysRequestsExplicitCompatibilityRollback(t *testing.T) {
 		return json.Unmarshal([]byte(`{"conv_id":"worker-conv","action":"resumed"}`), out)
 	}
 	var stdout, stderr bytes.Buffer
-	rc := runResume(&resumeParams{Selector: "worker", SendKeys: true}, &stdout, &stderr)
+	rc := runResume(&resumeParams{Selector: "worker", SendKeys: true}, startFolderPrompt{}, &stdout, &stderr)
 	require.Equal(t, rcOK, rc, "stderr=%s", stderr.String())
 }
 

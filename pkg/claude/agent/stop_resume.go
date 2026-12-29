@@ -7,11 +7,14 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -110,6 +113,7 @@ func runStop(p *stopParams, stdout, stderr io.Writer) int {
 type resumeParams struct {
 	Selector    string `pos:"true" help:"Target conv: title, full conv-id, or 8+-char prefix"`
 	RecreateDir bool   `long:"recreate-dir" help:"If the agent's recorded launch directory was deleted, recreate it empty so the agent can start (otherwise resume reports missing_cwd and does nothing)"`
+	StartFolder string `long:"start-folder" optional:"true" help:"Start the agent in this folder although its start folder leads elsewhere now. It has to be the very folder that the resume names. Only the operator's counts"`
 	SendKeys    bool   `long:"send-keys" help:"Explicitly move a stopped Codex app-server agent back to the compatibility tmux send-keys drive before resuming. This durable rollback requires a direct human call or --ask-human approval."`
 	AskHuman    string `long:"ask-human" optional:"true" help:"On permission denial or stopped-target provenance recovery, ask the human via popup with this timeout (e.g. '30s' or '60'). Capped at 300s. Timeout = deny."`
 }
@@ -130,6 +134,8 @@ func resumeCmd() *cobra.Command {
 			"ran, resume reports `error:missing_cwd` and does nothing (spawning " +
 			"into a vanished cwd would wedge the agent at startup). Re-run with " +
 			"`--recreate-dir` to recreate the directory empty and start the agent. " +
+			"If its start folder leads elsewhere now, through a link that wasn't there, " +
+			"you're shown both folders and asked; `--start-folder` answers beforehand. " +
 			"Malformed, missing, or changed provenance also fails closed; a direct " +
 			"human resume or an approved `--ask-human` request may recapture it. " +
 			"\n\n" +
@@ -142,12 +148,12 @@ func resumeCmd() *cobra.Command {
 			return nil
 		},
 		RunFunc: func(p *resumeParams, _ *cobra.Command, _ []string) {
-			os.Exit(runResume(p, cliStdout, cliStderr))
+			os.Exit(runResume(p, newStartFolderPrompt(os.Stdin, cliStderr), cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
-func runResume(p *resumeParams, stdout, stderr io.Writer) int {
+func runResume(p *resumeParams, prompt startFolderPrompt, stdout, stderr io.Writer) int {
 	selector := strings.TrimSpace(p.Selector)
 	if selector == "" {
 		fmt.Fprintln(stderr, "Error: a target selector is required")
@@ -161,25 +167,29 @@ func runResume(p *resumeParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "Error: %v\n", err)
 		return rcInvalidArg
 	}
-	path := "/v1/agent/" + url.PathEscape(selector) + "/resume"
+	query := url.Values{}
 	if p.RecreateDir {
-		path += "?recreate=1"
+		query.Set("recreate", "1")
 	}
 	if p.SendKeys {
-		separator := "?"
-		if strings.Contains(path, "?") {
-			separator = "&"
-		}
-		path += separator + "send_keys=1"
+		query.Set("send_keys", "1")
+	}
+	if p.StartFolder != "" {
+		query.Set("start_folder", filepath.Clean(p.StartFolder))
+	}
+	path := "/v1/agent/" + url.PathEscape(selector) + "/resume"
+	if len(query) > 0 {
+		path += "?" + query.Encode()
 	}
 	var resp struct {
-		ConvID        string   `json:"conv_id"`
-		CallerConv    string   `json:"caller_conv,omitempty"`
-		CallerAgentID string   `json:"caller_agent_id,omitempty"`
-		Action        string   `json:"action"`
-		Detail        string   `json:"detail,omitempty"`
-		Warnings      []string `json:"warnings,omitempty"`
-		Changes       []string `json:"changes,omitempty"`
+		ConvID        string             `json:"conv_id"`
+		CallerConv    string             `json:"caller_conv,omitempty"`
+		CallerAgentID string             `json:"caller_agent_id,omitempty"`
+		Action        string             `json:"action"`
+		Detail        string             `json:"detail,omitempty"`
+		Warnings      []string           `json:"warnings,omitempty"`
+		Changes       []string           `json:"changes,omitempty"`
+		StartFolder   *startFolderChange `json:"start_folder,omitempty"`
 		remoteReply
 	}
 	if err := agentwire.DaemonRequest(http.MethodPost, path, nil, &resp, agentwire.DaemonOpts{AskHuman: ask}); err != nil {
@@ -187,6 +197,16 @@ func runResume(p *resumeParams, stdout, stderr io.Writer) int {
 		return MapDaemonErrorToRC(err)
 	}
 	resp.printRemoteBanner(stdout)
+	if change := resp.StartFolder; change != nil && change.Decide {
+		question := session.StartFolderQuestion{Who: selector, Was: change.Was, Now: change.Now,
+			Again: "tclaude agent resume " + session.ShellPath(selector)}
+		if !question.Ask(prompt.in, prompt.terminal, prompt.out) {
+			return rcAuth
+		}
+		again := *p
+		again.StartFolder = change.Now
+		return runResume(&again, prompt, stdout, stderr)
+	}
 	fmt.Fprintf(stdout, "%s: %s\n", agentwire.ShortID(resp.ConvID), resp.Action)
 	resp.printRemoteNote(stdout)
 	if resp.Detail != "" {

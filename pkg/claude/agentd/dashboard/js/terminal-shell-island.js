@@ -587,7 +587,8 @@ function StewardDownNotice({ pane, actions }) {
       window.dispatchEvent(new Event(TERMINAL_LEAVING_EVENT));
       window.location.reload();
     } catch (cause) {
-      setError(`Could not resume: ${cause?.message || cause}`);
+      // The question that brings it back has its dialog in the dashboard.
+      setError(`Could not resume: ${cause?.message || cause}${cause?.recoverable ? '. Wake it in the dashboard to decide.' : ''}`);
       setBusy(false);
     }
   }

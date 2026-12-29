@@ -3162,6 +3162,13 @@ func createSessionForConv(conv *SessionEntry) error {
 	// The session PK carries the FULL conversation identity — never a
 	// truncation (a shared 8-char prefix would collide on the PK). The tmux
 	// name is the short, human-facing handle. See JOH-248.
+	if was, now, err := resumeStartFolder(conv.SessionID, conv.Harness); err != nil {
+		return err
+	} else if now != "" {
+		return fmt.Errorf("the start folder leads elsewhere now, to %s; to decide, run: tclaude conv resume -g %s", session.PathText(now), conv.SessionID)
+	} else if was != "" {
+		cwd = was
+	}
 	sessionID := conv.SessionID
 
 	// Reserve the conversation before launching: this rejects an already-live
@@ -3314,6 +3321,9 @@ func createSessionForConv(conv *SessionEntry) error {
 
 		if err := session.SaveSessionStateAfterLaunch(state); err != nil {
 			return fmt.Errorf("failed to save session state: %w", err)
+		}
+		if err := session.RecordLaunchFolder(tmuxSession, sessionID); err != nil {
+			slog.Warn("could not note the start folder", "session", sessionID, "error", err)
 		}
 		return nil
 	})

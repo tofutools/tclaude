@@ -26,6 +26,9 @@ const (
 	humanActionDrawingBoard = "drawing_board"
 	humanActionPR           = "pr"
 	humanActionTab          = "tab"
+	// humanActionStartFolder opens the question about a changed start folder. Only
+	// the daemon puts it on a message; its argument is where the folder leads.
+	humanActionStartFolder = "start_folder"
 )
 
 // The directory an action link's shell opens in: what the agent's row and the
@@ -204,6 +207,15 @@ func humanActionView(m *db.HumanMessage, dirs map[string]string) *dashboardHuman
 			return nil
 		}
 		view.Label = "Go to " + tab.label
+	case humanActionStartFolder:
+		view.Label = "Decide…"
+		if convID := humanActionLiveConv(m.FromAgent); convID == "" {
+			view.Unavailable = "That agent is gone."
+		} else if !startFolderActionOpen(convID, arg) {
+			view.Unavailable = "There is nothing to decide any more."
+		} else if pickAliveSession(convID) != nil {
+			view.Unavailable = "It's running. You can decide once it's stopped."
+		}
 	default:
 		return nil
 	}
@@ -279,6 +291,8 @@ func resolveHumanAction(m *db.HumanMessage) (*humanActionTarget, error) {
 		target.URL = arg
 	case humanActionTab:
 		target.Path = humanActionTabs[arg].path
+	case humanActionStartFolder:
+		target.Agent, target.Title = m.FromAgent, m.FromTitle
 	}
 	return target, nil
 }

@@ -162,6 +162,9 @@ func planCrossHarnessMorph(convID string, dst *harness.Harness, target db.AgentM
 		return nil, crossMorphFailure(http.StatusConflict, "sandbox_override_active",
 			"the agent runs under a temporary sandbox unlock; restore its sandbox before a cross-harness morph")
 	}
+	if change := startFolderChanged(current, recordedStartFolder(current)); change != nil {
+		return nil, crossMorphFailure(http.StatusConflict, startFolderChangedCode, change.String()+"; stop the agent and wake it to decide")
+	}
 	if missing, err := launchDirMissing(current.Cwd); err != nil || missing {
 		return nil, crossMorphFailure(http.StatusConflict, "missing_cwd",
 			"the agent's working directory "+current.Cwd+" is missing; wake it with the directory recreated first")
@@ -564,7 +567,7 @@ func applyCrossHarnessMorphUnderLaunchLock(agentID, convID string, pending db.Ag
 				detail: "could not stop the agent to morph it: " + stopped.Detail}
 		}
 		restoreSource = func() string {
-			resume := resumeOneConvUnderLaunchLock(convID, false, nil)
+			resume := resumeOneConvUnderLaunchLock(convID, resumeOptions{}, nil)
 			clientHandoff.finishForConv(convID)
 			if resume.Action != "resumed" {
 				return "; the agent could not be resumed in its old form either (" + resume.Detail + "); use the normal wake action"
@@ -600,7 +603,7 @@ func applyCrossHarnessMorphUnderLaunchLock(agentID, convID string, pending db.Ag
 	if live == nil {
 		out.detail = "the agent is offline; it resumes as " + dst.Name + " when it is next woken"
 	} else {
-		resume := resumeOneConvUnderLaunchLock(newConv, false, nil)
+		resume := resumeOneConvUnderLaunchLock(newConv, resumeOptions{}, nil)
 		clientHandoff.finishForConv(newConv)
 		if resume.Action != "resumed" {
 			// The rebind is committed: the note must be waiting whenever the

@@ -509,6 +509,10 @@
   border-radius: 16px 16px 0 0; border-bottom: 0;
 }
 :root[data-layout="phone"] .modal-overlay .ui-dialog :is(input, textarea, select) { max-width: 100%; }
+/* Long folders get the whole width, and the answer that changes nothing is on top. */
+:root[data-layout="phone"] .modal .confirm-rows { grid-template-columns: 1fr; }
+:root[data-layout="phone"] .modal .confirm-cancel-first { flex-direction: column; }
+:root[data-layout="phone"] .modal .confirm-cancel-first > button { min-height: var(--phone-tap); }
 /* The shared form rows (.cron-create-row, 33 dialogs): the label goes above
    its field instead of in a 72px column, so the field gets the full width. */
 :root[data-layout="phone"] .modal-overlay .ui-dialog { --cron-label-w: 0px; }

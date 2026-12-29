@@ -32,6 +32,9 @@ type NewParams struct {
 	// ManagedLaunch marks agentd's forked session wrapper. The daemon already
 	// resolved profile precedence, so the child must use the exact passed shape.
 	ManagedLaunch bool `long:"managed-launch" help:"Internal: launch parameters were resolved by agentd"`
+	// CwdDecided: a resume starts in -C, also if the conversation names another
+	// folder as its own. The daemon compared and prepared that very folder.
+	CwdDecided bool `short:"-" long:"cwd-decided" help:"Internal: a resume starts in -C, whatever folder the conversation names"`
 	// DarwinRouteCapable is an explicit internal launch seam. It is never
 	// inferred from the host environment or ordinary sandbox selection.
 	DarwinRouteCapable     bool   `short:"Q" long:"darwin-route-capable" help:"Internal: launch exact Darwin route slots"`

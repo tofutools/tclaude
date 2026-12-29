@@ -76,6 +76,14 @@ export function createShellState({ setTimer = setTimeout, clearTimer = clearTime
         // than Cancel (Discard input?; shell-island.js Confirm).
         backConfirms: !!options.backConfirms,
         preformatted: !!options.preformatted,
+        // rows are [name, value, kind?] lines shown in full where meta goes; hint
+        // is a quiet line below. okVariant is the confirming button's look, and
+        // focusCancel gives the focus to the other one, for a question where a
+        // habitual Enter must change nothing.
+        rows: Array.isArray(options.rows) ? options.rows : [],
+        hint: String(options.hint || ''),
+        okVariant: options.okVariant === undefined ? 'danger' : String(options.okVariant),
+        focusCancel: !!options.focusCancel,
         // checks are optional checkboxes ({label, checked, hint?}). The modal
         // toggles each item's `checked` in place, so the caller reads its own
         // objects once the confirm resolves.

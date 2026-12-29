@@ -1298,8 +1298,9 @@ func dashboardReincarnateAgent(w http.ResponseWriter, r *http.Request, convID st
 		return
 	}
 	var body struct {
-		Mode      string `json:"mode"`
-		FocusHint string `json:"focus_hint"`
+		Mode        string `json:"mode"`
+		FocusHint   string `json:"focus_hint"`
+		StartFolder string `json:"start_folder"`
 	}
 	if len(raw) > 0 {
 		if err := json.Unmarshal(raw, &body); err != nil {
@@ -1335,7 +1336,7 @@ func dashboardReincarnateAgent(w http.ResponseWriter, r *http.Request, convID st
 	case reincarnateModeClear:
 		brief, warning := clearContextBrief(convID)
 		r = r.WithContext(context.WithValue(r.Context(), ownFollowUpKey{}, warning))
-		followUp, err := json.Marshal(map[string]string{"follow_up": brief})
+		followUp, err := json.Marshal(map[string]string{"follow_up": brief, "start_folder": body.StartFolder})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return

@@ -122,6 +122,16 @@ func captureLaunchProvenance(tmuxSession, sessionID string, managed bool) (strin
 	return resumeProvenance, nil
 }
 
+// RecordLaunchFolder notes the folder that a resume of a direct session began in, on
+// its saved row, as a spawn does. The next start is compared with it.
+func RecordLaunchFolder(tmuxSession, sessionID string) error {
+	provenance, err := captureLaunchProvenance(tmuxSession, sessionID, false)
+	if err != nil || provenance == "" {
+		return err
+	}
+	return db.SetSessionResumeProvenance(sessionID, provenance)
+}
+
 // configureLaunchedPane applies tclaude's per-session tmux settings to the
 // launched pane: its window title, terminal passthrough, harness-dependent
 // scrollback and the navigation keybindings.

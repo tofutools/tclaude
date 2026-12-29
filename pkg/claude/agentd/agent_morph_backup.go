@@ -77,9 +77,12 @@ func spawnMorphBackup(sourceConv string) (*morphBackup, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the agent's launch form: %w", err)
 	}
-	cwd, err := livePaneCwd(live.TmuxSession)
+	cwd, change, err := liveStartFolder(sourceConv, relaunch, live.TmuxSession, startFolderAnswer{}, startFolderNotCloned)
 	if err != nil {
 		return nil, fmt.Errorf("resolve the agent's working directory: %w", err)
+	}
+	if change != nil {
+		return nil, errors.New(startFolderFailure(change).Msg)
 	}
 	gitCommonDir := spawnGitCommonDir(relaunch.Harness, sandboxForHarness(relaunch.Harness), sandboxImplementationForConv(sourceConv), cwd)
 	title := morphBackupTitle(sourceConv)
