@@ -44,7 +44,7 @@ const (
 type usageTotals map[usagerules.Period]map[usagerules.Metric]float64
 
 var usageFleetPeriods = []usagerules.Period{usagerules.PeriodDay, usagerules.PeriodWeek, usagerules.PeriodMonth}
-var usageFleetMetrics = []usagerules.Metric{usagerules.MetricTotalUSD, usagerules.MetricRealUSD, usagerules.MetricWhatIfUSD}
+var usageFleetMetrics = []usagerules.Metric{usagerules.MetricTotalUSD, usagerules.MetricRealUSD, usagerules.MetricWhatIfUSD, usagerules.MetricTotalTokens}
 
 // usageBudgetCounts summarizes the per-agent budgets on a node.
 type usageBudgetCounts struct {
@@ -92,7 +92,7 @@ func localUsageTotals(now time.Time) (usageTotals, error) {
 	if err != nil {
 		return nil, err
 	}
-	spend := newUsageSpend(mixedCostDeltasFromRows(read.counted), nil)
+	spend := newUsageSpend(mixedCostDeltasFromRows(read.counted), db.TokenDeltas(read.counted), nil)
 	out := usageTotals{}
 	for _, p := range usageFleetPeriods {
 		from := usagerules.PeriodStartDay(p, now)
@@ -342,11 +342,11 @@ type usageFleetMember struct {
 	Node  string  `json:"node"` // instance id, or "self"
 	Label string  `json:"label"`
 	Value float64 `json:"value"`
-	// State: self | ok | stale | not_shared | offline | error. Only self, ok
+	// State: self | ok | stale | not_shared | unsupported | offline | error. Only self, ok
 	// and stale (a reading from earlier in the same period) count.
 	State   string `json:"state"`
 	Counted bool   `json:"counted"`
-	// Enforce: self | granted | not_granted | unknown.
+	// Enforce: self | granted | not_granted | unsupported | unknown.
 	Enforce string `json:"enforce"`
 	ReadAt  string `json:"read_at,omitempty"`
 	Error   string `json:"error,omitempty"`
@@ -582,6 +582,8 @@ func evaluateUsageFleetLimit(local *usageRulesState, l *db.UsageFleetLimit, labe
 			// Each member sums its own calendar period, so a member in
 			// another time zone keeps counting across this node's rollover
 			// rather than dropping out for hours every day.
+			case !usageFleetHasMetric(rd.summary.Totals, r.Period, r.Metric):
+				m.State, m.Enforce = "unsupported", "unsupported"
 			case now.Sub(rd.readAt) > usageFleetStale:
 				m.State = "stale"
 			default:
@@ -649,6 +651,9 @@ func evaluateUsageFleetLimit(local *usageRulesState, l *db.UsageFleetLimit, labe
 		switch {
 		case m.Node == "self":
 			continue
+		case m.State == "unsupported":
+			dropUsageFleetPending(key)
+			continue
 		case m.Enforce == "not_granted":
 			dropUsageFleetPending(key)
 			continue
@@ -676,6 +681,13 @@ func evaluateUsageFleetLimit(local *usageRulesState, l *db.UsageFleetLimit, labe
 	// past their renewal.
 	wg.Wait()
 	return out
+}
+
+// usageFleetHasMetric distinguishes an older node that omits a metric from
+// one that recorded zero usage for it.
+func usageFleetHasMetric(totals usageTotals, period usagerules.Period, metric usagerules.Metric) bool {
+	_, ok := totals[period][metric]
+	return ok
 }
 
 func queueUsageFleetEvents(key string, events []usageFleetEvent) {

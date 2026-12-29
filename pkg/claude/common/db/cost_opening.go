@@ -42,6 +42,14 @@ type CostWalkPosition struct {
 	Session  string  `json:"s,omitempty"`
 }
 
+// CostTokenWalkPosition is where the token delta walk stands on a conversation.
+type CostTokenWalkPosition struct {
+	InputTokens  int64  `json:"i,omitempty"`
+	OutputTokens int64  `json:"o,omitempty"`
+	Calls        int64  `json:"c,omitempty"`
+	Session      string `json:"s,omitempty"`
+}
+
 // CostLabel names a conversation in the Costs view: what its older rows' deltas
 // leave behind for the Ignored list.
 type CostLabel struct {
@@ -54,9 +62,10 @@ type CostLabel struct {
 // CostOpening is a conversation's position in each walk (indexed by costWalk)
 // after the rows older than the opening day.
 type CostOpening struct {
-	Walks [3]CostWalkPosition `json:"w"`
-	Real  CostLabel           `json:"r"`
-	Mixed CostLabel           `json:"x"`
+	Walks  [3]CostWalkPosition   `json:"w"`
+	Tokens CostTokenWalkPosition `json:"t,omitempty"`
+	Real   CostLabel             `json:"r"`
+	Mixed  CostLabel             `json:"x"`
 }
 
 // CostSessionOpening is a session's last counter in each column, with the
@@ -130,6 +139,17 @@ func buildCostOpening(rows []CostDailyRow, day string) costOpeningState {
 			state.convs[key] = opening
 		})
 	}
+	walkTokenRows(older, func(r *CostDailyRow, _ string, _, _, _, baseIn, baseOut, baseCalls int64) {
+		key := costRowKey(r)
+		opening := state.convs[key]
+		opening.Tokens = CostTokenWalkPosition{
+			InputTokens:  baseIn,
+			OutputTokens: baseOut,
+			Calls:        baseCalls,
+			Session:      r.SessionID,
+		}
+		state.convs[key] = opening
+	})
 	for _, label := range []struct {
 		walk costWalk
 		set  func(*CostOpening, CostLabel)
@@ -157,16 +177,40 @@ func buildCostOpening(rows []CostDailyRow, day string) costOpeningState {
 			}
 		}
 	}
+	for _, d := range TokenDeltas(older) {
+		if d.ConvID == "" {
+			continue
+		}
+		opening := state.convs[d.ConvID]
+		apply := func(current *CostLabel) {
+			if CompareCostInstants(d.UpdatedAtNS, current.UpdatedAtNS) >= 0 {
+				current.SessionID, current.UpdatedAtNS = d.SessionID, d.UpdatedAtNS
+				if d.Model != "" {
+					current.Model = d.Model
+				}
+				if d.Harness != "" {
+					current.Harness = d.Harness
+				}
+			}
+		}
+		if d.Kind != "what_if" {
+			apply(&opening.Real)
+		}
+		apply(&opening.Mixed)
+		state.convs[d.ConvID] = opening
+	}
 	for i := range older {
 		r := &older[i]
-		if r.CostUSD <= 0 && r.VirtualCostUSD <= 0 {
+		hasUSD := r.CostUSD > 0 || r.VirtualCostUSD > 0
+		hasTokens := r.InputTokens > 0 || r.OutputTokens > 0
+		if !hasUSD && !hasTokens {
 			continue
 		}
 		spend := state.spend[r.ConvID]
 		if r.CostUSD > 0 && (spend.FirstRealDay == "" || r.Day < spend.FirstRealDay) {
 			spend.FirstRealDay = r.Day
 		}
-		if spend.FirstAnyDay == "" || r.Day < spend.FirstAnyDay {
+		if hasUSD && (spend.FirstAnyDay == "" || r.Day < spend.FirstAnyDay) {
 			spend.FirstAnyDay = r.Day
 		}
 		state.spend[r.ConvID] = spend
@@ -218,6 +262,15 @@ func verifyCostOpening(rows []CostDailyRow, day string, state costOpeningState) 
 		if got := costDeltasOf(recent, walk); !slices.Equal(got, full) {
 			return fmt.Errorf("walk %d gives %d deltas from the opening and %d from the full read", walk, len(got), len(full))
 		}
+	}
+	var fullTokens []TokenDelta
+	for _, d := range TokenDeltas(rows) {
+		if d.Day >= day {
+			fullTokens = append(fullTokens, d)
+		}
+	}
+	if got := TokenDeltas(recent); !slices.Equal(got, fullTokens) {
+		return fmt.Errorf("token walk gives %d deltas from the opening and %d from the full read", len(got), len(fullTokens))
 	}
 	return nil
 }
@@ -650,6 +703,7 @@ func costOlderRowsFingerprint(tx *sql.Tx, convID, sessionID string) (string, err
 	var fingerprint string
 	err := tx.QueryRow(`SELECT COALESCE(group_concat(line, char(10)), '') FROM (
 		SELECT session_id || '|' || conv_id || '|' || day || '|' || printf('%!.17g', cost_usd) || '|' || printf('%!.17g', virtual_cost_usd)
+			|| '|' || input_tokens || '|' || output_tokens || '|' || calls || '|' || cache_read_tokens || '|' || cache_write_tokens
 			|| '|' || COALESCE(updated_at, '') || '|' || model || '|' || harness AS line
 		FROM session_cost_daily
 		WHERE ((conv_id = ? AND conv_id <> '') OR session_id = ?)

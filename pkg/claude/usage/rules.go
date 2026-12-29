@@ -75,10 +75,7 @@ type status struct {
 }
 
 func amount(metric string, v float64) string {
-	if metric == string(usagerules.MetricWindowPct) {
-		return fmt.Sprintf("%.0f%%", v)
-	}
-	return fmt.Sprintf("$%.2f", v)
+	return usagerules.FormatAmount(usagerules.Metric(metric), v)
 }
 
 func (s status) reading() string {
@@ -318,10 +315,10 @@ func daemonDo(method, path string, in any, out io.Writer) error {
 type limitAddParams struct {
 	File     string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name     string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'monthly')"`
-	Metric   string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | window_pct (global limits only)"`
+	Metric   string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens (only pi records tokens) | window_pct (global limits only)"`
 	Period   string   `long:"period" optional:"true" help:"day | week | month | lifetime (usage profiles only); window_pct rules use the provider window"`
 	Window   string   `long:"window" optional:"true" help:"Provider window for window_pct, e.g. anthropic:five_hour or openai:seven_day"`
-	Budget   float64  `long:"budget" optional:"true" help:"Budget in USD (ignored for window_pct)"`
+	Budget   float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens (ignored for window_pct)"`
 	Step     []string `long:"step" optional:"true" help:"Ladder step AT:ACTION[:TARGETS][:every=N%|Nm], repeatable. Actions: notify (targets agent, operator, agent+operator), wrap-up, hard-stop, block-spawn (limits only). E.g. --step 50:notify:operator --step 100:wrap-up --step 110:hard-stop"`
 	DryRun   bool     `long:"dry-run" help:"Only tell the operator what each step would have done"`
 	Scope    string   `long:"scope" optional:"true" help:"global (default) | group"`
@@ -333,10 +330,10 @@ type limitSetParams struct {
 	ID      int64    `pos:"true" help:"Limit id (see 'tclaude usage rules')"`
 	File    string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name    string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'monthly')"`
-	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | window_pct (global limits only)"`
+	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens (only pi records tokens) | window_pct (global limits only)"`
 	Period  string   `long:"period" optional:"true" help:"day | week | month | lifetime (usage profiles only); window_pct rules use the provider window"`
 	Window  string   `long:"window" optional:"true" help:"Provider window for window_pct, e.g. anthropic:five_hour or openai:seven_day"`
-	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD (ignored for window_pct)"`
+	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens (ignored for window_pct)"`
 	Step    []string `long:"step" optional:"true" help:"Ladder step AT:ACTION[:TARGETS][:every=N%|Nm], repeatable. Actions: notify (targets agent, operator, agent+operator), wrap-up, hard-stop, block-spawn (limits only). E.g. --step 50:notify:operator --step 100:wrap-up --step 110:hard-stop"`
 	DryRun  bool     `long:"dry-run" help:"Only tell the operator what each step would have done"`
 	Enable  bool     `long:"enable" help:"Enable the limit"`
@@ -426,10 +423,10 @@ type profileSetParams struct {
 	Descr   string   `long:"descr" optional:"true" help:"Description"`
 	File    string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name    string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'monthly')"`
-	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | window_pct (global limits only)"`
+	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens (only pi records tokens) | window_pct (global limits only)"`
 	Period  string   `long:"period" optional:"true" help:"day | week | month | lifetime (usage profiles only); window_pct rules use the provider window"`
 	Window  string   `long:"window" optional:"true" help:"Provider window for window_pct, e.g. anthropic:five_hour or openai:seven_day"`
-	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD (ignored for window_pct)"`
+	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens (ignored for window_pct)"`
 	Step    []string `long:"step" optional:"true" help:"Ladder step AT:ACTION[:TARGETS][:every=N%|Nm], repeatable. Actions: notify (targets agent, operator, agent+operator), wrap-up, hard-stop, block-spawn (limits only). E.g. --step 50:notify:operator --step 100:wrap-up --step 110:hard-stop"`
 	DryRun  bool     `long:"dry-run" help:"Only tell the operator what each step would have done"`
 }
@@ -500,7 +497,7 @@ type adjustParams struct {
 	NoExempt bool    `long:"no-exempt" help:"End the exemption"`
 	Snooze   int     `long:"snooze" optional:"true" help:"Hold the agent's budget steps for this many minutes; 0 ends a snooze" default:"-1"`
 	Rule     string  `long:"rule" optional:"true" help:"Rule key for --extra (e.g. profile:3:budget, see 'tclaude usage rules --json')"`
-	Extra    float64 `long:"extra" optional:"true" help:"Total extra budget (USD) on --rule for this agent; 0 removes it" default:"-1"`
+	Extra    float64 `long:"extra" optional:"true" help:"Total extra budget (USD, or tokens for total_tokens) on --rule for this agent; 0 removes it" default:"-1"`
 }
 
 func adjustCmd() *cobra.Command {

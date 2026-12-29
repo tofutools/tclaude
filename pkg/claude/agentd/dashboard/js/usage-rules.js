@@ -69,6 +69,7 @@ function StepRow({ step, scope, disabled, onChange, onRemove }) {
 function RuleEditor({ draft, scope, windows, disabled, onChange }) {
   const set = (patch) => onChange({ ...draft, ...patch });
   const windowPct = draft.metric === 'window_pct';
+  const tokens = draft.metric === 'total_tokens';
   const periods = periodsFor(scope);
   return html`<div class="usage-rule-editor ui-card ui-inset">
     <div class="usage-rule-fields">
@@ -84,8 +85,8 @@ function RuleEditor({ draft, scope, windows, disabled, onChange }) {
       ${windowPct ? html`<label>Window <input name="quota-window" list="usage-rule-windows" value=${draft.window} disabled=${disabled}
           aria-label="Quota window" placeholder="anthropic:five_hour" onInput=${(e) => set({ window: e.currentTarget.value })}/>
         <datalist id="usage-rule-windows">${[...new Set([...windows, ...DEFAULT_WINDOWS])].map((w) => html`<option key=${w} value=${w}/>`)}</datalist></label>`
-    : html`<label>Budget $<input name="budget-usd" type="number" min="0.01" step="0.01" value=${draft.budget} disabled=${disabled}
-          aria-label="Budget USD" onInput=${(e) => set({ budget: e.currentTarget.value })}/></label>
+    : html`<label>${tokens ? 'Budget (tokens)' : 'Budget $'}<input name=${tokens ? 'budget-tokens' : 'budget-usd'} type="number" min=${tokens ? '1' : '0.01'} step=${tokens ? '1' : '0.01'} value=${draft.budget} disabled=${disabled}
+          aria-label=${tokens ? 'Budget tokens' : 'Budget USD'} onInput=${(e) => set({ budget: e.currentTarget.value })}/></label>
         <label>Period <${Select} size="sm" aria-label="Period" value=${draft.period} disabled=${disabled}
           onChange=${(e) => set({ period: e.currentTarget.value })}>${periods.map((p) => html`<option key=${p.id} value=${p.id}>${p.label}</option>`)}<//></label>`}
       <label class="usage-rule-dry" title="Record and tell the operator what would happen, without messaging agents, stopping them or blocking spawns">

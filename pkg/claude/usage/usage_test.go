@@ -80,4 +80,27 @@ func TestCostsTextRendersRequestedBreakdowns(t *testing.T) {
 	for _, value := range []string{"MODEL", "HARNESS", "DAY", "AGENT / CONVERSATION", "test-model", "test-harness", "test-conv", "test-title", "test-provider"} {
 		assert.Contains(t, out.String(), value)
 	}
+	assert.NotContains(t, out.String(), "INPUT TOKENS")
+}
+
+func TestCostsTextRendersTokensWhenRecorded(t *testing.T) {
+	stubQuery(t, "/v1/costs?agents=true&days=true&harnesses=true&models=true", `{
+		"scope":"account","from":"2026-10-01","to":"2026-10-03","timezone":"UTC",
+		"real_total_usd":0.01,"today_real_usd":0.01,
+		"input_tokens":10000000,"output_tokens":50000,"calls":20,
+		"today_input_tokens":10000000,"today_output_tokens":50000,"today_calls":20,
+		"providers":[{"name":"berget","real_total_usd":0.01,"input_tokens":10000000,"output_tokens":50000,"calls":20}],
+		"models":[{"name":"berget/glm-4.7","real_total_usd":0.01,"input_tokens":10000000,"output_tokens":50000,"calls":20}],
+		"harnesses":[{"name":"pi","real_total_usd":0.01,"input_tokens":10000000,"output_tokens":50000,"calls":20}],
+		"days":[{"day":"2026-10-03","real_cost_usd":0.01,"input_tokens":10000000,"output_tokens":50000,"calls":20}],
+		"agents":[{"conv_id":"pi-conv","title":"pi-worker","day":"2026-10-03","provider":"berget","model":"berget/glm-4.7","real_cost_usd":0.01,"input_tokens":10000000,"output_tokens":50000,"calls":20}]
+	}`)
+	var out bytes.Buffer
+	require.NoError(t, runCosts(&CostsParams{Days: true, Agents: true, Models: true, Harnesses: true}, &out))
+	for _, value := range []string{
+		"Recorded tokens: 10000000 in / 50000 out (20 calls) total; 10000000 in / 50000 out (20 calls) today",
+		"INPUT TOKENS", "OUTPUT TOKENS", "CALLS", "10000000", "50000", "20", "pi-worker",
+	} {
+		assert.Contains(t, out.String(), value)
+	}
 }

@@ -114,12 +114,14 @@ func usageStatusFor(r usagerules.Rule, value float64) (reached usagerules.Action
 	return reached, reachedAt, next
 }
 
-// usageSpendSlice is one agent-attributed slice of spend on one local day.
+// usageSpendSlice is one agent-attributed slice of spend or token usage on one
+// local day.
 type usageSpendSlice struct {
 	agentID string
 	day     string
-	kind    string // real | what_if
+	kind    string // real | what_if | ""
 	usd     float64
+	tokens  int64 // input_tokens + output_tokens
 }
 
 // usageSpend indexes the cost ledger for rule evaluation.
@@ -128,10 +130,21 @@ type usageSpend struct {
 	byAgent map[string][]usageSpendSlice
 }
 
-func newUsageSpend(deltas []costDelta, agentByConv map[string]string) *usageSpend {
+func newUsageSpend(deltas []costDelta, tokenDeltas []db.TokenDelta, agentByConv map[string]string) *usageSpend {
 	s := &usageSpend{byAgent: map[string][]usageSpendSlice{}}
 	for _, d := range deltas {
 		slice := usageSpendSlice{agentID: agentByConv[d.convID], day: d.day, kind: d.kind, usd: d.usd}
+		s.all = append(s.all, slice)
+		if slice.agentID != "" {
+			s.byAgent[slice.agentID] = append(s.byAgent[slice.agentID], slice)
+		}
+	}
+	for _, td := range tokenDeltas {
+		total := td.InputTokens + td.OutputTokens
+		if total <= 0 {
+			continue
+		}
+		slice := usageSpendSlice{agentID: agentByConv[td.ConvID], day: td.Day, kind: td.Kind, tokens: total}
 		s.all = append(s.all, slice)
 		if slice.agentID != "" {
 			s.byAgent[slice.agentID] = append(s.byAgent[slice.agentID], slice)
@@ -153,8 +166,16 @@ func usageMetricCounts(m usagerules.Metric, kind string) bool {
 
 func sumUsageSlices(slices []usageSpendSlice, m usagerules.Metric, fromDay string) float64 {
 	total := 0.0
+	if m == usagerules.MetricTotalTokens {
+		for _, s := range slices {
+			if (fromDay == "" || s.day >= fromDay) && s.tokens > 0 {
+				total += float64(s.tokens)
+			}
+		}
+		return total
+	}
 	for _, s := range slices {
-		if (fromDay == "" || s.day >= fromDay) && usageMetricCounts(m, s.kind) {
+		if (fromDay == "" || s.day >= fromDay) && s.usd > 0 && usageMetricCounts(m, s.kind) {
 			total += s.usd
 		}
 	}
@@ -278,7 +299,7 @@ func loadUsageRulesState(now time.Time) (*usageRulesState, error) {
 	if err != nil {
 		return nil, err
 	}
-	st.spend = newUsageSpend(mixedCostDeltasFromRows(rows), agentByConv)
+	st.spend = newUsageSpend(mixedCostDeltasFromRows(rows), db.TokenDeltas(rows), agentByConv)
 	// An agent reports its reading once it has ever spent, so one idle since
 	// before the rows read keeps its row at zero.
 	for _, convID := range olderSpend {
@@ -734,6 +755,8 @@ func usageMetricLabel(r usagerules.Rule) string {
 		return "API spend"
 	case usagerules.MetricWhatIfUSD:
 		return "subscription-equivalent cost"
+	case usagerules.MetricTotalTokens:
+		return "token usage"
 	case usagerules.MetricWindowPct:
 		return r.Window + " quota"
 	default:
@@ -757,10 +780,7 @@ func usagePeriodLabel(p usagerules.Period) string {
 }
 
 func usageAmount(r usagerules.Rule, v float64) string {
-	if r.Metric == usagerules.MetricWindowPct {
-		return fmt.Sprintf("%.0f%%", v)
-	}
-	return fmt.Sprintf("$%.2f", v)
+	return usagerules.FormatAmount(r.Metric, v)
 }
 
 // usageRuleOperatorMessage is the Messages-tab entry for a firing, or nil
@@ -798,7 +818,7 @@ func usageRuleOperatorMessage(st *usageRulesState, t usageRuleTarget, f usagerul
 		subject = "[dry run] " + subject
 		body += " Dry run: no agent was messaged, stopped or blocked."
 	}
-	if r.Metric != usagerules.MetricWindowPct {
+	if r.Metric != usagerules.MetricWindowPct && r.Metric != usagerules.MetricTotalTokens {
 		body += " Amounts are estimates from the cost ledger."
 	}
 	return &db.HumanMessage{FromTitle: "Usage limits", GroupName: t.group, Subject: subject, Body: body, CreatedAt: st.now}

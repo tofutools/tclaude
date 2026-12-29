@@ -27,6 +27,9 @@ type costsResp struct {
 	RealTotalUSD       float64         `json:"real_total_usd"`
 	WhatIfTotalUSD     float64         `json:"what_if_total_usd"`
 	VirtualCostCredits float64         `json:"virtual_cost_credits"`
+	InputTokens        int64           `json:"input_tokens"`
+	OutputTokens       int64           `json:"output_tokens"`
+	Calls              int64           `json:"calls"`
 	CostKind           string          `json:"cost_kind"`
 	Ignored            []struct {
 		ConvID  string  `json:"conv_id"`
@@ -41,6 +44,9 @@ type costsRespDay struct {
 	RealCostUSD        float64 `json:"real_cost_usd"`
 	WhatIfCostUSD      float64 `json:"what_if_cost_usd"`
 	VirtualCostCredits float64 `json:"virtual_cost_credits"`
+	InputTokens        int64   `json:"input_tokens"`
+	OutputTokens       int64   `json:"output_tokens"`
+	Calls              int64   `json:"calls"`
 	CostKind           string  `json:"cost_kind"`
 }
 type costsRespConv struct {
@@ -51,6 +57,9 @@ type costsRespConv struct {
 	RealCostUSD        float64 `json:"real_cost_usd"`
 	WhatIfCostUSD      float64 `json:"what_if_cost_usd"`
 	VirtualCostCredits float64 `json:"virtual_cost_credits"`
+	InputTokens        int64   `json:"input_tokens"`
+	OutputTokens       int64   `json:"output_tokens"`
+	Calls              int64   `json:"calls"`
 	CostKind           string  `json:"cost_kind"`
 	Continued          bool    `json:"continued"`
 	LastDay            string  `json:"last_day"`

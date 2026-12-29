@@ -386,11 +386,11 @@ func TestUsageRules_SpendReadStaysInsideTheLimitUnlessLifetime(t *testing.T) {
 		st := &usageRulesState{now: now, limits: []*db.UsageLimit{{Rule: usagerules.Rule{Metric: usagerules.MetricTotalUSD, Period: period}}}}
 		rows, _, err := st.spendRows()
 		require.NoError(t, err)
-		return sumUsageSlices(newUsageSpend(mixedCostDeltasFromRows(rows), nil).all, usagerules.MetricTotalUSD, usagerules.PeriodStartDay(period, now))
+		return sumUsageSlices(newUsageSpend(mixedCostDeltasFromRows(rows), db.TokenDeltas(rows), nil).all, usagerules.MetricTotalUSD, usagerules.PeriodStartDay(period, now))
 	}
 	full, _, _, err := countedCostDailyRows()
 	require.NoError(t, err)
-	wantMonth := sumUsageSlices(newUsageSpend(mixedCostDeltasFromRows(full), nil).all, usagerules.MetricTotalUSD, usagerules.PeriodStartDay(usagerules.PeriodMonth, now))
+	wantMonth := sumUsageSlices(newUsageSpend(mixedCostDeltasFromRows(full), db.TokenDeltas(full), nil).all, usagerules.MetricTotalUSD, usagerules.PeriodStartDay(usagerules.PeriodMonth, now))
 	require.InDelta(t, wantMonth, spent(usagerules.PeriodMonth), 1e-9)
 	lifetime := spent(usagerules.PeriodLifetime)
 
@@ -505,4 +505,48 @@ func TestUsageRules_IgnoredOldSpendGivesNoReading(t *testing.T) {
 	require.Empty(t, readings(), "the full read has no counted spend")
 	require.NoError(t, db.RefreshCostOpening(now))
 	require.Empty(t, readings(), "nor does the opening")
+}
+
+// A total_tokens usage rule budgets on recorded input + output tokens, so it
+// still fires when a provider's price table prices cache reads at zero and the
+// reported USD spend stays tiny or zero.
+func TestUsageRules_TokenBudgetFiresWhenPriceIsWrong(t *testing.T) {
+	f := newUsageRulesFixture(t)
+	agentID := f.agent("conv-pi", 0)
+	require.NoError(t, db.UpdateSessionSpend("s-conv-pi", db.SessionSpend{
+		CostUSD:      0.01,
+		InputTokens:  9_950_000,
+		OutputTokens: 50_000,
+		Calls:        15,
+	}))
+	tokenRule := usagerules.Rule{
+		Name:   "daily tokens",
+		Metric: usagerules.MetricTotalTokens,
+		Period: usagerules.PeriodDay,
+		Budget: 10_000_000,
+		Steps: []usagerules.Step{
+			{At: 80, Action: usagerules.ActionNotify, Notify: []usagerules.Target{usagerules.TargetOperator}},
+			{At: 100, Action: usagerules.ActionWrapUp},
+		},
+	}
+	p := profileWith(t, "pi-tokens", tokenRule)
+	require.NoError(t, db.SetUsageProfileAssignments(db.UsageScopeAgent, agentID, []int64{p.ID}, ""))
+	limit := &db.UsageLimit{Scope: db.UsageScopeGlobal, Rule: tokenRule, Enabled: true}
+	require.NoError(t, db.CreateUsageLimit(limit))
+
+	now := time.Now()
+	pollUsageRules(now)
+
+	statuses, _ := latestUsageRuleStatus()
+	require.Len(t, statuses, 2)
+	for _, s := range statuses {
+		require.Equal(t, usagerules.MetricTotalTokens, s.Metric)
+		require.InDelta(t, 10_000_000, s.Value, 1e-9)
+		require.InDelta(t, 100, s.Pct, 1e-9)
+		require.Equal(t, usagerules.ActionWrapUp, s.Reached)
+	}
+	inbox, err := db.ListAgentMessagesForConv("conv-pi", 10)
+	require.NoError(t, err)
+	require.NotEmpty(t, inbox, "wrap-up notice must reach the agent on its token budget")
+	require.Contains(t, inbox[0].Body, "10M tokens of the 10M tokens budget")
 }

@@ -175,6 +175,9 @@ type accountCostBreakdown struct {
 	RealUSD            float64 `json:"real_total_usd"`
 	WhatIfUSD          float64 `json:"what_if_total_usd"`
 	VirtualCostCredits float64 `json:"virtual_cost_credits,omitempty"`
+	InputTokens        int64   `json:"input_tokens,omitempty"`
+	OutputTokens       int64   `json:"output_tokens,omitempty"`
+	Calls              int64   `json:"calls,omitempty"`
 	CostKind           string  `json:"cost_kind,omitempty"`
 }
 
@@ -185,6 +188,9 @@ type accountCostsResponse struct {
 	RealTotalUSD       float64                 `json:"real_total_usd"`
 	WhatIfTotalUSD     float64                 `json:"what_if_total_usd"`
 	VirtualCostCredits float64                 `json:"virtual_cost_credits,omitempty"`
+	InputTokens        int64                   `json:"input_tokens,omitempty"`
+	OutputTokens       int64                   `json:"output_tokens,omitempty"`
+	Calls              int64                   `json:"calls,omitempty"`
 	CostKind           string                  `json:"cost_kind,omitempty"`
 	GeneratedAt        string                  `json:"generated_at"`
 	Timezone           string                  `json:"timezone"`
@@ -193,6 +199,9 @@ type accountCostsResponse struct {
 	WhatIfEnabled      bool                    `json:"what_if_enabled"`
 	TodayRealUSD       float64                 `json:"today_real_usd"`
 	TodayWhatIfUSD     float64                 `json:"today_what_if_usd"`
+	TodayInputTokens   int64                   `json:"today_input_tokens,omitempty"`
+	TodayOutputTokens  int64                   `json:"today_output_tokens,omitempty"`
+	TodayCalls         int64                   `json:"today_calls,omitempty"`
 	Providers          []accountCostBreakdown  `json:"providers"`
 	Models             *[]accountCostBreakdown `json:"models,omitempty"`
 	Harnesses          *[]accountCostBreakdown `json:"harnesses,omitempty"`
@@ -206,7 +215,9 @@ type accountCostsResponse struct {
 func summarizeAccountCosts(costs costsResponse, details map[string]bool) accountCostsResponse {
 	out := accountCostsResponse{From: costs.From, To: costs.To, TotalUSD: costs.TotalUSD,
 		RealTotalUSD: costs.RealTotalUSD, WhatIfTotalUSD: costs.WhatIfTotalUSD,
-		VirtualCostCredits: costs.VirtualCostCredits, CostKind: costs.CostKind}
+		VirtualCostCredits: costs.VirtualCostCredits,
+		InputTokens:        costs.InputTokens, OutputTokens: costs.OutputTokens, Calls: costs.Calls,
+		CostKind: costs.CostKind}
 	rollup := func(category string) []accountCostBreakdown {
 		totals := map[string]accountCostBreakdown{}
 		for _, row := range costs.Agents {
@@ -226,6 +237,9 @@ func summarizeAccountCosts(costs costsResponse, details map[string]bool) account
 			value.RealUSD += row.RealCostUSD
 			value.WhatIfUSD += row.WhatIfCostUSD
 			value.VirtualCostCredits += row.VirtualCostCredits
+			value.InputTokens += row.InputTokens
+			value.OutputTokens += row.OutputTokens
+			value.Calls += row.Calls
 			value.CostKind = costKind(value.RealUSD, value.WhatIfUSD)
 			totals[name] = value
 		}
@@ -342,6 +356,9 @@ func handleAccountCosts(w http.ResponseWriter, r *http.Request) {
 		if day.Day == now.Format(costDayKey) {
 			out.TodayRealUSD = day.RealCostUSD
 			out.TodayWhatIfUSD = day.WhatIfCostUSD
+			out.TodayInputTokens = day.InputTokens
+			out.TodayOutputTokens = day.OutputTokens
+			out.TodayCalls = day.Calls
 		}
 	}
 	writeJSON(w, http.StatusOK, out)
@@ -359,12 +376,18 @@ func costsForAgent(in costsResponse, agentID string) costsResponse {
 		out.RealTotalUSD += row.RealCostUSD
 		out.WhatIfTotalUSD += row.WhatIfCostUSD
 		out.VirtualCostCredits += row.VirtualCostCredits
+		out.InputTokens += row.InputTokens
+		out.OutputTokens += row.OutputTokens
+		out.Calls += row.Calls
 		day := byDay[row.Day]
 		day.Day = row.Day
 		day.CostUSD += row.CostUSD
 		day.RealCostUSD += row.RealCostUSD
 		day.WhatIfCostUSD += row.WhatIfCostUSD
 		day.VirtualCostCredits += row.VirtualCostCredits
+		day.InputTokens += row.InputTokens
+		day.OutputTokens += row.OutputTokens
+		day.Calls += row.Calls
 		day.CostKind = costKind(day.RealCostUSD, day.WhatIfCostUSD)
 		byDay[row.Day] = day
 	}

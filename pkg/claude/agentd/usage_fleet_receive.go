@@ -224,7 +224,7 @@ func validUsageFleetEnforce(req *usageFleetEnforceRequest) error {
 		return fmt.Errorf("rule_name and period_key are required")
 	}
 	switch req.Metric {
-	case usagerules.MetricTotalUSD, usagerules.MetricRealUSD, usagerules.MetricWhatIfUSD:
+	case usagerules.MetricTotalUSD, usagerules.MetricRealUSD, usagerules.MetricWhatIfUSD, usagerules.MetricTotalTokens:
 	default:
 		return fmt.Errorf("unknown metric %q", req.Metric)
 	}

@@ -172,38 +172,53 @@ func runCosts(p *CostsParams, out io.Writer) error {
 }
 
 type costSummary struct {
-	Name   string  `json:"name"`
-	Real   float64 `json:"real_total_usd"`
-	WhatIf float64 `json:"what_if_total_usd"`
+	Name         string  `json:"name"`
+	Real         float64 `json:"real_total_usd"`
+	WhatIf       float64 `json:"what_if_total_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	Calls        int64   `json:"calls"`
 }
 
 type costReadout struct {
-	From          string        `json:"from"`
-	To            string        `json:"to"`
-	Timezone      string        `json:"timezone"`
-	Scope         string        `json:"scope"`
-	Real          float64       `json:"real_total_usd"`
-	WhatIf        float64       `json:"what_if_total_usd"`
-	TodayReal     float64       `json:"today_real_usd"`
-	TodayWhatIf   float64       `json:"today_what_if_usd"`
-	WhatIfEnabled bool          `json:"what_if_enabled"`
-	Providers     []costSummary `json:"providers"`
-	Models        []costSummary `json:"models"`
-	Harnesses     []costSummary `json:"harnesses"`
-	Days          []struct {
-		Day    string  `json:"day"`
-		Real   float64 `json:"real_cost_usd"`
-		WhatIf float64 `json:"what_if_cost_usd"`
+	From              string        `json:"from"`
+	To                string        `json:"to"`
+	Timezone          string        `json:"timezone"`
+	Scope             string        `json:"scope"`
+	Real              float64       `json:"real_total_usd"`
+	WhatIf            float64       `json:"what_if_total_usd"`
+	InputTokens       int64         `json:"input_tokens"`
+	OutputTokens      int64         `json:"output_tokens"`
+	Calls             int64         `json:"calls"`
+	TodayReal         float64       `json:"today_real_usd"`
+	TodayWhatIf       float64       `json:"today_what_if_usd"`
+	TodayInputTokens  int64         `json:"today_input_tokens"`
+	TodayOutputTokens int64         `json:"today_output_tokens"`
+	TodayCalls        int64         `json:"today_calls"`
+	WhatIfEnabled     bool          `json:"what_if_enabled"`
+	Providers         []costSummary `json:"providers"`
+	Models            []costSummary `json:"models"`
+	Harnesses         []costSummary `json:"harnesses"`
+	Days              []struct {
+		Day          string  `json:"day"`
+		Real         float64 `json:"real_cost_usd"`
+		WhatIf       float64 `json:"what_if_cost_usd"`
+		InputTokens  int64   `json:"input_tokens"`
+		OutputTokens int64   `json:"output_tokens"`
+		Calls        int64   `json:"calls"`
 	} `json:"days"`
 	Agents []struct {
-		AgentID  string  `json:"agent_id"`
-		ConvID   string  `json:"conv_id"`
-		Title    string  `json:"title"`
-		Day      string  `json:"day"`
-		Provider string  `json:"provider"`
-		Model    string  `json:"model"`
-		Real     float64 `json:"real_cost_usd"`
-		WhatIf   float64 `json:"what_if_cost_usd"`
+		AgentID      string  `json:"agent_id"`
+		ConvID       string  `json:"conv_id"`
+		Title        string  `json:"title"`
+		Day          string  `json:"day"`
+		Provider     string  `json:"provider"`
+		Model        string  `json:"model"`
+		Real         float64 `json:"real_cost_usd"`
+		WhatIf       float64 `json:"what_if_cost_usd"`
+		InputTokens  int64   `json:"input_tokens"`
+		OutputTokens int64   `json:"output_tokens"`
+		Calls        int64   `json:"calls"`
 	} `json:"agents"`
 }
 
@@ -219,8 +234,27 @@ func renderCosts(raw json.RawMessage, out io.Writer) error {
 	} else {
 		fmt.Fprintln(out, "WHAT-IF subscription estimates: disabled")
 	}
+	if data.InputTokens > 0 || data.OutputTokens > 0 || data.Calls > 0 {
+		fmt.Fprintf(out, "Recorded tokens: %d in / %d out (%d calls) total; %d in / %d out (%d calls) today within selected range\n",
+			data.InputTokens, data.OutputTokens, data.Calls, data.TodayInputTokens, data.TodayOutputTokens, data.TodayCalls)
+	}
 	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
+	summaryHasTokens := func(rows []costSummary) bool {
+		for _, r := range rows {
+			if r.InputTokens > 0 || r.OutputTokens > 0 || r.Calls > 0 {
+				return true
+			}
+		}
+		return false
+	}
 	summary := func(label string, rows []costSummary) {
+		if summaryHasTokens(rows) {
+			fmt.Fprintf(tw, "%s\tRECORDED USD\tWHAT-IF USD\tINPUT TOKENS\tOUTPUT TOKENS\tCALLS\n", label)
+			for _, row := range rows {
+				fmt.Fprintf(tw, "%s\t%.4f\t%.4f\t%d\t%d\t%d\n", row.Name, row.Real, row.WhatIf, row.InputTokens, row.OutputTokens, row.Calls)
+			}
+			return
+		}
 		fmt.Fprintf(tw, "%s\tRECORDED USD\tWHAT-IF USD\n", label)
 		for _, row := range rows {
 			fmt.Fprintf(tw, "%s\t%.4f\t%.4f\n", row.Name, row.Real, row.WhatIf)
@@ -236,9 +270,23 @@ func renderCosts(raw json.RawMessage, out io.Writer) error {
 		summary("HARNESS", data.Harnesses)
 	}
 	if data.Days != nil {
-		fmt.Fprintln(tw, "\nDAY\tRECORDED USD\tWHAT-IF USD")
+		hasTokens := false
 		for _, row := range data.Days {
-			fmt.Fprintf(tw, "%s\t%.4f\t%.4f\n", row.Day, row.Real, row.WhatIf)
+			if row.InputTokens > 0 || row.OutputTokens > 0 || row.Calls > 0 {
+				hasTokens = true
+				break
+			}
+		}
+		if hasTokens {
+			fmt.Fprintln(tw, "\nDAY\tRECORDED USD\tWHAT-IF USD\tINPUT TOKENS\tOUTPUT TOKENS\tCALLS")
+			for _, row := range data.Days {
+				fmt.Fprintf(tw, "%s\t%.4f\t%.4f\t%d\t%d\t%d\n", row.Day, row.Real, row.WhatIf, row.InputTokens, row.OutputTokens, row.Calls)
+			}
+		} else {
+			fmt.Fprintln(tw, "\nDAY\tRECORDED USD\tWHAT-IF USD")
+			for _, row := range data.Days {
+				fmt.Fprintf(tw, "%s\t%.4f\t%.4f\n", row.Day, row.Real, row.WhatIf)
+			}
 		}
 	}
 	if data.Agents != nil {
@@ -246,13 +294,31 @@ func renderCosts(raw json.RawMessage, out io.Writer) error {
 			return err
 		}
 		tw = tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(tw, "\nAGENT / CONVERSATION\tTITLE\tDAY\tPROVIDER\tMODEL\tRECORDED USD\tWHAT-IF USD")
+		hasTokens := false
 		for _, row := range data.Agents {
-			id := row.AgentID
-			if id == "" {
-				id = row.ConvID
+			if row.InputTokens > 0 || row.OutputTokens > 0 || row.Calls > 0 {
+				hasTokens = true
+				break
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%.4f\t%.4f\n", id, row.Title, row.Day, row.Provider, row.Model, row.Real, row.WhatIf)
+		}
+		if hasTokens {
+			fmt.Fprintln(tw, "\nAGENT / CONVERSATION\tTITLE\tDAY\tPROVIDER\tMODEL\tRECORDED USD\tWHAT-IF USD\tINPUT TOKENS\tOUTPUT TOKENS\tCALLS")
+			for _, row := range data.Agents {
+				id := row.AgentID
+				if id == "" {
+					id = row.ConvID
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%.4f\t%.4f\t%d\t%d\t%d\n", id, row.Title, row.Day, row.Provider, row.Model, row.Real, row.WhatIf, row.InputTokens, row.OutputTokens, row.Calls)
+			}
+		} else {
+			fmt.Fprintln(tw, "\nAGENT / CONVERSATION\tTITLE\tDAY\tPROVIDER\tMODEL\tRECORDED USD\tWHAT-IF USD")
+			for _, row := range data.Agents {
+				id := row.AgentID
+				if id == "" {
+					id = row.ConvID
+				}
+				fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%.4f\t%.4f\n", id, row.Title, row.Day, row.Provider, row.Model, row.Real, row.WhatIf)
+			}
 		}
 	}
 	return tw.Flush()

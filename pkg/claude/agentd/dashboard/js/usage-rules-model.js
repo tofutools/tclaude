@@ -6,6 +6,7 @@ export const METRICS = Object.freeze([
   { id: 'total_usd', label: 'Cost (API or what-if)', hint: 'The Costs view figure: recorded API spend, else the subscription-equivalent estimate' },
   { id: 'real_usd', label: 'API spend only', hint: 'Recorded pay-as-you-go spend; subscription usage counts nothing' },
   { id: 'whatif_usd', label: 'What-if only', hint: 'The subscription-equivalent estimate only' },
+  { id: 'total_tokens', label: 'Tokens (in + out)', hint: 'Recorded input and output tokens (including cached input); only pi records tokens today' },
   { id: 'window_pct', label: 'Quota window %', hint: 'A provider account quota window; global limits only' },
 ]);
 
@@ -156,8 +157,20 @@ export function draftToRule(draft, scope) {
   return rule;
 }
 
+function fmtTokens(value) {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) return '0 tokens';
+  const abs = Math.abs(n);
+  const trim = (scaled, prec, suffix) => `${scaled.toFixed(prec).replace(/\.?0+$/, '')}${suffix} tokens`;
+  if (abs >= 1e9) return trim(n / 1e9, 2, 'B');
+  if (abs >= 1e6) return trim(n / 1e6, 2, 'M');
+  if (abs >= 1e3) return trim(n / 1e3, 1, 'k');
+  return `${Math.round(n)} tokens`;
+}
+
 export function fmtAmount(metric, value) {
   if (metric === 'window_pct') return `${Math.round(value ?? 0)}%`;
+  if (metric === 'total_tokens') return fmtTokens(value);
   const n = Number(value ?? 0);
   return `$${n >= 100 ? n.toFixed(0) : n.toFixed(2)}`;
 }
@@ -260,11 +273,11 @@ export function fleetTargetOptions(fleet) {
 }
 
 export const MEMBER_STATES = Object.freeze({
-  self: 'this node', ok: 'counted', stale: 'stale', not_shared: 'shares no usage', offline: 'offline', error: 'error',
+  self: 'this node', ok: 'counted', stale: 'stale', not_shared: 'shares no usage', unsupported: 'its tclaude is too old for this limit', offline: 'offline', error: 'error',
 });
 
 export const ENFORCE_STATES = Object.freeze({
-  granted: 'acts on its agents', not_granted: 'alerts only', unknown: '', self: 'acts on its agents',
+  granted: 'acts on its agents', not_granted: 'alerts only', unsupported: 'alerts only', unknown: '', self: 'acts on its agents',
 });
 
 // nodeGrants reads which usage grants a peer holds for this node from its summary.

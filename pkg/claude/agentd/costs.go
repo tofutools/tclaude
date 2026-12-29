@@ -197,6 +197,9 @@ type costDayPoint struct {
 	RealCostUSD        float64 `json:"real_cost_usd,omitempty"`
 	WhatIfCostUSD      float64 `json:"what_if_cost_usd,omitempty"`
 	VirtualCostCredits float64 `json:"virtual_cost_credits,omitempty"`
+	InputTokens        int64   `json:"input_tokens,omitempty"`
+	OutputTokens       int64   `json:"output_tokens,omitempty"`
+	Calls              int64   `json:"calls,omitempty"`
 	CostKind           string  `json:"cost_kind,omitempty"`
 }
 
@@ -237,6 +240,9 @@ type costAgentRow struct {
 	RealCostUSD        float64 `json:"real_cost_usd,omitempty"`
 	WhatIfCostUSD      float64 `json:"what_if_cost_usd,omitempty"`
 	VirtualCostCredits float64 `json:"virtual_cost_credits,omitempty"`
+	InputTokens        int64   `json:"input_tokens,omitempty"`
+	OutputTokens       int64   `json:"output_tokens,omitempty"`
+	Calls              int64   `json:"calls,omitempty"`
 	CostKind           string  `json:"cost_kind"`
 	Continued          bool    `json:"continued,omitempty"`
 	LastDay            string  `json:"last_day"`
@@ -273,6 +279,9 @@ type costsResponse struct {
 	RealTotalUSD       float64         `json:"real_total_usd,omitempty"`
 	WhatIfTotalUSD     float64         `json:"what_if_total_usd,omitempty"`
 	VirtualCostCredits float64         `json:"virtual_cost_credits,omitempty"`
+	InputTokens        int64           `json:"input_tokens,omitempty"`
+	OutputTokens       int64           `json:"output_tokens,omitempty"`
+	Calls              int64           `json:"calls,omitempty"`
 	CostKind           string          `json:"cost_kind,omitempty"`
 }
 
@@ -342,6 +351,15 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 	}
 	deltas := displayedCostDeltasFromRows(read.counted, includeWhatIf)
 	ignoredDeltas := append(costLabelDeltas(read.labels, includeWhatIf), displayedCostDeltasFromRows(read.ignored, includeWhatIf)...)
+	for _, td := range db.TokenDeltas(read.ignored) {
+		if !includeWhatIf && td.Kind == "what_if" {
+			continue
+		}
+		ignoredDeltas = append(ignoredDeltas, costDelta{
+			day: td.Day, convID: td.ConvID, sessionID: td.SessionID,
+			updatedAtNS: td.UpdatedAtNS, model: td.Model, harness: td.Harness, kind: td.Kind,
+		})
+	}
 	models, err := db.SessionModels()
 	if err != nil {
 		return costsResponse{}, err
@@ -354,13 +372,20 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 	scaleCostDeltas(deltas, cfg, harnesses)
 	scaleCostDeltas(ignoredDeltas, cfg, harnesses)
 
-	type kindTotals struct{ real, whatif, credits float64 }
+	type kindTotals struct {
+		real, whatif, credits       float64
+		inputTokens, outputTokens   int64
+		calls                       int64
+	}
 	byDay := map[string]kindTotals{}
 	type sliceAgg struct {
-		usd     float64
-		real    float64
-		whatif  float64
-		credits float64
+		usd          float64
+		real         float64
+		whatif       float64
+		credits      float64
+		inputTokens  int64
+		outputTokens int64
+		calls        int64
 		// lastActivityNS is the integer time of the slice's last spend —
 		// the finest-grained "last activity" the breakdown can show; a
 		// later same-day stamp raises it. Zero when no contributing row
@@ -384,6 +409,7 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 	// every slice below a conv's latest day is an earlier continuation.
 	convMaxDay := map[string]string{}
 	total, realTotal, whatIfTotal, virtualCreditsTotal := 0.0, 0.0, 0.0, 0.0
+	var inputTokensTotal, outputTokensTotal, callsTotal int64
 	for _, d := range deltas {
 		if d.day < fromKey || d.day > toKey {
 			continue
@@ -452,9 +478,56 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 		}
 		total += d.usd
 	}
+	for _, td := range db.TokenDeltas(read.counted) {
+		if td.Day < fromKey || td.Day > toKey {
+			continue
+		}
+		if !includeWhatIf && td.Kind == "what_if" {
+			continue
+		}
+		dayTotals := byDay[td.Day]
+		dayTotals.inputTokens += td.InputTokens
+		dayTotals.outputTokens += td.OutputTokens
+		dayTotals.calls += td.Calls
+		byDay[td.Day] = dayTotals
+
+		k := sliceKey{td.ConvID, td.Day}
+		a := bySlice[k]
+		if a == nil {
+			a = &sliceAgg{}
+			bySlice[k] = a
+		}
+		a.inputTokens += td.InputTokens
+		a.outputTokens += td.OutputTokens
+		a.calls += td.Calls
+		if db.CompareCostInstants(td.UpdatedAtNS, a.lastActivityNS) > 0 {
+			a.lastActivityNS = td.UpdatedAtNS
+		}
+		m := td.Model
+		if m == "" {
+			m = models[td.SessionID]
+		}
+		if m != "" && db.CompareCostInstants(td.UpdatedAtNS, a.modelAtNS) >= 0 {
+			a.model, a.modelAtNS = m, td.UpdatedAtNS
+		}
+		h := td.Harness
+		if h == "" {
+			h = harnesses[td.SessionID]
+		}
+		if h != "" && db.CompareCostInstants(td.UpdatedAtNS, a.harnessAtNS) >= 0 {
+			a.harness, a.harnessAtNS = h, td.UpdatedAtNS
+		}
+		if td.Day > convMaxDay[td.ConvID] {
+			convMaxDay[td.ConvID] = td.Day
+		}
+		inputTokensTotal += td.InputTokens
+		outputTokensTotal += td.OutputTokens
+		callsTotal += td.Calls
+	}
 
 	out := costsResponse{From: fromKey, To: toKey, FirstDay: firstDay, TotalUSD: total,
 		RealTotalUSD: realTotal, WhatIfTotalUSD: whatIfTotal, VirtualCostCredits: virtualCreditsTotal,
+		InputTokens: inputTokensTotal, OutputTokens: outputTokensTotal, Calls: callsTotal,
 		CostKind: costKind(realTotal, whatIfTotal),
 		Days:     []costDayPoint{}, Agents: []costAgentRow{},
 		Ignored: ignoredCostRows(ignoredConvs, ignoredDeltas, models, fromKey, toKey)}
@@ -474,6 +547,9 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 			Day: key, CostUSD: totals.real + totals.whatif,
 			RealCostUSD: totals.real, WhatIfCostUSD: totals.whatif,
 			VirtualCostCredits: totals.credits,
+			InputTokens:        totals.inputTokens,
+			OutputTokens:       totals.outputTokens,
+			Calls:              totals.calls,
 			CostKind:           costKind(totals.real, totals.whatif),
 		})
 	}
@@ -487,6 +563,9 @@ func collectCosts(from, to time.Time, cfg *config.Config, includeWhatIf bool) (c
 			RealCostUSD:        a.real,
 			WhatIfCostUSD:      a.whatif,
 			VirtualCostCredits: a.credits,
+			InputTokens:        a.inputTokens,
+			OutputTokens:       a.outputTokens,
+			Calls:              a.calls,
 			CostKind:           costKind(a.real, a.whatif),
 			Continued:          k.day < convMaxDay[k.conv],
 			LastDay:            k.day,

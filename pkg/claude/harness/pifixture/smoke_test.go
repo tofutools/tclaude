@@ -281,6 +281,8 @@ func TestPiExtensionReportsSpendAndCompactsAtPinnedWindow(t *testing.T) {
 	assert.EqualValues(t, 2, spend["calls"])
 	assert.EqualValues(t, 24000, spend["input_tokens"])
 	assert.EqualValues(t, 60, spend["output_tokens"])
+	assert.EqualValues(t, 0, spend["cache_read_tokens"])
+	assert.EqualValues(t, 0, spend["cache_write_tokens"])
 	assert.InDelta(t, 0.02412, spend["cost_usd"], 1e-9)
 	assert.Equal(t, false, spend["subscription"], "an API key is billed per token")
 }

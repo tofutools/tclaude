@@ -14,6 +14,7 @@ function fleetFixture() {
         { node: 'self', label: 'this node', value: 30, state: 'self', counted: true, enforce: 'self' },
         { node: 'inst_ann', label: 'ann', value: 40, state: 'ok', counted: true, enforce: 'granted', applied: { block: false } },
         { node: 'inst_ben', label: 'ben', value: 0, state: 'not_shared', counted: false, enforce: 'not_granted' },
+        { node: 'inst_old', label: 'old', value: 0, state: 'unsupported', counted: false, enforce: 'unsupported' },
       ] }],
     self: { grants: [], totals: { day: { total_usd: 3 }, week: { total_usd: 10 }, month: { total_usd: 30 } } },
     nodes: [
@@ -61,6 +62,10 @@ test('fleet tab shows readings per node, what each node shares, and peers\' cont
   assert.match(card.textContent, /pool rigs \+ this node/);
   assert.match(card.textContent, /\$70\.00 \/ \$100 · 70% · 2 nodes counted/);
   assert.match(card.querySelector('[data-fleet-member="inst_ben"]').textContent, /shares no usage/);
+  const old = card.querySelector('[data-fleet-member="inst_old"]');
+  assert.match(old.textContent, /its tclaude is too old for this limit/);
+  assert.equal(old.children[2].textContent, "—");
+  assert.doesNotMatch(old.textContent, /acts on its agents/);
   const ann = host.querySelector('[data-fleet-node="inst_ann"]');
   assert.match(ann.textContent, /\$40\.00/);
   assert.match(ann.textContent, /local cap 90%/);
