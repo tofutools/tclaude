@@ -118,6 +118,18 @@ func TestReadProof_WorktreeOfARepositoryThatBorrows(t *testing.T) {
 	}
 	assert.NoDirExists(t, filepath.Join(parent, "repo-two"))
 	assert.NotContains(t, worktree.BranchesIn(repo), "two")
+
+	// One that is there is named, when what git says of it is the repository's own.
+	there, err := prepare("one")
+	require.NoError(t, err)
+	assert.Equal(t, made.Path, there.Path)
+	named, aside := filepath.Join(repo, ".git", "worktrees", "repo-one", "gitdir"), filepath.Join(t.TempDir(), "aside")
+	require.NoError(t, os.Rename(named, aside))
+	require.NoError(t, os.Symlink(aside, named))
+	_, err = prepare("one")
+	require.ErrorContains(t, err, "is a link that leads out of the git directory")
+	require.NoError(t, os.Remove(named))
+	require.NoError(t, os.Rename(aside, named))
 }
 
 // Scenario: an object folder that is a link isn't used, nor are such refs.

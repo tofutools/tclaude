@@ -123,6 +123,17 @@ func requireRepositoryRead(w http.ResponseWriter, r *http.Request, convID, write
 		writeProxyFault(w, fault)
 		return nil, false
 	}
+	gitDir := repogit.WorktreeDir(root, common)
+	if gitDir != common {
+		if fault := refuseLinksOut(r.Context(), canonicalProxyPath(gitDir)); fault != nil {
+			writeProxyFault(w, fault)
+			return nil, false
+		}
+	}
+	if fault := requireOwnSettings(r.Context(), convID, root, gitDir, common); fault != nil {
+		writeProxyFault(w, fault)
+		return nil, false
+	}
 	return requireObjectsRead(w, r, convID, filepath.Join(common, "objects"))
 }
 

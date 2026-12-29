@@ -1,7 +1,9 @@
 package agentd
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/repogit"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -360,6 +363,16 @@ func placeWaveAgent(d waveDeploy, agentName, finalName string) (waveAgentPlaceme
 	var borrow []string
 	if wt.Borrow != nil {
 		borrow = append([]string{}, *wt.Borrow...)
+	}
+	if borrow != nil {
+		// Shown when the deployment was made, which can be long ago.
+		common, err := repogit.Find(context.Background(), wt.Repo)
+		if err != nil {
+			return place, err
+		}
+		if fault := refuseOthersSettings(context.Background(), wt.Repo, repogit.WorktreeDir(wt.Repo, common), common); fault != nil {
+			return place, errors.New(fault.Msg)
+		}
 	}
 	// wt.Repo is the root as git named it, or as the caller proved it.
 	added, err := worktree.AddWorktreeAt(wt.Repo, branch, wt.FromBranch, "", borrow, fetchedFor(borrow))
