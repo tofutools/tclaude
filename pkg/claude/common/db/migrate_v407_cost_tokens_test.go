@@ -58,7 +58,7 @@ func TestMigrateV406toV407_AddsColumnsAndUpdatesTrigger(t *testing.T) {
 
 	var ver int
 	require.NoError(t, d.QueryRow(`SELECT version FROM schema_version`).Scan(&ver))
-	assert.Equal(t, 407, ver)
+	assert.Equal(t, currentVersion, ver)
 
 	require.NoError(t, migrateV406toV407(d), "v406→v407 re-run is idempotent")
 }

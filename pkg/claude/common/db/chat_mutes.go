@@ -2,13 +2,15 @@ package db
 
 import (
 	"database/sql"
+	"database/sql/driver"
 	"time"
 )
 
 // What the operator muted: a channel, a thread, or a group with all its channels and
 // subgroups. In what is muted only a post that names or asks the operator themselves is
-// new (chatUnreadRows). EndChatMutes ends those whose time is up, so a row that is there
-// holds, and what came meanwhile is new again after it.
+// new (chatUnreadRows), and in what is muted until a time nothing is: that comes back by itself.
+// EndChatMutes ends those whose time is up, so a row that is there holds, and what came
+// meanwhile is new again after it (chat_mutes_over.go).
 
 // ChatMute is one of them.
 type ChatMute struct {
@@ -30,13 +32,17 @@ func (m ChatMute) longer(other ChatMute) bool {
 }
 
 const (
-	// chatMutedGroups are the groups that are muted for ?1, with their subgroups.
-	chatMutedGroups = `muted_groups(id) AS (
-		SELECT group_id FROM chat_mutes WHERE group_id IS NOT NULL AND ?1 = '` + ChatOperator + `'
-		UNION SELECT g.id FROM muted_groups m JOIN agent_groups g ON g.parent_id = m.id)`
+	// chatMutedGroups are the groups that are muted for ?1, with their subgroups, and whether
+	// until a time. A group can be there twice.
+	chatMutedGroups = `muted_groups(id, later) AS (
+		SELECT group_id, ends_at IS NOT NULL FROM chat_mutes WHERE group_id IS NOT NULL AND ?1 = '` + ChatOperator + `'
+		UNION SELECT g.id, m.later FROM muted_groups m JOIN agent_groups g ON g.parent_id = m.id)`
 	// chatIsMuted: the channel c is muted for ?1, by itself or with its group.
 	chatIsMuted = `(?1 = '` + ChatOperator + `' AND (COALESCE(c.group_id, 0) IN (SELECT id FROM muted_groups)
 		OR EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = '')))`
+	// chatIsLater: the channel c is muted for ?1 until a time, by nothing for good.
+	chatIsLater = `(` + chatIsMuted + ` AND COALESCE(c.group_id, 0) NOT IN (SELECT id FROM muted_groups WHERE NOT later)
+		AND NOT EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = c.id AND q.root_id = '' AND q.ends_at IS NULL))`
 	// chatThreadIsMuted: the thread that the post p is an answer in is muted for ?1.
 	chatThreadIsMuted = `(?1 = '` + ChatOperator + `' AND EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = p.channel_id AND q.root_id = p.root_id))`
 )
@@ -95,6 +101,60 @@ func ChatMutedChannels() (map[string]ChatMute, error) {
 	return out, err
 }
 
+// chatThreadIsLater: the thread root in the channel is muted for ?1 until a time. Its own mute says
+// so, and without one that of the channel, whole.
+func chatThreadIsLater(channel, root, whole string) string {
+	return `(?1 = '` + ChatOperator + `' AND COALESCE((SELECT q.ends_at IS NOT NULL FROM chat_mutes q WHERE q.channel_id = ` + channel + ` AND q.root_id = ` + root + `), ` + whole + `))`
+}
+
+// ChatLater says until when the threads are muted that come back by themselves.
+type ChatLater struct {
+	threads  map[string]ChatMute
+	channels map[string]ChatMute
+}
+
+// ReadChatLater reads the operator's mutes for it.
+func ReadChatLater() (l ChatLater, err error) {
+	all, err := ListChatMutes()
+	if err != nil {
+		return l, err
+	}
+	l.threads = map[string]ChatMute{}
+	for _, m := range all {
+		if m.RootID != "" {
+			l.threads[m.RootID] = m
+		}
+	}
+	l.channels, err = ChatMutedChannels()
+	return l, err
+}
+
+// Until is when the thread comes back, zero for one that is not muted or that is for good. It is
+// chatThreadIsLater's rule.
+func (l ChatLater) Until(channel, root string) time.Time {
+	whole, muted := l.channels[channel]
+	own, has := l.threads[root]
+	switch {
+	case !has && !muted:
+		return time.Time{}
+	case !has:
+		return whole.Until
+	case own.Until.IsZero():
+		return time.Time{}
+	case muted && whole.Until.After(own.Until):
+		return whole.Until
+	}
+	return own.Until
+}
+
+// Thread is the thread's own mute, nil without one.
+func (l ChatLater) Thread(root string) *ChatMute {
+	if m, ok := l.threads[root]; ok {
+		return &m
+	}
+	return nil
+}
+
 // ChatPostMuted reports whether the operator muted the post's thread, channel or group.
 func ChatPostMuted(p *ChatPost) (muted bool, err error) {
 	d, err := Open()
@@ -119,6 +179,9 @@ func SetChatMute(m ChatMute) error {
 		if m.GroupID != 0 {
 			target = `group_id`
 		}
+		if _, err := tx.Exec(`DELETE FROM chat_mutes_over WHERE group_id = NULLIF(?1, 0) OR channel_id = NULLIF(?2, '') AND root_id = ?3`, m.GroupID, m.ChannelID, m.RootID); err != nil {
+			return nil, err
+		}
 		return tx.Exec(`INSERT INTO chat_mutes (channel_id, root_id, group_id, ends_at, created_at) VALUES (NULLIF(?, ''), ?, NULLIF(?, 0), ?, ?)
 			ON CONFLICT (`+target+`) DO UPDATE SET ends_at = excluded.ends_at`, m.ChannelID, m.RootID, m.GroupID, nullableDBTime(m.Until), dbTime(time.Now()))
 	})
@@ -141,19 +204,15 @@ func EndChatMutes(now time.Time) error {
 	if err != nil {
 		return err
 	}
-	for _, over := range []string{` FROM chat_mutes WHERE ends_at <= ?`, ` FROM chat_mutes_there WHERE ends_at <= ?`} {
-		var some bool
-		if err := d.QueryRow(`SELECT EXISTS (SELECT 1`+over+`)`, dbTime(now)).Scan(&some); err != nil {
-			return err
-		}
-		if !some {
-			continue
-		}
-		if _, err := changeChatMutes(func(tx *sql.Tx) (sql.Result, error) { return tx.Exec(`DELETE`+over, dbTime(now)) }); err != nil {
-			return err
-		}
+	var some bool
+	if err := d.QueryRow(`SELECT EXISTS (SELECT 1 FROM chat_mutes WHERE ends_at <= ?1) OR EXISTS (SELECT 1 FROM chat_mutes_there WHERE ends_at <= ?1)`, dbTime(now)).Scan(&some); err != nil || !some {
+		return err
 	}
-	return nil
+	_, err = changeChatMutes(func(tx *sql.Tx) (sql.Result, error) {
+		n, err := moveChatMutesOverTx(tx, now)
+		return driver.RowsAffected(n), err
+	})
+	return err
 }
 
 // changeChatMutes counts as a read mark that the operator set: the numbers change.

@@ -124,6 +124,8 @@ type dashboardChat struct {
 	Waiting int `json:"waiting"`
 	// Confirm is how many threads the operator is to confirm as done.
 	Confirm int `json:"confirm"`
+	// Back is 1 while there is the message of what was muted until a time and is back.
+	Back int `json:"back,omitempty"`
 	// ClickOpensThread is chat.click_opens_thread, with every snapshot so that a change
 	// needs no reload.
 	ClickOpensThread bool `json:"click_opens_thread,omitempty"`
@@ -161,5 +163,10 @@ func collectChatSnapshot(cfg *config.Config) *dashboardChat {
 	}
 	news := chatNews.read(waiting + confirm)
 	news.addThere()
-	return &dashboardChat{Waiting: waiting, Confirm: confirm, ClickOpensThread: cfg.ChatClickOpensThread(), ClickOpensTask: cfg.ChatClickOpensTask(), FoldLong: cfg.ChatFoldLong(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: news}
+	back := 0
+	if chatIsBack() {
+		back = 1
+		news.ForYou++
+	}
+	return &dashboardChat{Waiting: waiting, Confirm: confirm, Back: back, ClickOpensThread: cfg.ChatClickOpensThread(), ClickOpensTask: cfg.ChatClickOpensTask(), FoldLong: cfg.ChatFoldLong(), FormatOnPhone: cfg.ChatFormatOnPhone(), UndoSeconds: cfg.ChatUndoSeconds(), DirectShown: cfg.ChatDirectShown(), Smileys: cfg.ChatSmileys(), OperatorName: db.OperatorName(), chatNewsJSON: news}
 }

@@ -41,7 +41,7 @@ import { cardEvents, cardOf, cardOfChannel } from './chat-tab-card.js';
 import { doneItems, proposing, settling } from './chat-tab-propose.js';
 import { openCardSheet } from './phone-chat-card.js';
 import { FilterContext, filterParts, newText, useFilter, withoutWords } from './chat-tab-filter.js';
-import { muteText } from './chat-tab-mute.js';
+import { muteOf, MutesContext, muteText, NO_MUTES } from './chat-tab-mute.js';
 import { useFolds } from './chat-tab-tree.js';
 import { allItems, keyOf, ShortContext, useShortFolds } from './chat-tab-short.js';
 import { menuParts, postEntries, postMenu } from './chat-tab-post-menu.js';
@@ -166,7 +166,7 @@ function WaitingScreen({ state, picks, farPicks, confirms, actions, active }) {
     title: 'Waiting for you', routed: true,
     onBack: () => toParent(chatLocation(CHAT_LIST), () => state.show({ page: CHAT_LIST }, { correction: true })),
   }, active);
-  return html`<${WaitingPane} phone merged=${state.merged} farPicks=${farPicks} onClick=${onClick} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${picks} confirms=${confirms} actions=${actions} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
+  return html`<${WaitingPane} phone merged=${state.merged} farPicks=${farPicks} onClick=${onClick} waiting=${state.waiting.value} there=${state.waitingThere} onShow=${state.show} picks=${picks} confirms=${confirms} actions=${actions} onMute=${actions.mute ? (of) => openMuteSheet(muteOf(state, of), actions) : null} onOpen=${(id, post) => state.show({ channel: id, thread: post })} onBack=${state.leave} onRetry=${state.retry} />`;
 }
 
 function StuckScreen({ state, active }) {
@@ -341,7 +341,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
   }, [making]);
   const onThread = (post) => state.show({ channel, thread: post });
   const up = !!active.value;
-  return html`<${ShortContext.Provider} value=${short}><${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><${StuckContext.Provider} value=${stuck}><div class="chat-tab phone-chat" onClickCapture=${toChannel} onClick=${events.onClick} onKeyDown=${events.onKeyDown} data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_STUCK ? 'stuck' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : state.page.value === CHAT_ELSEWHERE ? 'elsewhere' : 'list'}>
+  return html`<${ShortContext.Provider} value=${short}><${MutesContext.Provider} value=${state.list.value.mutes?.threads || NO_MUTES.threads}><${RefsContext.Provider} value=${things.value}><${FilterContext.Provider} value=${filter}><${NamesContext.Provider} value=${names}><${Owners} snapshot=${snapshot.value} channel=${opened}><${AgentsContext.Provider} value=${agents}><${StuckContext.Provider} value=${stuck}><div class="chat-tab phone-chat" onClickCapture=${toChannel} onClick=${events.onClick} onKeyDown=${events.onKeyDown} data-view=${thread ? 'thread' : channel ? 'channel' : state.page.value === CHAT_WAITING ? 'waiting' : state.page.value === CHAT_STUCK ? 'stuck' : state.page.value === CHAT_SEARCH ? 'search' : state.page.value === CHAT_THREADS ? 'threads' : state.page.value === CHAT_ELSEWHERE ? 'elsewhere' : 'list'}>
     <${ChatHome} onMuteMachine=${actions.mute ? (machine) => openMuteSheet({ machine }, actions) : null} folds=${folds} state=${state} snapshot=${snapshot.value} online=${online} boxes=${boxes} prefs=${prefs} hidden=${!!feed || under} finder=${finder} onSearch=${(q, messages) => state.show({ page: CHAT_SEARCH, item: searchItem({ q, messages }), again: true })} onOpen=${open} onJoin=${actions.join} archived=${actions.archived} archivedAt=${actions.archivedAt?.value} onCard=${(channel) => showCard(cardOfChannel(channel))} onGroup=${(group) => showCard({ group })}
       onNewDirect=${() => setMaking('direct')} onNewChannel=${() => setMaking('channel')} onNewFree=${() => setMaking('free')} />
     ${feed ? html`<${ChannelScreen} jump=${jump} filter=${filter} key=${ownKey(opened) || channel} state=${state} channel=${opened} feed=${feed} snapshot=${snapshot} online=${online} writing=${writing}
@@ -358,7 +358,7 @@ export function PhoneChat({ state, snapshot, actions, active = { value: true }, 
     ${making === 'direct' && html`<${AgentPickerDialog} descriptor=${{ title: 'New direct message', touch: true }} snapshot=${snapshot.value} onClose=${() => setMaking('')}
       onChoose=${(agent) => { next.current = directAddress(agent); setMaking(''); }} />`}
     ${['channel', 'free'].includes(making) && html`<${NewChannelDialog} snapshot=${snapshot.value} where=${making === 'free' ? NO_GROUP : ''} onCreate=${(form) => actions.createChannel(form, (id) => { next.current = id; })} onClose=${() => setMaking('')} />`}
-  </div><//><//><//><//><//><//><//>`;
+  </div><//><//><//><//><//><//><//><//>`;
 }
 
 // A phone is always narrow: a thread covers its channel.

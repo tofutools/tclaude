@@ -5,7 +5,7 @@
 //   ThreadsPane        the page
 
 import { h } from 'preact';
-import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { useContext, useEffect, useLayoutEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
 import { signal } from '@preact/signals';
 import { AsyncLoadState } from './async-load-state.js';
@@ -15,21 +15,24 @@ import { useConfirms } from './chat-tab-confirms.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { FoundRow, nameOf, PlaceSelect } from './chat-tab-search.js';
 import { ForYouCount, QuietNews } from './chat-tab-list.js';
+import { MutesContext } from './chat-tab-mute.js';
+import { MutedState, mutedText } from './chat-tab-muted.js';
 import { Button, Seg } from './ui-components.js';
 
 const html = htm.bind(h);
 
 // threadsItem writes what is shown for the address, and readThreads reads it from there.
 // confirm are the open ones that somebody thinks are done.
-export function threadsItem({ done = false, confirm = false, in: channel = '' } = {}) {
-  return new URLSearchParams({ ...(done ? { done: '1' } : confirm ? { confirm: '1' } : {}), ...(channel ? { in: channel } : {}) }).toString();
+// later has those too that are muted until a time, and noGood leaves out those muted for good.
+export function threadsItem({ done = false, confirm = false, later = false, noGood = false, in: channel = '' } = {}) {
+  return new URLSearchParams({ ...(done ? { done: '1' } : confirm ? { confirm: '1' } : {}), ...(later ? { later: '1' } : {}), ...(noGood ? { nogood: '1' } : {}), ...(channel ? { in: channel } : {}) }).toString();
 }
 export function readThreads(item = '') {
   const params = new URLSearchParams(item);
-  return { done: params.get('done') === '1', confirm: params.get('confirm') === '1', in: params.get('in') || '' };
+  return { done: params.get('done') === '1', confirm: params.get('confirm') === '1', later: params.get('later') === '1', noGood: params.get('nogood') === '1', in: params.get('in') || '' };
 }
 
-const EMPTY = { phase: 'idle', error: null, rows: [], more: false, next: '', loadingOlder: false, news: false };
+const EMPTY = { phase: 'idle', error: null, muted: null, rows: [], more: false, next: '', loadingOlder: false, news: false };
 
 // takeThreads puts the first page, read again, into rows without moving any: what is
 // there changes in its place. gone are those that should be in that page and are not, and
@@ -61,8 +64,8 @@ export function createThreadList({ api, along = () => false }) {
   let checking = null;
   let withAlong = false; // whether what is there was read with what the operator is not in
   const read = (before = '', other = false) => {
-    const { done, confirm, in: channel } = readThreads(item.peek());
-    return api.threads({ state: done !== other ? 'done' : confirm && !other ? 'proposed' : 'open', channel, along: along(), before });
+    const { done, confirm, later, noGood, in: channel } = readThreads(item.peek());
+    return api.threads({ state: done !== other ? 'done' : confirm && !other ? 'proposed' : 'open', channel, along: along(), before, ...(done !== other ? {} : { later: later || other, noGood: noGood && !other }) });
   };
   const change = (moved) => { view.value = { ...view.peek(), rows: view.peek().rows.map((row) => (moved.has(row.thread) ? { ...row, moved: moved.get(row.thread) } : row)) }; };
   const run = async (keep = false) => {
@@ -71,10 +74,10 @@ export function createThreadList({ api, along = () => false }) {
     if (keep) view.value = { ...view.peek(), loadingOlder: false };
     else { self.top = 0; view.value = { ...EMPTY, phase: 'loading' }; }
     try {
-      const { rows, more, next } = await read();
+      const { rows, more, next, muted = null } = await read();
       if (mine !== turn) return;
       self.top = 0;
-      view.value = { ...EMPTY, phase: 'ready', rows, more, next };
+      view.value = { ...EMPTY, phase: 'ready', rows, more, next, muted };
     } catch (error) {
       if (mine === turn) view.value = keep ? { ...view.peek(), error } : { ...EMPTY, phase: 'error', error };
     }
@@ -107,10 +110,10 @@ export function createThreadList({ api, along = () => false }) {
       checking ??= (async () => {
         const mine = turn;
         try {
-          const { rows, more } = await read();
+          const { rows, more, muted = null } = await read();
           if (mine !== turn) return;
           const taken = takeThreads(view.peek().rows, rows, { whole: !view.peek().more, more });
-          view.value = { ...view.peek(), error: null, rows: taken.rows, news: view.peek().news || taken.news };
+          view.value = { ...view.peek(), error: null, muted, rows: taken.rows, news: view.peek().news || taken.news };
           if (!taken.gone.length) return;
           // It went to the top of the other list; or it was deleted, or left with its channel.
           const others = new Set((await read('', true)).rows.map((row) => row.thread));
@@ -155,7 +158,11 @@ const when = (iso) => {
   return date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
 };
 
-function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
+// movedNow: one that was muted while it is looked at is not gone.
+export const movedNow = (row, mute) => (row.moved === 'gone' && mute ? '' : row.moved);
+
+function ThreadRow({ row: read, mute, done, confirm, several, channels, onOpen }) {
+  const row = { ...read, moved: movedNow(read, mute) };
   const { first, last, proposal, channel, replies = 0 } = row;
   const unread = channels.find((entry) => entry.id === channel.id)?.unread;
   const news = unreadOf({ named: unread?.threads?.[row.thread]?.named });
@@ -168,7 +175,7 @@ function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
   const note = confirm ? several.note(row) : '';
   // What was done, and after it the answer that came later.
   const did = confirm && proposal && proposal.id !== last?.id ? proposal : null;
-  return html`<${FoundRow} before=${confirm && several.tick(row, title)} draggable=${false} class=${`chat-hit chat-thread-row${confirm && several.going?.has(row.thread) ? ' chat-confirm-going' : ''}`} data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
+  return html`<${FoundRow} before=${confirm && several.tick(row, title)} draggable=${false} class=${`chat-hit chat-thread-row${confirm && several.going?.has(row.thread) ? ' chat-confirm-going' : ''}${mute && !done ? ' chat-thread-muted' : ''}`} data-thread=${row.thread} to=${chatLocation(channel.id, row.thread)} what=${{ channel: channel.id, thread: row.thread }} onOpen=${onOpen}>
     <${Avatar} post=${writerOf(first)} />
     <span class="chat-hit-text">
       <span class="chat-thread-line"><span class=${`chat-thread-title${news.named ? ' chat-thread-new' : ''}`}><${ChannelNames} text=${title} channels=${first.channels} row /></span><time datetime=${row.at}>${when(row.at)}</time></span>
@@ -176,7 +183,7 @@ function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
       ${did && html`<span class="chat-thread-line"><span class="chat-thread-last"><b>${authorName(did)}:</b> ${shownLine(did)}</span></span>`}
       <span class="chat-thread-line"><span class="chat-thread-last">${last ? html`<b>${shortAuthor(last, 'you')}:</b> ${shownLine(last)}` : html`<i>no answer yet</i>`}</span>
         <${ForYouCount} count=${news.named} text=${news.text} /><${QuietNews} count=${unread?.quiet?.[row.thread]?.named} /></span>
-      <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : status.kind === 'proposed' ? ' chat-status-proposed' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
+      <span class="chat-thread-line"><small ...${cardForChannel(channel)}>${facts}</small>${mute && !done && html`<${MutedState} text=${mutedText(mute)} />`}${tag && html`<span class=${`ui-tag${row.moved ? '' : status.kind === 'you' ? ' chat-status-you' : status.kind === 'proposed' ? ' chat-status-proposed' : ' ui-tag-accent'}`} title=${tag}>${status.kind === 'you' && !row.moved ? '◆ ' : ''}${tag}</span>`}</span>
       ${note && html`<span class="chat-confirm-note">${note}</span>`}
     </span>
   <//>`;
@@ -186,7 +193,9 @@ function ThreadRow({ row, done, confirm, several, channels, onOpen }) {
 // operator's, with what is new in them; places are those one can choose from.
 export function ThreadsPane({ threads, confirms = null, channels, places, onShow, onOpen, onBack }) {
   const item = threads.item.value;
-  const { phase, error, rows, more, loadingOlder, news } = threads.view.value;
+  const { phase, error, rows, more, loadingOlder, news, muted } = threads.view.value;
+  const mutes = useContext(MutesContext);
+  const toggle = (name, count, text) => !shown.done && (count > 0 || shown[name]) && html`<${Button} size="sm" class=${shown[name] ? 'active' : ''} pressed=${shown[name]} onClick=${() => show({ [name]: !shown[name] })}>${text} (${count || 0})<//>`;
   const shown = readThreads(item);
   const several = useConfirms(shown.confirm ? confirms : null, rows, { more });
   const box = useRef(null);
@@ -214,7 +223,8 @@ export function ThreadsPane({ threads, confirms = null, channels, places, onShow
     </div>
     <div class="chat-search-form chat-threads-form">
       <${Seg} aria-label="Which threads">${[['Open', {}], ['To confirm', { confirm: true }], ['Done', { done: true }]].map(([text, { done = false, confirm = false }]) => html`<${Button} key=${text} size="sm" aria-pressed=${shown.done === done && shown.confirm === confirm} onClick=${() => show({ done, confirm })}>${text}<//>`)}<//>
-      <div class="chat-search-filters"><label>In <${PlaceSelect} name="chat-threads-in" value=${shown.in} channels=${places} onChange=${(channel) => show({ in: channel })} /></label></div>
+      <div class="chat-search-filters"><label>In <${PlaceSelect} name="chat-threads-in" value=${shown.in} channels=${places} onChange=${(channel) => show({ in: channel })} /></label>
+        ${toggle('later', muted?.until, 'Muted until later')}${toggle('noGood', muted?.for_good, 'Hide muted for good')}</div>
     </div>
     <div class="chat-search-found" ref=${box} onScroll=${(event) => { threads.top = event.currentTarget.scrollTop; }}>
       <div class="chat-threads-news" role="status">${news && html`<${Button} size="sm" variant="primary" onClick=${refresh}>${shown.done ? 'More were marked done' : shown.confirm ? 'More to confirm' : 'New answers'}<//>`}</div>
@@ -222,8 +232,8 @@ export function ThreadsPane({ threads, confirms = null, channels, places, onShow
       ${phase === 'ready' && html`
         ${error && html`<p class="chat-stale" role="status">No news at the moment: ${error.message}. Trying again.</p>`}
         ${several.bar}
-        ${rows.length > 0 && html`<ul>${rows.map((row) => html`<${ThreadRow} key=${row.thread} row=${row} done=${shown.done} confirm=${shown.confirm} several=${several} channels=${channels} onOpen=${open} />`)}</ul>`}
-        ${!rows.length && !news && html`<p class="ui-empty chat-none">${shown.done ? 'No thread is marked done here.' : shown.confirm ? 'Nothing to confirm here.' : 'No open threads here.'}</p>`}
+        ${rows.length > 0 && html`<ul>${rows.map((row) => html`<${ThreadRow} key=${row.thread} row=${row} mute=${mutes.find((one) => one.thread === row.thread)} done=${shown.done} confirm=${shown.confirm} several=${several} channels=${channels} onOpen=${open} />`)}</ul>`}
+        ${!rows.length && !news && html`<p class="ui-empty chat-none">${shown.done ? 'No thread is marked done here.' : shown.confirm ? 'Nothing to confirm here.' : 'No open threads here.'}${!shown.done && !shown.later && muted?.until > 0 ? ' Those muted until later are not shown.' : ''}</p>`}
         ${more && html`<${Button} size="sm" busy=${loadingOlder} disabled=${loadingOlder} onClick=${threads.older}>${loadingOlder ? 'Loading…' : 'Older threads'}<//>`}`}
     </div>
   </section>`;

@@ -3,7 +3,7 @@
 // daemon keeps them and
 // counts nothing in what is muted (docs/chat-reference.md); here they are shown, set and taken off.
 
-import { h } from 'preact';
+import { createContext, h } from 'preact';
 import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { clockTime, isDirect } from './chat-tab-model.js';
@@ -13,6 +13,9 @@ import { Dialog } from './ui-dialog.js';
 const html = htm.bind(h);
 
 export const NO_MUTES = { groups: [], threads: [], machines: [] };
+
+// MutesContext has the threads that are muted themselves, [{ thread, until }].
+export const MutesContext = createContext(NO_MUTES.threads);
 
 // untilText: "until 15:30", "until tomorrow 08:00", "until Fri 2 Jan 08:00".
 export function untilText({ until } = {}, now = Date.now()) {
@@ -40,7 +43,8 @@ export function longer(a, b) {
   return !a.until || (b.until && new Date(a.until) >= new Date(b.until)) ? a : b;
 }
 
-export const MuteBell = ({ mute }) => (mute ? html`<span class="chat-muted-bell" role="img" aria-label=${muteText(mute)} title=${muteText(mute)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 10-4.4M18 10c0 5 2 6.5 2 6.5H8M10 20a2.2 2.2 0 0 0 4 0M3.5 3.5l17 17M6 10c0 3.6-1 5.4-1.7 6.2" /></svg></span>` : null);
+export const BellSign = () => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5a6 6 0 0 1 10-4.4M18 10c0 5 2 6.5 2 6.5H8M10 20a2.2 2.2 0 0 0 4 0M3.5 3.5l17 17M6 10c0 3.6-1 5.4-1.7 6.2" /></svg>`;
+export const MuteBell = ({ mute }) => (mute ? html`<span class="chat-muted-bell" role="img" aria-label=${muteText(mute)} title=${muteText(mute)}><${BellSign} /></span>` : null);
 
 const targetOf = (mute, channel) => (withOf(mute) ? { kind: mute.from, id: withOf(mute), name: `All of ${withOf(mute)}` } : { kind: 'channel', id: channel.id, name: channel.name });
 
@@ -79,6 +83,13 @@ export function targetsOf({ channel = null, thread = '', group = '', machine = c
   ].filter(Boolean);
 }
 
+// muteOf is what the form is opened with for { channel: its id }, { thread }, { group } or { machine }.
+export function muteOf(state, of) {
+  if (!of.channel) return of;
+  const channel = state.list.peek().channels.find((one) => one.id === of.channel) || state.machines?.find(of.channel);
+  return { channel: channel || { id: of.channel, name: 'This channel', kind: 'topic', version: 1, group_deleted: true } };
+}
+
 export function tomorrowAt8(now = Date.now()) {
   const at = new Date(now);
   at.setDate(at.getDate() + 1);
@@ -86,16 +97,28 @@ export function tomorrowAt8(now = Date.now()) {
   return at.toISOString();
 }
 
-const TIMES = [
-  { label: '30 minutes', when: () => ({ for: '30m' }) },
-  { label: '1 hour', when: () => ({ for: '1h' }) },
-  { label: '4 hours', when: () => ({ for: '4h' }) },
-  { label: 'Until tomorrow 08:00', when: () => ({ until: tomorrowAt8() }) },
-  { label: '1 week', when: () => ({ for: '1w' }) },
-  { label: 'Until I unmute it', when: () => ({}) },
-];
+// mondayAt8 is the next one, null when that is tomorrow.
+export function mondayAt8(now = Date.now()) {
+  const at = new Date(now);
+  const days = (8 - at.getDay()) % 7 || 7;
+  if (days === 1) return null;
+  at.setDate(at.getDate() + days);
+  at.setHours(8, 0, 0, 0);
+  return at.toISOString();
+}
 
-// MuteFields is the form: each time is a button that mutes and is done.
+// timesOf are the buttons that mute until later: { label, at, when }.
+export function timesOf(now = Date.now()) {
+  const monday = mondayAt8(now);
+  return [
+    { label: 'In 3 hours', at: new Date(now + 3 * 3600_000).toISOString(), when: { for: '3h' } },
+    { label: 'Tomorrow', at: tomorrowAt8(now), when: { until: tomorrowAt8(now) } },
+    ...(monday ? [{ label: 'Monday', at: monday, when: { until: monday } }] : []),
+  ];
+}
+
+// MuteFields is the form: each time is a button that mutes and is done. Those with an end come
+// first, as what they hide comes back by itself.
 export function MuteFields({ of, mutes, actions, onDone }) {
   const targets = targetsOf(of, mutes);
   const [chosen, setChosen] = useState(withOf(of.channel?.mute) ? of.channel.mute.from : targets[0].kind);
@@ -122,11 +145,14 @@ export function MuteFields({ of, mutes, actions, onDone }) {
     ${target.kind === 'group' && html`<p class="chat-manage-note">With all its channels, later ones too, and its subgroups.</p>`}
     ${target.kind === 'machine' && html`<p class="chat-manage-note">With all its groups and channels, later ones too.</p>`}
     ${target.mute && html`<p class="chat-mute-now"><span>Muted ${untilText(target.mute)}.</span> <${Button} size="sm" variant="primary" disabled=${busy} onClick=${() => act(() => actions.setMute(target, null))}>Unmute<//></p>`}
-    <div class="chat-mute-times" role="group" aria-label="For how long">${TIMES.map(({ label, when }) => html`<${Button} key=${label} disabled=${busy} onClick=${() => act(() => actions.setMute(target, when()))}>${label}<//>`)}</div>
+    <div class="chat-mute-times" role="group" aria-label="Until later">${timesOf().map(({ label, at, when }) => html`<${Button} key=${label} disabled=${busy} onClick=${() => act(() => actions.setMute(target, when))}><span>${label}</span><small>${clockTime(at)}</small><//>`)}</div>
     <label class="chat-mute-own"><span>Until</span><${Input} type="datetime-local" name="chat-mute-until" value=${own} disabled=${busy} onInput=${(event) => setOwn(event.currentTarget.value)} />
       <${Button} disabled=${busy || !until || until <= Date.now()} onClick=${() => act(() => actions.setMute(target, { until: until.toISOString() }))}>Mute<//></label>
+    <p class="chat-manage-note">${isThere ? 'It counts nowhere until then, and what waits for you there is folded. Then one message says that it is back.' : 'It counts nowhere until then, and what it asks you is folded. Then one message says what came meanwhile.'}</p>
+    <div class="chat-mute-good"><${Button} disabled=${busy} onClick=${() => act(() => actions.setMute(target, {}))}>For good<//>
+      <span class="chat-manage-note">${isThere ? 'No sound and nothing on your phone, and no number but for a question to you.' : 'No number, no sound and nothing on your phone. A post that names you or asks you still gets its number.'}</span></div>
     ${error && html`<div class="ui-error" role="alert">${error}</div>`}
-    <p class="chat-manage-note">${isThere ? 'No sound and nothing on your phone, and no number but for a question to you. What is for you still stands in Waiting for you. The other machine isn’t told.' : html`No number, no sound and nothing on your phone. A post that names you or asks you still gets its number here. After it, what came meanwhile is new.`}</p>
+    ${isThere && html`<p class="chat-manage-note">The other machine isn’t told.</p>`}
   </div>`;
 }
 

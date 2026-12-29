@@ -131,14 +131,15 @@ export function DoneRun({ posts, open, news }) {
 }
 
 // FoldedPost is the line. A click on it unfolds the post, one on the replies opens the thread.
-export function FoldedPost({ post, news, threadOpen, onThread }) {
-  const replies = post.state.replies || 0;
+// muted is instead of done, { mark, words, onOpen } (chat-tab-muted.js).
+export function FoldedPost({ post, news, threadOpen, onThread, muted = null }) {
+  const replies = post.state?.replies || 0;
   const short = useContext(ShortContext); // whoever unfolds it wants to read all of it
-  return html`<article class=${`chat-post chat-post-folded${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, done`}>
-    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${() => { short?.show(post.id); unfold(post.id); }}>
-      <span class="chat-folded-mark">✓ DONE</span><span class="chat-folded-author">${authorName(post)}</span>
+  return html`<article class=${`chat-post chat-post-folded${muted ? ' chat-post-mutedline' : ''}${threadOpen ? ' chat-post-open' : ''}`} data-post=${post.id} aria-label=${`${authorName(post)}, ${clockTime(post.created_at)}, ${muted ? muted.words : 'done'}`}>
+    <button data-ui-exempt type="button" class="chat-folded-line" aria-expanded="false" title="Show the post" onClick=${muted ? muted.onOpen : () => { short?.show(post.id); unfold(post.id); }}>
+      ${muted ? muted.mark : html`<span class="chat-folded-mark">✓ DONE</span>`}<span class="chat-folded-author">${authorName(post)}</span>
       <span class="chat-folded-text"><${ChannelNames} text=${shownLine(post)} channels=${post.channels} row /></span></button>
-    <${FoldedTasks} state=${post.state} />
+    ${post.state && html`<${FoldedTasks} state=${post.state} />`}
     <${PRMarks} post=${post} onMore=${() => onThread(post.id)} />
     <${QuietNews} count=${news?.quiet} />
     ${replies > 0 && html`<button data-ui-exempt type="button" class="chat-folded-replies" aria-expanded=${threadOpen} title="Open the thread" onClick=${() => onThread(post.id)}>${replies} ${replies === 1 ? 'reply' : 'replies'}</button>`}

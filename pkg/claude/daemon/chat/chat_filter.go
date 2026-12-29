@@ -16,7 +16,7 @@ import (
 
 // The filter at the top of a channel (docs/chat-reference.md "Filter", db/chat_filter.go).
 
-var chatFilterParams = []string{"q", "by", "from_time", "to_time", "open", "done_since", "files", "for_me", "new_after"}
+var chatFilterParams = []string{"q", "by", "from_time", "to_time", "open", "done_since", "files", "for_me", "new_after", "not_muted_until"}
 
 // chatFilterJSON is what a filtered page says of the whole channel.
 type chatFilterJSON struct {
@@ -88,12 +88,15 @@ func chatFilterOf(r *http.Request, by chatseam.Caller, c *db.ChatChannel, rootID
 	if f.DoneSince, err = chatFilterTime(q, "done_since"); err != nil {
 		return nil, err
 	}
-	for name, into := range map[string]*bool{"open": &f.Open, "files": &f.Files, "for_me": &f.ForMe} {
+	for name, into := range map[string]*bool{"open": &f.Open, "files": &f.Files, "for_me": &f.ForMe, "not_muted_until": &f.NotLater} {
 		if s := q.Get(name); s != "" {
 			if *into, err = strconv.ParseBool(s); err != nil {
 				return nil, bad(name + " is 1 or left out")
 			}
 		}
+	}
+	if f.NotLater && !by.Operator() {
+		return nil, bad("not_muted_until is the operator's: it goes by what they muted")
 	}
 	if s := q.Get("new_after"); s != "" {
 		if f.NewAfter, err = strconv.ParseInt(s, 10, 64); err != nil || f.NewAfter < 0 {

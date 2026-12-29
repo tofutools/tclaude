@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/chatseam"
@@ -145,6 +146,24 @@ func (c chatMutesThere) covers(n db.ChatNoticeThere) bool {
 		}
 	}
 	return false
+}
+
+// until is when what the notice tells of comes back, zero when it is not muted or for good. A
+// thread's own mute decides, as here (db.ChatLater).
+func (c chatMutesThere) until(n db.ChatNoticeThere) time.Time {
+	var best *db.ChatMuteThere
+	for _, m := range c.mutes {
+		if !m.Covers(n.Peer, n.Channel, n.Thread) {
+			continue
+		}
+		if best == nil || (m.Thread == "") == (best.Thread == "") && m.Longer(*best) || m.Thread != "" && best.Thread == "" {
+			best = &m
+		}
+	}
+	if best == nil {
+		return time.Time{}
+	}
+	return best.Until
 }
 
 // show puts at each channel the mute that covers it whole, the one that lasts longest.

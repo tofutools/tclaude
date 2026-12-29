@@ -13,6 +13,7 @@ body.has-chat #tab-chat.active,
 
 .chat-tab {
   --chat-you: #d29922;
+  --chat-muted-mark: #c4b1ea;
   --chat-line: var(--ui-line);
   flex: 1 1 auto; min-height: 0;
   position: relative;
@@ -957,7 +958,32 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 /* A muted row can still have news of what is folded under it. */
 .chat-channel-muted:not(.chat-channel-new) .chat-channel-name { color: var(--ui-muted); font-weight: 400; }
 .chat-mute-now { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; }
-.chat-mute-times { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 12px 0 10px; }
+.chat-mute-times { display: grid; gap: 6px; margin: 12px 0 10px; }
+.chat-mute-times .ui-btn { display: flex; justify-content: space-between; gap: 12px; }
+.chat-mute-times small { color: var(--ui-muted); }
+.chat-mute-good { margin: 14px 0 0; padding: 12px 0 0; border-top: 1px solid var(--chat-line); }
+.chat-mute-good .ui-btn { width: 100%; }
+/* A thread that is muted: dimmer in its channel but for what says so, and whole while one is at it. */
+.chat-post-mute { display: inline-flex; align-items: center; align-self: center; gap: 4px; margin: -4px -6px; padding: 4px 6px; border: 0; border-radius: 4px; background: none; color: var(--chat-muted-mark); font: inherit; font-size: 13px; line-height: 1.3; white-space: nowrap; }
+button.chat-post-mute { cursor: pointer; }
+button.chat-post-mute:hover { background: var(--ui-menu-hover); }
+button.chat-post-mute:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -1px; }
+:is(.chat-post-mute, .chat-folded-muted, .chat-waiting-muted) svg { flex: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chat-post-muted:not(:focus-within, .chat-post-open) :is(.chat-post-main > :not(.chat-post-head, .chat-post-foot), .chat-post-head > :not(.chat-post-mute)), .chat-post-muted:not(:focus-within, .chat-post-open) > .chat-avatar { opacity: .5; }
+.chat-folded-mark.chat-folded-muted { display: inline-flex; align-items: center; gap: 4px; align-self: center; background: color-mix(in srgb, var(--chat-muted-mark) 22%, var(--ui-bg)); color: var(--chat-muted-mark); text-transform: uppercase; }
+.chat-post-mutedline :is(.chat-folded-author, .chat-folded-text) { text-decoration: none; }
+.chat-thread-muted > .chat-avatar, .chat-thread-muted .chat-thread-line > :not(.chat-post-mute, .ui-tag) { opacity: .55; }
+.chat-thread-row .chat-post-mute { margin: 0; padding: 0; }
+.chat-return { margin: 0 0 18px; padding: 10px 14px; border: 1px solid var(--chat-line); border-left: 3px solid var(--chat-muted-mark); border-radius: 6px; background: var(--ui-bg); }
+.chat-return-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chat-return ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.chat-return li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--chat-line); }
+.chat-return-text { flex: 1 1 auto; min-width: 0; }
+.chat-return li .ui-btn { flex: none; }
+.chat-waiting-muted { margin: 18px 0 0; }
+.chat-waiting-muted > .chat-folded-line { width: 100%; align-items: center; color: var(--ui-muted); font-size: 13px; }
+.chat-waiting-muted > .chat-folded-line:hover { color: var(--ui-text); }
+.chat-waiting-muted > .chat-waiting-list { margin-top: 8px; }
 .chat-mute-own { display: flex; align-items: center; gap: 8px; }
 .chat-mute-own input { flex: 1; min-width: 0; }
 

@@ -517,12 +517,28 @@ small marks. A click opens it where it is hosted, and **✕** takes it off.
 
 **Mute…** is in the menu of a right-click on a row of the list, and in the **⋯** at the top of a
 channel. On a phone it is in what opens when a row is held, and in the channel's **ⓘ**. A thread
-has it at its top. Choose the channel or all of its group, and for how long: 30 minutes, 1 hour,
-4 hours, until tomorrow 08:00, 1 week, a time of your own, or until you unmute it.
+has it at its top and in its menu. Choose the channel or all of its group, and for how long: 3 hours, until tomorrow
+08:00, until Monday 08:00, a time of your own, or, at the end, for good.
 
-What is muted is grey in the list with a crossed-out bell, which says until when. It is not bold
-and adds nothing to a folded group, but for a post that names you or asks you: that still gives its number,
-and a question stands in **Waiting for you**. Your phone gets no push for what is muted, not even then. The same menu has **Unmute** and the other times.
+- **Until a time** hides: the thread is not in **Threads**, nothing in it counts, and its questions are one line
+  under **Waiting for you**, *2 in threads muted until later · next: 08:00*, which opens with a click. It
+  comes back by itself.
+- **For good** hides nothing: the thread stays in **Threads**, dimmed, a post that names you or asks you
+  still gets its number, and a question stands in **Waiting for you**.
+
+Your phone gets no push for what is muted, either way.
+
+**When the time is over**, one message at the top of **Waiting for you** has all that came back together, with
+how much is new in each, and your phone gets one push. **Mute again…** and **Open** are beside each, and **Got it** takes the message away.
+
+**In its channel** a muted thread keeps its place and is dimmed. After its replies it says *until 08:00*
+or *muted*; a click on that makes the post one line, as done ones are, and a click on the line has it back. That
+is kept in every browser. The **▾** beside the time is still there for a long text. **▽ Filter** → **Hide muted until later** hides such threads in the channel, and is
+remembered for it. In **Threads** there are two switches, both off at first: **Muted until later** shows those too,
+and **Hide muted for good** hides the others, each with their number.
+
+A muted channel or group stays in the list, grey and with a crossed-out bell, which says until when. It is
+not bold and adds nothing to a folded group. The same menu has **Unmute** and the other times.
 
 ## On a phone
 

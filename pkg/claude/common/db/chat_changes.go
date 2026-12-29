@@ -54,22 +54,27 @@ func chatVersions(query string, args ...any) (map[string]int64, error) {
 }
 
 // CountChatWaiting counts the open threads that wait for the participant,
-// without those in read-only channels, where nobody can answer.
+// without those in read-only channels, where nobody can answer, and for the operator
+// without those that are muted until a time.
 func CountChatWaiting(participant string) (int, error) {
 	d, err := Open()
 	if err != nil {
 		return 0, err
 	}
 	var n int
-	err = d.QueryRow(chatWaitingCount, participant).Scan(&n)
+	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+` `+chatWaitingCount, participant).Scan(&n)
 	return n, err
 }
 
-// chatWaitingCount counts the threads t that wait for ?1, as CountChatWaiting does.
-const chatWaitingCount = chatThreadCount + `t.waits_for = ?1 AND t.waits_for <> '' AND t.state = 'open'`
+// chatWaitingCount counts the threads t that wait for ?1, as CountChatWaiting does. It needs
+// chatMutedGroups before it, as chatProposalCount does.
+var chatWaitingCount = chatThreadCount + `t.waits_for = ?1 AND t.waits_for <> '' AND t.state = 'open'` + chatNotLater
 
 // chatProposalCount counts the threads t that ?1 is to confirm.
-const chatProposalCount = chatThreadCount + `t.proposed_to = ?1 AND t.proposed_to <> ''`
+var chatProposalCount = chatThreadCount + `t.proposed_to = ?1 AND t.proposed_to <> ''` + chatNotLater
+
+// chatNotLater leaves out what the operator muted until a time.
+var chatNotLater = ` AND NOT ` + chatThreadIsLater(`t.channel_id`, `t.root_id`, chatIsLater)
 
 const chatThreadCount = `SELECT count(*) FROM chat_threads t JOIN chat_channels c ON c.id = t.channel_id
 		LEFT JOIN agent_groups g ON g.id = c.group_id

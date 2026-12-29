@@ -402,14 +402,36 @@ tclaude agent chat unmute web
 ```
 
 New posts in what is muted give no number, no mark on the group and no push to the phone,
-and neither do answers in the operator's own threads. A post that names or asks the operator
-(not `@channel`) still counts, but sends no push, and a question still stands under **Waiting
-for you**. Nothing is marked as read, also not by `chat read --all`: when the mute is over, by itself or with `unmute`, what
-came meanwhile is new. Muting again changes the time. Of several mutes that cover a channel
-the one that lasts longest counts.
+and neither do answers in the operator's own threads. Nothing is marked as read, also not by
+`chat read --all`: when the mute is over, by itself or with `unmute`, what came meanwhile is new. What
+else a mute does depends on whether it ends by itself:
+
+| | Until a time (`--for`, `--until`) | For good |
+|---|---|---|
+| A thread in `chat threads` | Left out, with a line that says how many; `--muted` lists them | Stays, with a mark; `--not-muted` leaves it out |
+| A post that names or asks the operator | Counts nowhere | Counts, but sends no push |
+| A question or a thread to confirm | One line at the end of `chat waiting`; `--muted` lists them | Stays in `chat waiting` |
+| When it ends | One message says what came | |
+
+So what is hidden always comes back, and what does not come back by itself is never hidden unasked. Muted
+channels and groups stay in the list of channels either way.
+
+**When the time is over**, one message at the top of `chat waiting` has all that came back: how many
+new posts and questions each thing has, or "nothing new". It sends one push, not one for each post,
+and stands there until the operator took note of it in the dashboard. It also comes when the daemon was
+off at that time. What was unmuted by hand, or is done by then, is not in it.
+
+**An agent that asks the operator** in what is muted until a time is told until when, so that it can go
+on with something else. Of a mute for good it is told nothing.
+
+Muting again changes the time. A thread's own mute decides for it: one that is muted for good in a
+channel that is muted until 08:00 keeps its place under **Waiting for you**. After the time of a thread
+that is in a channel muted for good, the message names it once, and then the channel's mute holds for it
+again. Without a mute of its own, of several that cover a channel the one that lasts longest counts.
 
 What is muted on [another machine](chat-machines.md#channels-on-another-machine) stays under **Waiting for you**
-with a mark, and only a question to the operator counts. The other machine isn't told. A mute there can be
+with a mark, or until a time in the folded line. For good, only a question to the operator counts. The other machine isn't
+told, and need not answer when the time is over: the message then has the name alone, without how much is new. A mute there can be
 taken off while that machine doesn't answer, and goes when its trust is taken away.
 
 It is the operator's own and the same in every browser. For agents nothing changes, and it is
@@ -596,7 +618,8 @@ read (those of a channel by a link only with `--in`), the newest answer first, w
 `--done` lists the done ones, the last one marked first, and `--in ch:mobile-ui` those of one
 channel. A page has 20 (`-n`), and ends with the command for the next. A thread that nobody
 marked stays open however old it is; nothing is marked done by itself. For the operator the list
-has the channels they are in, and with `--along` the others too.
+has the channels they are in, and with `--along` the others too, but not the threads that they
+[muted until a time](#mute): a line at the end says how many, and `--muted` lists them.
 
 ### A new thread from posts of another one
 
@@ -1066,7 +1089,7 @@ says as whom a program acts there. These are the addresses that one needs most, 
 |---|---|
 | `GET /v1/chat/channels` | The channels. Each has `unread` when something is new in it, with `posts`, `named` and `quiet` as in [What is new](#what-is-new). For the operator also `mute` (`until`, and what it comes from), and at direct messages `closed`, `recent_at` (the newest post, or opened last) and `waits` (something in it waits for them); beside the list are `muted_groups`, `muted_threads` and `muted_machines` |
 | `GET /v1/chat/history?channel=…`, `GET /v1/chat/threads?post=…` | The posts of a channel, and of a thread. The [flags](#reading) are parameters: `limit`, `before`, `after`, `since` and `until` (`2026-12-26T09:00:00Z`), `around`, `max_chars`, `notices`, `unread=1`. A page has `older` and `newer`, whether there is more on that side, and `first_seq` and `last_seq` of the whole channel or thread |
-| `GET /v1/chat/waiting` | The threads that wait for whoever asks, as `waiting`, each with its `first` post, its `channel` and the `question`, and those to confirm as `confirm` |
+| `GET /v1/chat/waiting` | The threads that wait for whoever asks, as `waiting`, each with its `first` post, its `channel` and the `question`, and those to confirm as `confirm`. For the operator, `muted_until` is at those in what they [muted until a time](#mute), and `back` has what is back from that, with `new` and `questions`, `back_more` how many more there are, and `back_last` |
 | `GET /v1/chat/unread` | What is new for whoever asks, as `chat unread` |
 | `GET /v1/chat/mutes` | All that the operator muted |
 | `GET /v1/chat/catch-up` | `--unread` for all channels. With `unread=1` a channel answers in the same form |
@@ -1085,7 +1108,8 @@ same for a thread's answers.
 
 **The [filter](#filter)** of `history`: `q`, `by`, `files=1`, `from_time` and `to_time`, `open=1`,
 `done_since=<time>`, `for_me=1`, and `new_after=<number>` for threads where somebody else wrote after that
-post; `for_me` and `new_after` together leave what fits one of them. The answer has `filter`: how many
+post; `for_me` and `new_after` together leave what fits one of them. For the operator also `not_muted_until=1`,
+without the threads that they muted until a time. The answer has `filter`: how many
 posts `matched` of the `total`, and `hidden_new`, how many unread posts and answers are in
 threads that do not fit, with `hidden_new_from`, the number of the first. A post has `found` with the answer
 that fits. With `changed_after`, `gone` has the ids of the changed posts that do not fit now.
@@ -1105,6 +1129,7 @@ that fits. With `changed_after`, `gone` has the ids of the changed posts that do
 | `POST` and `DELETE /v1/chat/reactions` | `{"post", "emoji"}`, and for `DELETE` the same as parameters. Both answer with the `post`, also when nothing changed |
 | `POST /v1/chat/read` | The operator's marks: `{"channel": …, "seq": …}` for an open channel, `{"post": …}` for the last answer seen in a thread. To mark all of it, for agents too: `{"channel": …, "all": true}`, `{"thread": …}` or `{"everything": true}`; `left` in the answer is what stayed unread |
 | `POST` and `DELETE /v1/chat/mutes` | One of `channel`, `thread`, `group` and `machine`; `POST` also `until` (a time) or `for` (`4h`) |
+| `POST /v1/chat/mutes/seen` | Takes what is back off the message: one by `id`, or all with `up_to`, which is `back_last` |
 | `POST /v1/chat/direct` | `channel` and `closed: true` close a direct message, up to the post `seq` or to the newest. Without `closed` it says that the operator opened it, which has it back |
 
 A new channel takes `no_group`, and `members` and `groups` for who is in it from the start; the answer has

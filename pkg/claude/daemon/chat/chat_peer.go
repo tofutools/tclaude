@@ -135,7 +135,7 @@ func handlePeerChatHistory(w http.ResponseWriter, r *http.Request, by chatseam.C
 
 // chatPeerFilterParams are those of a filter that work over a link. What is new to somebody there
 // is not known here.
-var chatPeerFilterParams = slices.DeleteFunc(slices.Clone(chatFilterParams), func(name string) bool { return name == "new_after" })
+var chatPeerFilterParams = slices.DeleteFunc(slices.Clone(chatFilterParams), func(name string) bool { return name == "new_after" || name == "not_muted_until" })
 
 // chatCanSearch is in a page's "can" for a linked machine: the channel can be searched and filtered
 // from there. An older tclaude says nothing.

@@ -24,6 +24,8 @@ type ChatFilter struct {
 	// DoneSince leaves out those that were marked as done before it. An answer afterwards does
 	// not change when that was.
 	DoneSince time.Time
+	// NotLater leaves out those that the operator muted until a time.
+	NotLater bool
 	// ForMe: a post names Reader, or the thread waits for them to answer or to confirm.
 	// HasNew: somebody else wrote after NewAfter. With both, one is enough.
 	ForMe    bool
@@ -105,6 +107,9 @@ func FilterChatChannel(ctx context.Context, channelID string, f ChatFilter) (fit
 	}
 	if !f.DoneSince.IsZero() {
 		add(` AND (COALESCE(t.state, 'open') = 'open' OR t.updated_at >= ?)`, dbTime(f.DoneSince))
+	}
+	if f.NotLater {
+		add(` AND NOT EXISTS (SELECT 1 FROM chat_mutes q WHERE q.channel_id = p.channel_id AND q.root_id = p.id AND q.ends_at IS NOT NULL)`)
 	}
 	var either []string
 	var values []any

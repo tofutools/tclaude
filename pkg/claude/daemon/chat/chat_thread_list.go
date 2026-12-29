@@ -31,6 +31,8 @@ type chatListedThreadJSON struct {
 	Last    *chatLastAnswerJSON `json:"last,omitempty"`
 	// Proposal is the answer that proposes the thread as done.
 	Proposal *chatPostJSON `json:"proposal,omitempty"`
+	// Mute is the operator's of the thread itself, only for them.
+	Mute *chatMuteJSON `json:"mute,omitempty"`
 }
 
 type chatLastAnswerJSON struct {
@@ -52,7 +54,9 @@ type chatLastAnswerJSON struct {
 // newest first: those in ?channel=, or in all channels that the caller can read not only by a
 // link. For the
 // operator these are the ones they are in, and with ?along=1 the others too. ?before= is
-// next of the page before. Read-only channels are among them.
+// next of the page before. Read-only channels are among them. Open threads that the operator muted
+// until a time are left out for them, unless ?muted_until=1; those muted for good are there, unless
+// ?muted_for_good=0. muted has the numbers of both.
 func handleChatThreadList(w http.ResponseWriter, r *http.Request, by chatseam.Caller) {
 	out, err := chatThreadList(r, by)
 	if err != nil {
@@ -88,6 +92,10 @@ func chatThreadList(r *http.Request, by chatseam.Caller) (map[string]any, error)
 	if page.Channels, err = chatThreadListChannels(r, by, q.Get("channel"), q.Get("along") == "1"); err != nil {
 		return nil, err
 	}
+	mine := by.Operator() && !page.Done
+	if mine {
+		page.NotLater, page.NotMuted = q.Get("muted_until") != "1", q.Get("muted_for_good") == "0"
+	}
 	threads, more, err := db.ListChatThreads(page)
 	if err != nil {
 		return nil, err
@@ -97,6 +105,13 @@ func chatThreadList(r *http.Request, by chatseam.Caller) (map[string]any, error)
 		return nil, err
 	}
 	out := map[string]any{"threads": rows, "more": more}
+	if mine {
+		later, forGood, err := db.ChatMutedThreads(page)
+		if err != nil {
+			return nil, err
+		}
+		out["muted"] = map[string]int{"until": later, "for_good": forGood}
+	}
 	if more {
 		out["next"] = threads[len(threads)-1].Mark()
 	}
@@ -169,8 +184,12 @@ func chatListedThreads(by chatseam.Caller, threads []db.ListedThread) ([]chatLis
 		return nil, err
 	}
 	var in db.ChatPlaces
+	var mutes db.ChatLater
 	if by.Operator() {
-		if in, err = db.ChatPlacesOf(by.ID); err != nil {
+		if in, err = db.ChatPlacesOf(by.ID); err == nil {
+			mutes, err = db.ReadChatLater()
+		}
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -189,6 +208,9 @@ func chatListedThreads(by chatseam.Caller, threads []db.ListedThread) ([]chatLis
 		}
 		row := chatListedThreadJSON{chatThreadJSON: chatThreadView(t.ChatThread), At: core.Rfc3339(t.ListedAt), Channel: channel,
 			First: chatShort(by, views[i], chatThreadListFirst), Proposal: proposals[t.ProposedPost]}
+		if m := mutes.Thread(t.RootID); m != nil {
+			row.Mute = new(chatMuteView(*m))
+		}
 		if t.Done {
 			if _, ok := names[t.UpdatedBy]; !ok {
 				names[t.UpdatedBy] = core.ChatParticipantName(t.UpdatedBy)

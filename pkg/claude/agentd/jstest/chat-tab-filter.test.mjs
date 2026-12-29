@@ -9,7 +9,7 @@ const settle = async () => { for (let i = 0; i < 20; i += 1) await Promise.resol
 
 test('a filter goes into the address and comes back, and the daemon gets whole days', async (t) => {
   const { filterItem, filterParams, readFilter } = await load(t, 'chat-tab-filter');
-  const filter = { q: 'a & b', by: 'agt_1', from: '2026-12-21', to: '2026-12-24', open: true, mine: true, files: true, done: 0, last: 0 };
+  const filter = { q: 'a & b', by: 'agt_1', from: '2026-12-21', to: '2026-12-24', open: true, mine: true, files: true, later: true, done: 0, last: 0 };
   assert.deepEqual(readFilter(filterItem(filter)), filter);
   assert.equal(filterItem(readFilter('')), '');
   const params = filterParams(filterItem(filter), 7);

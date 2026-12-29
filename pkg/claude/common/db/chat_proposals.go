@@ -40,7 +40,7 @@ func CountChatProposals(participant string) (int, error) {
 		return 0, err
 	}
 	var n int
-	err = d.QueryRow(chatProposalCount, participant).Scan(&n)
+	err = d.QueryRow(`WITH RECURSIVE `+chatMutedGroups+` `+chatProposalCount, participant).Scan(&n)
 	return n, err
 }
 

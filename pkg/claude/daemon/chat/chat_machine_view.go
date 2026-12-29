@@ -75,6 +75,8 @@ type chatPostedFromThere struct {
 		chatParticipant
 		Why string `json:"why"`
 	} `json:"told"`
+	// MutedUntil is when the operator there, who is asked, hears of it again.
+	MutedUntil string `json:"muted_until"`
 }
 
 func (v *chatMachineView) invalid() error {
@@ -168,6 +170,9 @@ func (v *chatMachineView) posted(in chatPostedFromThere) (map[string]any, error)
 	out := map[string]any{"id": v.at(in.ID), "seq": in.Seq, "thread": v.at(in.Thread), "channel_id": v.at(in.ChannelID), "kind": in.Kind,
 		"address": v.address(in.ChannelID, in.Kind, v.group.name, in.Name), "channel_name": v.channelName(in.Name), "created": in.Created,
 		"mentioned": v.people(in.Mentioned), "told": told, "machine": v.ref}
+	if at, err := time.Parse(time.RFC3339, in.MutedUntil); err == nil {
+		out["muted_until"] = core.Rfc3339(at)
+	}
 	if len(in.Unresolved) > 0 {
 		words := []string{}
 		for _, word := range in.Unresolved {

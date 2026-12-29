@@ -24,8 +24,9 @@ type chatMuteParams struct {
 func chatMuteCmd() *cobra.Command {
 	return boa.CmdT[chatMuteParams]{
 		Use: "mute", Short: "For the operator: hear nothing of a channel, a thread or a group, for good or for a time",
-		Long: "For the operator, not for agents. In what is muted new posts give no number and no push. A post that names or asks the operator " +
-			"still gives the number, but no push. A group takes its subgroups along, and channels that are made later. Without " +
+		Long: "For the operator, not for agents. In what is muted new posts give no number and no push. For good, a post that names or asks the operator " +
+			"still gives the number, but no push. With --for or --until not even that: a thread is left out of 'chat threads' and 'chat waiting' " +
+			"until then, and at the end one message says what came meanwhile (in 'chat waiting', and as one push). A group takes its subgroups along, and channels that are made later. Without " +
 			"--for and --until it holds until 'chat unmute'. Muting again changes the time. Agents have 'chat unfollow'.\n\n" +
 			"What is on a linked machine is muted as it is written, ch:web/plans@laptop or po_…@laptop, and @laptop is all of it. " +
 			"There a post that names the operator gives no number either, only one that asks.",
@@ -182,4 +183,96 @@ func runChatMuted(p *chatMutedParams, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s  %s\n", what, chatMutedUntil(m.Until))
 	}
 	return rcOK
+}
+
+// chatLaterCount is what is left out of a list because it is muted until a time.
+type chatLaterCount struct {
+	n    int
+	next string
+}
+
+// chatWithoutLater takes out the rows that until gives a time for, and counts them.
+func chatWithoutLater[T any](c *chatLaterCount, rows []T, until func(i int) string) (out []T) {
+	for i, row := range rows {
+		at := until(i)
+		if at == "" {
+			out = append(out, row)
+			continue
+		}
+		c.n++
+		if c.next == "" || at < c.next { // both in UTC, to the second
+			c.next = at
+		}
+	}
+	return out
+}
+
+func (c *chatLaterCount) print(stdout io.Writer) {
+	if c.n > 0 {
+		fmt.Fprintf(stdout, "\n%d in threads muted until later, the next until %s: tclaude agent chat waiting --muted\n", c.n, agentwire.ChatTime(c.next))
+	}
+}
+
+func chatLaterText(until string) string {
+	if until == "" {
+		return ""
+	}
+	return ", muted " + chatMutedUntil(until)
+}
+
+// chatBack is something whose mute is over.
+type chatBack struct {
+	ID        int64     `json:"id"`
+	Thread    string    `json:"thread,omitempty"`
+	ChannelID string    `json:"channel_id,omitempty"`
+	Group     string    `json:"group,omitempty"`
+	Machine   string    `json:"machine,omitempty"`
+	Channel   string    `json:"channel,omitempty"`
+	Name      string    `json:"name,omitempty"`
+	First     *chatPost `json:"first,omitempty"`
+	New       *int      `json:"new,omitempty"`
+	Questions int       `json:"questions,omitempty"`
+	Ended     string    `json:"ended"`
+}
+
+func (b chatBack) String() string {
+	what := chatArg(b.Channel)
+	switch {
+	case b.Thread != "":
+		what = b.Thread + "  " + what
+		if b.Name != "" {
+			what += "  " + agentwire.ChatLine(b.Name)
+		} else if b.First != nil {
+			what += "  " + chatOnePost(chatAuthorMarked(b.First.AuthorName, b.First.Author, b.First.Outside), b.First.Body, b.First.DeletedAt != "", len(b.First.Files))
+		}
+	case b.Group != "":
+		what = "group " + agentwire.ChatLine(b.Group)
+	case b.Machine != "":
+		what = "machine " + agentwire.ChatLine(b.Machine)
+	}
+	came := ""
+	if b.New != nil && *b.New > 0 {
+		came = fmt.Sprintf(": %d new", *b.New)
+	} else if b.New != nil && b.Questions == 0 {
+		came = ": nothing new"
+	}
+	if b.Questions > 0 {
+		came += map[bool]string{true: ": ", false: ", "}[came == ""] + fmt.Sprintf("%d to answer", b.Questions)
+	}
+	return what + came
+}
+
+// printChatBack lists what is back. It stays until the operator took note of it in the dashboard.
+func printChatBack(stdout io.Writer, back []chatBack, more int) {
+	if len(back) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "Back, as the time for which you muted it is over:")
+	for _, b := range back {
+		fmt.Fprintln(stdout, "  "+b.String())
+	}
+	if more > 0 {
+		fmt.Fprintf(stdout, "  … and %d more\n", more)
+	}
+	fmt.Fprintln(stdout)
 }

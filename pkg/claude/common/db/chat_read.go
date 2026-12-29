@@ -85,14 +85,14 @@ var chatBase = chatSeqBefore(`c.id`, `(CASE WHEN c.kind <> 'direct' THEN COALESC
 // be gone through too.
 // Of a thread that they stopped following (chat_follow.go) only the operator's answers are
 // fresh. Of what the operator muted (chat_mutes.go) nothing is, and only what names or asks
-// the operator themselves is named. m.muted stands alone, so that SQLite does not go through
+// the operator themselves is named, and in what is muted until a time not even that. m.muted stands alone, so that SQLite does not go through
 // the posts of a muted channel, which pile up.
 // Nothing is in a direct message that they closed (chat_direct_list.go).
 // Nothing in a thread that is done is fresh or named for the operator: quiet has what they
 // have not seen there, in a thread that they opened before or that is for them.
 var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS MATERIALIZED (
-		SELECT id, kind, muted, opened, base, MAX(opened, base) AS seq FROM (
-		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
+		SELECT id, kind, muted, later, opened, base, MAX(opened, base) AS seq FROM (
+		SELECT c.id, c.kind, ` + chatIsMuted + ` AS muted, ` + chatIsLater + ` AS later, COALESCE(r.seq, 0) AS opened, ` + chatBase + ` AS base FROM chat_channels c
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = c.id AND r.root_id = ''
 		LEFT JOIN agent_groups g ON g.id = c.group_id
 		WHERE (?2 = '' OR c.id IN (SELECT value FROM json_each(NULLIF(?2, '')))) AND (?3 = 0 OR c.group_id = ?3) AND c.archived_at IS NULL AND g.archived_at IS NULL
@@ -128,6 +128,7 @@ var chatUnreadRows = `WITH RECURSIVE ` + chatMutedGroups + `, marks AS MATERIALI
 		LEFT JOIN chat_read r ON r.participant = ?1 AND r.channel_id = m.id AND r.root_id = ` + chatThreadMarked + ` AND (p.root_id IS NOT NULL OR r.read_at > 0)
 		WHERE p.author <> ?1 AND p.deleted_at IS NULL
 		AND p.seq > MAX(COALESCE(r.seq, 0), CASE WHEN p.root_id IS NULL THEN m.opened ELSE 0 END)
+		AND NOT ` + chatThreadIsLater(`p.channel_id`, `COALESCE(p.root_id, p.id)`, `m.later`) + `
 		AND (NOT (m.muted OR ` + chatThreadIsMuted + `) OR EXISTS (SELECT 1 FROM chat_mentions x WHERE x.participant = ?1 AND x.channel_id = p.channel_id AND x.seq = p.seq))
 		AND ` + chatNotReadAsMail + `
 	), named AS (

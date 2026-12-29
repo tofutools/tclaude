@@ -53,6 +53,8 @@ type chatWaitingThereJSON struct {
 	CreatedAt string `json:"created_at"`
 	// Muted: the operator muted the thread, the channel or the machine.
 	Muted bool `json:"muted"`
+	// MutedUntil is when that is over, when it ends by itself.
+	MutedUntil string `json:"muted_until,omitempty"`
 	// AuthorName and Body are there when the post was read within the last minute.
 	AuthorName string `json:"author_name,omitempty"`
 	Body       string `json:"body,omitempty"`
@@ -249,7 +251,7 @@ func addChatWaitingThere(r *http.Request, answer map[string]any, read bool) erro
 	}
 	for _, n := range notices {
 		one := chatOperatorNotice(n).waiting()
-		one.Muted = mutes.covers(n)
+		one.Muted, one.MutedUntil = mutes.covers(n), core.Rfc3339(mutes.until(n))
 		out = append(out, one)
 	}
 	answer["there"], answer["there_more"] = out, more
@@ -260,8 +262,8 @@ func addChatWaitingThere(r *http.Request, answer map[string]any, read bool) erro
 	return nil
 }
 
-// addThere counts them in what is new for the operator, of what is muted the questions alone. No
-// machine is asked.
+// addThere counts them in what is new for the operator, of what is muted the questions alone, and
+// of what is muted until a time nothing. No machine is asked.
 func (c *chatNewsJSON) addThere() {
 	notices, err := chatNoticesForOperator()
 	if err != nil {
@@ -277,7 +279,7 @@ func (c *chatNewsJSON) addThere() {
 	}
 	refs := map[string]string{}
 	for _, n := range notices {
-		if n.Why != db.ChatWakeAsked && mutes.covers(n) {
+		if n.Why != db.ChatWakeAsked && mutes.covers(n) || !mutes.until(n).IsZero() {
 			continue
 		}
 		if refs[n.Peer] == "" {

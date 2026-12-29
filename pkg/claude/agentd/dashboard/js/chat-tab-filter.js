@@ -13,7 +13,8 @@ import { Button, Input, Select } from './ui-components.js';
 const html = htm.bind(h);
 
 const WORDS = ['q', 'by', 'from', 'to'];
-const SWITCHES = ['open', 'mine', 'files'];
+// later hides the threads that are muted until a time (chat-tab-mute.js).
+const SWITCHES = ['open', 'mine', 'files', 'later'];
 // done hides the threads that are done for more than so many days, and last shows today and the
 // days before it, so many together. They stand as numbers in the address, so they move along.
 const DAYS = ['done', 'last'];
@@ -34,7 +35,7 @@ export function filterItem(filter) {
 }
 
 // rememberedOf is the part of a filter that is remembered for the channel.
-export const rememberedOf = (item) => { const { open, done } = readFilter(item); return filterItem({ open, done }); };
+export const rememberedOf = (item) => { const { open, done, later } = readFilter(item); return filterItem({ open, done, later }); };
 
 const startOf = (day, plus = 0) => {
   const [year, month, date] = day.split('-').map(Number);
@@ -54,7 +55,7 @@ export function filterParams(item, newAfter = null, now = Date.now()) {
     ...(filter.last ? { from_time: firstDay.toISOString() } : {}), ...(filter.done ? { done_since: before(filter.done).toISOString() } : {}),
     ...(filter.q ? { q: filter.q } : {}), ...(filter.by ? { by: filter.by } : {}),
     ...(filter.from ? { from_time: startOf(filter.from) } : {}), ...(filter.to ? { to_time: startOf(filter.to, 1) } : {}),
-    ...(filter.open ? { open: 1 } : {}), ...(filter.files ? { files: 1 } : {}),
+    ...(filter.open ? { open: 1 } : {}), ...(filter.files ? { files: 1 } : {}), ...(filter.later ? { not_muted_until: 1 } : {}),
     ...(filter.mine ? { for_me: 1, ...(newAfter === null ? {} : { new_after: newAfter }) } : {}),
   };
 }
@@ -71,7 +72,7 @@ export function filterParts(item, nameOf = (id) => id, there = false) {
   const filter = readFilter(item);
   return [
     filter.q && `“${filter.q}”`, (filter.open || filter.done) && small(doneText(filter)), filter.by && `by ${filter.by === OPERATOR ? 'you' : nameOf(filter.by)}`,
-    filter.last && small(lastText(filter.last)), filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && (there ? 'for you' : 'for you or new'), filter.files && 'with files',
+    filter.last && small(lastText(filter.last)), filter.from && `from ${shortDay(filter.from)}`, filter.to && `to ${shortDay(filter.to)}`, filter.mine && (there ? 'for you' : 'for you or new'), filter.files && 'with files', filter.later && 'muted until later hidden',
   ].filter(Boolean);
 }
 
@@ -82,19 +83,22 @@ export const withoutWords = (item) => filterItem({ ...readFilter(item), q: '' })
 export const newText = (count) => `${count} new ${count === 1 ? 'is' : 'are'} hidden`;
 
 // createClosed remembers for each channel which done threads are hidden, on every device: 1 for
-// all, and "7d" for those that are done for more than 7 days.
+// all, and "7d" for those that are done for more than 7 days. An "m" behind it, or alone, hides
+// those that are muted until later too.
 const CLOSED = 'tclaude.dash.chat.noclosed';
 export function createClosed(prefs) {
   const all = () => { try { return JSON.parse(prefs.getItem(CLOSED) || '{}') || {}; } catch { return {}; } };
   return {
     get(channel) {
-      const kept = all()[channel];
-      const done = daysOf(/^(\d+)d$/.exec(kept)?.[1]);
-      return filterItem({ open: !!kept && !done, done });
+      const kept = String(all()[channel] || '');
+      const closed = kept.replace(/m$/, '');
+      const done = daysOf(/^(\d+)d$/.exec(closed)?.[1]);
+      return filterItem({ open: !!closed && !done, done, later: closed !== kept });
     },
     set(channel, item) {
-      const { open, done } = readFilter(item);
-      if (channel && rememberedOf(item) !== this.get(channel)) prefs.mergeItem(CLOSED, { [channel]: done ? `${done}d` : open ? 1 : null });
+      const { open, done, later } = readFilter(item);
+      const closed = done ? `${done}d` : open ? 1 : null;
+      if (channel && rememberedOf(item) !== this.get(channel)) prefs.mergeItem(CLOSED, { [channel]: later ? `${closed || ''}m` : closed });
     },
   };
 }
@@ -172,6 +176,7 @@ export function FilterRow({ filter, channel, people = [], counts = null, change,
         <label>To <${Input} size="sm" type="date" name="chat-filter-to" value=${filter.to} min=${filter.from || FIRST_DAY} onChange=${onDay('to')} /></label>`}
       ${toggle('mine', there ? 'For you' : 'For you or new')}
       ${toggle('files', 'With files')}
+      ${!there && toggle('later', 'Hide muted until later')}
     </div>
     ${(on || counts?.hidden_new > 0) && html`<div class="chat-filter-says" data-short=${filter.q && !(counts?.hidden_new > 0) ? '' : null}><span role="status">${filter.q ? '' : counts ? html`<strong>${counts.matched} of ${counts.total} posts</strong>` : 'Looking…'}</span>
       ${counts?.hidden_new > 0 && html`<button data-ui-exempt type="button" class="chat-filter-hidden" title="Show them: clears the search and the filter" onClick=${() => clear({ q })}>${newText(counts.hidden_new)}</button>`}

@@ -46,6 +46,9 @@ func ListChatMutesThere() ([]ChatMuteThere, error) {
 // SetChatMuteThere mutes it, or changes until when.
 func SetChatMuteThere(m ChatMuteThere) error {
 	_, err := changeChatMutes(func(tx *sql.Tx) (sql.Result, error) {
+		if _, err := tx.Exec(`DELETE FROM chat_mutes_over WHERE peer = ? AND channel = ? AND thread = ?`, m.Peer, m.Channel, m.Thread); err != nil {
+			return nil, err
+		}
 		return tx.Exec(`INSERT INTO chat_mutes_there (peer, channel, thread, address, ends_at, created_at) VALUES (?, ?, ?, ?, ?, ?)
 			ON CONFLICT (peer, channel, thread) DO UPDATE SET ends_at = excluded.ends_at, address = excluded.address`,
 			m.Peer, m.Channel, m.Thread, m.Address, nullableDBTime(m.Until), dbTime(time.Now()))
