@@ -136,7 +136,8 @@ export function postMenu({ row, state, opened, threadView, channelPosts, writing
     const may = canWrite(channel && { ...channel, along: needsYou(first?.state) && along !== 'direct' ? '' : along });
     return entries(first?.id === id ? first : posts?.find((one) => one.id === id), channel, may, { onThread: null, edit: (post) => edit(post, 'thread') });
   }
-  return entries(channelPosts?.find((one) => one.id === id), opened, canWrite(opened), { line: short && lineOf(short, id), edit: (post) => edit(post, 'channel'), onThread: (thread) => open({ channel: opened.id, thread }) });
+  const post = channelPosts?.find((one) => one.id === id);
+  return entries(post, opened, canWrite(opened), { line: lineOf(short, row, post), edit: (post) => edit(post, 'channel'), onThread: (thread) => open({ channel: opened.id, thread }) });
 }
 
 // PostMenu is the menu, at a place in the window. from is the row it was opened on.

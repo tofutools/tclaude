@@ -79,6 +79,11 @@ test('a written time is read as the command reads it', async (t) => {
   for (const words of cases.not) assert.equal(readTime(words, now), null, words);
   assert.deepEqual(readTime(' 3H 45m', now).when, { for: '3h45m' });
   assert.deepEqual(readTime('16:30', now).when, { until: new Date('2026-12-31T16:30').toISOString() });
+  assert.equal(readTime('9999w', now), null, 'the daemon refuses it');
+  const { TZ } = process.env;
+  t.after(() => { if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; });
+  process.env.TZ = 'Europe/Stockholm';
+  assert.equal(readTime('2:30', Date.parse('2027-03-28T12:00:00Z')).at.toISOString(), '2027-03-29T00:30:00.000Z', 'today has no 2:30');
 });
 
 test('the field has the cursor, says what is written means, and Enter mutes', async (t) => {
@@ -90,6 +95,7 @@ test('the field has the cursor, says what is written means, and Enter mutes', as
   const means = () => harness.document.querySelector('#chat-mute-means').textContent;
   const write = (words) => harness.act(() => { field.value = words; field.dispatchEvent(new harness.window.Event('input', { bubbles: true })); });
   const enter = () => harness.act(async () => { field.dispatchEvent(Object.assign(new harness.window.Event('keydown', { bubbles: true, cancelable: true }), { key: 'Enter' })); });
+  await harness.act(async () => { await Promise.resolve(); });
   assert.equal(harness.document.activeElement, field);
   await write('3h45');
   assert.match(means(), /^Not understood/);
@@ -101,4 +107,23 @@ test('the field has the cursor, says what is written means, and Enter mutes', as
   assert.match(means(), /^Muted until /);
   await enter();
   assert.deepEqual(muted, [{ for: '3h45m' }, 'closed']);
+});
+
+test('the cursor is in the field whatever stands above it, and goes back to where it was', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { MuteDialog } = await harness.importDashboardModule('js/chat-tab-mute.js');
+  const shown = harness.signals.signal(null);
+  const Page = () => harness.html`<button id="from">x</button>${shown.value && harness.html`<${MuteDialog} ...${shown.value} actions=${{}} onClose=${() => { shown.value = null; }} />`}`;
+  await harness.mount(harness.html`<${Page} />`);
+  const settle = () => harness.act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
+  const from = harness.document.querySelector('#from');
+  for (const of of [{ of: { thread: 'po_1' }, mutes: { groups: [], threads: [{ thread: 'po_1' }] } }, { of: { channel: channel() }, mutes: { groups: [], threads: [] } }]) {
+    from.focus();
+    await harness.act(() => { shown.value = of; });
+    await settle();
+    assert.equal(harness.document.activeElement.name, 'chat-mute-time');
+    await harness.act(() => { shown.value = null; });
+    await settle();
+    assert.equal(harness.document.activeElement, from);
+  }
 });

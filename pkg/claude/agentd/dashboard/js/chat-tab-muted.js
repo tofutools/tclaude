@@ -28,25 +28,29 @@ export function withMutes(items, mutes, now) {
 }
 
 const keyOf = (id) => `muted:${id}`;
-let turned = ''; // the post that was made a line or not just now
+let turned = { id: '', at: 0 }; // what was made a line, or not, by hand just now
+const turn = (short, id, to) => { turned = { id, at: Date.now() }; short.set(keyOf(id), to); };
 
-// lineOf is for the menu of such a post in its channel: whether it is one line, and turn().
-export const lineOf = (short, id) => ({ on: short.stateOf(keyOf(id)) === true, turn: (to) => { turned = id; short.set(keyOf(id), to); } });
+// lineOf is for the menu of a post's row in its channel, null where it is not one to fold: { on, turn }.
+export function lineOf(short, row, post) {
+  const on = row.classList.contains('chat-post-mutedline');
+  return short && !post?.found && (on || row.querySelector('button.chat-post-mute')) ? { on, turn: (to) => turn(short, post.id, to) } : null;
+}
 
 // useMutedLine says whether such a post is one line, and turn(on) makes it one or not. shown:
 // something led to it.
 export function useMutedLine({ post, muted, shown }) {
   const short = useContext(ShortContext);
-  const line = short && lineOf(short, post.id);
-  const on = !!muted && !shown && !!line?.on;
+  // Only a muted one reads what is folded: each fold would draw all posts anew.
+  const on = !!muted && !shown && short?.stateOf(keyOf(post.id)) === true;
   // What was pressed is gone then: the focus goes to what takes it back.
   useLayoutEffect(() => { if (shown && muted) short?.show(keyOf(post.id)); }, [shown, !!muted]);
   useLayoutEffect(() => {
-    if (turned !== post.id) return;
-    turned = '';
+    if (turned.id !== post.id || Date.now() - turned.at > 1000) return;
+    turned = { id: '', at: 0 };
     rowOf(post.id)?.querySelector(on ? '.chat-folded-line' : '.chat-post-mute')?.focus({ preventScroll: true });
   }, [on]);
-  return { on, turn: line?.turn };
+  return { on, turn: short && ((to) => turn(short, post.id, to)) };
 }
 
 // MutedState stands after the replies. A click makes the post one line.

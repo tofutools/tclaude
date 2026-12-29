@@ -986,7 +986,7 @@ button.chat-post-mute:focus-visible { outline: 2px solid var(--ui-focus); outlin
 .chat-waiting-muted > .chat-waiting-list { margin-top: 8px; }
 .chat-mute-own { display: flex; align-items: center; gap: 8px; }
 .chat-mute-own input { flex: 1; min-width: 0; }
-.chat-mute > .chat-mute-own:first-of-type { margin-top: 12px; }
+.chat-mute-written { margin-top: 12px; }
 .chat-mute-means { margin: 4px 0 0; }
 .chat-mute-arrow { flex: none; font-size: 10px; line-height: 1; }
 

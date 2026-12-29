@@ -3,7 +3,7 @@
 // both to it.
 
 import { h } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button, Input } from './ui-components.js';
 
@@ -21,25 +21,28 @@ export function readTime(words, now = Date.now()) {
   const length = text.replaceAll(' ', '');
   const parts = LENGTH.exec(length);
   const lasts = parts ? UNITS.reduce((all, unit, i) => all + (Number(parts[i + 1]) || 0) * unit, 0) : 0;
-  if (lasts > 0) return { at: new Date(now + lasts), when: { for: length } };
+  if (lasts > 0) {
+    const at = new Date(now + lasts);
+    return at.getFullYear() > 2200 ? null : { at, when: { for: length } }; // as the daemon has it
+  }
   const clock = CLOCK.exec(text);
   if (!clock) return null;
-  const at = new Date(now);
-  at.setHours(Number(clock[2] ?? 8), Number(clock[3] ?? 0), 0, 0);
-  if (clock[1] || at <= now) at.setDate(at.getDate() + 1);
+  // The day first: on one that is a daylight-saving change the hour may not be there.
+  const today = new Date(now);
+  const on = (day) => new Date(today.getFullYear(), today.getMonth(), day, Number(clock[2] ?? 8), Number(clock[3] ?? 0));
+  const at = clock[1] || on(today.getDate()) <= now ? on(today.getDate() + 1) : on(today.getDate());
   return { at, when: { until: at.toISOString() } };
 }
 
-// WrittenTime is the field. says(at) is how an end is told, and focus puts the cursor there.
-export function WrittenTime({ busy, focus = false, says, onMute }) {
+// WrittenTime is the field. says(at) is how an end is told, and domRef is for the cursor.
+export function WrittenTime({ busy, domRef = null, says, onMute }) {
   const [words, setWords] = useState('');
-  const field = useRef(null);
-  useLayoutEffect(() => { if (focus) field.current?.focus(); }, []);
   const time = readTime(words);
-  const mute = () => { if (time && !busy) onMute(time.when); };
-  return html`<div class="chat-mute-own"><${Input} domRef=${field} name="chat-mute-time" value=${words} disabled=${busy} placeholder="20m, 3h45m, 16:30, tomorrow 9:00" autocomplete="off" autocapitalize="off" spellcheck=${false}
+  // Read again: 16:30 may be over by now.
+  const mute = () => { const now = readTime(words); if (now && !busy) onMute(now.when); };
+  return html`<div class="chat-mute-own chat-mute-written"><${Input} domRef=${domRef} name="chat-mute-time" value=${words} readonly=${busy} placeholder="20m, 3h45m, 16:30, tomorrow 9:00" autocomplete="off" autocapitalize="off" spellcheck=${false}
       aria-label="How long, or until when" aria-describedby="chat-mute-means" onInput=${(event) => setWords(event.currentTarget.value)}
-      onKeyDown=${(event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); mute(); } }} />
+      onKeyDown=${(event) => { if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); mute(); } }} />
     <${Button} variant="primary" disabled=${busy || !time} onClick=${mute}>Mute<//></div>
     <p id="chat-mute-means" class="chat-manage-note chat-mute-means" role="status">${time ? says(time.at) : words.trim() ? 'Not understood. Write 20m, 3h45m, 2d, 16:30 or tomorrow 9:00.' : 'How long, or until when'}</p>`;
 }
