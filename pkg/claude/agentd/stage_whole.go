@@ -235,8 +235,13 @@ func (b *wholeBuilder) read(ctx context.Context, p string, limit int64) (body []
 		}
 		switch res.StatusCode {
 		case http.StatusOK:
+			if res.ContentLength > limit { // known without reading it, so it costs nothing
+				_ = res.Body.Close()
+				return nil, "", "", errWholeTooBig
+			}
 			body, err = io.ReadAll(io.LimitReader(res.Body, limit+1))
 			_ = res.Body.Close()
+			b.got += len(body)
 			if err != nil {
 				return nil, "", "", err
 			}
@@ -325,13 +330,11 @@ func (b *wholeBuilder) inline(ref, base string, stack []string) string {
 		return d + fragment
 	}
 	body, ctype, _, err := b.read(b.ctx, p, int64(min(room, wholeMaxFile)))
-	b.got += len(body)
 	if errors.Is(err, errWholeTooBig) {
 		why := "too_big"
 		if room < wholeMaxFile {
 			why = "limit"
 		}
-		b.got += min(room, wholeMaxFile)
 		b.refuse(p, why)
 		return ""
 	}

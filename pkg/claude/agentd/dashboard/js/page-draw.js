@@ -161,7 +161,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
             break;
           }
           case 'go': if (contentRef?.current?.mode === 'whole') contentRef.current.go(message.href); break;
-          case 'blocked': if (contentRef?.current?.mode === 'whole') contentRef.current.blocked(message.url); break;
+          case 'blocked': if (contentRef?.current?.mode === 'whole') contentRef.current.blocked(message.url, message.fetched); break;
           case 'result': {
             const p = s.pending.get(message.id);
             if (!p) break;

@@ -36,7 +36,8 @@
 // A page sent in one piece (stage_whole.go) also says:
 //
 //   probe → parent  {..., nonce, kind:'go', href}        a link to another file of the page
-//   probe → parent  {..., nonce, kind:'blocked', url}    an address it could not load
+//   probe → parent  {..., nonce, kind:'blocked', url, fetched}
+//                    an address it could not load; fetched: a script asked for it
 //
 // Only messages from window.parent are read. The parent's target origin is '*'
 // (the frame's origin is opaque), so nothing it sends is a secret.
@@ -326,7 +327,7 @@
         whenParsed(function () { toHash(hash); });
       }
       reportScroll();
-      for (var b = 0; b < blocked.length; b++) send({ kind: 'blocked', url: blocked[b] });
+      for (var b = 0; b < blocked.length; b++) send(blocked[b]);
       return;
     }
     if (d.nonce !== nonce) return;
@@ -354,7 +355,9 @@
   // as is naming what the page's policy kept from loading.
   if (String(location.href).split('#')[0] === 'about:srcdoc') {
     toHash = function (hash) {
-      if (location.hash !== hash) { location.hash = hash; return; }
+      var before = location.href;
+      location.hash = hash;
+      if (location.href !== before) return;
       // The same one again: the browser does nothing, so scroll there.
       var id = hash.slice(1);
       try { id = decodeURIComponent(id); } catch (e) { /* as written */ }
@@ -372,9 +375,13 @@
     });
     document.addEventListener('securitypolicyviolation', function (event) {
       var url = String(event.blockedURI || '').slice(0, 300);
-      if (!/^https?:/.test(url) || blocked.length >= 10 || blocked.indexOf(url) >= 0) return;
-      blocked.push(url);
-      if (nonce) send({ kind: 'blocked', url: url });
+      // connect-src is a script's own request: fetch, XMLHttpRequest, a socket.
+      var fetched = String(event.effectiveDirective || event.violatedDirective || '').indexOf('connect-src') === 0;
+      if (!/^(https?|wss?):/.test(url) || blocked.length >= 10) return;
+      for (var i = 0; i < blocked.length; i++) if (blocked[i].url === url) return;
+      var said = { kind: 'blocked', url: url, fetched: fetched };
+      blocked.push(said);
+      if (nonce) send(said);
     });
   }
   window.addEventListener('scroll', scheduleScroll, { passive: true });

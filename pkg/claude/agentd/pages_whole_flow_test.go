@@ -321,6 +321,24 @@ func TestPageInOnePieceCostsLittle(t *testing.T) {
 	}
 }
 
+// A file that is too big is left out unread: small files after it still come.
+func TestPageInOnePieceKeepsSmallFilesAfterLargeOnes(t *testing.T) {
+	e := newPageEnv(t)
+	a := e.agent(t, "wholelarge", true)
+	files := map[string]string{"app.js": "SMALL"}
+	for i := range 7 {
+		files["v"+strconv.Itoa(i)+".mp4"] = strings.Repeat("x", 9<<20)
+		files["index.html"] += `<video src="v` + strconv.Itoa(i) + `.mp4"></video>`
+	}
+	files["index.html"] += `<script src="app.js"></script>`
+	p, rec := e.show(t, a, writeSite(t, a.cwd, "site", files), "site", "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+	out := e.wholeOK(t, p.ID, "")
+	assert.Equal(t, []string{"SMALL"}, dataFiles(t, out.HTML)["text/javascript"])
+	assert.Equal(t, "too_big", out.left()["/v6.mp4"])
+	assert.NotContains(t, out.left(), "/app.js")
+}
+
 // The question whether the page's address reaches the daemon is the daemon's
 // to answer: a dev server that redirects its start is not taken for a login.
 func TestPageAddressQuestionIsAnsweredByTheDaemon(t *testing.T) {

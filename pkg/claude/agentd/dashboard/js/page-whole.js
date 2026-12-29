@@ -57,12 +57,12 @@ export function pageLinkPath(href, at) {
   }
 }
 
-// blockedName names an address the page's policy refused: a path of the page,
-// or another host with its path.
+// blockedName names an address the page's policy refused: a path of the page
+// (it begins with a slash), or another host with its path.
 export function blockedName(url) {
   try {
     const u = new URL(url);
-    return u.origin === PAGE_HOST ? u.pathname : u.host + u.pathname;
+    return u.host === new URL(PAGE_HOST).host ? u.pathname : u.host + u.pathname;
   } catch {
     return String(url);
   }
@@ -73,12 +73,25 @@ const WHY = {
   module: 'a script imports it', frame: 'a frame in the page', asked: 'asked for by its address',
 };
 
-// wholePageNote is the sentence on what a page in one piece lacks, or ''.
+// wholePageNote says what a page in one piece lacks and why, or ''. What a
+// script of its own tried to fetch gets a sentence with what helps.
 export function wholePageNote(left, max = 4) {
-  if (!left?.length) return '';
-  const said = left.slice(0, max).map((f) => `${f.path} (${WHY[f.why] || 'left out'})`).join(', ');
-  const more = left.length > max ? `, and ${left.length - max} more` : '';
-  return `This page came in one piece. Not in it: ${said}${more}.`;
+  const some = (list, name) => list.slice(0, max).map(name).join(', ') + (list.length > max ? `, and ${list.length - max} more` : '');
+  const fetched = (left || []).filter((f) => f.why === 'fetched');
+  const files = (left || []).filter((f) => f.why !== 'fetched');
+  const said = [];
+  if (fetched.length) {
+    const own = fetched.filter((f) => f.path.startsWith('/'));
+    const others = fetched.filter((f) => !f.path.startsWith('/'));
+    // Another website is out of reach over a VPN too.
+    const tried = [
+      own.length ? `load ${some(own, (f) => f.path)}` : '',
+      others.length ? `reach ${some(others, (f) => f.path)}` : '',
+    ].filter(Boolean).join(' and to ');
+    said.push(`The page tried to ${tried}, and that was blocked. Behind a login, a page can’t fetch anything itself, so that it can’t act as you. Ask the agent to put the data into the page${others.length ? '' : ', or open the dashboard over a VPN or on the machine itself'}.`);
+  }
+  if (files.length) said.push(`This page came in one piece. Not in it: ${some(files, (f) => `${f.path} (${WHY[f.why] || 'left out'})`)}.`);
+  return said.join(' ');
 }
 
 export const WHOLE_RULE = 'Sent in one piece, because something in front of the dashboard asks for a login: what its scripts ask for later does not load.';
@@ -101,6 +114,7 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
   const known = useRef({ src: '', direct: false });
   const loads = useRef(0);
   const running = useRef(null); // the load under way: a later one ends it
+  const reloading = useRef(false); // that load is a fresh one of the page, which no link may end
   const fetchRef = useRef(fetchImpl);
   fetchRef.current = fetchImpl;
   const begin = () => {
@@ -112,7 +126,12 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
   useEffect(() => {
     if (!remote || (known.current.src === src && known.current.direct)) return undefined;
     const signal = begin();
-    const set = (next) => { if (!signal.aborted) setState({ src, ...next }); };
+    reloading.current = true;
+    const set = (next) => {
+      if (signal.aborted) return;
+      reloading.current = false;
+      setState({ src, ...next });
+    };
     (async () => {
       const direct = await pageAddressAnswers(src, call, signal);
       if (signal.aborted) return;
@@ -131,7 +150,7 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
   const at = state.path;
   const go = useCallback(async (href) => {
     const to = pageLinkPath(href, at);
-    if (!to) return;
+    if (!to || reloading.current) return;
     const signal = begin();
     try {
       const whole = await fetchWholePage(id, to.path, call, signal);
@@ -141,10 +160,10 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
       if (!signal.aborted) setState((s) => (s.mode === 'whole' ? { ...s, said: `${to.path}: ${String(cause?.message || cause).replace(/\.$/, '')}.` } : s));
     }
   }, [src, id, at]);
-  const blocked = useCallback((url) => setState((s) => {
+  const blocked = useCallback((url, fetched) => setState((s) => {
     const name = blockedName(url);
     if (s.mode !== 'whole' || s.left.length >= 60 || s.left.some((f) => f.path === name)) return s;
-    return { ...s, left: [...s.left, { path: name, why: 'asked' }] };
+    return { ...s, left: [...s.left, { path: name, why: fetched ? 'fetched' : 'asked' }] };
   }), []);
   if (!remote) return { mode: 'src', src, go, blocked };
   return state.src === src ? { ...state, src, go, blocked } : { mode: 'wait', src, go, blocked };

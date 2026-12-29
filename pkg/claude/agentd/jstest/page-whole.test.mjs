@@ -91,9 +91,11 @@ test('its links go to another file of the page only, told by the window they com
   await say(own, { kind: 'go', nonce, href: '//evil.example/x' });
   await harness.act(() => new Promise((r) => { setTimeout(r, 20); }));
   assert.equal(whole().length, 1);
-  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/guide/data.json' });
+  await say(own, { kind: 'blocked', nonce, url: 'https://page.invalid/guide/data.json', fetched: true });
   await say(own, { kind: 'blocked', nonce, url: 'https://cdn.example/x.js' });
-  assert.match(root.querySelector('.page-left-note').textContent, /\/guide\/data\.json \(asked for by its address\), cdn\.example\/x\.js/);
+  await say(own, { kind: 'blocked', nonce, url: 'wss://page.invalid/live', fetched: true });
+  await say(own, { kind: 'blocked', nonce, url: 'https://api.example.com/v1', fetched: true });
+  assert.match(root.querySelector('.page-left-note').textContent, /tried to load \/guide\/data\.json, \/live and to reach api\.example\.com\/v1, and that was blocked\. Behind a login.*Ask the agent.*Not in it: cdn\.example\/x\.js \(asked for by its address\)/);
   await say(own, { kind: 'go', nonce, href: '../guide/two.html?x=1#y' });
   await until('the other file', () => /two/.test(root.querySelector('iframe').srcdoc ?? root.querySelector('iframe').getAttribute('srcdoc')));
   assert.equal(whole()[1], `/api/pages/${ID}/whole?path=${encodeURIComponent('/guide/two.html')}`);
@@ -124,6 +126,31 @@ test('a link that fails leaves the page as it is and says why, and Reload starts
   assert.equal(calls.at(-1).url, `/api/pages/${ID}/whole`);
 });
 
+test('a link does not end a reload that is under way', async (t) => {
+  let version = 1;
+  let release = () => {};
+  const { harness, root, calls, sockets, until, say } = await setup(t, async (url) => {
+    if (url.startsWith('/p/')) return login;
+    if (url.includes('gone')) return json(404, { error: 'this page has no such file' });
+    if (version === 2) await new Promise((r) => { release = r; });
+    return json(200, { html: `<p>v${version}`, path: '/', left: [] });
+  });
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  version = 2;
+  const before = calls.length;
+  await harness.act(() => sockets[0].onmessage({ data: JSON.stringify({ type: 'reload' }) }));
+  await until('the reload to be under way', () => calls.length > before + 1);
+  await say(own, { kind: 'go', nonce, href: 'gone.html' });
+  await harness.act(() => release());
+  await until('the new version', () => /v2/.test(root.querySelector('iframe').srcdoc ?? root.querySelector('iframe').getAttribute('srcdoc')));
+});
+
 test('a dev server page behind a login says why it cannot show and what helps', async (t) => {
   const { root, calls, until } = await setup(t, () => login, { kind: 'dev', target: ':5173' });
   await until('the sentence', () => /asks for a login/.test(root.textContent));
@@ -141,4 +168,14 @@ test('a login that has ended says so in the frame\'s place', async (t) => {
 test('the daemon\'s own refusal is shown in its words', async (t) => {
   const { root, until } = await setup(t, (url) => (url.startsWith('/p/') ? login : json(413, { error: 'this page is larger than the 4 MB that can be sent in one piece', code: 'too_big' })));
   await until('the sentence', () => /larger than the 4 MB/.test(root.textContent));
+});
+
+test('the advice to use a VPN is given only where it helps', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { wholePageNote } = await harness.importDashboardModule('js/page-whole.js');
+  const own = { path: '/sales.json', why: 'fetched' };
+  const other = { path: 'api.example.com/v1', why: 'fetched' };
+  assert.match(wholePageNote([own]), /tried to load \/sales\.json, and that was blocked.*into the page, or open the dashboard over a VPN/);
+  assert.match(wholePageNote([other]), /tried to reach api\.example\.com\/v1, and that was blocked.*into the page\.$/);
+  assert.equal(wholePageNote([]), '');
 });

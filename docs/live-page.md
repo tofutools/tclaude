@@ -372,7 +372,9 @@ A page in one piece has these limits:
   page. A bundled script works.
 - The document can be 4 MB, each file 8 MB, and everything together 24 MB or
   400 files. A picture that is used twice counts twice.
-- A line under the page names what isn't in it and why.
+- A line under the page names what isn't in it and why. When a script of the
+  page tries to fetch something, the line says that too, and what helps: ask
+  the agent to put the data into the page.
 
 Links to other files of the page and `#` links work, and so do marks, live
 patches and `page eval`.

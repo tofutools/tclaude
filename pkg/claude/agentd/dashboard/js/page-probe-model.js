@@ -206,7 +206,7 @@ export function acceptProbeMessage(event, frameWindow, nonce) {
     // A page in one piece (page-whole.js): a link in it, and an address its
     // policy refused.
     case 'go': { const href = str(d.href, PROBE_LIMITS.pagePath); return href ? { kind: 'go', href } : null; }
-    case 'blocked': { const url = str(d.url, PROBE_LIMITS.path); return url ? { kind: 'blocked', url: cleanText(url) } : null; }
+    case 'blocked': { const url = str(d.url, PROBE_LIMITS.path); return url ? { kind: 'blocked', url: cleanText(url), fetched: d.fetched === true } : null; }
     default: return null;
   }
 }
