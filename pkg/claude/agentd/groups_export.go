@@ -460,7 +460,8 @@ func readImportUpload(w http.ResponseWriter, r *http.Request) (archive []byte, i
 // Routing both surfaces through this one handler keeps groups.import
 // structurally enforced on every path and mirrors handleGroupExport.
 //
-// Permission slug: groups.import (default human-only).
+// Permission slug: groups.import (default human-only). An agent in a sandbox also shows that
+// it can write in the target folder (groups_import_folder.go).
 func handleGroupImport(w http.ResponseWriter, r *http.Request) {
 	r = withApprovalFacts(r, func(body []byte) string { return groupImportApprovalFacts(r, body) })
 	caller, ok := requirePermission(w, r, PermGroupsImport)
@@ -483,7 +484,20 @@ func handleGroupImport(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "import: "+err.Error())
 		return
 	}
-	resp, status, err := runGroupImport(archive, into, asName, caller, landing, readImportKeep(r), changeByOf(r))
+	into, asks, err := importFolderOf(caller, into)
+	if err != nil {
+		writeImportFolderError(w, err)
+		return
+	}
+	var proof *importProof
+	if asks {
+		proof = &importProof{w: w, r: r, convID: caller}
+		defer proof.done()
+	}
+	resp, status, err := runGroupImport(archive, into, asName, caller, landing, readImportKeep(r), changeByOf(r), proof)
+	if errors.Is(err, errImportAnswered) {
+		return
+	}
 	if err != nil {
 		code := "io"
 		var cut *groupHistoryCutError
@@ -535,11 +549,15 @@ type importInspection struct {
 	MissingConvs  int                     `json:"missing_convs"`
 
 	// Target + collision analysis against THIS machine.
-	TargetName      string          `json:"target_name"`
-	TargetNameValid bool            `json:"target_name_valid"`
-	TargetNameError string          `json:"target_name_error,omitempty"`
-	GroupNameTaken  bool            `json:"group_name_taken"`
-	ConvCollisions  []convCollision `json:"conv_collisions"`
+	TargetName      string `json:"target_name"`
+	TargetNameValid bool   `json:"target_name_valid"`
+	TargetNameError string `json:"target_name_error,omitempty"`
+	GroupNameTaken  bool   `json:"group_name_taken"`
+	// WriteProofDirs are the folders in which the caller, an agent in a sandbox, has to show
+	// that it can write before the import, and TargetDirError why the target can't be one.
+	WriteProofDirs []string        `json:"write_proof_dirs,omitempty"`
+	TargetDirError string          `json:"target_dir_error,omitempty"`
+	ConvCollisions []convCollision `json:"conv_collisions"`
 	// Landings says where each conversation lands: its harness and model
 	// and the rung its history takes.
 	Landings []*groupMemberLanding `json:"landings"`
@@ -577,7 +595,7 @@ type convCollision struct {
 //   - (nil, 400, err) — the archive itself is unusable: not a zip, no
 //     manifest, malformed, or a format version this tclaude predates.
 //     There is nothing safe to preview; the caller blocks the import.
-func inspectGroupImport(archive []byte, asName, into string, landing groupLandingOptions, keep importKeep) (*importInspection, int, error) {
+func inspectGroupImport(archive []byte, asName, into, caller string, landing groupLandingOptions, keep importKeep) (*importInspection, int, error) {
 	decoded, err := decodeGroupArchive(archive)
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
@@ -629,6 +647,14 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 		ConvCount:        len(exp.Convs),
 		ConvCollisions:   []convCollision{},
 	}
+	folder, asks, err := importFolderOf(caller, into)
+	if refused := (*importFolderError)(nil); errors.As(err, &refused) {
+		insp.TargetDirError = refused.msg
+	} else if err != nil {
+		return nil, http.StatusInternalServerError, fmt.Errorf("import: %w", err)
+	} else {
+		into = folder
+	}
 	cwd := ""
 	if into != "" {
 		cwd, _ = filepath.Abs(expandTilde(into))
@@ -646,6 +672,11 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 		return nil, http.StatusInternalServerError, fmt.Errorf("import: %w", err)
 	}
 	insp.Landings = landings
+	if asks && insp.TargetDirError == "" {
+		if insp.WriteProofDirs, err = importWriteDirs(cwd, landings); err != nil {
+			return nil, http.StatusInternalServerError, fmt.Errorf("import: %w", err)
+		}
+	}
 	if decoded.Archive != nil {
 		insp.Findings, err = privacy.ScanArchive(decoded.Archive, core.AgentRecordLimit())
 	} else {
@@ -740,7 +771,11 @@ func handleGroupImportInspect(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "import: "+err.Error())
 		return
 	}
-	insp, status, err := inspectGroupImport(archive, asName, into, landing, readImportKeep(r))
+	caller := ""
+	if p := peerFromContext(r.Context()); classify(p) == classAgent {
+		caller = p.ConvID
+	}
+	insp, status, err := inspectGroupImport(archive, asName, into, caller, landing, readImportKeep(r))
 	if err != nil {
 		code := "io"
 		if status == http.StatusBadRequest {
@@ -867,7 +902,7 @@ func canonicalImportedPermissionScopeForSlug(slug, raw string) (string, error) {
 	return canonical, nil
 }
 
-func runGroupImport(archive []byte, into, asName, caller string, landing groupLandingOptions, keep importKeep, by db.ChangeBy) (resp *importResponse, status int, err error) {
+func runGroupImport(archive []byte, into, asName, caller string, landing groupLandingOptions, keep importKeep, by db.ChangeBy, proof *importProof) (resp *importResponse, status int, err error) {
 	decoded, err := decodeGroupArchive(archive)
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
@@ -996,6 +1031,15 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 	}
 	if err := unconfirmedCuts(landings, landing.ConfirmHistoryLoss); err != nil {
 		return nil, http.StatusConflict, err
+	}
+	// Before anything is made, and after all that refuses the import.
+	if proof != nil {
+		if err := proof.require(targetCwd, landings); err != nil {
+			if refused := (*importFolderError)(nil); errors.As(err, &refused) {
+				return nil, http.StatusBadRequest, fmt.Errorf("import: %w", err)
+			}
+			return nil, http.StatusInternalServerError, err
+		}
 	}
 	installed := map[string]bool{}
 	var uninstall []func()

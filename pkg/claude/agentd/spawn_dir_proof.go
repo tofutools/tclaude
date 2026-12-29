@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -251,6 +252,9 @@ func operatorApprovedRequest(r *http.Request, convID string) bool {
 // a proof. It takes the approval, see requestApprovals, and leaves the token: the
 // proof gate later consumes and validates that and the files.
 func hasWriteProofApprovalContinuation(r *http.Request, convID, perm, authTarget string) bool {
+	if proofComesInHeader(r) && r.Header.Get(agentwire.WriteProofHeader) == "" {
+		return false // not worth reading the whole file for
+	}
 	continuation, token, ok := writeProofContinuationForRequest(r, perm, authTarget)
 	if !ok {
 		return false
@@ -292,6 +296,9 @@ func writeProofContinuationForRequest(r *http.Request, perm, authTarget string) 
 	if r == nil || r.Body == nil {
 		return nil, "", false
 	}
+	if proofComesInHeader(r) {
+		return uploadContinuation(r, perm, authTarget)
+	}
 	// Proof-gated CLI operations use bounded JSON bodies. Do not inspect
 	// streaming or non-JSON payloads here: permission gates also protect binary
 	// attachment uploads, whose body must remain untouched until the endpoint's
@@ -331,6 +338,30 @@ func writeProofContinuationForRequest(r *http.Request, perm, authTarget string) 
 		rawQuery:    r.URL.RawQuery,
 		fingerprint: sha256.Sum256(canonical),
 	}, strings.TrimSpace(token), true
+}
+
+// proofComesInHeader: the request's body is a group to import, and the token of its write-proof
+// is in agentwire.WriteProofHeader.
+func proofComesInHeader(r *http.Request) bool {
+	return r != nil && r.Method == http.MethodPost && r.URL.Path == "/v1/groups/import"
+}
+
+// uploadContinuation is writeProofContinuationForRequest for such a request. What comes after it
+// reads the file whole as well, and refuses one that is too large.
+func uploadContinuation(r *http.Request, perm, authTarget string) (*writeProofApprovalContinuation, string, bool) {
+	if r.ContentLength < 0 || r.ContentLength > maxImportArchiveBytes {
+		return nil, "", false
+	}
+	original := r.Body
+	body, err := io.ReadAll(io.LimitReader(original, r.ContentLength))
+	if err != nil {
+		r.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), original))
+		return nil, "", false
+	}
+	_ = original.Close()
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	return &writeProofApprovalContinuation{perm: perm, authTarget: authTarget, method: r.Method, path: r.URL.Path,
+		rawQuery: r.URL.RawQuery, fingerprint: sha256.Sum256(body)}, strings.TrimSpace(r.Header.Get(agentwire.WriteProofHeader)), true
 }
 
 // decodeKeepingBody reads the request's JSON and leaves the body for what comes

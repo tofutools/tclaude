@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/agentbundle"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/groupexport"
@@ -163,7 +164,11 @@ func TestImportConfirm_AgentCallerKeepsNothing(t *testing.T) {
 	require.NotEmpty(t, confirm.Items, "it still sees what the file holds")
 
 	q := url.Values{"into": {testutil.CanonicalTempDir(t)}, "keep_digest": {confirm.Digest}, "keep_all": {"true"}, "keep": confirm.ids()}
-	rec := testharness.Serve(f.Mux, asAgent(httptest.NewRequest(http.MethodPost, "/v1/groups/import?"+q.Encode(), bytes.NewReader(archive))))
+	rec := importWithProof(t, func(token string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, "/v1/groups/import?"+q.Encode(), bytes.NewReader(archive))
+		r.Header.Set(agentwire.WriteProofHeader, token)
+		return testharness.Serve(f.Mux, asAgent(r))
+	})
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	assert.Contains(t, rec.Body.String(), "Only a human on this node can keep")
 	assertNothingKept(t, "agent-import")

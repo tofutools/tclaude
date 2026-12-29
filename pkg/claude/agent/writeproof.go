@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // Dir write-proof client — the CLI half of agentd's spawn-dir write-proof
@@ -115,7 +117,24 @@ func withWriteProofToken(body map[string]any, token string) map[string]any {
 // file cannot be created because the caller's sandbox forbids the write —
 // is returned as-is for the caller to print.
 func DaemonRequestWithWriteProof(method, path string, mkBody func(writeProofToken string) any, out any, opts agentwire.DaemonOpts) error {
-	err := agentwire.DaemonRequest(method, path, mkBody(""), out, opts)
+	return withWriteProof(func(token string) error {
+		return agentwire.DaemonRequest(method, path, mkBody(token), out, opts)
+	})
+}
+
+// DaemonPostRawWithWriteProof is DaemonPostRaw that answers it: the token goes in a header.
+func DaemonPostRawWithWriteProof(path, contentType string, body []byte, out any) error {
+	return withWriteProof(func(token string) error {
+		headers := http.Header{}
+		if token != "" {
+			headers.Set(agentwire.WriteProofHeader, token)
+		}
+		return DaemonPostRawWithOptions(path, contentType, body, headers, out, agentwire.DaemonOpts{})
+	})
+}
+
+func withWriteProof(send func(token string) error) error {
+	err := send("")
 	ch := writeProofChallengeFromError(err)
 	if ch == nil {
 		return err
@@ -124,7 +143,7 @@ func DaemonRequestWithWriteProof(method, path string, mkBody func(writeProofToke
 	if ansErr != nil {
 		return ansErr
 	}
-	retryErr := agentwire.DaemonRequest(method, path, mkBody(ch.Token), out, opts)
+	retryErr := send(ch.Token)
 	if retryErr != nil {
 		cleanup()
 	}

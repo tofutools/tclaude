@@ -947,6 +947,11 @@ handling. A group PAF is verified before anything is written. One written by
 another tool imports the group's name, description and members, each with
 its native history or neutral context.
 
+An agent in a sandbox can import a group only into a folder that is there and
+that it can write to, as it can start agents only there. The command shows that
+by itself, before anything is made, and `--dry-run` names the folders. The
+operator and agents without a sandbox aren't asked.
+
 Each member of a group PAF lands like an
 [imported agent](#exporting-and-importing-an-agent):
 - **Harness:** it lands on its own harness, unless `--harness` (every member)
