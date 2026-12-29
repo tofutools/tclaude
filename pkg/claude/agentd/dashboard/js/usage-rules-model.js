@@ -6,7 +6,7 @@ export const METRICS = Object.freeze([
   { id: 'total_usd', label: 'Cost (API or what-if)', hint: 'The Costs view figure: recorded API spend, else the subscription-equivalent estimate' },
   { id: 'real_usd', label: 'API spend only', hint: 'Recorded pay-as-you-go spend; subscription usage counts nothing' },
   { id: 'whatif_usd', label: 'What-if only', hint: 'The subscription-equivalent estimate only' },
-  { id: 'total_tokens', label: 'Tokens (in + out)', hint: 'Recorded input and output tokens; stays right when a provider price table is wrong' },
+  { id: 'total_tokens', label: 'Tokens (in + out)', hint: 'Recorded input and output tokens (including cached input); only pi records tokens today' },
   { id: 'window_pct', label: 'Quota window %', hint: 'A provider account quota window; global limits only' },
 ]);
 
@@ -273,11 +273,11 @@ export function fleetTargetOptions(fleet) {
 }
 
 export const MEMBER_STATES = Object.freeze({
-  self: 'this node', ok: 'counted', stale: 'stale', not_shared: 'shares no usage', offline: 'offline', error: 'error',
+  self: 'this node', ok: 'counted', stale: 'stale', not_shared: 'shares no usage', unsupported: 'its tclaude is too old for this limit', offline: 'offline', error: 'error',
 });
 
 export const ENFORCE_STATES = Object.freeze({
-  granted: 'acts on its agents', not_granted: 'alerts only', unknown: '', self: 'acts on its agents',
+  granted: 'acts on its agents', not_granted: 'alerts only', unsupported: 'alerts only', unknown: '', self: 'acts on its agents',
 });
 
 // nodeGrants reads which usage grants a peer holds for this node from its summary.

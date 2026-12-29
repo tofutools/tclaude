@@ -10,6 +10,7 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -24,8 +25,15 @@ func TestPiTelemetry_ContextMeterAndCost(t *testing.T) {
 	assert.Equal(t, "32000", sim.Launch().Env[harness.AutoCompactWindowEnvVar], "the pin reaches the pane")
 
 	typeInto(sim, "count the files")
-	sim.MeasureSpend(16_000, 64_000, 120_000, 4_500, 3, 0.42, false)
+	sim.MeasureSpendWithCache(16_000, 64_000, 120_000, 4_500, 3, 80_000, 10_000, 0.42, false)
 	require.NoError(t, sim.Reply("There are 12."))
+
+	rows, err := db.AllCostDailyRows()
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	assert.Equal(t, int64(120_000), rows[0].InputTokens, "cached input is already included")
+	assert.Equal(t, int64(80_000), rows[0].CacheReadTokens)
+	assert.Equal(t, int64(10_000), rows[0].CacheWriteTokens)
 
 	mux := agentd.BuildDashboardHandlerForTest()
 	agentRow := findDashAgent(fetchDashSnapshot(t, mux), resp.ConvID)
@@ -51,6 +59,8 @@ func TestPiTelemetry_ContextMeterAndCost(t *testing.T) {
 
 	rec := accountQuery(t, f, "", "/v1/costs?agents=true&days=true&harnesses=true&models=true")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.NotContains(t, rec.Body.String(), "cache_read_tokens", "cache breakdown is stored only")
+	assert.NotContains(t, rec.Body.String(), "cache_write_tokens", "cache breakdown is stored only")
 	var v1 struct {
 		InputTokens       int64 `json:"input_tokens"`
 		OutputTokens      int64 `json:"output_tokens"`

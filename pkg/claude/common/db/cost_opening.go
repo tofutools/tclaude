@@ -703,7 +703,7 @@ func costOlderRowsFingerprint(tx *sql.Tx, convID, sessionID string) (string, err
 	var fingerprint string
 	err := tx.QueryRow(`SELECT COALESCE(group_concat(line, char(10)), '') FROM (
 		SELECT session_id || '|' || conv_id || '|' || day || '|' || printf('%!.17g', cost_usd) || '|' || printf('%!.17g', virtual_cost_usd)
-			|| '|' || input_tokens || '|' || output_tokens || '|' || calls
+			|| '|' || input_tokens || '|' || output_tokens || '|' || calls || '|' || cache_read_tokens || '|' || cache_write_tokens
 			|| '|' || COALESCE(updated_at, '') || '|' || model || '|' || harness AS line
 		FROM session_cost_daily
 		WHERE ((conv_id = ? AND conv_id <> '') OR session_id = ?)

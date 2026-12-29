@@ -49,6 +49,7 @@ func TestUsageFleet_PeerSummaryAndManageFollowGrants(t *testing.T) {
 	assert.Equal(t, []any{"usage.read"}, out["grants"])
 	month := out["totals"].(map[string]any)["month"].(map[string]any)
 	assert.InDelta(t, 30, month["total_usd"], 0.001)
+	assert.Equal(t, float64(0), month["total_tokens"], "supported metrics include an explicit zero")
 
 	code, _ = peerJSON(t, h, http.MethodGet, "/api/usage/rules", nil)
 	require.Equal(t, http.StatusForbidden, code, "the rules need usage-rules.manage")
@@ -279,4 +280,65 @@ func fleetStatus(t *testing.T, f *testharness.Flow) fleetStatusView {
 func jsonID(id int64) string {
 	b, _ := json.Marshal(id)
 	return string(b)
+}
+
+// A missing metric means an older node, while an explicit zero is a supported
+// reading. Only supported members count or receive this limit's agent actions.
+func TestUsageFleet_TokenLimitSkipsOlderMembers(t *testing.T) {
+	f := newFlow(t)
+	t.Cleanup(agentd.SetHumanMessageNotifierForTest(func(_, _, _, _, _ string) {}))
+	t.Cleanup(agentd.SetUsageRulesLiveSessionsForTest(func() (map[string]struct{}, error) { return map[string]struct{}{}, nil }))
+	peers := map[string]string{}
+	for _, label := range []string{"old", "zero", "spent"} {
+		id, err := proto.NewIdentity()
+		require.NoError(t, err)
+		peers[label] = id.ID()
+		require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: id.ID(), PubKey: id.Pub, Label: label}))
+	}
+	var mu sync.Mutex
+	var sent []string
+	t.Cleanup(agentd.SetUsageFleetExchangeForTest(func(peer, method, uri string, body []byte) (int, []byte, error) {
+		if method == http.MethodGet && uri == "/api/usage/node-summary" {
+			totals := map[string]float64{"total_usd": 20}
+			if peer != peers["old"] {
+				totals["total_tokens"] = 0
+				if peer == peers["spent"] {
+					totals["total_tokens"] = 2000
+				}
+			}
+			out, err := json.Marshal(map[string]any{
+				"grants": []string{"usage.read", "usage-rules.enforce"},
+				"totals": map[string]any{"month": totals},
+			})
+			return http.StatusOK, out, err
+		}
+		if method == http.MethodPost && uri == "/api/usage/fleet-enforce" {
+			mu.Lock()
+			sent = append(sent, peer)
+			mu.Unlock()
+			return http.StatusOK, []byte(`{"block":true}`), nil
+		}
+		return http.StatusNotFound, []byte(`{}`), nil
+	}))
+	rec := usageCall(t, f, "", http.MethodPost, "/v1/usage/fleet-limits", map[string]any{
+		"target": "all", "include_self": false, "rule": map[string]any{
+			"name": "tokens", "metric": "total_tokens", "period": "month", "budget": 1000,
+			"steps": []any{map[string]any{"at": 100, "action": "block_spawn"}},
+		},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	agentd.PollUsageFleetForTest(time.Now())
+	status := fleetStatus(t, f)
+	assert.Equal(t, float64(2000), status.Value)
+	assert.Equal(t, 2, status.Counted, "recorded zero counts; missing metric does not")
+	states := map[string]string{}
+	for _, member := range status.Members {
+		states[member.Label] = member.State + "/" + member.Enforce
+	}
+	assert.Equal(t, map[string]string{"old": "unsupported/unsupported", "zero": "ok/granted", "spent": "ok/granted"}, states)
+	mu.Lock()
+	defer mu.Unlock()
+	assert.NotContains(t, sent, peers["old"], "an old receiver must not receive token enforcement")
+	assert.Contains(t, sent, peers["zero"], "supported zero-usage members still receive fleet actions")
+	assert.Contains(t, sent, peers["spent"])
 }

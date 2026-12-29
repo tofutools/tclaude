@@ -462,6 +462,11 @@ func (p *PiSim) Measure(tokens, window int64, costUSD float64, subscription bool
 // MeasureSpend sets distinct context occupancy and cumulative session spend
 // (input_tokens, output_tokens, calls, cost_usd) for subsequent hook payloads.
 func (p *PiSim) MeasureSpend(contextTokens, window, inputTokens, outputTokens, calls int64, costUSD float64, subscription bool) {
+	p.MeasureSpendWithCache(contextTokens, window, inputTokens, outputTokens, calls, 0, 0, costUSD, subscription)
+}
+
+// MeasureSpendWithCache includes cached-input subsets alongside inclusive input.
+func (p *PiSim) MeasureSpendWithCache(contextTokens, window, inputTokens, outputTokens, calls, cacheReadTokens, cacheWriteTokens int64, costUSD float64, subscription bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.measured = map[string]any{
@@ -470,6 +475,7 @@ func (p *PiSim) MeasureSpend(contextTokens, window, inputTokens, outputTokens, c
 		},
 		"tclaude_usage": map[string]any{
 			"input_tokens": inputTokens, "output_tokens": outputTokens, "cost_usd": costUSD, "calls": calls, "subscription": subscription,
+			"cache_read_tokens": cacheReadTokens, "cache_write_tokens": cacheWriteTokens,
 		},
 	}
 }

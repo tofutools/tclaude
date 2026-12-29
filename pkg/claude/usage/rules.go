@@ -315,7 +315,7 @@ func daemonDo(method, path string, in any, out io.Writer) error {
 type limitAddParams struct {
 	File     string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name     string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'monthly')"`
-	Metric   string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens | window_pct (global limits only)"`
+	Metric   string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens (only pi records tokens) | window_pct (global limits only)"`
 	Period   string   `long:"period" optional:"true" help:"day | week | month | lifetime (usage profiles only); window_pct rules use the provider window"`
 	Window   string   `long:"window" optional:"true" help:"Provider window for window_pct, e.g. anthropic:five_hour or openai:seven_day"`
 	Budget   float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens (ignored for window_pct)"`
@@ -330,7 +330,7 @@ type limitSetParams struct {
 	ID      int64    `pos:"true" help:"Limit id (see 'tclaude usage rules')"`
 	File    string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name    string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'monthly')"`
-	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens | window_pct (global limits only)"`
+	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens (only pi records tokens) | window_pct (global limits only)"`
 	Period  string   `long:"period" optional:"true" help:"day | week | month | lifetime (usage profiles only); window_pct rules use the provider window"`
 	Window  string   `long:"window" optional:"true" help:"Provider window for window_pct, e.g. anthropic:five_hour or openai:seven_day"`
 	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens (ignored for window_pct)"`
@@ -423,7 +423,7 @@ type profileSetParams struct {
 	Descr   string   `long:"descr" optional:"true" help:"Description"`
 	File    string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name    string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'monthly')"`
-	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens | window_pct (global limits only)"`
+	Metric  string   `long:"metric" optional:"true" help:"total_usd (default: API spend, else subscription-equivalent) | real_usd | whatif_usd | total_tokens (only pi records tokens) | window_pct (global limits only)"`
 	Period  string   `long:"period" optional:"true" help:"day | week | month | lifetime (usage profiles only); window_pct rules use the provider window"`
 	Window  string   `long:"window" optional:"true" help:"Provider window for window_pct, e.g. anthropic:five_hour or openai:seven_day"`
 	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens (ignored for window_pct)"`

@@ -990,7 +990,7 @@ func TestUpdateSessionSpend_RecordsTokensAndMonotonicity(t *testing.T) {
 	}))
 	// Zero-cost provider still records token and call counts.
 	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
-		InputTokens: 1_000_000, OutputTokens: 20_000, Calls: 4,
+		InputTokens: 1_000_000, OutputTokens: 20_000, Calls: 4, CacheReadTokens: 800_000, CacheWriteTokens: 50_000,
 	}))
 	rows, err := AllCostDailyRows()
 	require.NoError(t, err)
@@ -1000,12 +1000,14 @@ func TestUpdateSessionSpend_RecordsTokensAndMonotonicity(t *testing.T) {
 	assert.Equal(t, int64(1_000_000), row.InputTokens)
 	assert.Equal(t, int64(20_000), row.OutputTokens)
 	assert.Equal(t, int64(4), row.Calls)
+	assert.Equal(t, int64(800_000), row.CacheReadTokens)
+	assert.Equal(t, int64(50_000), row.CacheWriteTokens)
 	firstTS := row.UpdatedAtNS
 	require.NotZero(t, firstTS)
 
 	// Stale lower report must not lower any counter or bump updated_at.
 	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
-		InputTokens: 500_000, OutputTokens: 10_000, Calls: 2,
+		InputTokens: 500_000, OutputTokens: 10_000, Calls: 2, CacheReadTokens: 400_000, CacheWriteTokens: 25_000,
 	}))
 	rows, err = AllCostDailyRows()
 	require.NoError(t, err)
@@ -1014,10 +1016,11 @@ func TestUpdateSessionSpend_RecordsTokensAndMonotonicity(t *testing.T) {
 	assert.Equal(t, int64(1_000_000), row.InputTokens)
 	assert.Equal(t, int64(20_000), row.OutputTokens)
 	assert.Equal(t, int64(4), row.Calls)
+	assert.Equal(t, int64(800_000), row.CacheReadTokens)
+	assert.Equal(t, int64(50_000), row.CacheWriteTokens)
 	assert.Equal(t, firstTS, row.UpdatedAtNS)
 
 	// Later turn with flat cost ($0) but higher tokens raises tokens and bumps updated_at.
-	time.Sleep(time.Millisecond)
 	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
 		CostUSD: 0.01, InputTokens: 2_500_000, OutputTokens: 45_000, Calls: 9,
 	}))
@@ -1030,6 +1033,21 @@ func TestUpdateSessionSpend_RecordsTokensAndMonotonicity(t *testing.T) {
 	assert.Equal(t, int64(45_000), row.OutputTokens)
 	assert.Equal(t, int64(9), row.Calls)
 	assert.Greater(t, row.UpdatedAtNS, firstTS)
+
+	// Older reporters omit the cache breakdown: zero must not erase it.
+	assert.Equal(t, int64(800_000), row.CacheReadTokens)
+	assert.Equal(t, int64(50_000), row.CacheWriteTokens)
+	// The cache subsets can rise without changing the inclusive input total.
+	require.NoError(t, UpdateSessionSpend("pi-1", SessionSpend{
+		InputTokens: 2_500_000, CacheReadTokens: 2_000_000, CacheWriteTokens: 100_000,
+	}))
+	rows, err = AllCostDailyRows()
+	require.NoError(t, err)
+	row = dailyRowFor(t, rows, "pi-1", today)
+	require.NotNil(t, row)
+	assert.Equal(t, int64(2_500_000), row.InputTokens, "cache counters are subsets, not added input")
+	assert.Equal(t, int64(2_000_000), row.CacheReadTokens)
+	assert.Equal(t, int64(100_000), row.CacheWriteTokens)
 
 	// Unknown session writes nothing.
 	require.NoError(t, UpdateSessionSpend("missing", SessionSpend{InputTokens: 100, Calls: 1}))

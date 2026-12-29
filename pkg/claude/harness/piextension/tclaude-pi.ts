@@ -239,6 +239,8 @@ function sessionSpend(ctx: any): Payload | undefined {
 	const entries: any[] = sm?.getEntries?.() ?? [];
 	let input = 0;
 	let output = 0;
+	let cacheRead = 0;
+	let cacheWrite = 0;
 	let cost = 0;
 	let calls = 0;
 	for (const entry of entries) {
@@ -248,6 +250,8 @@ function sessionSpend(ctx: any): Payload | undefined {
 		calls++;
 		input += (usage.input ?? 0) + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0);
 		output += usage.output ?? 0;
+		cacheRead += usage.cacheRead ?? 0;
+		cacheWrite += usage.cacheWrite ?? 0;
 		cost += usage.cost?.total ?? 0;
 	}
 	if (calls === 0) return undefined;
@@ -255,7 +259,7 @@ function sessionSpend(ctx: any): Payload | undefined {
 	try {
 		subscription = ctx?.model ? ctx?.modelRegistry?.isUsingOAuth?.(ctx.model) === true : false;
 	} catch {}
-	return { input_tokens: input, output_tokens: output, cost_usd: cost, calls, subscription };
+	return { input_tokens: input, output_tokens: output, cache_read_tokens: cacheRead, cache_write_tokens: cacheWrite, cost_usd: cost, calls, subscription };
 }
 
 function emit(event: string, ctx: any, fields: Payload = {}): Promise<string> {

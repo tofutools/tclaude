@@ -76,7 +76,7 @@ JSON defaults to a compact summary: the range, `generated_at`, `timezone`,
 `scope`, `total_usd`, `real_total_usd`, `what_if_total_usd`, `cost_kind`, and
 `providers` rollups. Each rollup has `name`, `total_usd`, `real_total_usd`,
 `what_if_total_usd`, and `cost_kind` when there is spend. Harnesses that report
-cumulative token counts (such as pi) also populate `input_tokens`,
+cumulative token counts (currently only pi) also populate `input_tokens`,
 `output_tokens`, and `calls` on the totals, rollups, days, and agent rows
 (`today_input_tokens`, `today_output_tokens`, and `today_calls` for today).
 Native Copilot credits appear as `virtual_cost_credits` when recorded.
@@ -150,7 +150,7 @@ Every rule is a metric, a period, a budget and a ladder of steps:
 
 | Part | Values |
 | --- | --- |
-| Metric | `total_usd` (the Costs view's figure: recorded API spend, else the subscription-equivalent estimate), `real_usd`, `whatif_usd`, `total_tokens` (recorded input + output tokens), `window_pct` (global limits only) |
+| Metric | `total_usd` (the Costs view's figure: recorded API spend, else the subscription-equivalent estimate), `real_usd`, `whatif_usd`, `total_tokens` (recorded input + output tokens, including cached input; currently only pi records tokens), `window_pct` (global limits only) |
 | Period | `day`, `week`, `month` (daemon-local calendar), `lifetime` (usage profiles only: the agent's whole life, across reincarnations) |
 | Step | a threshold in percent of the budget plus an action |
 

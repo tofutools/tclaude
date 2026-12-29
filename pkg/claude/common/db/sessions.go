@@ -45,12 +45,12 @@ type SessionRow struct {
 	// the same known-zero boundaries as BgShellsJSON, since a monitor
 	// belongs to the harness process and cannot outlive it. See MonitorSet
 	// in monitors.go.
-	MonitorsJSON   string
+	MonitorsJSON string
 	// ForksJSON is the persisted fork ledger (ForkSet JSON, "" = empty): the
 	// Claude Code forks this session's conversation was copied into. It is
 	// read with the row but written only by SetSessionForksIfUnchanged,
 	// never by SaveSession (see ForkSet).
-	ForksJSON string
+	ForksJSON      string
 	AutoRegistered bool
 	CreatedAt      time.Time
 	// RCSessionURL is the Claude Code Remote Access link this launch last
@@ -2427,31 +2427,19 @@ func UpdateSessionEffortForGeneration(
 	return true, nil
 }
 
-// UpdateSessionCost stores the session's cumulative API cost in USD —
-// Claude Code's cost.total_cost_usd from the statusline input. The
-// statusbar hook records it here keyed by the tclaude session id, the
-// sibling write to UpdateSessionModel — but ONLY when the session runs
-// on API/enterprise pricing (no subscription rate-limit buckets in the
-// statusline input), mirroring the statusbar's own display gate. On a
-// subscription plan this is never called, so the column stays 0 and
-// every surface renders "no cost data".
-//
-// A zero/negative cost is a no-op, mirroring UpdateSessionModel: cost
-// is cumulative within a conversation so a real value never decreases,
-// and the empty renders before a turn's first API response carry 0 —
-// writing that would blank a good value for one poll. After a /clear
-// the last pre-clear cost therefore lingers until the new conversation
-// accrues its first nonzero cost, which is benign for a display-only
-// field (and arguably right: the money was still spent).
 // SessionSpend is one cumulative spend report from a session: USD cost (real
 // or subscription what-if) and/or cumulative token and call counts. Non-positive
 // fields are ignored; when every field is non-positive the write is a no-op.
 type SessionSpend struct {
-	CostUSD      float64
-	Virtual      bool
-	InputTokens  int64
-	OutputTokens int64
-	Calls        int64
+	CostUSD float64
+	Virtual bool
+	// InputTokens includes cached input for every harness. Cache counters
+	// are subsets of InputTokens; older reporters leave them at zero.
+	InputTokens      int64
+	OutputTokens     int64
+	Calls            int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
 }
 
 // UpdateSessionSpend stores a session's cumulative spend (cost and/or token
@@ -2473,10 +2461,16 @@ func UpdateSessionSpend(sessionID string, spend SessionSpend) error {
 	if spend.OutputTokens < 0 {
 		spend.OutputTokens = 0
 	}
+	if spend.CacheReadTokens < 0 {
+		spend.CacheReadTokens = 0
+	}
+	if spend.CacheWriteTokens < 0 {
+		spend.CacheWriteTokens = 0
+	}
 	if spend.Calls < 0 {
 		spend.Calls = 0
 	}
-	if spend.CostUSD == 0 && spend.InputTokens == 0 && spend.OutputTokens == 0 && spend.Calls == 0 {
+	if spend.CostUSD == 0 && spend.InputTokens == 0 && spend.OutputTokens == 0 && spend.Calls == 0 && spend.CacheReadTokens == 0 && spend.CacheWriteTokens == 0 {
 		return nil
 	}
 	db, err := Open()
@@ -2543,8 +2537,8 @@ func UpdateSessionSpend(sessionID string, spend SessionSpend) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(`INSERT INTO session_cost_daily (session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, updated_at, model, agent_id, harness)
-		SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, model,
+	_, err = tx.Exec(`INSERT INTO session_cost_daily (session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, cache_read_tokens, cache_write_tokens, updated_at, model, agent_id, harness)
+		SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, model,
 		       COALESCE(NULLIF(sessions.agent_id, ''),
 		                (SELECT agent_id FROM agent_conversations WHERE conv_id = sessions.conv_id), ''),
 		       COALESCE(NULLIF(harness, ''), 'claude')
@@ -2555,25 +2549,45 @@ func UpdateSessionSpend(sessionID string, spend SessionSpend) error {
 			                    OR excluded.input_tokens > session_cost_daily.input_tokens
 			                    OR excluded.output_tokens > session_cost_daily.output_tokens
 			                    OR excluded.calls > session_cost_daily.calls
+			                    OR excluded.cache_read_tokens > session_cost_daily.cache_read_tokens
+			                    OR excluded.cache_write_tokens > session_cost_daily.cache_write_tokens
 			                  THEN excluded.updated_at ELSE session_cost_daily.updated_at END,
 			cost_usd         = MAX(session_cost_daily.cost_usd, excluded.cost_usd),
 			virtual_cost_usd = MAX(session_cost_daily.virtual_cost_usd, excluded.virtual_cost_usd),
 			input_tokens     = MAX(session_cost_daily.input_tokens, excluded.input_tokens),
 			output_tokens    = MAX(session_cost_daily.output_tokens, excluded.output_tokens),
 			calls            = MAX(session_cost_daily.calls, excluded.calls),
+			cache_read_tokens = MAX(session_cost_daily.cache_read_tokens, excluded.cache_read_tokens),
+			cache_write_tokens = MAX(session_cost_daily.cache_write_tokens, excluded.cache_write_tokens),
 			model    = CASE WHEN excluded.model <> '' THEN excluded.model
 			                ELSE session_cost_daily.model END,
 			agent_id = CASE WHEN excluded.agent_id <> '' THEN excluded.agent_id
 			                ELSE session_cost_daily.agent_id END,
 			harness  = CASE WHEN excluded.harness <> '' THEN excluded.harness
 			                ELSE session_cost_daily.harness END`,
-		day, convID, realCost, virtualCost, spend.InputTokens, spend.OutputTokens, spend.Calls, dbTime(now), sessionID)
+		day, convID, realCost, virtualCost, spend.InputTokens, spend.OutputTokens, spend.Calls, spend.CacheReadTokens, spend.CacheWriteTokens, dbTime(now), sessionID)
 	if err != nil {
 		return err
 	}
 	return tx.Commit()
 }
 
+// UpdateSessionCost stores the session's cumulative API cost in USD —
+// Claude Code's cost.total_cost_usd from the statusline input. The
+// statusbar hook records it here keyed by the tclaude session id, the
+// sibling write to UpdateSessionModel — but ONLY when the session runs
+// on API/enterprise pricing (no subscription rate-limit buckets in the
+// statusline input), mirroring the statusbar's own display gate. On a
+// subscription plan this is never called, so the column stays 0 and
+// every surface renders "no cost data".
+//
+// A zero/negative cost is a no-op, mirroring UpdateSessionModel: cost
+// is cumulative within a conversation so a real value never decreases,
+// and the empty renders before a turn's first API response carry 0 —
+// writing that would blank a good value for one poll. After a /clear
+// the last pre-clear cost therefore lingers until the new conversation
+// accrues its first nonzero cost, which is benign for a display-only
+// field (and arguably right: the money was still spent).
 func UpdateSessionCost(sessionID string, costUSD float64) error {
 	if costUSD <= 0 {
 		return nil
@@ -2989,12 +3003,15 @@ type CostDailyRow struct {
 	VirtualCostUSD float64
 	// InputTokens, OutputTokens and Calls are cumulative session token and
 	// model-call counters as of that local day for harnesses that report them
-	// (starting with pi). InputTokens includes cached input tokens when the
-	// harness sums them together.
-	InputTokens  int64
-	OutputTokens int64
-	Calls        int64
-	UpdatedAtNS  int64 `json:"-"` // Unix nanoseconds of the day's last spend; zero if unknown
+	// (currently pi). InputTokens includes cached input for every harness.
+	// CacheReadTokens and CacheWriteTokens are subsets of InputTokens; zero
+	// also covers older reporters that did not supply the cache breakdown.
+	InputTokens      int64
+	OutputTokens     int64
+	Calls            int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	UpdatedAtNS      int64 `json:"-"` // Unix nanoseconds of the day's last spend; zero if unknown
 	// Model is the LLM model display name the session reported, denormalised
 	// onto the row at write time (the model sibling of ConvID) so the Costs
 	// tab's per-agent breakdown keeps naming a retired agent's model after
@@ -3285,7 +3302,7 @@ type TokenDelta struct {
 	InputTokens  int64
 	OutputTokens int64
 	Calls        int64
-	UpdatedAtNS  int64  `json:"-"`
+	UpdatedAtNS  int64 `json:"-"`
 	Model        string
 	Harness      string
 	// Kind reflects the row's billing mode when known ("real", "what_if", or
@@ -3416,7 +3433,7 @@ func AllCostDailyRows() ([]CostDailyRow, error) {
 }
 
 const (
-	costDailyColumns = `session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, updated_at, model, harness`
+	costDailyColumns = `session_id, day, conv_id, cost_usd, virtual_cost_usd, input_tokens, output_tokens, calls, cache_read_tokens, cache_write_tokens, updated_at, model, harness`
 	costConvKey      = `COALESCE(NULLIF(conv_id, ''), session_id)`
 	costWalkOrder    = costConvKey + `, day, updated_at, session_id`
 
@@ -3480,7 +3497,7 @@ func scanCostDailyRows(q rowQuerier, query string, args ...any) ([]CostDailyRow,
 	return queryRows(q, func(rows rowScanner) (CostDailyRow, error) {
 		var r CostDailyRow
 		var updatedAt dbTimestamp
-		if err := rows.Scan(&r.SessionID, &r.Day, &r.ConvID, &r.CostUSD, &r.VirtualCostUSD, &r.InputTokens, &r.OutputTokens, &r.Calls, &updatedAt, &r.Model, &r.Harness); err != nil {
+		if err := rows.Scan(&r.SessionID, &r.Day, &r.ConvID, &r.CostUSD, &r.VirtualCostUSD, &r.InputTokens, &r.OutputTokens, &r.Calls, &r.CacheReadTokens, &r.CacheWriteTokens, &updatedAt, &r.Model, &r.Harness); err != nil {
 			return CostDailyRow{}, err
 		}
 		r.UpdatedAtNS = updatedAt.UnixNano()

@@ -156,7 +156,7 @@ type fleetLimitAddParams struct {
 	NoSelf   bool     `long:"no-self" help:"Leave this node's own spend out of the sum (and its agents out of the actions)"`
 	File     string   `long:"file" optional:"true" help:"Read the rule as JSON from this file ('-' for stdin) instead of the rule flags"`
 	Name     string   `long:"name" optional:"true" help:"Rule name, shown in alerts (e.g. 'fleet monthly')"`
-	Metric   string   `long:"metric" optional:"true" help:"total_usd (default) | real_usd | whatif_usd | total_tokens"`
+	Metric   string   `long:"metric" optional:"true" help:"total_usd (default) | real_usd | whatif_usd | total_tokens (only pi records tokens)"`
 	Period   string   `long:"period" optional:"true" help:"day | week | month (default)"`
 	Budget   float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens, over the whole fleet"`
 	Step     []string `long:"step" optional:"true" help:"Ladder step AT:ACTION[:TARGETS][:every=N%|Nm], repeatable: notify (agent, operator), wrap-up, hard-stop, block-spawn. Agent-directed steps reach this node's agents and those of every member that granted usage-rules.enforce"`
@@ -171,7 +171,7 @@ type fleetLimitSetParams struct {
 	NoSelf  bool     `long:"no-self" help:"Stop counting this node"`
 	File    string   `long:"file" optional:"true" help:"Replace the rule with JSON from this file ('-' for stdin)"`
 	Name    string   `long:"name" optional:"true" help:"Replace the rule: its name (with --step and the other rule flags)"`
-	Metric  string   `long:"metric" optional:"true" help:"total_usd | real_usd | whatif_usd | total_tokens"`
+	Metric  string   `long:"metric" optional:"true" help:"total_usd | real_usd | whatif_usd | total_tokens (only pi records tokens)"`
 	Period  string   `long:"period" optional:"true" help:"day | week | month"`
 	Budget  float64  `long:"budget" optional:"true" help:"Budget in USD, or tokens for total_tokens, over the whole fleet"`
 	Step    []string `long:"step" optional:"true" help:"Ladder step AT:ACTION[:TARGETS][:every=N%|Nm], repeatable"`

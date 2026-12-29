@@ -22,11 +22,13 @@ type PiContext struct {
 // catalog; under a subscription login it is only what the tokens would have
 // cost.
 type PiUsage struct {
-	InputTokens  int64   `json:"input_tokens"`
-	OutputTokens int64   `json:"output_tokens"`
-	CostUSD      float64 `json:"cost_usd"`
-	Calls        int64   `json:"calls"`
-	Subscription bool    `json:"subscription"`
+	CacheReadTokens  int64   `json:"cache_read_tokens"`
+	CacheWriteTokens int64   `json:"cache_write_tokens"`
+	InputTokens      int64   `json:"input_tokens"`
+	OutputTokens     int64   `json:"output_tokens"`
+	CostUSD          float64 `json:"cost_usd"`
+	Calls            int64   `json:"calls"`
+	Subscription     bool    `json:"subscription"`
 }
 
 // persistPiHookTelemetry stores the model, context meter and cost a pi or
@@ -73,13 +75,15 @@ func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb Ho
 			slog.Warn("hook telemetry: failed to update context snapshot", "session_id", state.ID, "error", err, "module", "hooks")
 		}
 	}
-	if u := input.PiUsage; u != nil && (u.CostUSD > 0 || u.InputTokens > 0 || u.OutputTokens > 0 || u.Calls > 0) {
+	if u := input.PiUsage; u != nil && (u.CostUSD > 0 || u.InputTokens > 0 || u.OutputTokens > 0 || u.Calls > 0 || u.CacheReadTokens > 0 || u.CacheWriteTokens > 0) {
 		if err := db.UpdateSessionSpend(state.ID, db.SessionSpend{
-			CostUSD:      u.CostUSD,
-			Virtual:      u.Subscription,
-			InputTokens:  u.InputTokens,
-			OutputTokens: u.OutputTokens,
-			Calls:        u.Calls,
+			CostUSD:          u.CostUSD,
+			Virtual:          u.Subscription,
+			InputTokens:      u.InputTokens,
+			OutputTokens:     u.OutputTokens,
+			Calls:            u.Calls,
+			CacheReadTokens:  u.CacheReadTokens,
+			CacheWriteTokens: u.CacheWriteTokens,
 		}); err != nil {
 			slog.Warn("hook telemetry: failed to update session spend", "session_id", state.ID, "error", err, "module", "hooks")
 		}
