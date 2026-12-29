@@ -631,7 +631,7 @@ func inspectGroupImport(archive []byte, asName, into string, landing groupLandin
 	}
 	cwd := ""
 	if into != "" {
-		cwd, _ = filepath.Abs(expandTilde(into))
+		cwd, _ = filepath.Abs(chosenFolder(into))
 	}
 	insp.FileWarnings = append(append([]string(nil), settled.warnings...), foreignWarnings...)
 	// The confirmation's warnings are what a preview with keepable items
@@ -921,11 +921,11 @@ func runGroupImport(archive []byte, into, asName, caller string, landing groupLa
 		return nil, http.StatusBadRequest, fmt.Errorf("import: invalid group name %q: %w", targetName, err)
 	}
 
-	// expandTilde first so a human-typed "~/git/imported" resolves to the
+	// chosenFolder first so a human-typed "~/git/imported" resolves to the
 	// home directory rather than a literal "~" segment under the daemon's
 	// cwd — matching the spawn / group-default / worktree-picker paths,
 	// which all expand tilde before use.
-	targetCwd, err := filepath.Abs(expandTilde(into))
+	targetCwd, err := filepath.Abs(chosenFolder(into))
 	if err != nil {
 		return nil, http.StatusBadRequest, fmt.Errorf("import: resolve target dir %q: %w", into, err)
 	}

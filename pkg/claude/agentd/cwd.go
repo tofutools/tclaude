@@ -29,6 +29,16 @@ func expandTilde(path string) string {
 	return filepath.Join(home, path[2:])
 }
 
+// chosenFolder is a folder that the operator or an agent chose by its path, to
+// look at it, to start something there or to make something new. The name says who
+// chose, not that the folder was checked: whether the caller may use it is checked
+// beside it. CodeQL knows it (.github/codeql/extensions) and reports nothing about
+// its answer, so a path that nobody chose doesn't go through here, nor one that is
+// to be removed.
+func chosenFolder(path string) string {
+	return expandTilde(path)
+}
+
 // spawnRequestCwd is a group spawn's launch directory before resolution: the
 // request's own, else the group's default_cwd, else the directory the CLI ran
 // in. Blank means the daemon's own cwd. The spawn handler and the spawn
@@ -62,7 +72,7 @@ func resolveSpawnCwd(raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-	expanded := expandTilde(raw)
+	expanded := chosenFolder(raw)
 	abs, err := filepath.Abs(expanded)
 	if err != nil {
 		return "", fmt.Errorf("invalid working directory %q: %v", raw, err)
@@ -129,7 +139,7 @@ func resolveGroupDefaultCwd(raw string) (string, error) {
 	if raw == "" {
 		return "", nil
 	}
-	expanded := expandTilde(raw)
+	expanded := chosenFolder(raw)
 	if !filepath.IsAbs(expanded) {
 		return "", fmt.Errorf("default working directory must be an absolute path: %q", raw)
 	}

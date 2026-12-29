@@ -1277,7 +1277,8 @@ func canonicalGrantTarget(path string, allowMissing bool) (string, bool, bool, e
 }
 
 // cleanDirectoryPath applies the lexical path rules shared by canonical
-// resolution and Resolve's symlink-alias discovery.
+// resolution and Resolve's symlink-alias discovery. It's the folder that a rule was
+// chosen for: only its form is checked. CodeQL knows it (.github/codeql/extensions).
 func cleanDirectoryPath(path string) (string, error) {
 	if path == "" {
 		return "", fmt.Errorf("path is required")

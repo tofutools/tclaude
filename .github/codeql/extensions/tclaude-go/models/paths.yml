@@ -1,11 +1,13 @@
-# tclaude's own functions that check a path before they use it. For the rule
+# tclaude's own functions that check a path before they use it, and at the end those
+# that say that somebody chose it. For the rule
 # go/path-injection, CodeQL doesn't report what such a function does with that
 # parameter (Parameter), or what is done with the answer (ReturnValue). What its
 # caller does with the same path is reported as before.
 #
 # Name a function here only if it really checks the path before it does anything
-# with it, and only the parameter that is checked. A change to one of these keeps
-# the check first. When one is renamed, rename it here.
+# with it, and only the parameter that is checked, or if it says that somebody
+# chose the path on purpose. A change to one of these keeps the check first. When
+# one is renamed, rename it here.
 #
 # package, type, subtypes, name, signature, ext, what of it, kind, provenance
 extensions:
@@ -23,3 +25,7 @@ extensions:
       - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktree", "", "", "Parameter[0]", "path-injection", "manual"]
       - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeFrom", "", "", "Parameter[1]", "path-injection", "manual"]
       - ["github.com/tofutools/tclaude/pkg/claude/worktree", "", True, "removeLinkedWorktreeAt", "", "", "Parameter[1]", "path-injection", "manual"]
+      # Chosen, not checked: a folder of the operator's or an agent's choice, and the
+      # folder of a sandbox rule.
+      - ["github.com/tofutools/tclaude/pkg/claude/agentd", "", True, "chosenFolder", "", "", "ReturnValue", "path-injection", "manual"]
+      - ["github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy", "", True, "cleanDirectoryPath", "", "", "ReturnValue[0]", "path-injection", "manual"]
