@@ -498,8 +498,8 @@ button.chat-short-file:focus-visible { outline: 2px solid var(--ui-focus); outli
 .chat-text :is(h1, h2, h3, h4) { margin: 8px 0 4px; padding: 0; border: 0; font-size: 14.5px; }
 .chat-text pre, .chat-text table { max-width: 100%; overflow-x: auto; }
 .chat-mention { padding: 0 3px; border-radius: 3px; background: var(--ui-menu-hover); color: var(--ui-focus); font-weight: 500; }
-/* @silent and @only: a dotted line, as they say what they do, and no member's colour. */
-.chat-waking { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, #a371f7 18%, transparent); color: #bc8cff; font-weight: 500; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* @silent and @only: no member's colour. */
+.chat-waking { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, #a371f7 18%, transparent); color: #bc8cff; font-weight: 500; }
 .chat-waking[role] { cursor: help; }
 .chat-waking[role]:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 1px; }
 .chat-waking-note { position: fixed; z-index: var(--z-popover); box-sizing: border-box; width: max-content; max-width: min(300px, calc(100vw - 16px)); padding: 7px 10px; border: 1px solid var(--chat-line); border-radius: 6px; background: var(--ui-menu-bg); color: var(--ui-text); font-size: 13px; font-weight: 400; line-height: 1.4; white-space: normal; box-shadow: 0 6px 20px rgb(0 0 0 / 35%); }
