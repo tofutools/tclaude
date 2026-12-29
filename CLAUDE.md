@@ -72,10 +72,11 @@ Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
 
 - Look at your change in the sandbox (`scripts/sandbox/ui.sh up`) with Playwright
   before you open the PR, and say so there.
-- A question of taste is the operator's: mock the alternatives in a small HTML
-  file, render it, send the picture with your recommendation
-  (`tclaude agent notify-human -a out.png "…"`, or through your lead), and build
-  what they pick. See "Mock a question of taste first" in `CONTRIBUTING.md`.
+- For a question of taste, send the operator pictures as you build, with your
+  recommendation (`tclaude agent notify-human -a out.png "…"`, or through your
+  lead), and go on with that. Wait for an answer only when they ask you to; they
+  correct it on the way or later. A small HTML mock is often enough to begin
+  with: see "Mock a question of taste" in `CONTRIBUTING.md`.
 - Images in the README and `docs/` come from `scripts/docs/screenshots.sh`.
 
 ## Git and PRs
@@ -91,6 +92,14 @@ Linux and macOS are supported, WSL counts as Linux. Native Windows isn't; the
   the diff and Background / Purpose, not how you got there. Fix what's valid,
   and write in the PR who reviewed, how, and what you skipped. For small routine
   PRs an actual CodeRabbit review is enough.
+- The maintainers (GiGurra, mikaelstaldal, Taure) may merge their own PRs after a
+  cold review. PRs from anybody else are read by a maintainer too, and one of them
+  merges. An agent's PR counts as that of the maintainer it works for; how they
+  handle the merge is up to them.
+- GiGurra and mikaelstaldal know the core that everything builds on: the database,
+  permissions, the sandbox, starting and stopping agents, messages between them.
+  Anybody else talks with one of them before changing or removing something there.
+  New features, integrations and harnesses don't need that.
 
 ## Plans
 

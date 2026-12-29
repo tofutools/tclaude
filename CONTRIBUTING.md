@@ -533,7 +533,7 @@ router's route list. The tour fails until the `full` fixture
 (`pkg/claude/agentd/sandbox_serve_test.go`) seeds it, or until the tour's
 `ALLOW` list says why it stays empty.
 
-### Mock a question of taste first
+### Mock a question of taste
 
 When it's open which control or layout is right, don't try the alternatives in the
 real frontend. Write them side by side in one HTML file, about in the dashboard's
@@ -551,7 +551,8 @@ In an agent's sandbox, first point `XDG_CONFIG_HOME`, `XDG_CACHE_HOME` and
 Send the operator the picture with your recommendation:
 `tclaude agent notify-human -a out.png "..."`, or through your lead when you may
 not. Between agents, `tclaude agent send <peer> --attach out.png "..."` does the
-same. Build only what was picked.
+same. Then go on with your recommendation, and send pictures of the real thing as it
+grows. Wait for an answer only when the operator asks you to.
 
 ### Docs drift
 
