@@ -1,0 +1,8 @@
+# GitHub's security scan (CodeQL) picks this up by itself; see models/paths.yml.
+name: tofutools/tclaude-go
+version: 0.0.1
+library: true
+extensionTargets:
+  codeql/go-all: '*'
+dataExtensions:
+  - models/*.yml
