@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Say what you want, and what you want to be asked about.",
+   "at": [
+    292,
+    541,
+    423,
+    24
+   ],
+   "value": "@ada Customers leave at the address form. Find out why, and ask me before you change anything they see."
+  },
+  {
+   "say": "Send it.",
+   "at": [
+    823,
+    540,
+    45,
+    22
+   ]
+  },
+  {
+   "say": "Your post is a thread now, and ada has answered. Open it.",
+   "at": [
+    265,
+    262,
+    710,
+    84
+   ]
+  },
+  {
+   "say": "ada found it with its team, and asks first, as you wanted. Decide.",
+   "at": [
+    288,
+    458,
+    236,
+    36
+   ]
+  },
+  {
+   "say": "The question, the numbers and the decision stay in one place.",
+   "look": [
+    288,
+    436,
+    252,
+    36
+   ]
+  }
+ ]
+}

@@ -51,6 +51,9 @@ const (
 	docHome      = "/home/dev"
 	learnProject = docHome + "/code/my-project"
 	learnAlice   = "1ea40000-0000-4000-8000-00000000a11c"
+	orgAda       = "0a900000-0000-4000-8000-000000000011"
+	orgDora      = "0a900000-0000-4000-8000-000000000014"
+	orgSale      = "0a900000-0000-4000-8000-000000000017"
 )
 
 // docAgent is one seeded fleet member.
@@ -156,7 +159,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org":
+	case "org", "org-chat":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -182,7 +185,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		}))
 	if fixture == "collab-fleet" || fixture == "collab-quiet" {
 		seedCollabFleet(t, f, fixture == "collab-quiet")
-	} else if fixture == "org" {
+	} else if fixture == "org" || fixture == "org-chat" {
 		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
@@ -204,6 +207,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocChat(t, f, fixture)
 	case "learn-chat":
 		seedLearnChat(t, f)
+	case "org-chat":
+		seedOrgChat(t, f)
 	case sandboxFullFixture:
 		seedDocSteward(t, f)
 		seedSandboxFull(t, f)
@@ -211,8 +216,11 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 
 	page = fixture == "page"
 	mux = agentd.BuildDashboardHandlerForTest()
-	if fixture == "learn-lead" {
-		mux = answeredByAlice(t, f, mux)
+	switch fixture {
+	case "learn-lead":
+		mux = answered(t, f, mux, aliceAnswers)
+	case "org-chat":
+		mux = answered(t, f, mux, adaAnswers)
 	}
 	if page {
 		// The page's origin is a *.ui.localhost host on this same listener.
@@ -949,9 +957,63 @@ func seedLearnAlone(t *testing.T, f *testharness.Flow) {
 	backdateAgent(t, learnAlice, 12*time.Minute)
 }
 
-// answeredByAlice answers the first post that the browser writes, so that a walk-through
+// seedOrgChat has two teams of the webshop ask the operator something, as on a morning in
+// "Working with your agents".
+func seedOrgChat(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
+	for _, q := range []struct {
+		conv    string
+		waiting time.Duration // apart, as the clock is frozen and the list has the oldest first
+		post    map[string]any
+	}{
+		{orgDora, 40 * time.Minute, map[string]any{"channel": "ch:search/main", "ask": "operator", "recommend": 1,
+			"body":    "Search finds words with typos now. Shall it go live?",
+			"options": []map[string]any{{"label": "Yes, today"}, {"label": "Let me try it first"}}}},
+		{orgSale, 10 * time.Minute, map[string]any{"channel": "ch:summer-sale/main", "ask": "operator",
+			"body": "On which day does the sale begin?"}},
+	} {
+		var asked struct {
+			ID string `json:"id"`
+		}
+		s.agentAPI(q.conv, http.MethodPost, "/v1/chat/posts", q.post, &asked)
+		backdateThread(t, asked.ID, q.waiting)
+	}
+}
+
+// backdateThread has a thread of one post begin that long ago.
+func backdateThread(t *testing.T, root string, age time.Duration) {
+	t.Helper()
+	d, err := db.Open()
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().Add(-age).UnixNano()
+	if _, err := d.Exec(`UPDATE chat_posts SET created_at = ? WHERE id = ?`, at, root); err != nil {
+		t.Fatalf("age of %s: %v", root, err)
+	}
+	if _, err := d.Exec(`UPDATE chat_threads SET updated_at = ? WHERE root_id = ?`, at, root); err != nil {
+		t.Fatalf("age of thread %s: %v", root, err)
+	}
+}
+
+// adaAnswers has ada look into the address form with its team, and ask before anything changes.
+func adaAnswers(s *sandboxSeeder, thread string) {
+	s.t.Helper()
+	for _, body := range []map[string]any{
+		{"body": "On it. ben looks at where they stop, and cleo checks the numbers."},
+		{"body": "**It's the phone number.** Four of ten who leave stop there, as the form demands one.\n\nCustomers would see the change, so: what shall ben do?",
+			"ask": "operator", "recommend": 1, "options": []map[string]any{
+				{"label": "Make it optional"}, {"label": "Remove the field"}}},
+	} {
+		body["thread"] = thread
+		s.agentAPI(orgAda, http.MethodPost, "/v1/chat/posts", body, nil)
+	}
+}
+
+// answered has an agent answer the first post that the browser starts, so that a walk-through
 // can go from writing it to reading what came back.
-func answeredByAlice(t *testing.T, f *testharness.Flow, next http.Handler) http.Handler {
+func answered(t *testing.T, f *testharness.Flow, next http.Handler, answer func(s *sandboxSeeder, thread string)) http.Handler {
 	s := &sandboxSeeder{t: t, f: f, dash: next}
 	var once sync.Once
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -965,7 +1027,7 @@ func answeredByAlice(t *testing.T, f *testharness.Flow, next http.Handler) http.
 			ID string `json:"id"`
 		}
 		if rec.Code < 300 && json.Unmarshal(rec.Body.Bytes(), &asked) == nil && asked.ID != "" {
-			once.Do(func() { aliceAnswers(s, asked.ID) })
+			once.Do(func() { answer(s, asked.ID) })
 		}
 		maps.Copy(w.Header(), rec.Header())
 		w.WriteHeader(rec.Code)
