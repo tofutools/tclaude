@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -42,6 +43,12 @@ func TestSandboxProfilesHoldInTclaudesSandbox(t *testing.T) {
 					f := omissionFixture(t)
 					spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "harness": harnessName,
 						"sandbox_implementation": from, "sandbox_profile": "explicit-env"})
+					// A resource-only launch needs a Linux cgroup, even without limits.
+					if from == "resource-only" && runtime.GOOS != "linux" {
+						require.Equal(t, http.StatusUnprocessableEntity, spawn.Code, spawn.Raw)
+						assert.Equal(t, "sandbox_implementation_unavailable", decodeFailure(t, spawn.Raw).Code)
+						return
+					}
 					require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
 					f.SetSessionStatus(spawn.ConvID, session.StatusIdle)
 					if from != "tclaude-layer" {
