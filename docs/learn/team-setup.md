@@ -5,6 +5,9 @@ that, a new one starts with a name and a task.
 
 **You need:** alice in the group `hello`, from [Start: one agent, then a team](start.md).
 
+If you leave it to your Steward, it asks for your OK in the dashboard before it changes any of
+this, unless you allowed it more.
+
 ## 1. Give the group a startup context
 
 What everybody in the group should know goes into its **startup context**: what the project is,
@@ -71,7 +74,11 @@ tclaude agent profiles ls
 
 </details>
 
-The folder and the worktree aren't in it. They come from the group.
+The folder isn't in it: that comes from the group. And each agent you start in the dialog gets a
+worktree of its own, named after it.
+
+Does the editor warn that nothing confines the agent? Then see
+[What may it touch?](../how-much-they-may-do.md#what-may-it-touch)
 
 <details markdown="1">
 <summary>What else can a profile hold?</summary>
@@ -94,8 +101,8 @@ To change a profile later, press **Ctrl K** (**⌘ K** on a Mac) and choose
 ## 3. Start an agent from the profile
 
 > **You, to the Steward:**
-> **“Start dave in hello with the worker profile. It should go through the TODO comments and tell
-> me which ones matter.”**
+> **“Start dave in hello with the worker profile, in a worktree of its own. It should go through
+> the TODO comments and tell me which ones matter.”**
 
 In the dashboard:
 
@@ -109,14 +116,14 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude agent spawn hello --profile worker --name dave \
+tclaude agent spawn hello --profile worker --name dave --worktree dave \
   --initial-message "Go through the TODO comments and tell me which ones matter."
 ```
 
 </details>
 
 **Even faster:** make it the group's default, with **Spawn profile** in **⚙ settings…**. Or press
-**Ctrl K** (**⌘ K** on a Mac) and type `spawn worker`.
+**Ctrl K** (**⌘ K** on a Mac) and type `spawn worker`, which opens the dialog with it.
 
 [Group startup context](../agents-and-groups.md#group-startup-context) and
 [Spawn profiles and roles](../spawning-and-lifecycle.md#spawn-profiles-and-roles) have all of it.
