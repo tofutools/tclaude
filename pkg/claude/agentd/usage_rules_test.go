@@ -582,3 +582,37 @@ func TestUsageRules_ThePushCallsTheAgentByItsFolder(t *testing.T) {
 	assert.Contains(t, strings.Join(pushed, "\n"), "Agent conv-a reached")
 	assert.NotContains(t, strings.Join(pushed, "\n"), "quincunx")
 }
+
+// A shared limit stops everybody it covers, whatever an agent's own budget is set to, and counts a
+// subscription's estimates whether or not the dashboard shows them. The message says what does help.
+func TestUsageRules_ASharedLimitHoldsForASnoozedAgent(t *testing.T) {
+	f := newUsageRulesFixture(t)
+	agent := f.agent("conv-a", 0)
+	require.NoError(t, db.UpdateSessionVirtualCost("s-conv-a", 13))
+	rule := ladderRule()
+	rule.Period = usagerules.PeriodMonth
+	rules, err := usagerules.ValidateProfileRules([]usagerules.Rule{rule})
+	require.NoError(t, err)
+	limit := &db.UsageLimit{Scope: db.UsageScopeGlobal, Enabled: true, Rule: rules[0]}
+	require.NoError(t, db.CreateUsageLimit(limit))
+	now := time.Now()
+	require.NoError(t, db.SetUsageAgentOverride(agent, true, now.Add(time.Hour)))
+
+	pollUsageRules(now)
+	require.Equal(t, []string{"conv-a"}, f.stopped)
+	f.alive["tmux-conv-a"] = struct{}{}
+	pollUsageRules(now)
+	require.Equal(t, []string{"conv-a", "conv-a"}, f.stopped)
+	msgs, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, db.MaxHumanMessagesPage)
+	require.NoError(t, err)
+	i := slices.IndexFunc(msgs, func(m *db.HumanMessage) bool { return strings.HasPrefix(m.Subject, "Stopped ") })
+	require.GreaterOrEqual(t, i, 0)
+	assert.Contains(t, msgs[i].Body, "Raise the limit or switch it off")
+
+	limit.Rule.Budget = 100
+	_, err = db.UpdateUsageLimit(limit)
+	require.NoError(t, err)
+	f.alive["tmux-conv-a"] = struct{}{}
+	pollUsageRules(now)
+	require.Len(t, f.stopped, 2, "a raised limit lets it run")
+}

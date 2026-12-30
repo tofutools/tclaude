@@ -1,0 +1,79 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Everybody is offline, and the red line says why: the month's limit is at 120%.",
+   "look": [
+    24,
+    145,
+    952,
+    40
+   ]
+  },
+  {
+   "say": "The work has to go on, so give it more. Click Manage limits….",
+   "at": [
+    860,
+    154,
+    103,
+    22
+   ]
+  },
+  {
+   "say": "It stopped at 120% of 65 dollars. Click edit.",
+   "at": [
+    857,
+    382,
+    49,
+    30
+   ]
+  },
+  {
+   "say": "Write the new amount.",
+   "at": [
+    614,
+    307,
+    84,
+    27
+   ],
+   "value": "120"
+  },
+  {
+   "say": "Save it.",
+   "at": [
+    832,
+    583,
+    85,
+    30
+   ]
+  },
+  {
+   "say": "65% of the new amount. Close this.",
+   "at": [
+    858,
+    502,
+    59,
+    30
+   ]
+  },
+  {
+   "say": "The agents don't start by themselves. Click lead's empty dot.",
+   "at": [
+    74,
+    363,
+    18,
+    18
+   ]
+  },
+  {
+   "say": "lead is back, in the same conversation. Tell it to go on.",
+   "look": [
+    350,
+    368,
+    242,
+    19
+   ]
+  }
+ ]
+}
