@@ -7,7 +7,7 @@ import { Component, Fragment, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { isDirect, isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf, writerOf } from './chat-tab-model.js';
-import { Face, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
+import { Face, agentNames, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
 import { coversFiles, spoilerParts, withoutSpoilers } from './chat-spoiler-text.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -65,7 +65,7 @@ export function ThreadStatus({ thread }) {
 export function TaskFor({ start, plain = false }) {
   if (!start) return null;
   const note = startNote(start);
-  return html`<span class=${`chat-task-for${start.state === 'failed' ? ' chat-task-failed' : ''}`}>Task for <span class="chat-mention" ...${plain ? cardFor(start.id, start.name) : nameCard(start.id, start.name)}>@${start.name}</span> <small title=${start.id}>(${start.id.slice(0, 12)})</small>${note && html` <span class="chat-task-start">${note}</span>`}</span>`;
+  return html`<span class=${`chat-task-for${start.state === 'failed' ? ' chat-task-failed' : ''}`}>Task for <span class="chat-mention" ...${plain ? cardFor(start.id, start.name) : nameCard(start.id, start.name)}>@${calledHere(start.id, start.name)}</span> <small title=${start.id}>(${start.id.slice(0, 12)})</small>${note && html` <span class="chat-task-start">${note}</span>`}</span>`;
 }
 
 // PostText needs a body and mentions, and the channels in it if any. cut: only its first lines,
@@ -74,6 +74,7 @@ export function PostText({ post, cut = false }) {
   // The same post is the same text: a new snapshot redraws none of them.
   const you = operatorName();
   const steward = stewardNamed();
+  const names = post.mentions?.length ? agentNames() : null;
   return useMemo(() => {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
     const named = (text) => mentionParts(text, post.mentions).map((part, index) => (typeof part === 'string' ? (post.channels ? html`<${ChannelNames} key=${index} text=${part} channels=${post.channels} plain=${words} />` : words(part))
@@ -94,7 +95,7 @@ export function PostText({ post, cut = false }) {
         : html`<${Fragment} key=${index}>${doc(part.text)}<//>`));
     };
     return draw(post.body, post.files || []);
-  }, [post, you, steward, cut]);
+  }, [post, you, steward, names, cut]);
 }
 
 // Avatar and the names have the author's card (chat-tab-card.js); in a row that leads

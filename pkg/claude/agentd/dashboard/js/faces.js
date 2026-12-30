@@ -5,7 +5,7 @@
 import { computed } from '@preact/signals';
 import { h } from 'preact';
 import htm from 'htm';
-import { nameOperatorBy, nameStewardBy, OPERATOR, stewardShort } from './chat-tab-model.js';
+import { nameAgentsBy, nameOperatorBy, nameStewardBy, OPERATOR, stewardShort } from './chat-tab-model.js';
 import { remoteNodeID } from './fleet-model.js';
 import { dashboardState } from './snapshot-store.js';
 
@@ -37,6 +37,18 @@ const steward = computed(() => {
 });
 export const stewardNamed = () => steward.value;
 nameStewardBy(stewardNamed);
+
+// Keep the same map across status ticks so old posts redraw only on a name change.
+let titles = new Map();
+const names = computed(() => {
+  const agents = dashboardState.snapshot.value?.agents || [];
+  const next = new Map();
+  for (const { agent_id, title } of agents) if (agent_id && title) next.set(agent_id, title);
+  if (next.size !== titles.size || agents.some(({ agent_id, title }) => agent_id && title && titles.get(agent_id) !== title)) titles = next;
+  return titles;
+});
+export const agentNames = () => names.value;
+nameAgentsBy(agentNames);
 
 export const FACE_COLORS = ['red', 'blue', 'green', 'purple', 'teal', 'brown', 'amber', 'grey'];
 

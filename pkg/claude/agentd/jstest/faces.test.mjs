@@ -112,6 +112,31 @@ test('a status ends when it says', async (t) => {
   assert.deepEqual(at('week', new Date(2027, 0, 3, 9)), new Date(2027, 0, 4), 'a Sunday is the last day');
 });
 
+test('a rename follows the id in a mounted post, even when another agent takes the old name', async (t) => {
+  const { harness, say, authorName, shownLine } = await load(t);
+  const { PostRow } = await harness.importDashboardModule('js/chat-tab-posts.js');
+  await (await harness.importDashboardModule('js/markdown-model.js')).loadMarkdownParser();
+  const post = {
+    id: 'po_1', author: 'agt_a', author_name: 'old-name', created_at: '2026-01-02T10:00:00Z',
+    body: 'Ask @old-name, then `@old-name`.', mentions: [{ id: 'agt_a', name: 'old-name' }],
+  };
+  const mounted = await harness.mount(harness.html`<${PostRow} post=${post} />`);
+  const mention = () => mounted.container.querySelector('.chat-mention');
+  const author = () => mounted.container.querySelector('.chat-author');
+  assert.equal(author().textContent, 'old-name');
+  assert.equal(mention().textContent, '@old-name');
+  await say({}, { agents: [{ agent_id: 'agt_b', title: 'old-name' }, { agent_id: 'agt_a', title: 'doc' }] });
+  assert.deepEqual([author().textContent, author().dataset.cardName], ['doc', 'doc']);
+  assert.equal(shownLine({ ...post, body: 'Ask @old-name' }), 'Ask @doc');
+  assert.deepEqual([mention().textContent, mention().dataset.card, mention().dataset.cardName], ['@doc', 'agt_a', 'doc']);
+  assert.equal(mounted.container.querySelector('.chat-avatar').textContent, 'DO');
+  assert.equal(mounted.container.querySelector('code').textContent, '@old-name');
+  await say({});
+  assert.equal(mention().textContent, '@old-name');
+  assert.equal(authorName(post), 'old-name');
+  await mounted.unmount();
+});
+
 test('the Steward is written and shown by its short name, unless another one is called that', async (t) => {
   const { harness, say, mentionChoices, stewardNamed, asYou, authorName, cardFor, bothNames, threadStatus, mentionParts, stewardShort, peopleInEdit } = await load(t);
   const { PostText } = await harness.importDashboardModule('js/chat-tab-posts.js');
