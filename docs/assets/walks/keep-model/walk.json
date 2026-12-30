@@ -1,0 +1,61 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Open alice's ⚙ menu.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose morph.",
+   "at": [
+    103,
+    737,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Write the name of a profile with the other model.",
+   "at": [
+    303,
+    378,
+    226,
+    25
+   ],
+   "value": "deep-thinker"
+  },
+  {
+   "say": "Pick it.",
+   "at": [
+    304,
+    406,
+    224,
+    23
+   ]
+  },
+  {
+   "say": "You see what changes. Do it.",
+   "at": [
+    361,
+    536,
+    167,
+    30
+   ]
+  },
+  {
+   "say": "alice starts again with the other model, and goes on where it was.",
+   "look": [
+    62,
+    307,
+    914,
+    41
+   ]
+  }
+ ]
+}

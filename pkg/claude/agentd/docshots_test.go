@@ -202,6 +202,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		project := filepath.Join(f.World.HomeDir, "code/my-project")
 		haveLearnRepo(t, project)
 		seedLearnAlone(t, f, project)
+		if fixture == "learn-keep" {
+			seedLearnEarlier(t, f)
+		}
 	} else {
 		seedLearnTeam(t, f)
 	}
@@ -242,7 +245,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
 	case "learn-keep":
-		mux = aliceFillsUp(t, mux)
+		mux = aliceGoesOn(t, f, mux)
 	case "org-chat":
 		mux = answered(t, f, mux, adaAnswers)
 	}
@@ -928,9 +931,14 @@ func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 	seedLearnSession(t, f, plain)
 	f.HaveEnrolledAgent(plain.conv)
 
-	// keep-agents-going: bob after he was retired (a
-	// separate conversation from the live bob above), and a conversation
-	// started from the shell that never became an agent.
+	seedLearnEarlier(t, f)
+}
+
+// seedLearnEarlier is what "Keep agents going" brings back: bob after it was retired (another
+// conversation than the bob of seedLearnTeam), and a conversation started from the shell that
+// never became an agent.
+func seedLearnEarlier(t *testing.T, f *testharness.Flow) {
+	t.Helper()
 	retired := "1ea40000-0000-4000-8000-0000000b0b01"
 	seedLearnOfflineConv(t, f, retired, "bob")
 	f.HaveEnrolledAgent(retired)
@@ -1090,9 +1098,10 @@ func answered(t *testing.T, f *testharness.Flow, next http.Handler, answer func(
 	})
 }
 
-// aliceFillsUp gives alice a context that is nearly full, and empties it when the browser has
-// it compacted: the agent of a test has no conversation that gets shorter.
-func aliceFillsUp(t *testing.T, next http.Handler) http.Handler {
+// aliceGoesOn does for alice what a test's agent can't do itself. It has a context that is nearly
+// full, and that is small once the browser has it compacted. A copy of it gets the name that
+// tclaude types into its terminal: that doesn't arrive while the pictures are taken.
+func aliceGoesOn(t *testing.T, f *testharness.Flow, next http.Handler) http.Handler {
 	t.Helper()
 	holds := func(tokens int64) {
 		const window = 200_000
@@ -1102,11 +1111,46 @@ func aliceFillsUp(t *testing.T, next http.Handler) http.Handler {
 	}
 	holds(172_000)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/clone") {
+			rec := httptest.NewRecorder()
+			next.ServeHTTP(rec, r)
+			var copied struct {
+				Label string `json:"label"`
+				Conv  string `json:"new_conv"`
+			}
+			if rec.Code < 300 && json.Unmarshal(rec.Body.Bytes(), &copied) == nil && copied.Conv != "" {
+				nameLearnConv(t, f, copied.Label, copied.Conv, "alice-c-1")
+			}
+			maps.Copy(w.Header(), rec.Header())
+			w.WriteHeader(rec.Code)
+			_, _ = w.Write(rec.Body.Bytes())
+			return
+		}
 		next.ServeHTTP(w, r)
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/compact") {
 			holds(24_000)
 		}
 	})
+}
+
+// nameLearnConv names a session's conversation, in its transcript too, so that a rescan keeps
+// the name (see seedDocAgent).
+func nameLearnConv(t *testing.T, f *testharness.Flow, label, id, title string) {
+	t.Helper()
+	if cc := f.World.CCs.GetByLabel(label); cc != nil {
+		if err := cc.WriteCustomTitle(title); err != nil {
+			t.Errorf("transcript title %s: %v", title, err)
+		}
+	}
+	conv := agentwire.FreshConvRowResolved(id)
+	if conv == nil {
+		t.Errorf("conv_index scan for %s", title)
+		return
+	}
+	conv.CustomTitle = title
+	if err := db.UpsertConvIndex(conv); err != nil {
+		t.Errorf("title %s: %v", title, err)
+	}
 }
 
 // nameLearnNode is all that a new installation (the fixture "learn-new") needs: the
@@ -1164,25 +1208,13 @@ func seedLearnSession(t *testing.T, f *testharness.Flow, a learnAgent) {
 		cwd, branch = cwd+"-"+a.branch, a.branch
 	}
 	f.HaveAliveSessionOnBranch(a.conv, label, "tmux-"+a.title, cwd, branch)
-	// In the transcript too, so that a rescan keeps the name (see seedDocAgent).
-	if cc := f.World.CCs.GetByLabel(label); cc != nil {
-		if err := cc.WriteCustomTitle(a.title); err != nil {
-			t.Fatalf("transcript title %s: %v", a.title, err)
-		}
-	}
-	conv := agentwire.FreshConvRowResolved(a.conv)
-	if conv == nil {
-		t.Fatalf("conv_index scan for %s", a.title)
-	}
-	conv.CustomTitle = a.title
-	if err := db.UpsertConvIndex(conv); err != nil {
-		t.Fatalf("title %s: %v", a.title, err)
-	}
+	nameLearnConv(t, f, label, a.conv, a.title)
 	row, err := db.LoadSession(label)
 	if err != nil || row == nil {
 		t.Fatalf("load session %s: %v", a.title, err)
 	}
 	row.Harness = "claude"
+	row.ApprovalPolicy = "auto" // the spawn dialog's recommended one
 	row.Status = a.status
 	row.StatusDetail = a.detail
 	row.CreatedAt = time.Now().Add(-a.age)

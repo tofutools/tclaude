@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Open alice's ⚙ menu.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose reincarnate.",
+   "at": [
+    103,
+    737,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "alice writes down what matters for the fresh one. You can say what to look at.",
+   "at": [
+    285,
+    449,
+    512,
+    80
+   ],
+   "value": "The open questions about the config loader."
+  },
+  {
+   "say": "Ask alice to do it.",
+   "at": [
+    711,
+    566,
+    86,
+    30
+   ]
+  },
+  {
+   "say": "alice finishes what it's at, and hands over.",
+   "look": [
+    62,
+    307,
+    914,
+    56
+   ]
+  }
+ ]
+}

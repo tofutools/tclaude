@@ -6,7 +6,7 @@ and now and then it needs a reminder. Here is what you do then.
 **You need:** alice, leading `hello`, from [Start: one agent, then a team](start.md).
 
 If you leave it to your Steward, it asks for your OK before it schedules something for another
-agent, stops it or wakes it, unless you allowed it more.
+agent, stops or wakes it, changes its model or brings it back, unless you allowed it more.
 
 ## 1. Watch the context
 
@@ -109,108 +109,154 @@ tclaude agent resume alice
 The green and the red button beside the spawn button do it for the whole team, also for those who
 are in the middle of something. You don't see the stopped ones? Tick **show offline** under **▾ view**.
 
-## 4. Clone or reincarnate
+## 4. Make a copy
 
-Two actions in an agent's **⚙** menu make a new session from an old one:
+A **clone** knows all that alice knows, and goes its own way from there. alice keeps running. So
+you can try a second idea beside the first.
 
-- **Clone** forks the agent. The original keeps running, and a sibling,
-  `alice-c-1`, starts with a copy of its conversation, groups and
-  permissions. Use it to try a second approach in parallel.
-- **Reincarnate** replaces the agent. A fresh session with an empty context
-  window takes over its identity: agent id, groups, permissions and inbox.
-  Use it when the context is full of things the agent no longer needs.
+> **You, to the Steward:**
+> **“Tell alice to clone itself. The copy should list the project's dependencies.”**
 
-Open `alice`'s **⚙** menu and choose **clone…** under **send elsewhere**.
-Pick your own node, marked **(this node)**, and click **Clone here…**. The
-clone dialog opens.
-Leave **Copy conversation history** ticked, give it a **Follow-up** such as
-`List the project's dependencies.`, and click **Clone**. `alice-c-1` appears
-next to `alice`. Retire it with its bin button
-when you are done.
+In the dashboard:
 
-Now choose **reincarnate** in `alice`'s **⚙** menu. Keep the recommended
-**Ask the agent to reincarnate itself**: `alice` writes a handoff for its
-successor at its next clean point, then reincarnates. An optional **Focus hint**
-tells it what the handoff should cover. Click **Ask agent**. (**Force
-reincarnate now** is for an agent that is stuck: it skips the handoff.)
+1. Open alice's **⚙** menu and choose **clone…**.
+2. Pick this node, and click **Clone here…**.
+3. Write under **Follow-up** what the copy should do first, and click **Clone**.
 
-The successor keeps the name `alice`. The replaced session is kept as
-`alice-x`: **▾ view** → **show replaced generations**
-lists it.
+![The dialog for a copy of alice, with its first task and Copy conversation history ticked](../assets/keep-clone.png)
 
-
-## 5. Change model in place
-
-**Morph** relaunches an agent with a different model, effort or harness. It
-keeps the agent's conversation, id, inbox, groups and permissions. The
-dashboard morphs into a spawn profile:
-
-1. Save a profile with another **Model** (for example Sonnet), as in
-   [Set up your team](team-setup.md#2-save-a-spawn-profile). Name it
-   `sonnet`.
-2. Open `alice`'s **⚙** menu → **morph…**, and pick `sonnet` under
-   **Profile**.
-
-The dialog previews the change, **was** and **now**, before anything
-happens. A profile for another harness moves `alice` there: tclaude
-translates its conversation, and the preview says what the history keeps
-and loses.
-
-Click **Morph at next idle turn**. If `alice` is busy, the morph waits until
-it is idle (within 30 minutes, or the request lapses), and its row shows a
-**⇢ morph** badge beside the state pill. Tick **now** to stop it at once
-instead.
-
-!!! info "Go deeper"
-    [Spawning and lifecycle → morph](../spawning-and-lifecycle.md#morph)
-    covers everything a morph changes and keeps, and
-    [Harnesses → Cross-harness history translation](../harnesses.md#cross-harness-history-translation)
-    what a harness move carries.
-
-## 6. Bring back earlier work
-
-Retired agents and past conversations are kept. Open **▾ view** and tick
-**show retired** and **show conversations**. Two blocks appear at the
-bottom of **Groups**:
-
-<!-- The images on this page are maintained by hand. -->
-![The Groups view with show retired and show conversations ticked. The Retired block lists bob with a reinstate button, and the Conversations block lists a past conversation, "fix the flaky login test", with a promote button.](../assets/learn-dashboard-resume.png)
-
-- **Retired** lists retired agents, for example `bob` from
-  [Start](start.md). **reinstate** makes it an agent again, in **Ungrouped**. Drag its row onto `hello` and click its status
-  dot to wake it. Its old permissions do not come back.
-- **Conversations** lists recent sessions that never became agents, for
-  example a `tclaude` session in a directory no group uses. (A session
-  started in a group's directory joins that group automatically.)
-  **promote** turns one into an agent, which you then drag onto a group and
-  wake.
-
-With many agents, type in the filter box at the top of **Groups**. It
-matches group names and each agent's name, role, description, directory and
-branch.
-
-!!! info "Go deeper"
-    [Spawning and lifecycle → retire, reinstate, delete](../spawning-and-lifecycle.md#retire-reinstate-delete)
-    and [Promote](../spawning-and-lifecycle.md#promote).
-
-## From the terminal
-
-The CLI has a few things the dashboard does not: morphing without a profile,
-undoing a morph, and searching past conversations with a regular expression.
-These are the commands for what this page covers:
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude agent clone -t alice "List the project's dependencies."
-tclaude agent reincarnate -t alice "Summarize how this project is structured."
-tclaude agent morph alice --model sonnet --dry-run
-tclaude agent morph alice --back              # undo the last morph
-tclaude conv search -g "flaky login"          # search inside every conversation
-tclaude conv resume -g <conv-id>              # continue one in a new session
 ```
 
-`conv resume` relaunches through the harness that recorded the
-conversation, in its own project directory.
-[Lifecycle verbs](../spawning-and-lifecycle.md#lifecycle-verbs) and
-[Conversations](../conversations.md) cover these commands.
+</details>
+
+The copy is called `alice-c-1`, and has alice's groups and permissions, but doesn't own a group.
+When you're done with it, retire it with the bin on its row.
+
+## 5. Start fresh
+
+Is alice's context full of things it no longer needs? Then have it **reincarnate**: it writes down
+what matters, and a fresh alice goes on from that, with the same name, groups, permissions and
+inbox.
+
+> **You, to the Steward:**
+> **“Tell alice to reincarnate, and to hand over the open questions about the config loader.”**
+
+In the dashboard:
+
+1. Open alice's **⚙** menu and choose **reincarnate**.
+2. If you like, write under **Focus hint** what to look at.
+3. Click **Ask agent**. alice does it when it's done with what it's at.
+
+![The dialog for a fresh start, with Ask the agent to reincarnate itself chosen and a hint](../assets/keep-fresh.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+This one is at once, and alice writes nothing down. So say yourself what the fresh one needs:
+
+```bash
+tclaude agent reincarnate -t alice "Go on with the config loader. The open questions are in NOTES.md."
+```
+
+</details>
+
+Is alice stuck? **Force reincarnate now** doesn't wait for it. The earlier alice stays as
+`alice-x`: tick **show replaced generations** under **▾ view**.
+
+## 6. Change the model
+
+With **morph**, alice gets another model, more effort, or another harness, and stays alice: same
+conversation, inbox, groups and permissions.
+
+> **You, to the Steward:**
+> **“Move alice to the profile deep-thinker when it's next idle.”**
+
+In the dashboard:
+
+1. Save a [spawn profile](team-setup.md#2-save-a-spawn-profile) with the other **Model**.
+2. Open alice's **⚙** menu and choose **morph…**.
+3. Pick the profile. You see what it **was** and what it's **now**.
+4. Click **Morph at next idle turn**.
+
+![The dialog for alice's new form, with the profile deep-thinker, and what alice was and is now](../assets/keep-model.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent morph alice --profile deep-thinker --dry-run   # only shows what changes
+tclaude agent morph alice --profile deep-thinker
+tclaude agent morph alice --back                             # undo the last one
+```
+
+Without a profile: `tclaude agent morph alice --model sonnet`.
+
+</details>
+
+<details markdown="1">
+<summary>What if alice is busy, or gets another harness?</summary>
+
+If alice is busy, tclaude waits until it's idle. Until then its row has a **⇢ morph** badge.
+After 30 minutes it gives up, and alice stays as it is. Tick **now** to stop it at once instead.
+
+For another harness, tclaude translates the conversation. The dialog says what is kept and what
+is lost. [Morph](../spawning-and-lifecycle.md#morph) and
+[Cross-harness history translation](../harnesses.md#cross-harness-history-translation) have all
+of it.
+
+</details>
+
+## 7. Bring back earlier work
+
+The conversation of a retired agent is kept, so you can have it back. Say you retired bob, and
+need it again:
+
+> **You, to the Steward:**
+> **“Bring bob back, and put it into hello again.”**
+
+In the dashboard:
+
+1. In **Groups**, open **▾ view** and tick **show retired**.
+2. Click **reinstate** beside bob.
+3. Drag its row onto `hello`, and click the empty dot to wake it.
+
+![The retired agents with bob and a reinstate button, and below them a past conversation with a promote button](../assets/keep-back.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent reinstate bob
+tclaude agent groups add hello bob
+tclaude agent resume bob
+```
+
+</details>
+
+**What doesn't come back:** its groups, its permissions and its schedules. The worktree that was
+made for it is gone too, unless you unticked that in the dialog when you retired it. Is
+bob's folder gone? Then the dashboard asks whether to make it again, empty, when you wake bob. To
+let it work in the project, start a new agent instead.
+
+<details markdown="1">
+<summary>What about a conversation that never was an agent?</summary>
+
+Tick **show conversations** in the same menu, and click **promote**: that makes it an agent. Or
+look for it by what was said, and go on with it in your terminal:
+
+```bash
+tclaude conv search -g "flaky login"
+tclaude conv resume -g <conv-id>
+```
+
+[Conversations](../conversations.md) and
+[Retire, reinstate, delete](../spawning-and-lifecycle.md#retire-reinstate-delete) have all of it.
+
+</details>
 
 **Next:** [Work in parallel with worktrees](parallel-worktrees.md).

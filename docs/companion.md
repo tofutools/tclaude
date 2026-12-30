@@ -515,7 +515,9 @@ it to apply a change.
 | **Default permissions** | What a new Steward gets beyond Reads and Writes, or is denied from them. Opens the permission editor, and saves from there. |
 
 Every level can draw on drawing boards, point at the dashboard and notify you. Anything else
-it asks for with `--ask-human`, and you approve it in the dashboard. **Message
+it asks for with `--ask-human`, and you approve it in the dashboard. Some commands
+don't take that for another agent, `compact` and `reincarnate` for example: there it asks for
+the permission itself, for a few minutes, with `tclaude agent sudo request`. **Message
 agents** also reaches agents on linked instances that accept mail, so use **Drawing boards
 and notifying you only** to rule that out.
 

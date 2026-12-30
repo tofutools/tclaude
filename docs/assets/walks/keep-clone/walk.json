@@ -1,0 +1,70 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Open alice's ⚙ menu.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose clone.",
+   "at": [
+    103,
+    737,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "It can start on another of your machines. Choose this one.",
+   "at": [
+    304,
+    318,
+    224,
+    25
+   ]
+  },
+  {
+   "say": "Go on.",
+   "at": [
+    426,
+    436,
+    102,
+    30
+   ]
+  },
+  {
+   "say": "Say what the copy should do first.",
+   "at": [
+    285,
+    296,
+    512,
+    80
+   ],
+   "value": "List the project's dependencies."
+  },
+  {
+   "say": "Start it.",
+   "at": [
+    736,
+    493,
+    61,
+    30
+   ]
+  },
+  {
+   "say": "alice-c-1 knows what alice knew, and goes its own way.",
+   "look": [
+    62,
+    307,
+    914,
+    41
+   ]
+  }
+ ]
+}

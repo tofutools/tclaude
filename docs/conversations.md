@@ -1,7 +1,7 @@
 # Conversations
 
 !!! tip "New to tclaude?"
-    Start with the tutorial [Keep agents going](learn/keep-agents-going.md#6-bring-back-earlier-work).
+    Start with the tutorial [Keep agents going](learn/keep-agents-going.md#7-bring-back-earlier-work).
 
 
 A conversation is the durable transcript behind a session, plus tclaude's
