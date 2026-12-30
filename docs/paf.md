@@ -325,7 +325,7 @@ conversation. See [Snapshots](#snapshots) and
 ### 6. Move an agent to another machine
 
 This needs two instances linked through a hub
-([Federation setup](federation-setup.md)). Below, this machine is `desktop`,
+([Link two machines](federation-setup.md)). Below, this machine is `desktop`,
 and the trusted peer `laptop` has a group `helpers`.
 
 1. With restricted trust, first allow the move on `laptop`:

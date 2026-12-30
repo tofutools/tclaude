@@ -98,7 +98,7 @@ tclaude harness ls
 
 **Linking machines.** To have agents on this server talk to agents on another
 machine, link the instances through a hub. See
-[Federation setup](../federation-setup.md).
+[Link two machines](../federation-setup.md).
 
 ## Then open the dashboard
 
