@@ -607,7 +607,9 @@ scripts/docs/screenshots.sh --only 'learn-'  # capture matching shots
 
 A shot with a `walk` is recorded as a walk-through: a picture of each screen, with the
 place to click or write in. Each frame has what the reader is told (`say`) and what they
-do it to (`at`, with `value` if they write, or `to` if they drag it there). Then the command does the same and goes on.
+do it to (`at`, with `value` if they write, or `to` if they drag it there). Then the
+command does the same and goes on. With `"dialog": true` the reader sees the whole dialog
+around `at`: set it where one should read before the click.
 
 The manifest `scripts/docs/shots.json` lists each shot's name, fixture, page,
 tab, target and setup steps, and, where needed, `clip` (a CSS selector: only that
