@@ -1129,6 +1129,32 @@ test('sandbox-impl dialog lets an agent that omits profiles take one back', asyn
   assert.equal(calls[0][1].omitSandboxProfiles, undefined);
 });
 
+test('sandbox-impl dialog says that profiles return with a sandbox that can carry them', async (t) => {
+  const calls = [];
+  const { harness, host, cleanup } = await mountDialogs(
+    t, 'sandbox-impl', { conv: 'agent-conv', label: 'worker' },
+    sandboxImplActions(calls, {
+      loadSandboxImpl: async () => sandboxImplPosture({ sandbox_profiles_omitted: true, sandbox_profiles_omitted_derived: true }),
+    }),
+  );
+  t.after(cleanup);
+  await harness.act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+  const select = host.querySelector('#sandbox-impl-profile');
+  assert.match(select.options[0].textContent, /keep current \(default\)/);
+  assert.match(host.querySelector('#sandbox-impl-profile-hint').textContent, /they apply again: the workspace's, its group's and its own/);
+
+  // Leaving them out for good is a choice of its own, and is sent.
+  const none = [...select.options].find((option) => /none \(omit all/.test(option.textContent));
+  assert.doesNotMatch(none.textContent, /current/);
+  [...select.options].forEach((option) => option.removeAttribute('selected'));
+  none.setAttribute('selected', '');
+  await harness.act(() => select.dispatchEvent(new harness.window.Event('change', { bubbles: true })));
+  host.querySelector('#sandbox-impl-assign').click();
+  await harness.act(() => Promise.resolve());
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].omitSandboxProfiles, true);
+});
+
 test('sandbox-impl dialog sends none as omitting every profile', async (t) => {
   const calls = [];
   const { harness, host, cleanup } = await mountDialogs(

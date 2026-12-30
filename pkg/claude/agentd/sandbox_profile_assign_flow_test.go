@@ -25,6 +25,7 @@ type sandboxProfileAssignWire struct {
 	Pending         bool     `json:"sandbox_profile_pending"`
 	PreviousProfile *string  `json:"previous_sandbox_profile"`
 	Omitted         bool     `json:"sandbox_profiles_omitted"`
+	OmittedDerived  bool     `json:"sandbox_profiles_omitted_derived"`
 	Unchangeable    string   `json:"sandbox_profile_unchangeable"`
 	ProfileOptions  []string `json:"sandbox_profile_options"`
 	Restart         string   `json:"restart"`

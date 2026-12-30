@@ -1,0 +1,57 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "cleo has a ⚠: it works without a sandbox. It's idle, so this is a good moment. Open its ⚙ menu.",
+   "at": [
+    150,
+    354,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose sandbox implementation / profile.",
+   "at": [
+    103,
+    831,
+    150,
+    57
+   ]
+  },
+  {
+   "say": "It has none: off is current. Choose tclaude-layer, tclaude's own sandbox.",
+   "at": [
+    245,
+    336,
+    510,
+    97
+   ]
+  },
+  {
+   "say": "The profiles of its team then hold for cleo too. Click Assign \u0026 restart.",
+   "at": [
+    632,
+    756,
+    123,
+    30
+   ],
+   "dialog": [
+    220,
+    93,
+    560,
+    715
+   ]
+  },
+  {
+   "say": "cleo has a 🔒 now, and goes on in the same conversation. Its team's profile, private-folders, holds for it too.",
+   "look": [
+    62,
+    345,
+    914,
+    56
+   ]
+  }
+ ]
+}

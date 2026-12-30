@@ -519,7 +519,10 @@ export function SandboxImplDialog({ descriptor, actions, confirmDiscard }) {
   const pinned = modes.length > 0 ? mode : SANDBOX_IMPL_MODE_INHERIT;
   // The explicit-tier profile. The global and group tiers are shown for
   // context only: they follow the workspace and group assignments.
-  const profilesOmitted = !!posture.sandbox_profiles_omitted;
+  // Left out only because the current sandbox cannot carry profiles, they
+  // apply again under one that can, so nothing is chosen here yet.
+  const profilesWaiting = !!posture.sandbox_profiles_omitted_derived;
+  const profilesOmitted = !!posture.sandbox_profiles_omitted && !profilesWaiting;
   const currentProfile = profilesOmitted ? SANDBOX_PROFILE_OMIT : String(posture.sandbox_profile || '');
   const currentProfileLabel = profilesOmitted ? 'none' : (currentProfile || 'default');
   const profileLocked = String(posture.sandbox_profile_unchangeable || '');
@@ -645,6 +648,8 @@ export function SandboxImplDialog({ descriptor, actions, confirmDiscard }) {
         </label>
         <p class="sandbox-impl-hint ui-hint" id="sandbox-impl-profile-hint">${profileLocked
           ? `The sandbox profile cannot be changed: ${profileLocked}.`
+          : profilesWaiting
+          ? `No sandbox profile applies now, because this agent's current sandbox can't carry one. Under tclaude's sandbox they apply again: the workspace's, its group's and its own.`
           : profilesOmitted
           ? `This agent's launches omit every tclaude sandbox profile (global, group and explicit). Pick a profile, or the default, to apply them from its next launch.`
           : html`The agent's own (explicit) profile. ${ambientTiers.length
