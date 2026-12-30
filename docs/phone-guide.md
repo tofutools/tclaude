@@ -13,8 +13,7 @@ In the dashboard:
 
 1. Open **Config › Daemon & network**. The setup is at the bottom of the page.
 2. Under **Bind**, write `0.0.0.0:8443`. That means: in every network that your machine is in.
-3. Think up a passphrase and a password for the key file, and click **Generate material**. It asks only once, so type
-   carefully.
+3. Think up a passphrase of at least 8 characters, and a password for the key file. Click **Generate material**.
 4. Download both files: the key for your phone (**Download .p12**) and your machine's certificate (**Download CA cert**).
 5. Restart agentd: **Config › Installation**, under **Start automatically**. Your agents go on working.
 

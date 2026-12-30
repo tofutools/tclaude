@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/spf13/cobra"
@@ -66,7 +67,7 @@ func setupCmd() *cobra.Command {
 }
 
 func runSetup(p *setupParams) error {
-	pass, err := promptNewSecret("Set remote-access passphrase", "Confirm passphrase", 8)
+	pass, err := promptNewSecret("Set remote-access passphrase", "Confirm passphrase", MinPassphraseLen)
 	if err != nil {
 		return err
 	}
@@ -178,7 +179,7 @@ func promptNewSecret(label, confirmLabel string, minLen int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(s1) < minLen {
+	if utf8.RuneCountInString(s1) < minLen {
 		return "", fmt.Errorf("must be at least %d characters", minLen)
 	}
 	s2, err := promptSecret(confirmLabel + ": ")
@@ -209,13 +210,13 @@ func promptSecret(label string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return strings.TrimSpace(string(b)), nil
+		return string(b), nil
 	}
 	if stdinReader == nil {
 		stdinReader = bufio.NewReader(os.Stdin)
 	}
 	line, err := stdinReader.ReadString('\n')
-	trimmed := strings.TrimSpace(line)
+	trimmed := strings.TrimRight(line, "\r\n") // the login compares spaces too
 	// A final piped line without a trailing newline returns the line AND
 	// io.EOF — that's a successful read, not a failure. Only a non-EOF error
 	// (or EOF with nothing read) is a real failure. This keeps scripted

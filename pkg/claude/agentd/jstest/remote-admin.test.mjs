@@ -88,7 +88,15 @@ test('first-time setup validates in order, posts the form and clears only the pa
   await harness.input(q('#ra-setup-bind'), ' 0.0.0.0:8443 ');
   await submit();
   assert.equal(banner(), 'A login passphrase is required.');
-  await harness.input(q('#ra-setup-pass'), 'secret');
+  await harness.input(q('#ra-setup-pass'), 'åäöåäöå');
+  await submit();
+  assert.equal(banner(), 'The passphrase needs at least 8 characters.');
+  assert.ok(q('#ra-setup-details #ra-admin-msg'), 'the message stands beside the button');
+  await harness.input(q('#ra-setup-pass'), 'secret phrase');
+  await harness.input(q('#ra-setup-repeat'), 'secret phrsae');
+  await submit();
+  assert.equal(banner(), 'The two passphrases are not the same.');
+  await harness.input(q('#ra-setup-repeat'), 'secret phrase');
   await submit();
   assert.equal(banner(), 'A device .p12 password is required.');
   assert.equal(calls.length, 1, 'nothing posts until the form is complete');
@@ -97,9 +105,10 @@ test('first-time setup validates in order, posts the form and clears only the pa
   await harness.input(q('#ra-setup-client'), ' phone ');
   await submit();
   assert.deepEqual(calls[1], { url: '/api/remote-access/setup', method: 'POST', body: {
-    bind: '0.0.0.0:8443', hosts: '', passphrase: 'secret', p12_password: 'p12', client_name: 'phone', enable: true, regenerate: false,
+    bind: '0.0.0.0:8443', hosts: '', passphrase: 'secret phrase', p12_password: 'p12', client_name: 'phone', enable: true, regenerate: false,
   } });
   assert.equal(q('#ra-setup-pass').value, '');
+  assert.equal(q('#ra-setup-repeat').value, '');
   assert.equal(q('#ra-setup-p12pw').value, '');
   assert.equal(q('#ra-setup-bind').value, ' 0.0.0.0:8443 ', 'the rest of the form stays for a retry');
   assert.equal(banner(), undefined);
