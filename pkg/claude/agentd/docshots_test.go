@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -160,7 +161,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat":
+	case "learn", "learn-chat", "learn-new":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -183,6 +184,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
+	} else if fixture == "learn-new" {
+		nameLearnNode(t)
+		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
 	} else {
 		seedLearnTeam(t, f)
 	}
@@ -839,10 +843,7 @@ func seedDocOrg(t *testing.T, f *testharness.Flow) {
 // session that is not in any group.
 func seedLearnTeam(t *testing.T, f *testharness.Flow) {
 	t.Helper()
-	// The header's node chip defaults to the real user@host; pin a fake one.
-	if err := config.Save(&config.Config{Federation: &config.FederationConfig{Name: "dev@box"}}); err != nil {
-		t.Fatalf("node name: %v", err)
-	}
+	nameLearnNode(t)
 	g := f.HaveGroup("hello")
 	if _, err := db.SetAgentGroupDefaultCwd("hello", learnProject); err != nil {
 		t.Fatalf("group cwd: %v", err)
@@ -920,6 +921,31 @@ func seedLearnChat(t *testing.T, f *testharness.Flow) {
 		s.agentAPI(learnAlice, http.MethodPost, "/v1/chat/posts", body, nil)
 	}
 	s.api(http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}, nil)
+}
+
+// nameLearnNode is all that a new installation (the fixture "learn-new") needs: the
+// header's node chip defaults to the real user@host, so it pins a fake one.
+func nameLearnNode(t *testing.T) {
+	t.Helper()
+	if err := config.Save(&config.Config{Federation: &config.FederationConfig{Name: "dev@box"}}); err != nil {
+		t.Fatalf("node name: %v", err)
+	}
+}
+
+// haveLearnRepo makes the project folder that the reader is told to pick.
+func haveLearnRepo(t *testing.T, dir string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"-c", "user.name=dev", "-c", "user.email=dev@example.invalid", "commit", "-q", "--allow-empty", "-m", "my-project"},
+	} {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
 }
 
 // learnGroupContext is the hello group's startup context in team-setup.

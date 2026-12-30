@@ -6,6 +6,8 @@ the text itself:
 - A task that is written down in two or three ways becomes tabs: a quote that begins with "You, to the Steward", a
   paragraph that begins with "In the dashboard:", and a fold called "With commands".
 - A picture whose name is in docs/theme/docs/scenes.js becomes a scene in the house.
+- A picture whose name is a folder in docs/assets/walks becomes a walk-through (docs/theme/docs/walk.js).
+  A numbered list right before it goes into a fold, as it says the same.
 - docs/index.md is for GitHub and the Steward only. On the website home.html stands in its place,
   and docs.html is the first page of the docs, at docs/.
 - The search has every section of every page in the menu, and the commands in them.
@@ -198,9 +200,24 @@ class Website(Treeprocessor):
                 elif child.tag == "blockquote":
                     speech(child)
                 elif child.tag == "p" and len(child) == 1 and child[0].tag == "img":
-                    name = child[0].get("src", "").rsplit("/", 1)[-1].removesuffix(".svg")
+                    name = child[0].get("src", "").rsplit("/", 1)[-1].rsplit(".", 1)[0]
                     if name in scenes:
                         parent[i] = scene(child[0], name)
+                    elif (THEME.parent / "assets/walks" / name).is_dir():
+                        walk(parent, i, name)
+
+
+def walk(parent, i, name):
+    figure = etree.Element("figure", {"class": "walk", "data-walk": name})
+    figure.append(parent[i])
+    parent[i] = figure
+    if i and parent[i - 1].tag == "ol":
+        steps = parent[i - 1]
+        parent.remove(steps)
+        fold = etree.Element("details", {"class": "in-words"})
+        etree.SubElement(fold, "summary").text = "The steps in words"
+        fold.append(steps)
+        parent.insert(i, fold)
 
 
 def three_ways(root):

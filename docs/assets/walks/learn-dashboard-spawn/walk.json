@@ -1,0 +1,91 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Try it right here. Click + new group.",
+   "at": [
+    749,
+    115,
+    103,
+    30
+   ]
+  },
+  {
+   "say": "A group is a team that works in one folder. Name it hello.",
+   "at": [
+    285,
+    172,
+    512,
+    32
+   ],
+   "value": "hello"
+  },
+  {
+   "say": "Write where your project is on this machine.",
+   "at": [
+    296,
+    373,
+    399,
+    32
+   ],
+   "value": "~/code/my-project"
+  },
+  {
+   "say": "Click Create group.",
+   "at": [
+    691,
+    564,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "Here is your group. The blue button with a person and a plus starts an agent in it.",
+   "at": [
+    144,
+    232,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Name the agent alice.",
+   "at": [
+    285,
+    164,
+    512,
+    32
+   ],
+   "value": "alice"
+  },
+  {
+   "say": "Write its first task.",
+   "at": [
+    285,
+    206,
+    512,
+    80
+   ],
+   "value": "Read this project and tell me in three sentences what it does."
+  },
+  {
+   "say": "The rest can stay as it is. Click Spawn.",
+   "at": [
+    730,
+    564,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "alice is at work! Its terminal is open in Collab, and this is its row in Groups.",
+   "look": [
+    0,
+    294,
+    1064,
+    55
+   ]
+  }
+ ]
+}

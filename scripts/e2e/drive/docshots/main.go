@@ -95,6 +95,21 @@ type Shot struct {
 	Clip string `json:"clip"`
 	// Phone shows the page as a phone does.
 	Phone bool `json:"phone"`
+	// Walk makes it a walk-through instead of one image: Target is then a
+	// folder with a picture per frame and walk.json, which walk.js in
+	// docs/theme/docs plays.
+	Walk []Frame `json:"walk"`
+}
+
+// Frame is one screen of a walk. The reader does At there: writes Value into it,
+// or clicks it. A frame without At only shows how it looks.
+type Frame struct {
+	Steps []Step `json:"steps"` // before the picture, and not shown
+	Say   string `json:"say"`
+	At    string `json:"at"`
+	Text  string `json:"text"` // narrows At, as in Step
+	Value string `json:"value"`
+	Look  string `json:"look"` // what to show on a narrow screen when there's nothing to do; Text narrows it too
 }
 
 type manifest struct {
@@ -191,6 +206,12 @@ func loadManifest(path string) (manifest, error) {
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&m); err != nil {
 		return m, fmt.Errorf("%s: %w", path, err)
+	}
+	for _, s := range m.Shots {
+		// A walk replaces its whole folder.
+		if len(s.Walk) > 0 && (s.Name == "" || filepath.Dir(filepath.Clean(s.Target)) != "docs/assets/walks") {
+			return m, fmt.Errorf("%s: the walk %q needs a name, and a target in docs/assets/walks", path, s.Name)
+		}
 	}
 	return m, nil
 }
@@ -441,6 +462,12 @@ func capture(browser *rod.Browser, url string, m manifest, s Shot, out string) e
 				panic(fmt.Errorf("step %d: %w", i+1, err))
 			}
 		}
+		if len(s.Walk) > 0 {
+			if err := captureWalk(p, s, w, h, filepath.Join(out, s.Name)); err != nil {
+				panic(err)
+			}
+			return
+		}
 		// Stop the 2s poll from repainting between here and the screenshot.
 		p.MustEval(`() => { window.__docshotsHold = true; }`)
 		p.MustEval(`() => new Promise(r => setTimeout(r, 400))`)
@@ -462,6 +489,108 @@ func capture(browser *rod.Browser, url string, m manifest, s Shot, out string) e
 			panic(err)
 		}
 	}))
+}
+
+// pinHome shows the server's throwaway home, also where its front is cut off, as the home that the seeded data has.
+const pinHome = `() => {
+  const pin = (s) => s.replace(/[^\s"']*TestDocShotsServe\d+\/\d+|…[^\s"'\/]*\d{6,}\/\d+/g, '/home/dev');
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) { const n = texts.currentNode, to = pin(n.data); if (to !== n.data) n.data = to; }
+  for (const e of document.querySelectorAll('input, textarea')) { const to = pin(e.value); if (to !== e.value) { e.dataset.real = e.value; e.value = to; } }
+}`
+
+// captureWalk goes through a walk and writes its pictures and walk.json into dir.
+func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
+	type frame struct {
+		Say   string `json:"say"`
+		At    []int  `json:"at,omitempty"` // x, y, width and height in the picture
+		Look  []int  `json:"look,omitempty"`
+		Value string `json:"value,omitempty"`
+	}
+	walk := struct {
+		Width  int     `json:"width"`
+		Height int     `json:"height"`
+		Frames []frame `json:"frames"`
+	}{Width: w, Height: h}
+	if err := os.RemoveAll(dir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	// Sharp on a dense screen too, and still small as WebP.
+	if err := (proto.EmulationSetDeviceMetricsOverride{Width: w, Height: h, DeviceScaleFactor: 1.5}).Call(p); err != nil {
+		return err
+	}
+	for i, f := range s.Walk {
+		for j, st := range f.Steps {
+			if err := runStep(p, st); err != nil {
+				return fmt.Errorf("frame %d, step %d: %w", i+1, j+1, err)
+			}
+		}
+		target := cmp.Or(f.At, f.Look)
+		if target != "" {
+			if err := poll(p, target, f.Text); err != nil {
+				return fmt.Errorf("frame %d: %w", i+1, err)
+			}
+			p.MustEval(`(s, t) => window.__find(s, t).scrollIntoView({block: 'nearest'})`, target, f.Text)
+		}
+		time.Sleep(600 * time.Millisecond) // lets a dialog or the list settle
+		p.MustEval(pinHome)
+		if err := scrub(p); err != nil {
+			return fmt.Errorf("frame %d: %w", i+1, err)
+		}
+		shown := frame{Say: f.Say, Value: f.Value}
+		if target != "" {
+			var at []int
+			if err := p.MustEval(`(s, t) => { const r = window.__find(s, t).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }`, target, f.Text).Unmarshal(&at); err != nil {
+				return err
+			}
+			if f.At == "" {
+				shown.Look = at
+			} else if shown.At = at; at[2] == 0 || at[0] < 0 || at[1] < 0 || at[0]+at[2] > w || at[1]+at[3] > h {
+				return fmt.Errorf("frame %d: %q is not in the picture: %v", i+1, f.At, at)
+			}
+		}
+		walk.Frames = append(walk.Frames, shown)
+		img, err := p.Screenshot(false, &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatWebp, Quality: new(82)})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d.webp", i+1)), img, 0o644); err != nil {
+			return err
+		}
+		p.MustEval(`() => { for (const e of document.querySelectorAll('[data-real]')) { e.value = e.dataset.real; delete e.dataset.real; } }`)
+		if f.At == "" {
+			continue
+		}
+		do := Step{Click: f.At, Text: f.Text}
+		if f.Value != "" {
+			do = Step{Fill: f.At, Text: f.Text, Value: f.Value}
+		}
+		if err := runStep(p, do); err != nil {
+			return fmt.Errorf("frame %d: %w", i+1, err)
+		}
+	}
+	raw, err := json.MarshalIndent(walk, "", " ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "walk.json"), append(raw, '\n'), 0o644)
+}
+
+// installWalk replaces an installed walk whose files are not the same any more.
+func installWalk(fresh, target string, install bool) (string, error) {
+	if exec.Command("diff", "-rq", fresh, target).Run() == nil {
+		return "unchanged", nil
+	}
+	if !install {
+		return "changed", nil
+	}
+	if err := os.RemoveAll(target); err != nil {
+		return "", err
+	}
+	return "changed, installed", os.CopyFS(target, os.DirFS(fresh))
 }
 
 // firstLine drops the stack trace rod.Try appends to a recovered panic.
@@ -584,8 +713,8 @@ func scrub(p *rod.Page) error {
 	}
 	banned = append(banned, os.Getenv("DOCSHOTS_REAL_HOME"), os.TempDir())
 	for _, b := range banned {
-		if len(b) > 1 && strings.Contains(text, b) {
-			return fmt.Errorf("page shows %q from the host", b)
+		if at := strings.Index(text, b); len(b) > 1 && at >= 0 {
+			return fmt.Errorf("page shows %q from the host: %q", b, text[max(0, at-80):min(len(text), at+80)])
 		}
 	}
 	return nil
@@ -596,6 +725,9 @@ func contactSheet(browser *rod.Browser, m manifest, out string) error {
 	b.WriteString(`<!doctype html><meta charset=utf-8><style>body{margin:0;padding:16px;background:#fff;font:14px sans-serif;columns:3;column-gap:16px}
 figure{margin:0 0 16px;break-inside:avoid;border:1px solid #ccc}img{width:100%;display:block}figcaption{padding:6px 8px;background:#eee}</style>`)
 	for _, s := range m.Shots {
+		if len(s.Walk) > 0 {
+			continue
+		}
 		abs, err := filepath.Abs(filepath.Join(out, s.Name+".png"))
 		if err != nil {
 			return err
@@ -628,8 +760,16 @@ figure{margin:0 0 16px;break-inside:avoid;border:1px solid #ccc}img{width:100%;d
 // install, replaces those that moved more than rendering noise.
 func report(m manifest, root, out string, install bool) error {
 	for _, s := range m.Shots {
-		fresh := filepath.Join(out, s.Name+".png")
 		target := filepath.Join(root, s.Target)
+		if len(s.Walk) > 0 {
+			state, err := installWalk(filepath.Join(out, s.Name), target, install)
+			if err != nil {
+				return fmt.Errorf("%s: %w", s.Name, err)
+			}
+			fmt.Printf("%-36s %s\n", s.Name, state)
+			continue
+		}
+		fresh := filepath.Join(out, s.Name+".png")
 		share, err := diffShare(fresh, target)
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.Name, err)
