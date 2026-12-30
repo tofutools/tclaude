@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "ben has answered your question. Open the thread.",
+   "at": [
+    265,
+    262,
+    710,
+    63
+   ]
+  },
+  {
+   "say": "Go on here. ben is told, also without its name.",
+   "at": [
+    253,
+    541,
+    462,
+    24
+   ],
+   "value": "Good. Merge it when cleo is through, and tell me."
+  },
+  {
+   "say": "Send it.",
+   "at": [
+    827,
+    542,
+    45,
+    22
+   ]
+  },
+  {
+   "say": "Later ben writes that it's done, and asks whether you think so too. Confirm it.",
+   "at": [
+    389,
+    183,
+    74,
+    22
+   ]
+  },
+  {
+   "say": "In the channel, the whole thread is one line now, with a tick. Its replies open it again.",
+   "look": [
+    265,
+    262,
+    710,
+    27
+   ]
+  }
+ ]
+}
