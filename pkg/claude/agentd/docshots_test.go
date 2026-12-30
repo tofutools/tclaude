@@ -158,7 +158,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		prs  map[string]docPR
 	)
 	switch fixture {
-	case "fleet", "collab", "steward", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", sandboxFullFixture:
+	case "fleet", "collab", "steward", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-redesign": {1482, "open", docChecks(14, 0)},
@@ -225,6 +225,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocChat(t, f, fixture)
 	case "fleet-limit":
 		seedDocLimit(t, f)
+	case "fleet-budget":
+		seedDocBudget(t)
 	case "learn-chat":
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
@@ -601,6 +603,29 @@ func seedDocLimit(t *testing.T, f *testharness.Flow) {
 		}
 	}
 	agentd.PollUsageRulesForTest(now)
+}
+
+// seedDocBudget gives each agent of the webshop 5 dollars a day, which lead has just used up.
+func seedDocBudget(t *testing.T) {
+	t.Helper()
+	profile := &db.UsageProfile{Name: "everyday", Rules: []usagerules.Rule{{
+		Name: "Daily budget", Metric: usagerules.MetricTotalUSD, Period: usagerules.PeriodDay, Budget: 5,
+		Steps: []usagerules.Step{
+			{At: 80, Action: usagerules.ActionNotify, Notify: []usagerules.Target{usagerules.TargetAgent, usagerules.TargetOperator}},
+			{At: 100, Action: usagerules.ActionWrapUp},
+		},
+	}}}
+	if err := db.CreateUsageProfile(profile); err != nil {
+		t.Fatalf("usage profile: %v", err)
+	}
+	group, err := db.GetAgentGroupByName("webshop")
+	if err != nil || group == nil {
+		t.Fatalf("webshop: %v", err)
+	}
+	if err := db.SetUsageProfileAssignments(db.UsageScopeGroup, db.UsageGroupScopeID(group.ID), []int64{profile.ID}, ""); err != nil {
+		t.Fatalf("webshop's budget: %v", err)
+	}
+	agentd.PollUsageRulesForTest(time.Now())
 }
 
 // seedDocCostHistory backfills two weeks of spend, so the month chart has a

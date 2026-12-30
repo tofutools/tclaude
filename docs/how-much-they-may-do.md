@@ -175,8 +175,8 @@ tclaude usage rules
 
 </details>
 
-A limit in money counts for everything together, or for one group. With a **usage profile**
-each agent has a budget of its own. If you have a subscription, the amount is an estimate, and
+A limit in money counts for everything together, or for one group. You can also
+[give each agent a budget](usage-guide.md#give-each-agent-a-budget) of its own. If you have a subscription, the amount is an estimate, and
 you can set a limit on its quota instead, for everything together.
 
 [Usage limits and budgets](usage-and-costs.md#usage-limits-and-budgets) has all of it.

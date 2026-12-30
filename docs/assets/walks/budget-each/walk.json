@@ -1,0 +1,98 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "The 💰 beside a group's name is the budget of each agent in it. Click it.",
+   "at": [
+    478,
+    288,
+    28,
+    17
+   ]
+  },
+  {
+   "say": "There's none to choose yet. Take new usage profile.",
+   "at": [
+    478,
+    285,
+    264,
+    27
+   ]
+  },
+  {
+   "say": "Begin with a budget for a day.",
+   "at": [
+    398,
+    329,
+    159,
+    30
+   ]
+  },
+  {
+   "say": "Give it a name.",
+   "at": [
+    122,
+    232,
+    192,
+    27
+   ],
+   "value": "everyday"
+  },
+  {
+   "say": "And an amount for each agent and day.",
+   "at": [
+    614,
+    276,
+    84,
+    27
+   ],
+   "value": "5"
+  },
+  {
+   "say": "At 80% you and the agent are told. At 100% it's asked to hand over and wait. Save it.",
+   "at": [
+    820,
+    554,
+    97,
+    30
+   ]
+  },
+  {
+   "say": "It's there, but nobody has it yet. Close this.",
+   "at": [
+    858,
+    461,
+    59,
+    30
+   ]
+  },
+  {
+   "say": "Click webshop's 💰 again.",
+   "at": [
+    478,
+    288,
+    28,
+    17
+   ]
+  },
+  {
+   "say": "Now choose everyday.",
+   "at": [
+    478,
+    285,
+    264,
+    27
+   ]
+  },
+  {
+   "say": "Each agent in webshop has 5 dollars a day now, and so has each one that comes later.",
+   "look": [
+    478,
+    288,
+    87,
+    17
+   ]
+  }
+ ]
+}

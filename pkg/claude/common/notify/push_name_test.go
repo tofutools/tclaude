@@ -39,6 +39,9 @@ func TestPushName(t *testing.T) {
 		require.NoError(t, db.SetAgentPendingName(agent, tc.pending))
 		assert.Equal(t, tc.want, Sender{Conv: conv, Title: "whatever the desktop says"}.PushName(), name)
 	}
+	// The cases run in any order, so take away the name that the last one left.
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: conv, FirstPrompt: "Look into it", IndexedAt: time.Now()}))
+	require.NoError(t, db.SetAgentPendingName(agent, ""))
 	assert.Equal(t, "shop", Sender{Conv: conv, Title: "agt_0123 is stuck"}.PushName(), "not its own id")
 	assert.Equal(t, agent, Sender{Conv: conv, Title: agent}.PushName(), "a name that passes for the operator's stays out")
 	assert.Equal(t, "An agent", Sender{Conv: "conv-unknown", Title: "Look into it"}.PushName())
