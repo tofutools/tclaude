@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "greeter's branch is merged. Click the bin on its row.",
+   "at": [
+    124,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Its worktree and its branch go with it: that's ticked. Click Retire.",
+   "at": [
+    653,
+    481,
+    62,
+    30
+   ]
+  },
+  {
+   "say": "All tidy. The conversation is kept.",
+   "look": [
+    24,
+    172,
+    952,
+    411
+   ]
+  }
+ ]
+}

@@ -472,6 +472,7 @@ func capture(browser *rod.Browser, url string, m manifest, s Shot, out string) e
 		p.MustEval(`() => { window.__docshotsHold = true; }`)
 		p.MustEval(`() => new Promise(r => setTimeout(r, 400))`)
 		p.MustEval(`() => document.fonts.ready.then(() => true)`)
+		p.MustEval(pinHome)
 		if err := scrub(p); err != nil {
 			panic(err)
 		}
