@@ -487,7 +487,7 @@ func waitHumanApproval(req *approvalRequest, popupBaseURL string) bool {
 	// Each channel gates itself: the desktop banner on
 	// access_request_system_notification, a push on the push categories.
 	if cfgErr == nil {
-		accessRequestNotify(notifyHumanSenderSessionID(req.convID), req.convTitle, req.targetGroup, req.perm, req.path)
+		accessRequestNotify(notificationSender(req.convID, req.convTitle), req.targetGroup, req.perm, req.path)
 	}
 	if cfgErr == nil && cfg.AccessRequestAutoOpenBrowser() {
 		// Optional compatibility path for operators who still want the old

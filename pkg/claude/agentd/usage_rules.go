@@ -684,7 +684,11 @@ func (st *usageRulesState) fire(t usageRuleTarget, value float64, period string)
 			continue
 		}
 		if msg != nil {
-			dispatchHumanMessageNotification("", msg.FromTitle, t.group, msg.Subject, msg.Body)
+			about := ""
+			if a := st.agents[t.subject]; a != nil && t.scope == usagerules.ScopeAgent {
+				about = a.CurrentConvID
+			}
+			dispatchHumanMessageAbout(about, shownTitleOf(about), "", msg.FromTitle, t.group, msg.Subject, msg.Body)
 		}
 		if r.DryRun {
 			continue
@@ -726,7 +730,7 @@ func (st *usageRulesState) enforceStandingStops(t usageRuleTarget, pct float64, 
 			if _, err := db.InsertHumanMessage(msg); err != nil {
 				slog.Warn("usage rules: record re-stop message", "error", err)
 			} else {
-				dispatchHumanMessageNotification("", msg.FromTitle, t.group, msg.Subject, msg.Body)
+				dispatchHumanMessageAbout(conv, title, "", msg.FromTitle, t.group, msg.Subject, msg.Body)
 			}
 		}
 		return

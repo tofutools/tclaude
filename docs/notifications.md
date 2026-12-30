@@ -149,8 +149,14 @@ federation peer changes it, and no agent can.
   - An access request names who asks and for which permission, never the
     request's path, body or reason.
   - A message or question gives its subject and sender, never its body or
-    context.
+    context. The subject is as its writer put it.
   - A chat post gives who wrote and where, never its text.
+  - A change of an agent's state gives the harness, the state and the agent.
+  - An agent is called by its name, or by its folder's name when nobody named
+    it: never by its first prompt or a summary. With
+    `session.auto_name_from_prompt` on, the short name made from the prompt
+    counts as its name. An agent on another machine is called what that
+    machine calls it.
   - With `content_free` on, a push carries no text at all. The device shows
     "tclaude needs you", and the app shows what it is once opened.
 - **Delivery.** A push not delivered within 10 minutes is dropped. A device

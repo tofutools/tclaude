@@ -121,6 +121,9 @@ func pushChatPost(id string, came time.Time) error {
 	if who == "" {
 		who = core.ChatParticipantName(p.Author)
 	}
+	if strings.HasPrefix(p.Author, "agt_") {
+		who = notify.Sender{Conv: conv, Title: who}.PushName()
+	}
 	what, place, link := " named you", "# "+c.Name, "/chat/"+c.ID
 	confirms, err := db.ChatPostConfirmer(p)
 	if err != nil {

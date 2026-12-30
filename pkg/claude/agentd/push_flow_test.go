@@ -21,6 +21,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/webpush"
+	"github.com/tofutools/tclaude/pkg/testdata/flowtest"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -141,6 +142,76 @@ func TestPush_CategoriesAndContentFree(t *testing.T) {
 
 	rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": map[string]bool{"bogus": true}}))
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
+// Scenario: an agent that nobody named works in the folder shop. Every kind of
+// push is on. Each calls it by its folder, and none holds a word of its prompt or
+// of its summary. The chat and the board have theirs in their own packages.
+func TestPush_AnAgentWithoutANameIsCalledByItsFolder(t *testing.T) {
+	const conv, word = "push-nameless-aaaa-4444", "quincunx"
+	type kind struct {
+		do          func(t *testing.T, p *pushFixture)
+		title, body string
+	}
+	kinds := map[string]kind{
+		"access": {func(t *testing.T, p *pushFixture) {
+			ctx, hangUp := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				testharness.Serve(p.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/sudo", map[string]any{
+					"slugs": []string{"groups.create"}, "duration": "15m", "reason": word,
+				}).WithContext(ctx), conv))
+			}()
+			t.Cleanup(func() { hangUp(); <-done })
+			pendingAccessRequest(t, p.Dashboard, "sudo.groups.create")
+		}, "tclaude: access request", "shop asks for sudo.groups.create"},
+		"message": {func(t *testing.T, p *pushFixture) {
+			rec := testharness.Serve(p.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human", map[string]any{"subject": "Status", "body": word}), conv))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		}, "tclaude: Status", "shop"},
+		"decision": {func(t *testing.T, p *pushFixture) {
+			rec := testharness.Serve(p.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/notify-human", map[string]any{"subject": "Layout?", "body": word, "options": []string{"A", "B"}}), conv))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		}, "tclaude: Layout?", "shop"},
+		"pull request": {func(t *testing.T, p *pushFixture) {
+			rec := testharness.Serve(p.F.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/whoami/prs", map[string]any{"url": "https://github.com/acme/shop/pull/7", "summary": word}), conv))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		}, "tclaude: pull request", "shop presented a pull request"},
+	}
+	for state, title := range map[string]string{"idle": "Idle", "error": "Error", "exited": "Exited", "awaiting_permission": "Awaiting permission", "awaiting_input": "Awaiting input"} {
+		kinds[state] = kind{func(t *testing.T, p *pushFixture) {
+			notify.OnStateTransition("sess-nameless", conv, "working", state, p.F.TestCwd("shop"), "["+word+"]: "+word, "claude")
+		}, "Claude: " + title, "shop"}
+	}
+	kinds["recovery"] = kind{func(t *testing.T, p *pushFixture) {
+		notify.OnAgentRecoveryTransition("sess-nameless", conv, "exited", "crashed", p.F.TestCwd("shop"), word, "claude")
+	}, "Claude: Crashed", "shop"}
+
+	for name, kind := range kinds {
+		t.Run(name, func(t *testing.T) {
+			p := newPushFixture(t)
+			p.Svc.Subscribe(t, p.Dashboard, "phone")
+			all := map[string]bool{}
+			for category := range p.PushState(t)["categories"].(map[string]any) {
+				all[category] = true
+			}
+			rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": all}))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			p.F.HaveAliveSession(conv, "sess-nameless", "tmux-nameless", p.F.TestCwd("shop"))
+			p.F.HaveEnrolledAgent(conv)
+			require.NoError(t, db.GrantAgentPermission(conv, agentd.PermHumanNotify, "test"))
+			require.NoError(t, db.GrantAgentPermission(conv, agentd.PermSelfPR, "test"))
+			require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: conv, FirstPrompt: "the " + word + " plan", Summary: "All about " + word, IndexedAt: time.Now()}))
+
+			kind.do(t, p)
+			got := flowtest.DrainPushes(t, p.Svc, 1)
+			require.Len(t, got, 1)
+			assert.Equal(t, kind.title, got[0].Payload.Title)
+			assert.Equal(t, kind.body, got[0].Payload.Body)
+			assert.NotContains(t, strings.ToLower(got[0].Payload.Title+got[0].Payload.Body), word)
+		})
+	}
 }
 
 // Scenario: a device the browser dropped answers 410 at its push service;

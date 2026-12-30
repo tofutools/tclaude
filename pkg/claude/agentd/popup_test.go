@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 )
 
 func TestSnapshotRequestBodyAttachmentLeavesBinaryStreamUntouched(t *testing.T) {
@@ -132,7 +133,7 @@ func TestRequestHumanApproval_DefaultDoesNotOpenBrowserOrNotify(t *testing.T) {
 		Notifications: &config.NotificationConfig{Enabled: true, Delivery: config.NotifyDeliveryBrowser},
 		Agent:         &config.AgentConfig{AccessRequestSystemNotification: true},
 	})
-	accessRequestNotify("", req.convTitle, "", req.perm, req.path)
+	accessRequestNotify(notify.Sender{Title: req.convTitle}, "", req.perm, req.path)
 	require.Equal(t, 1, mine(), "the banner would have been found")
 }
 
@@ -159,7 +160,7 @@ func TestRequestHumanApproval_OptInOpensBrowserAndNotifies(t *testing.T) {
 	}
 	t.Cleanup(func() { approvalBrowserOpener = prevOpen })
 	prevNotify := accessRequestNotify
-	accessRequestNotify = func(_, _, _, _, _ string) {
+	accessRequestNotify = func(_ notify.Sender, _, _, _ string) {
 		notified.Add(1)
 	}
 	t.Cleanup(func() { accessRequestNotify = prevNotify })

@@ -101,7 +101,7 @@ func onStateTransition(sessionID, convID, from, matchTo, displayStatus, cwd, con
 		_ = db.SetNotifyTime(sessionID)
 	}
 	if push && !cooling(pushCooldownKey(sessionID)) {
-		note := statePushNote(matchTo, harness, displayStatus, convTitle, cwd)
+		note := statePushNote(matchTo, harness, displayStatus, convID, cwd)
 		note.browserID = browserID
 		queuePush(cfg.Notifications, note)
 		_ = db.SetNotifyTime(pushCooldownKey(sessionID))
@@ -328,12 +328,12 @@ func dispatch(sessionID, title, body string) int64 {
 // is on (see config.NotificationConfig.NotifyHumanMessages) — mirroring
 // how OnStateTransition self-gates on config, so callers stay dumb.
 //
-// senderSessionID, when non-empty, makes the notification click-to-focus
+// from.Session, when non-empty, makes the notification click-to-focus
 // the sending agent's terminal — the OS-notification twin of the
-// dashboard's per-message Focus button. Pass "" when the sender has no
+// dashboard's per-message Focus button. Leave it "" when the sender has no
 // live session; the notification still fires, just non-clickable.
-func SendHumanMessage(senderSessionID, fromTitle, group, subject, body string) {
-	sendHumanMessage(config.PushHumanMessages, senderSessionID, fromTitle, group, subject, body)
+func SendHumanMessage(from Sender, group, subject, body string) {
+	sendHumanMessageAt(config.PushHumanMessages, "", from, group, subject, body)
 }
 
 // SendHumanQuestion is SendHumanMessage for a message that waits on the
@@ -341,8 +341,8 @@ func SendHumanMessage(senderSessionID, fromTitle, group, subject, body string) {
 // person. The desktop treats it as any message; a push files it under
 // operator_questions, which is on by default, and opens link (the
 // dashboard path that answers it, "" for the Messages tab).
-func SendHumanQuestion(link, senderSessionID, fromTitle, group, subject, body string) {
-	sendHumanMessageAt(config.PushOperatorQuestions, link, senderSessionID, fromTitle, group, subject, body)
+func SendHumanQuestion(link string, from Sender, group, subject, body string) {
+	sendHumanMessageAt(config.PushOperatorQuestions, link, from, group, subject, body)
 }
 
 // DecisionLink is the dashboard path that opens decision id's form: the
@@ -355,12 +355,12 @@ func DecisionLink(id int64) string { return fmt.Sprintf("/?decide=%d", id) }
 // none, the question is not collapsed. It has no desktop banner (the Task
 // board and its Needs-you count are the desktop's surface); it no-ops
 // unless operator_questions is on for push.
-func SendOperatorQuestion(askerID, fromTitle, group, question string) {
+func SendOperatorQuestion(askerID string, from Sender, group, question string) {
 	cfg, err := config.Load()
 	if err != nil {
 		return
 	}
-	note := humanMessagePushNote(config.PushOperatorQuestions, fromTitle, group, question)
+	note := humanMessagePushNote(config.PushOperatorQuestions, from.PushName(), group, question)
 	note.asker = askerKey(askerID, group)
 	note.urgency = "high"
 	queuePush(cfg.Notifications, note)
@@ -380,29 +380,25 @@ func SendChatPost(channelID, what, place, link string) {
 		asker: askerKey("chat:"+channelID, ""), question: what, many: "posts for you, " + place})
 }
 
-func sendHumanMessage(category, senderSessionID, fromTitle, group, subject, body string) {
-	sendHumanMessageAt(category, "", senderSessionID, fromTitle, group, subject, body)
-}
-
-func sendHumanMessageAt(category, link, senderSessionID, fromTitle, group, subject, body string) {
+func sendHumanMessageAt(category, link string, from Sender, group, subject, body string) {
 	cfg, err := config.Load()
 	if err != nil {
 		return
 	}
 	// A push carries who and the subject, never the message itself.
-	note := humanMessagePushNote(category, fromTitle, group, subject)
+	note := humanMessagePushNote(category, from.PushName(), group, from.pushSubject(subject))
 	if link != "" {
 		note.url = link
 	}
-	note.asker = askerKey(senderSessionID, group)
+	note.asker = askerKey(from.Session, group)
 	if category == config.PushOperatorQuestions {
 		note.urgency = "high"
 	}
 	if cfg.Notifications.NotifyHumanMessages() {
-		title, notifBody := formatHumanMessage(fromTitle, group, subject, body)
+		title, notifBody := formatHumanMessage(from.Title, group, subject, body)
 		slog.Debug("sending human-message notification",
-			"senderSessionID", senderSessionID, "from", fromTitle, "group", group)
-		note.browserID = dispatch(senderSessionID, title, notifBody)
+			"senderSessionID", from.Session, "from", from.Title, "group", group)
+		note.browserID = dispatch(from.Session, title, notifBody)
 	}
 	queuePush(cfg.Notifications, note)
 }
@@ -439,19 +435,19 @@ func askerKey(id, group string) string {
 // --ask-human approval request. It no-ops unless notifications.enabled and
 // agent.access_request_system_notification are both true; the dashboard's
 // Messages tab remains the primary surface either way.
-func SendAccessRequest(senderSessionID, fromTitle, group, perm, path string) {
+func SendAccessRequest(from Sender, group, perm, path string) {
 	cfg, err := config.Load()
 	if err != nil || cfg.Notifications == nil || !cfg.Notifications.Enabled {
 		return
 	}
-	who := strings.TrimSpace(fromTitle)
+	who := strings.TrimSpace(from.Title)
 	if who == "" {
 		who = "An agent"
 	}
 	// A push names who asks and for what, never the request's path or body.
-	pushBody := who + " is requesting access"
+	pushBody := from.PushName() + " is requesting access"
 	if p := strings.TrimSpace(perm); p != "" {
-		pushBody = who + " asks for " + p
+		pushBody = from.PushName() + " asks for " + p
 	}
 	if g := strings.TrimSpace(group); g != "" {
 		pushBody += " · " + g
@@ -478,7 +474,7 @@ func SendAccessRequest(senderSessionID, fromTitle, group, perm, path string) {
 		b.WriteString("\n")
 		b.WriteString(g)
 	}
-	note.browserID = dispatch(senderSessionID, title, truncate(b.String(), notifyBodyMaxLen))
+	note.browserID = dispatch(from.Session, title, truncate(b.String(), notifyBodyMaxLen))
 }
 
 // SendPresentedPR raises an optional OS notification for a `tclaude agent
@@ -488,28 +484,24 @@ func SendAccessRequest(senderSessionID, fromTitle, group, perm, path string) {
 // agent.present_pr_notification are both true; the dashboard badge remains
 // the primary surface either way.
 //
-// agentSessionID, when non-empty, makes the notification click-to-focus the
-// presenting agent's terminal. agentTitle/group attribute the PR to the
+// agent.Session, when non-empty, makes the notification click-to-focus the
+// presenting agent's terminal. agent.Title/group attribute the PR to the
 // agent whose row carries it — which, when a manager presents on another
 // agent's behalf, is the target rather than the caller.
-func SendPresentedPR(agentSessionID, agentTitle, group, prURL, summary string) {
+func SendPresentedPR(agent Sender, group, prURL, summary string) {
 	cfg, err := config.Load()
 	if err != nil || cfg.Notifications == nil || !cfg.Notifications.Enabled {
 		return
 	}
-	who := strings.TrimSpace(agentTitle)
-	if who == "" {
-		who = "An agent"
-	}
-	note := pushNote{category: config.PushPresentPR, title: "tclaude: pull request", body: who + " presented a pull request", url: "/", urgency: "normal"}
+	note := pushNote{category: config.PushPresentPR, title: "tclaude: pull request", body: agent.PushName() + " presented a pull request", url: "/", urgency: "normal"}
 	defer func() { queuePush(cfg.Notifications, note) }()
 	if !cfg.PresentPRNotification() {
 		return
 	}
-	title, notifBody := formatPresentedPR(agentTitle, group, prURL, summary)
+	title, notifBody := formatPresentedPR(agent.Title, group, prURL, summary)
 	slog.Debug("sending presented-PR notification",
-		"agentSessionID", agentSessionID, "agent", agentTitle, "group", group, "url", prURL)
-	note.browserID = dispatch(agentSessionID, title, notifBody)
+		"agentSessionID", agent.Session, "agent", agent.Title, "group", group, "url", prURL)
+	note.browserID = dispatch(agent.Session, title, notifBody)
 }
 
 // formatPresentedPR builds the title/body of a presented-PR notification.

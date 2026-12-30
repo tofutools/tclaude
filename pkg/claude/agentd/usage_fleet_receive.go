@@ -383,7 +383,7 @@ func applyUsageFleetEnforce(label, peer string, unscoped bool, req usageFleetEnf
 				Body: fmt.Sprintf("%s was running while %s's fleet limit %q (%s) stands at %.0f%% of its budget, past its hard stop. %s can raise the budget; you can revoke its %s grant.",
 					title, label, req.RuleName, fleet, req.Pct, label, PermUsageRulesEnforce)}
 			if _, err := db.InsertHumanMessage(msg); err == nil {
-				dispatchHumanMessageNotification("", msg.FromTitle, "", msg.Subject, msg.Body)
+				dispatchHumanMessageAbout(conv, title, "", msg.FromTitle, "", msg.Subject, msg.Body)
 			}
 		}
 	}

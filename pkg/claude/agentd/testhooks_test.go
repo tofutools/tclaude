@@ -22,6 +22,7 @@ import (
 	clconfig "github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/convops"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -517,9 +518,11 @@ func SetBgShellDescendantCommandLinesForTest(fn func(int) ([]string, bool)) func
 
 // SetAccessRequestNotifyForTest captures the production access-request
 // notification arguments without invoking a host desktop notifier.
-func SetAccessRequestNotifyForTest(notify func(string, string, string, string, string)) func() {
+func SetAccessRequestNotifyForTest(record func(string, string, string, string, string)) func() {
 	previous := accessRequestNotify
-	accessRequestNotify = notify
+	accessRequestNotify = func(from notify.Sender, group, perm, path string) {
+		record(from.Session, from.Title, group, perm, path)
+	}
 	return func() { accessRequestNotify = previous }
 }
 
@@ -679,8 +682,12 @@ func SetFocusAgentWindowForTest(fn func(*db.SessionRow)) func() {
 // through the question seam beside it; fn takes both.
 func SetHumanMessageNotifierForTest(fn func(senderSessionID, fromTitle, group, subject, body string)) func() {
 	prev, prevQ := humanMsgNotify, humanQuestionNotify
-	humanMsgNotify = fn
-	humanQuestionNotify = func(_, sender, title, group, subject, body string) { fn(sender, title, group, subject, body) }
+	humanMsgNotify = func(from notify.Sender, group, subject, body string) {
+		fn(from.Session, from.Title, group, subject, body)
+	}
+	humanQuestionNotify = func(_ string, from notify.Sender, group, subject, body string) {
+		fn(from.Session, from.Title, group, subject, body)
+	}
 	return func() { humanMsgNotify, humanQuestionNotify = prev, prevQ }
 }
 
