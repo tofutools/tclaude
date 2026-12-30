@@ -1,0 +1,88 @@
+{
+ "width": 390,
+ "height": 660,
+ "frames": [
+  {
+   "say": "The first view, Now, begins with what needs you. dora asks whether the search can go live. Tap it.",
+   "at": [
+    31,
+    402,
+    330,
+    60
+   ]
+  },
+  {
+   "say": "dora gave you two answers, and says which one it would take. Tap Yes, today.",
+   "at": [
+    62,
+    145,
+    203,
+    44
+   ]
+  },
+  {
+   "say": "dora gets it in a few seconds. Until then you can undo it. Your phone's own Back leads to Now again.",
+   "look": [
+    62,
+    145,
+    221,
+    44
+   ]
+  },
+  {
+   "say": "One question less. This one has no answers to pick from. Tap it.",
+   "at": [
+    31,
+    402,
+    330,
+    60
+   ]
+  },
+  {
+   "say": "Write your answer.",
+   "at": [
+    12,
+    544,
+    366,
+    30
+   ],
+   "value": "On 2 July, a Thursday."
+  },
+  {
+   "say": "Tap Send.",
+   "at": [
+    295,
+    581,
+    45,
+    44
+   ]
+  },
+  {
+   "say": "It's there. Back leads to Now again.",
+   "look": [
+    4,
+    4,
+    44,
+    44
+   ]
+  },
+  {
+   "say": "ada wants to do something that it may not do by itself: make a group. Allow it, this one time.",
+   "at": [
+    200,
+    297,
+    161,
+    44
+   ]
+  },
+  {
+   "say": "Nothing needs you now. The agents go on working.",
+   "look": [
+    0,
+    58,
+    390,
+    44
+   ]
+  }
+ ]
+}

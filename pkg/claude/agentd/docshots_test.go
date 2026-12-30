@@ -165,7 +165,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -290,7 +290,10 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		for _, title := range []string{"Gift cards", "Banner: the sale begins on Monday"} {
 			s.api(http.MethodPost, "/v1/groups/webshop/taskboard/tasks", map[string]any{"title": title, "stage": "next"}, nil)
 		}
-	case "org-asks":
+	case "org-asks", "org-phone": // on the phone, two questions wait as well
+		if fixture == "org-phone" {
+			seedOrgChat(t, f)
+		}
 		cfg, err := config.Load()
 		if err != nil {
 			t.Fatal(err)
