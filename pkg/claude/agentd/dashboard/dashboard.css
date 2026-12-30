@@ -9431,7 +9431,7 @@ body.wizard .directory-picker-action-modal .modal-buttons { border-top-color: rg
 .unsaved-choice details { margin-top: 4px; }
 .unsaved-choice summary { cursor: pointer; color: var(--ui-muted-text); }
 .unsaved-choice .delete-agent-wt { margin-top: 8px; }
-#worktree-cleanup-modal .delete-agent-wt .wt-note { margin-left: 6px; }
+#worktree-cleanup-modal .delete-agent-wt .wt-note, #delete-group-modal .delete-agent-wt .wt-note { margin-left: 6px; }
 /* The retire/delete dialogs' "also remove what refers to it" row: the
    items it would remove or repair, folded. */
 .delete-agent-wt[id$="-dependents-row"] .wt-note,

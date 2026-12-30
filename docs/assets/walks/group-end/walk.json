@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 940,
+ "frames": [
+  {
+   "say": "The summer sale is over. Open its group's ⚙ menu.",
+   "at": [
+    205,
+    357,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose delete group, at the end.",
+   "at": [
+    210,
+    917,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Its two agents are retired with it: they stop, and their conversations are kept. Delete the group.",
+   "at": [
+    701,
+    602,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "summer-sale is gone, and webshop goes on.",
+   "look": [
+    24,
+    180,
+    952,
+    600
+   ]
+  }
+ ]
+}
