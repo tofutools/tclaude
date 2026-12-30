@@ -167,7 +167,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat", "learn-new", "learn-lead":
+	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -195,6 +195,14 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
 	} else if fixture == "learn-lead" {
 		seedLearnAlone(t, f)
+	} else if fixture == "learn-setup" {
+		// alice alone, in a folder that is there: a new agent starts in it.
+		seedLearnAlone(t, f)
+		project := filepath.Join(f.World.HomeDir, "code/my-project")
+		haveLearnRepo(t, project)
+		if _, err := db.SetAgentGroupDefaultCwd("hello", project); err != nil {
+			t.Fatalf("group cwd: %v", err)
+		}
 	} else {
 		seedLearnTeam(t, f)
 	}

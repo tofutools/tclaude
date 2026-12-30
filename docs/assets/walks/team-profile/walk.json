@@ -1,0 +1,61 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Open the spawn dialog of hello.",
+   "at": [
+    74,
+    280,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Choose how your everyday agents run, for example their effort.",
+   "at": [
+    482,
+    616,
+    179,
+    34
+   ]
+  },
+  {
+   "say": "Save all of that as a profile.",
+   "at": [
+    673,
+    50,
+    124,
+    30
+   ]
+  },
+  {
+   "say": "Give it a name.",
+   "at": [
+    285,
+    83,
+    512,
+    32
+   ],
+   "value": "worker"
+  },
+  {
+   "say": "Save the profile.",
+   "at": [
+    700,
+    634,
+    97,
+    30
+   ]
+  },
+  {
+   "say": "worker is saved, and the dialog is on it.",
+   "look": [
+    285,
+    50,
+    318,
+    32
+   ]
+  }
+ ]
+}
