@@ -23,8 +23,8 @@ team, retire others, or change a team.
 
 ### Let it lead
 
-An owner of a group starts and retires agents in it, and changes its settings, in that group
-only.
+An owner of a group starts and retires agents in it, changes its settings, and can make others
+owners too. All that in this group only.
 
 > **You, to the Steward:**
 > **“Make ada an owner of webshop.”**
@@ -47,8 +47,8 @@ tclaude agent groups revoke-owner webshop ada
 ada wants a group for the newsletter, and may not make one. So it asks you:
 
 1. **An agent is requesting access** appears at the top of the dashboard. Click **Review**.
-2. Read what it wants to do, and click **Approve** or **Deny**. If you do nothing, the answer
-   is no.
+2. Read what it wants to do, and click **Approve** or **Deny**. Approve holds for this one
+   command. If you do nothing, the answer is no.
 
 ![ada's request: permission for one command, groups.create, with the name newsletter, and the buttons Deny and Approve](assets/may-ask.png)
 
@@ -59,9 +59,11 @@ ada wants a group for the newsletter, and may not make one. So it asks you:
 2. Click **Add a permission**, type a part of its name, and pick it.
 3. Click **Save**. It holds at once.
 
-![The permissions of ada: what it may do as the owner of webshop, as a member, and what every agent may](assets/may-permission.png)
+![The permissions of ada: what it may do as the owner of newsletter, which it made, and of webshop, as a member, and what every agent may](assets/may-permission.png)
 
-**Deny** takes something away, also what its groups give.
+**Deny** takes something away, also what its groups give. Some things have two permissions, such
+as `agent.spawn` and `groups.members.spawn`: to stop them, deny both. The agent can still ask
+you, and a **+ sudo** that you give it counts for more.
 
 <details markdown="1">
 <summary>Only for a while?</summary>

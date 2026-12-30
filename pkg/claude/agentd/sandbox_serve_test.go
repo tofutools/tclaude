@@ -1121,11 +1121,11 @@ func raiseAccessRequest(s *sandboxSeeder, conv, wait, path string, body map[stri
 		}
 		select {
 		case <-done:
-			s.t.Fatal("sandbox seed: the sudo request ended before it was pending")
+			s.t.Fatalf("seed: the request for %s ended before it was pending", path)
 		default:
 		}
 		if time.Now().After(deadline) {
-			s.t.Fatal("sandbox seed: the sudo request never became pending")
+			s.t.Fatalf("seed: the request for %s never became pending", path)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
