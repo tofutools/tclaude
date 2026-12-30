@@ -122,6 +122,42 @@ tclaude agent groups move webshop ben checkout
 
 [Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups) has the details.
 
+## End a group
+
+When the work is done, the team can go: its agents stop, and what they knew stays in their conversations.
+
+In the dashboard:
+
+1. Open the group's **⚙** menu, and choose **delete group**, at the end.
+2. The agents that are in no other group are ticked: they are **retired** with it. Untick one that should go on.
+3. Click **Delete group**.
+
+![The question before summer-sale is deleted, with its two agents ticked to be retired](assets/group-end.png)
+
+> **You, to the Steward:**
+> **“The summer sale is over. Retire its two agents, and delete the group.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups retire summer-sale     # every agent in it, also those that are in other groups too
+tclaude agent groups rm summer-sale
+```
+
+</details>
+
+| What | After that |
+|---|---|
+| The agents' conversations | Kept. A retired agent [can come back](learn/keep-agents-going.md#7-bring-back-earlier-work). |
+| Their worktrees and branches | Kept, until you [clean them up](worktrees.md#dashboard-cleanup-sweep) |
+| The group's channels | Closed, and still there for you to read |
+| Its task board, schedules and standing orders | Gone |
+| Its subgroups | Kept. They stand on the top level then. |
+
+**Only a pause?** Switch its agents off, with the red button at **Agents**, and keep the group. The green one wakes
+them again.
+
 [Your organization changes](changing-organization.md) follows a webshop that grows from one agent to several
 teams, and gets smaller again.
 
