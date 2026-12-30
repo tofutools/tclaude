@@ -134,7 +134,7 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
     <h3 class="ui-eyebrow ui-eyebrow-section">Remote access — certificate management</h3>
     <p class="cfg-hint ui-hint" style="padding-left:0">
       Generate and manage the remote-access secret material (CA, device
-      <code>.p12</code> bundles, the login passphrase) without dropping to the
+      <code>.p12</code> bundles, the login passphrase) without dropping to the${' '}
       <code>tclaude remote-access</code> CLI.
     </p>
     ${msg && html`<div id="ra-admin-msg" class=${`ra-msg${msg.err ? ' err' : ''}`}>${msg.text}</div>`}
@@ -194,8 +194,8 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
           <label>Device .p12 password <input type="password" id="ra-setup-p12pw" autocomplete="new-password" ...${field('p12_password')} /></label>
           <label>First device name <input type="text" id="ra-setup-client" placeholder="phone" autocomplete="off" spellcheck="false" ...${field('client_name')} /></label>
         </div>
-        <label class="cfg-inline"><input type="checkbox" id="ra-setup-enable" ...${check('enable')} /> enable in config.json (restart agentd to start the listener)</label>
-        <label class="cfg-inline"><input type="checkbox" id="ra-setup-regenerate" ...${check('regenerate')} /> regenerate even though material exists (rotates the CA — invalidates installed devices)</label>
+        <div><label class="cfg-inline"><input type="checkbox" id="ra-setup-enable" ...${check('enable')} /> enable in config.json (restart agentd to start the listener)</label></div>
+        <div><label class="cfg-inline"><input type="checkbox" id="ra-setup-regenerate" ...${check('regenerate')} /> regenerate even though material exists (rotates the CA — invalidates installed devices)</label></div>
         <div class="ra-inline-form"><${Button} variant="primary" id="ra-setup-btn" onClick=${runSetup}>Generate material<//></div>
       </div>
     </details>

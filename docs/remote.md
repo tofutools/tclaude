@@ -1,5 +1,7 @@
 # Operating remotely
 
+The short way, step by step: [Answer from your phone](phone-guide.md).
+
 Two distinct capabilities let you operate away from the host, and they are
 easy to conflate:
 
@@ -55,8 +57,13 @@ tclaude remote-access status             # config + issued devices
 
 Material lives as 0600 files under `~/.tclaude/data/remote-access/`.
 
-Client private keys exist only inside the one-time `.p12` you install on the
-device — the host keeps no copy.
+A device's private key exists only inside its `.p12`. The host keeps that file
+under `clients/`, protected by its password, and the dashboard offers it for
+download until you delete it. The device keeps working without it.
+
+One device can't be shut out alone. After a loss, `--regenerate-certs` makes
+everything new, also the key that signs logins. Once `agentd` has restarted,
+the old certificates and logins no longer work.
 
 On a phone: install the `.p12` (iOS profile install; Android VPN & app user
 certificate) and trust the generated CA on the device — the add-device flow

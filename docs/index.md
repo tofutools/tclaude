@@ -83,6 +83,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Control what agents may do, and see what they did | [Permissions and audit](permissions-and-audit.md) |
 | Deploy whole rosters from templates, on a schedule | [Teams at scale](teams-at-scale.md) |
 | Watch the whole fleet from a browser | [Dashboard](dashboard.md) |
+| Answer from your phone | [Phone](phone-guide.md) |
 | Operate away from the host machine | [Remote](remote.md) |
 | Link your instance with colleagues' or your other machines | [Federation](federation.md) |
 | Export, snapshot, share or archive an agent's state | [Portable Agent Format](paf.md) |
