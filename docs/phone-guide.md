@@ -143,20 +143,23 @@ add tclaude to the Home Screen (**Share › Add to Home Screen**) and open it fr
 | What happens | What the phone shows |
 |---|---|
 | dora asks you in the chat | **tclaude: dora asks you** · # search |
-| ada asks for a right | **tclaude: access request** · ada asks for groups.create · webshop |
-| dora asks in its terminal | **Claude Code: Awaiting permission** · dora |
+| ada asks for a right | **tclaude: access request** · ada asks for groups.create |
+| dora asks in its terminal | **Claude: Awaiting permission** · dora |
 | ben has a question on a task | **tclaude:** and the question's title · ben · webshop |
 
-What a chat post says isn't in it, nor an agent's reason for a request. To show even less, tick **Content-free**: then it
-only says **tclaude needs you**.
+An agent whose name is more than one word is called by its folder. A message or a question shows its group's name too, and
+its title as the agent wrote it. What a chat post says isn't in it, nor an agent's reason for a request.
+To show even less, tick **Content-free**: then it only says **tclaude needs you**.
 
-**Whose service it goes through:** your computer sends it to the maker of your phone's browser, which passes it on to
-your phone: Google for Chrome, Apple for Safari, Mozilla for Firefox, Microsoft for Edge on Windows. It's encrypted, so
-they can't read it. They do see that there is a message, when, and for which device.
+**Whose service it goes through:** on an iPhone, Apple's. On Android, Google's, or Mozilla's if you use Firefox. The message
+is encrypted, so they can't read it. They do see that tclaude on your computer sent one, when, and to which device.
 
 **To open what it tells you about,** the phone has to reach your computer, as in [Let your phone in](#let-your-phone-in).
-The message itself arrives anywhere. If your phone is offline for more than 10 minutes, it's dropped, but **Now** still
-shows what waits.
+The message itself arrives anywhere. If your phone is offline for more than 10 minutes, it's dropped. **Now** still shows
+what is still waiting; a request for a right may have run out by then.
+
+We haven't tried these steps on a real phone yet. If they don't work on yours, please
+[tell us](https://github.com/tofutools/tclaude/issues).
 
 More: [every kind of message, and the commands](notifications.md#push-to-your-phone-web-push).
 
