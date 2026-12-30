@@ -153,6 +153,7 @@ func TestDocShotsServe(t *testing.T) {
 func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) {
 	t.Helper()
 	f := newFlow(t)
+	standInTerminal(t, "printf '> '\nexec cat >/dev/null")
 	var (
 		repo string
 		prs  map[string]docPR
@@ -167,7 +168,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -196,6 +197,10 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedCollabFleet(t, f, fixture == "collab-quiet")
 	} else if strings.HasPrefix(fixture, "org") {
 		seedDocOrg(t, f)
+	} else if fixture == "story-new" { // "Your organization changes" begins with nobody
+		nameLearnNode(t)
+		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "git/webshop"))
+		standInTerminal(t, adaTerminal)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
 	} else if fixture == "learn-new" {
@@ -522,19 +527,22 @@ func seedDocChat(t *testing.T, f *testharness.Flow, fixture string) {
 	s.api(http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}, nil)
 }
 
+// standInTerminal has each terminal that is opened run script, with invented output. The real
+// attach command runs this process's own binary, which here is the test binary: it would run the
+// test suite in the window and show this machine's paths.
+func standInTerminal(t *testing.T, script string) {
+	t.Helper()
+	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
+		RewriteCommand: func(string, string) (string, string) { return script, "" },
+	}))
+}
+
 // seedDocSteward summons the Steward through the real route and has it put one
 // decision to the operator.
 func seedDocSteward(t *testing.T, f *testharness.Flow) {
 	t.Helper()
 	stubScribeTerminal(t)
-	// An opened agent terminal shows invented output. The real attach command
-	// runs this process's own binary, which here is the test binary: it would
-	// run the test suite in the window and show this machine's paths.
-	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
-		RewriteCommand: func(string, string) (string, string) {
-			return `printf '$ go test ./...\nok  webshop/cart      0.412s\nok  webshop/checkout  1.204s\nok  webshop/payments  0.873s\n$ '; exec cat`, ""
-		},
-	}))
+	standInTerminal(t, `printf '$ go test ./...\nok  webshop/cart      0.412s\nok  webshop/checkout  1.204s\nok  webshop/payments  0.873s\n$ '; exec cat`)
 	rec := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/scribe", map[string]any{
 		"name": "steward", "scope": map[string]any{"kind": "steward"}, "brief": "Help the operator.",
 	})))
@@ -1152,7 +1160,7 @@ func seedLearnAlone(t *testing.T, f *testharness.Flow, dir string) {
 }
 
 // benTerminal is what one sees when one opens ben's terminal, and what ben says to a line
-// that is typed there. The real attach command can't run here, see seedDocSteward.
+// that is typed there.
 // The walk-through walk-step-in in shots.json writes on the line of the first "> ": when that
 // moves, move it there too.
 const benTerminal = `stty -echo
@@ -1167,15 +1175,22 @@ printf 'Good point, I leave the country field as it is.\r\n\r\n'
 printf '* Edit  checkout/address_form_test.go   +18 -0\r\n\r\n> '
 exec cat >/dev/null`
 
+// adaTerminal is ada's first answer, in "Your organization changes".
+const adaTerminal = `stty -echo
+printf '> Look at the shop, and tell me what the checkout does.\r\n\r\n'
+printf '* Read  checkout/cart.go\r\n'
+printf '* Read  checkout/address_form.go\r\n'
+printf '* Read  checkout/payment.go\r\n\r\n'
+printf 'It takes a customer from the basket to a paid order, in five steps.\r\n'
+printf 'The address form is the longest: it has eleven fields.\r\n'
+printf 'Payment is a step of its own, and its tests pass.\r\n\r\n> '
+exec cat >/dev/null`
+
 // doraMayRun has dora ask in its terminal, and work again once the operator said yes there.
 func doraMayRun(t *testing.T, next http.Handler) http.Handler {
 	t.Helper()
 	allowed := filepath.Join(t.TempDir(), "allowed")
-	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
-		RewriteCommand: func(string, string) (string, string) {
-			return "allowed='" + allowed + "'\n" + doraTerminal, ""
-		},
-	}))
+	standInTerminal(t, "allowed='"+allowed+"'\n"+doraTerminal)
 	var once sync.Once
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if _, err := os.Stat(allowed); err == nil {
@@ -1217,9 +1232,7 @@ exec cat >/dev/null`
 // "Working with your agents".
 func seedOrgChat(t *testing.T, f *testharness.Flow) {
 	t.Helper()
-	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
-		RewriteCommand: func(string, string) (string, string) { return benTerminal, "" },
-	}))
+	standInTerminal(t, benTerminal)
 	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
 	for _, q := range []struct {
 		conv    string

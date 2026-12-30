@@ -175,8 +175,9 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
 @media (max-width: 820px) {
   main h1 { font-size: 38px; }
   .walk .say { min-height: 76px; font-size: 17.5px; }
-  .walk .count { gap: 5px; }
-  .walk .count i { width: 6px; height: 6px; }
+  .walk .count { min-width: 0; gap: 5px; }
+  .walk .count:has(i:nth-child(9)) { gap: 3px; }
+  .walk .count i { flex: 0 1 auto; min-width: 3px; width: 6px; height: 6px; }
   .walk .count .now { width: 14px; }
   .walk .bar { gap: 8px; }
   .walk .bar button { padding: 9px 12px; }

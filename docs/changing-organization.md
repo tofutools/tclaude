@@ -19,15 +19,26 @@ any of the steps.
 ## One agent
 
 > **You, to the Steward:**
-> **“Make a group for my webshop in ~/git/webshop, and start an agent there called ada.”**
+> **“Make a group for my webshop in ~/git/webshop, and start an agent there
+> called ada. Ask it to look at the shop, and to tell me what the checkout does.”**
 
 ![One box, webshop, with one agent in it: ada](assets/org-step-one.svg)
 
-You open ada's terminal, tell it what you want, and read what it does. That's all
-there is to begin with.
+In the dashboard:
 
-In the dashboard: **+ new group**, then the spawn button in the group.
-[Start](learn/start.md) goes through it click by click.
+1. Click **+ new group**, name it `webshop`, write the project's folder, and click
+   **Create group**.
+2. In the new group, click the blue button with a person and a plus.
+3. Name the agent `ada`, write what it should do first, and click **Spawn**.
+
+![A new group, webshop, for the project in ~/git/webshop](assets/org-one.png)
+
+You tell ada what you want in its terminal, and read what it does. That's all there is to
+begin with.
+
+ada works in a folder of its own, `webshop-ada`: a [worktree](learn/parallel-worktrees.md), so it
+doesn't get in your way. [Start](learn/start.md) tells more about the first agent, also what to
+do if it doesn't start.
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -35,7 +46,8 @@ In the dashboard: **+ new group**, then the spawn button in the group.
 ```bash
 tclaude agent groups create webshop
 tclaude agent groups set-default-dir webshop ~/git/webshop
-tclaude agent spawn webshop --name ada
+tclaude agent spawn webshop --name ada --worktree ada \
+  --initial-message "Look at the shop, and tell me what the checkout does."
 ```
 
 </details>
