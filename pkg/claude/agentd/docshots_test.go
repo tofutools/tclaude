@@ -163,7 +163,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
+	case "org", "org-glance", "org-sandbox", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -230,6 +230,39 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		row.Status, row.StatusDetail = "awaiting_permission", "Bash"
 		if err := db.SaveSession(row); err != nil {
 			t.Fatalf("dora waits: %v", err)
+		}
+	case "org-sandbox": // the webshop works in tclaude's sandbox, under a profile; cleo without one
+		closed := []sandboxpolicy.FilesystemGrant{{Path: docHome + "/Documents", Access: sandboxpolicy.AccessDeny}}
+		profile, err := db.CreateSandboxProfile(&db.SandboxProfile{Name: "private-folders", Filesystem: closed})
+		if err != nil {
+			t.Fatalf("sandbox profile: %v", err)
+		}
+		s := &sandboxSeeder{t: t, f: f}
+		s.api(http.MethodPut, "/v1/groups/webshop/sandbox-profile", map[string]any{"name": "private-folders"}, nil)
+		for _, name := range []string{"ada", "ben", "cleo"} {
+			row, err := db.LoadSession("lbl-" + name)
+			if err != nil || row == nil {
+				t.Fatalf("%s's session: %v", name, err)
+			}
+			row.OSSandboxState, row.SandboxImplementation = "on", "tclaude-layer"
+			row.OSSandboxSource = "tclaude-layer (bubblewrap; host network)"
+			applied := []sandboxpolicy.AppliedProfile{{Scope: sandboxpolicy.ScopeGroup, ID: profile, Name: "private-folders"}}
+			snapshot := sandboxpolicy.NewSnapshot(sandboxpolicy.EffectiveProfile{Filesystem: closed}, applied)
+			row.EffectiveSandbox = &snapshot
+			if name == "cleo" {
+				row.OSSandboxState, row.HarnessBuiltinMode, row.SandboxImplementation, row.OSSandboxSource = "off", "danger-full-access", "off", ""
+				row.EffectiveSandbox = nil
+			}
+			if err := db.SaveSession(row); err != nil {
+				t.Fatalf("%s's sandbox: %v", name, err)
+			}
+			agent, err := db.AgentIDForConv(row.ConvID)
+			if err == nil {
+				err = db.SetAgentEffectiveSandboxConfig(agent, row.EffectiveSandbox)
+			}
+			if err != nil {
+				t.Fatalf("%s's sandbox: %v", name, err)
+			}
 		}
 	case "org-checkout":
 		s := &sandboxSeeder{t: t, f: f}

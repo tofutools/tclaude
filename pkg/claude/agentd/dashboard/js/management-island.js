@@ -77,8 +77,8 @@ import {
 const SANDBOX_IMPL_TITLE = 'Which sandbox provides OS-level containment for agents launched from this '
   + 'profile. harness-builtin is offered only when the selected harness owns a real OS sandbox. '
   + "tclaude’s built-in sandbox runs the "
-  + "whole harness process inside a tclaude-owned bubblewrap namespace and turns the harness's own "
-  + 'sandbox off inside it. Linux only, and it needs bwrap plus unprivileged user namespaces — a '
+  + "whole harness process inside tclaude's own sandbox and turns the harness's own "
+  + 'sandbox off inside it. On Linux it needs bwrap plus unprivileged user namespaces, on macOS it uses Seatbelt; a '
   + 'host without them refuses the launch instead of falling back. '
   + `Unset leaves the choice to the resolved defaults at spawn. ${RESOLVED_DEFAULTS_CHAIN}`;
 

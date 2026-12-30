@@ -128,7 +128,8 @@ it and save it.
 ![The group webshop with the sandbox profile private-folders beside its name](assets/may-touch-group.png)
 
 For one new agent, it's **Sandbox profile** in the spawn dialog. An agent keeps the sandbox that
-it started with, until it's started anew. The lock **🔒** on its row tells you what holds.
+it started with, until it's started anew. The lock **🔒** on its row tells you
+[what holds](sandbox-guide.md).
 
 Your agents can work with GitHub without having your login: see
 [Credential proxies](proxies.md).

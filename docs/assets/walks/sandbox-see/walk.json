@@ -1,0 +1,51 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "ben has a 🔒 beside its model: it works in a sandbox. Which one? Open its ⚙ menu.",
+   "at": [
+    150,
+    410,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose sandbox implementation / profile.",
+   "at": [
+    103,
+    843,
+    150,
+    57
+   ]
+  },
+  {
+   "say": "The wall is tclaude's own: it's the one marked current. Click it: that changes nothing.",
+   "at": [
+    245,
+    336,
+    510,
+    101
+   ]
+  },
+  {
+   "say": "Below: the profile that ben has from its group. You only looked, so click Cancel.",
+   "at": [
+    557,
+    756,
+    66,
+    30
+   ]
+  },
+  {
+   "say": "cleo has a ⚠ instead: it works without a sandbox.",
+   "look": [
+    62,
+    345,
+    914,
+    56
+   ]
+  }
+ ]
+}
