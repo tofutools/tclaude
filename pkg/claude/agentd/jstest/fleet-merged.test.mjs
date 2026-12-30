@@ -147,14 +147,22 @@ test('a peer poll sends the static_version it holds and keeps the registries an 
   const timers = fakeTimers(); const calls = [];
   const replies = [
     { groups: [group('build')], agents: [], static_version: 'v1', roles: [{ name: 'reviewer' }] },
-    { groups: [group('build')], agents: [], static_version: 'v1', static_unchanged: true, roles: null },
+    { groups: [group('build')], agents: [], static_version: 'v1', static_unchanged: true, roles: null, peer_view: { level: 'restricted' } },
   ];
   const fetchImpl = async (url) => { if (triggersRead(url)) return noTriggers(); calls.push(url); const body = replies.shift(); return { ok: true, status: 200, json: async () => body }; };
   const host = harness.document.createElement('div'); harness.document.body.appendChild(host);
   const mounted = await harness.mount(harness.html`<${island.MergedGroups} state=${state} host=${host} snapshot=${snapshot} fetchImpl=${fetchImpl} timers=${timers} remote="" toast=${() => {}} switchNode=${() => {}} />`);
   await harness.act(() => { state.setFused('all'); });
+  // The dialog has its own render root. Only the peer's snapshot can
+  // invalidate its read, including when a poll removes a grant.
+  const seen = [];
+  const stop = harness.signals.effect(() => {
+    seen.push(nodeApi.nodeSnapshot('inst_forge')?.peer_view?.level);
+  });
   await harness.act(async () => { await timers.queue.shift().fn(); });
   await harness.act(async () => { await timers.queue.shift().fn(); });
+  stop();
+  assert.equal(seen.at(-1), 'restricted');
   assert.deepEqual(calls, ['/api/peer/inst_forge/snapshot', '/api/peer/inst_forge/snapshot?static_version=v1&static_catalogs=1']);
   assert.deepEqual(nodeApi.nodeSnapshot('inst_forge')?.roles, [{ name: 'reviewer' }], 'the unchanged reply keeps the roles already read');
   await harness.act(() => { activeTab.value = 'usage'; });

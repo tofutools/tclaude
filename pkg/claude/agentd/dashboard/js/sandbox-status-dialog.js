@@ -5,7 +5,7 @@ import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Dialog } from './ui-dialog.js';
 import { Button } from './ui-components.js';
-import { loadSandboxProfiles, sandboxProfileSummary } from './sandbox-profiles-data.js';
+import { loadSandboxProfiles, networkRuleLabel, sandboxProfileSummary } from './sandbox-profiles-data.js';
 import { nodeSnapshot, onPeerPage } from './node-api.js';
 import { agentGrantHeld } from './peer-view-limits.js';
 import {
@@ -54,10 +54,10 @@ function ProfileRules({ refs }) {
               ${['allow', 'deny'].map((mode) => {
                 const selectors = profile.network?.[mode] || [];
                 const packs = profile.network?.[mode === 'allow' ? 'packs' : 'deny_packs'] || [];
-                return [...packs, ...selectors.map((entry) => {
-                  const target = entry.host || entry.domain || entry.cidr || (entry.loopback ? 'loopback' : '');
-                  return [target, entry.ports?.join(', ')].filter(Boolean).join(':');
-                })].map((target) => setting('Network ' + mode, target));
+                return [
+                  ...packs.map((pack) => setting('Network ' + mode + ' pack', pack)),
+                  ...selectors.map((entry) => setting('Network rule', networkRuleLabel(entry, mode))),
+                ];
               })}
             </dl>` : html`<p class="ui-hint">This profile is no longer in the library.</p>`}
         </div>`;

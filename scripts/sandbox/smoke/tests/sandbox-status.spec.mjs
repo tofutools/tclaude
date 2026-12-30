@@ -1,4 +1,4 @@
-// scripts/sandbox/ui.sh smoke sandbox-status
+// scripts/sandbox/ui.sh smoke sandbox-status.spec.mjs
 import { test, expect } from '@playwright/test';
 
 test('the Groups padlock inspects before it opens either existing sandbox action', async ({ page }) => {
@@ -29,7 +29,11 @@ test('the Groups padlock inspects before it opens either existing sandbox action
   await expect(status).toContainText('Recorded launch');
   await expect(status).toContainText('no-telemetry');
   await status.locator('summary').filter({ hasText: 'Current profile rules' }).click();
-  await expect(status.locator('.sandbox-profile')).toContainText('no-telemetry');
+  await expect(status.locator('.sandbox-profile')).toContainText('telemetry.example and subdomains');
+  await page.setViewportSize({ width: 1100, height: 520 });
+  await expect(status.locator('.modal')).toBeInViewport({ ratio: 0.99 });
+  await status.locator('.modal-buttons').scrollIntoViewIfNeeded();
+  await expect(status.locator('.modal-buttons')).toBeInViewport({ ratio: 0.99 });
   await status.locator('.sandbox-change').click();
   await expect(page.locator('#sandbox-impl-options')).toBeVisible();
   await page.keyboard.press('Escape');

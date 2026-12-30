@@ -1,4 +1,5 @@
 import { h, render } from 'preact';
+import { signal } from '@preact/signals';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { loadTriggerRules } from './group-triggers.js';
 import htm from 'htm';
@@ -197,9 +198,9 @@ function snapshotURL(node, staticVersion = '') {
 // hidden or the page is in the background. A node's last good snapshot stays
 // on a failed read (shown stale), except when trust is gone.
 function usePeerSnapshots({ active, peers, fetchImpl, localFetch, timers, now }) {
-  const [entries, setEntries] = useState({});
-  const entriesRef = useRef(entries);
-  entriesRef.current = entries;
+  // A dialog in another island may still be open over a peer row. Its
+  // nodeSnapshot read must follow the peer's grants and launch verdict too.
+  const [entries] = useState(() => signal({}));
   // A peer's online flag is in the key so one coming back online restarts its
   // poll at once instead of waiting out the idle cadence.
   const peersKey = peers.map((p) => `${p.id}:${p.online}`).join(',');
@@ -211,7 +212,8 @@ function usePeerSnapshots({ active, peers, fetchImpl, localFetch, timers, now })
     const schedule = (peer, delay) => { pending.set(peer.id, timers.setTimeout(() => tick(peer), delay)); };
     const commit = (id, patch) => {
       if (disposed) return;
-      setEntries((cur) => ({ ...cur, [id]: { ...cur[id], ...patch } }));
+      const cur = entries.peek();
+      entries.value = { ...cur, [id]: { ...cur[id], ...patch } };
     };
     async function tick(peer) {
       if (disposed || inflight.has(peer.id)) return;
@@ -223,7 +225,7 @@ function usePeerSnapshots({ active, peers, fetchImpl, localFetch, timers, now })
       inflight.add(peer.id);
       let ok = false;
       let empty = false;
-      let failures = entriesRef.current[peer.id]?.failures || 0;
+      let failures = entries.peek()[peer.id]?.failures || 0;
       try {
         // A peer read declares this poll's interval, so this node shares one
         // conditional peer read among polls within a second (peer_read_cache.go);
@@ -231,7 +233,7 @@ function usePeerSnapshots({ active, peers, fetchImpl, localFetch, timers, now })
         const init = { credentials: 'same-origin', cache: 'no-store', ...(peer.local ? {} : { headers: { [PEER_POLL_HEADER]: String(MERGED_POLL_MS) } }) };
         // The last snapshot's static_version lets the node leave out the
         // registries this view already holds, as the page's own poll does.
-        const prev = entriesRef.current[peer.id]?.snapshot || null;
+        const prev = entries.peek()[peer.id]?.snapshot || null;
         const res = await (peer.local ? localFetch : fetchImpl)(snapshotURL(peer, prev?.static_version), init);
         if (res.ok) {
           const snapshot = restoreUnchangedStatics(await res.json(), prev);
@@ -364,7 +366,7 @@ export function MergedGroups({
   const home = fleet && !remote ? fleet.self.id : '';
   const ticked = fleet ? tickedNodes(fleet, current.fused) : [];
   const polled = ticked.filter((n) => n.id !== pageNode);
-  const entries = usePeerSnapshots({ active, peers: polled, fetchImpl, localFetch, timers, now });
+  const peerEntries = usePeerSnapshots({ active, peers: polled, fetchImpl, localFetch, timers, now });
   const [peerReq, setPeerReq] = useState(null);
   // launch is the open launch-target dialog: from a drop (pre-filled
   // target) or from a row's ⚙ "Send elsewhere" item.
@@ -377,6 +379,7 @@ export function MergedGroups({
   // snapOf reads a node's snapshot, the page's own node included.
   // A peer's unread notifications (its snapshot has none) join its snapshot
   // here, so a reader on another node's agent finds them (nodeSnapshot).
+  const entries = peerEntries.value;
   const notifyPeers = polled.filter((n) => !n.local && n.online !== false && peerSharesNotifications(entries[n.id]?.snapshot)).map((n) => n.id);
   const notifications = usePeerNotifications({
     active, peers: notifyPeers,
@@ -385,7 +388,7 @@ export function MergedGroups({
   });
   const snapOf = (id) => {
     if (id === pageNode) return snapshot.value || null;
-    const snap = entries[id]?.snapshot;
+    const snap = peerEntries.value[id]?.snapshot;
     if (!snap) return null;
     return notifications[id] ? { ...snap, messages: notifications[id] } : snap;
   };

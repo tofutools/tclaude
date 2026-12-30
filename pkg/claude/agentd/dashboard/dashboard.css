@@ -4519,12 +4519,9 @@ tr:hover .agent-harness { color: #c9d1d9; }
 .sandbox-badge.sandbox-action:focus-visible {
   filter: brightness(1.25);
 }
-/* An OS sandbox that is OFF (or a verdict tclaude could not verify) trades the
-   padlock for ⚠ — amber where the glyph renders as text rather than emoji, so
-   an unconfined agent stands apart from a confined one either way. */
 .sandbox-badge.sandbox-action:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
 
-#sandbox-status-modal .modal { max-width: 560px; overflow-wrap: anywhere; }
+#sandbox-status-modal .modal { max-width: 560px; max-height: calc(100dvh - 32px); overflow-y: auto; overflow-wrap: anywhere; }
 .sandbox-heading, .sandbox-setting, .sandbox-temporary {
   display: flex; justify-content: space-between; align-items: center; gap: 12px;
 }
@@ -4562,6 +4559,10 @@ tr:hover .agent-harness { color: #c9d1d9; }
   .sandbox-expand summary { padding: 9px 0; }
   #sandbox-status-modal .modal-buttons { flex-wrap: wrap; }
 }
+
+/* An OS sandbox that is OFF (or a verdict tclaude could not verify) trades the
+   padlock for ⚠ — amber where the glyph renders as text rather than emoji, so
+   an unconfined agent stands apart from a confined one either way. */
 .sandbox-badge.sandbox-danger { color: #f0883e; }
 /* Rollout-authoritative Codex Fast mode. It trails the sandbox glyph as a
    similarly compact, unframed indicator and is shown only while Fast is on. */
