@@ -134,6 +134,9 @@ html:has(.picture-viewer[open]) { overflow: hidden; }
 .walk .size:hover { border-color: var(--amber); color: var(--strong); }
 .walk .size svg { display: block; width: 20px; height: 20px; }
 .walk-large { width: 100%; max-width: 100%; height: 100%; max-height: 100%; margin: 0; padding: 20px 32px; border: 0; color: var(--text); background: var(--ground); overflow: hidden; }
+.walk-large::backdrop, .walk-large:has(.walk-shade) { background: transparent; }
+.walk-shade { position: fixed; inset: 0; background: var(--ground); z-index: 98; pointer-events: none; }
+.walk.returning { transform-origin: top left; position: relative; z-index: 99; background: var(--ground); }
 .walk-large .walk { max-width: 100%; margin: 0 auto; }
 html:has(.walk-large[open]) { overflow: hidden; }
 .walk .screen { position: relative; border: 1px solid var(--edge); border-radius: 12px; background: #0d1117; overflow: hidden; }

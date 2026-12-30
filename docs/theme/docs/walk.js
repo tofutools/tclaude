@@ -40,25 +40,56 @@ async function start(figure) {
   const large = element('dialog', 'walk-large', { ariaLabel: 'Large view' }), size = element('button', 'size', { type: 'button' });
   const gap = element('div', 'walk-gap');
   const sized = () => { size.innerHTML = large.open ? smaller : larger; size.title = size.ariaLabel = large.open ? 'Back to the page' : 'Large view'; };
-  size.addEventListener('click', () => {
-    if (large.open) { large.close(); return; }
-    gap.style.height = `${figure.offsetHeight}px`; // so that the page stays where it is
-    figure.replaceWith(gap);
-    large.append(figure);
-    document.body.append(large);
-    large.showModal();
+  // Measure before moving the walk, even mid-animation, so a second click reverses from there.
+  let motion, fade;
+  function resizeDemo() {
+    const opening = !large.open;
+    const from = figure.getBoundingClientRect();
+    const opacity = fade ? getComputedStyle(fade.effect.target).opacity : Number(!opening);
+    motion?.cancel();
+    fade?.cancel();
+    sheet.style.transition = 'none'; // move the whole walk instead of panning the picture inside it
+    if (opening) {
+      gap.style.height = `${figure.offsetHeight}px`;
+      figure.replaceWith(gap);
+      large.append(figure);
+      document.body.append(large);
+      large.showModal();
+    } else {
+      large.close();
+      figure.style.width = '';
+      gap.replaceWith(figure);
+      large.remove();
+    }
     sized();
     place();
-    enter();
-  });
-  large.addEventListener('close', () => {
-    figure.style.width = '';
-    gap.replaceWith(figure);
-    large.remove();
-    sized();
-    place();
-    size.focus({ preventScroll: true });
-  });
+    const to = figure.getBoundingClientRect();
+    sheet.style.transition = '';
+    if (opening) enter();
+    else size.focus({ preventScroll: true });
+    if (still || !to.width || !to.height) return;
+
+    const timing = { duration: 420, easing: 'cubic-bezier(.22,.7,.25,1)' };
+    const shade = element('div', 'walk-shade');
+    (opening ? large : document.body).prepend(shade);
+    fade = shade.animate([{ opacity }, { opacity: Number(opening) }], timing);
+    fade.onfinish = fade.oncancel = () => {
+      shade.remove();
+      if (fade?.effect.target === shade) fade = null;
+    };
+    figure.classList.add('returning');
+    motion = figure.animate([
+      { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` },
+      { transform: 'none' }
+    ], timing);
+    motion.onfinish = event => {
+      if (event.target !== motion) return;
+      figure.classList.remove('returning');
+      motion = null;
+    };
+  }
+  large.addEventListener('cancel', event => { event.preventDefault(); resizeDemo(); });
+  size.addEventListener('click', resizeDemo);
   sized();
   if (canGrow && !hand) say.append(size);
 
