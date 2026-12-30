@@ -3,7 +3,8 @@
 A group's **task board** is a short ordered list of tasks: what the group is on
 right now and the next few things it will do. Each [agent group](agents-and-groups.md)
 has one board. The operator and the group's agents read and change it with
-`tclaude agent taskboard`.
+`tclaude agent taskboard`. This page is for looking things up; the [guide](taskboard-guide.md) shows how to
+work with a board.
 
 > The task board is on by default. To turn it off, set
 > `"features": {"taskboard": false}` in `~/.tclaude/data/config.json`. While it

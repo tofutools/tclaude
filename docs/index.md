@@ -76,7 +76,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Work on branches in parallel | [Worktrees](worktrees.md) |
 | Get alerted when an agent needs you | [Notifications](notifications.md) |
 | Form agent teams that talk to each other | [Agents and groups](agents-and-groups.md) |
-| Keep a short list of what each group does next | [Task boards](taskboard.md) |
+| Keep a short list of what each group does next | [Task boards](taskboard-guide.md) |
 | Talk with your agents in channels and threads | [Chat](chat.md) |
 | Give yourself and your agents a picture and a status | [Pictures and status](about.md) |
 | Spawn agents and manage their lifecycle | [Spawning and lifecycle](spawning-and-lifecycle.md) |

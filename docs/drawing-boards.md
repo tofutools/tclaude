@@ -3,7 +3,7 @@
 Drawing boards are part of [Collab](companion.md).
 
 A collab drawing board is a shared canvas for the operator and agents. (It is
-not the group [task board](taskboard.md).) The
+not the group [task board](taskboard-guide.md).) The
 operator draws in the dashboard, where a drawing board opens as a tab of the Collab
 view beside the terminals; agents read and change the same
 drawing board with `tclaude agent drawing-board`. Drawing boards live in the daemon's SQLite database,

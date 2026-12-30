@@ -32,7 +32,7 @@ theme:
     - room: summer-sale
       name: Talk and plan
       about: Every team has a channel, and a list of what it does next.
-      pages: [chat.md, taskboard.md, working-with-agents.md, notifications.md]
+      pages: [chat.md, taskboard-guide.md, working-with-agents.md, notifications.md]
     - room: search
       name: What they may touch
       about: Decide what your agents may do, reach and spend.
@@ -106,7 +106,6 @@ nav:
   - Fleet operations:
       - Teams:
           - Agents and groups: agents-and-groups.md
-          - Task boards: taskboard.md
           - Teams at scale: teams-at-scale.md
           - Pictures and status: about.md
       - Chat:
@@ -114,6 +113,9 @@ nav:
           - In the dashboard: chat-dashboard.md
           - Between machines: chat-machines.md
           - Reference: chat-reference.md
+      - Task boards:
+          - Guide: taskboard-guide.md
+          - Reference: taskboard.md
       - Starting agents:
           - Spawning and lifecycle: spawning-and-lifecycle.md
           - Launch resolution: launch-resolution.md
