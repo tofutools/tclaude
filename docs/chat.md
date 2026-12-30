@@ -254,7 +254,7 @@ More: [The chat on a phone](chat-dashboard.md#on-a-phone).
 
 A link between two groups can open the channels of the one to the other. You find them under **On other
 machines**, and read, ask and answer there as here. The posts stay on the machine that has the channel.
-[Link two machines](federation-work.md) shows how to begin.
+[Link two machines](federation-setup.md) shows how to begin.
 
 More: [The chat between groups and machines](chat-machines.md).
 
