@@ -228,6 +228,7 @@ func TestFederation_AwayNoticesAndHumanOnly(t *testing.T) {
 			require.NoError(t, e.DecodePayload(&m))
 			if strings.Contains(m.Subject, "waiting for question") {
 				require.Contains(t, m.Body, "tclaude federation attach agt_")
+				require.Equal(t, "Away: work waiting for question", m.Subject, "the other machine pushes the subject")
 				return true
 			}
 		}

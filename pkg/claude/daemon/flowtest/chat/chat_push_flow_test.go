@@ -115,11 +115,25 @@ func TestChatPush_AnAgentWithoutAName(t *testing.T) {
 	h.MustPost(flowtest.ChatEve, "dm:operator", "quincunx")
 	h.Send(flowtest.ChatEve, map[string]any{"channel": "ch:beta/main", "body": "quincunx?", "ask": "operator"})
 	p.Advance(2 * time.Minute)
-	agentd.DrainPushForTest()
-	got := p.Svc.Pushes()
+	got := flowtest.DrainPushes(t, p.Svc, 2)
 	require.Len(t, got, 2)
 	for _, push := range got {
 		assert.Regexp(t, "^tclaude: .+ (wrote to you|asks you)$", push.Payload.Title)
 		assert.NotContains(t, push.Payload.Title+push.Payload.Body, "quincunx")
 	}
+}
+
+// Scenario: an agent writes to the operator and is deleted before the push goes out.
+func TestChatPush_AnAgentDeletedSince(t *testing.T) {
+	h := flowtest.NewChatFlow(t)
+	p := flowtest.NewPushFixtureOn(t, h.F)
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: flowtest.ChatEve, FirstPrompt: "the quincunx plan", IndexedAt: time.Now()}))
+	h.MustPost(flowtest.ChatEve, "dm:operator", "hello")
+	_, err := db.DeleteAgentByConvID(flowtest.ChatEve)
+	require.NoError(t, err)
+	p.Advance(2 * time.Minute)
+	got := flowtest.DrainPushes(t, p.Svc, 1)
+	require.Len(t, got, 1)
+	assert.Equal(t, "tclaude: An agent wrote to you", got[0].Payload.Title)
 }

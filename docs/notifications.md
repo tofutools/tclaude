@@ -150,7 +150,8 @@ federation peer changes it, and no agent can.
     request's path, body or reason.
   - A message or question gives its subject and sender, never its body or
     context. An agent's subject is as the agent put it; one of tclaude's own
-    leaves out reasons and errors.
+    leaves out reasons and errors. A process's message has the subject that its
+    template gives, with the outputs that the template puts there.
   - A chat post gives who wrote and where, never its text.
   - A change of an agent's state gives the harness, the state and the agent.
   - An agent is called by its name if that is one short word (`shop-tests`),

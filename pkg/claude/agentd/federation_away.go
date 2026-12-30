@@ -329,7 +329,11 @@ func (rt *fedRuntime) observeAwayWaiting() {
 			}
 			address := s.Agent + "@" + rt.id.ID()
 			body := fmt.Sprintf("Away coverage: %s is waiting for %s.\nSession: %s\nGo answer it: tclaude federation attach %s\nRequires sessions.read and sessions.attach for group %s.\nSession listing: tclaude federation sessions %s", s.Name, s.WaitingReason, address, address, g.Name, rt.id.ID())
-			if err := rt.queueAwayLocked(a, "Away: "+s.Name+" waiting for "+s.WaitingReason, body, time.Time{}); err != nil {
+			called := s.Name
+			if conv, err := db.CurrentConvForAgent(s.Agent); err == nil && conv != "" {
+				called = pushNameFor(conv, s.Name) // the subject is pushed there
+			}
+			if err := rt.queueAwayLocked(a, "Away: "+called+" waiting for "+s.WaitingReason, body, time.Time{}); err != nil {
 				delete(current, key)
 			}
 		}

@@ -1,6 +1,7 @@
 package agentd
 
 import (
+	"cmp"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -1889,6 +1890,13 @@ func RunAwayLifecycleObserversForTest(conv string) bool {
 	cleanupAgentDirectoriesAfterRetire(conv, false)
 	id, _ := db.AgentIDForConv(conv)
 	return !(awbReadyWorker{}).cleanupAfterClose(context.Background(), &db.AWBReadyDispatch{AgentID: id}, awbReadyPRState{})
+}
+
+// SetPushSubjectNotifierForTest hands what a push gives as the subject to fn.
+func SetPushSubjectNotifierForTest(fn func(pushSubject string)) func() {
+	prev := humanMsgNotify
+	humanMsgNotify = func(from notify.Sender, _, subject, _ string) { fn(cmp.Or(from.PushSubject, subject)) }
+	return func() { humanMsgNotify = prev }
 }
 
 // ReportPendingMorphFailureForTest tells the operator that a pending morph of conv failed.

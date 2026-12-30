@@ -729,7 +729,8 @@ func dispatchHumanFor(link string, options []string) func(fromConv, fromTitle, g
 
 func dispatchHumanNote(send func(notify.Sender, string, string, string), from notify.Sender, groupName, subject, body string) {
 	if from.Conv != "" {
-		forwardAwayHumanMessage(from.Conv, from.Title, subject, body)
+		// The machine that covers for this one pushes the subject as it comes.
+		forwardAwayHumanMessage(from.Conv, from.Title, cmp.Or(from.PushSubject, subject), body)
 	}
 	// Also raise a desktop notification (off the request goroutine — a
 	// platform send can spawn a subprocess). Self-gates on config, so this
