@@ -94,6 +94,21 @@ func TestRunSandboxImplSet_RestartIsSentAndReported(t *testing.T) {
 		"a restarted agent already runs under the new posture")
 }
 
+func TestRunSandboxImplSet_RestartPrintsItsWarnings(t *testing.T) {
+	var calls []capturedReq
+	stubDaemon(t, &calls, ok(`{"conv_id":"conv-legacy","sandbox_implementation":"tclaude-layer",
+		"online":true,"restart":"resumed","warnings":["relaunched under the sandbox policy stored at its last launch"]}`))
+
+	var stdout, stderr bytes.Buffer
+	rc := runSandboxImplSet(&sandboxImplSetParams{
+		Agent: "legacy-worker", Implementation: "tclaude-layer", Restart: true,
+	}, &stdout, &stderr)
+
+	require.Equal(t, rcOK, rc, "stderr=%s", stderr.String())
+	assert.Contains(t, stdout.String(), "Warning: relaunched under the sandbox policy stored at its last launch")
+	assert.NotContains(t, stdout.String(), "under the new sandbox posture")
+}
+
 func TestRunSandboxImplSet_PinsAnExplicitMode(t *testing.T) {
 	var calls []capturedReq
 	stubDaemon(t, &calls, ok(sandboxImplAssignedBody))

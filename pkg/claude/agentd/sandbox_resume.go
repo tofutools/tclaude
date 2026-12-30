@@ -653,8 +653,9 @@ func relaunchSandboxGateFailure(harnessName, mode, implementation string, snapsh
 }
 
 // relaunchFallbackNote ends the warning of a relaunch that fell back to its
-// stored sandbox policy. The dashboard's wake toast matches on it to show
-// that warning, and only it, as an error.
+// stored sandbox policy. The dashboard's message after a wake or a
+// restart (relaunch-notes.js) matches on it to show that warning, and only it,
+// as an error.
 const relaunchFallbackNote = "relaunched under the sandbox policy stored at its last launch"
 
 // noteRelaunchRepository is session.NoteRepository for a relaunch.

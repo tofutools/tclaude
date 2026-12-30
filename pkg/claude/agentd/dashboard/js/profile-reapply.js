@@ -16,6 +16,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { BatchPreview, selectedRows, selectionOf } from './batch-preview.js';
+import { relaunchNotes } from './relaunch-notes.js';
 
 const html = htm.bind(h);
 
@@ -58,7 +59,7 @@ const rowKey = (r) => r.agent_id;
 export function reapplyOutcomeText(result) {
   switch (result?.outcome) {
     case 'applied': return 'applied; takes effect on its next launch';
-    case 'applied_restarted': return 'applied; restarted';
+    case 'applied_restarted': return `applied; restarted${relaunchNotes(result).text}`;
     case 'busy_skipped': return result.detail || 'busy, skipped';
     case 'restarted_unapplied': return result.detail || 'refused; resumed with its old settings';
     default: return result?.error ? `failed: ${result.error}` : 'failed';

@@ -194,12 +194,14 @@ func dashboardSandboxRestartAgent(w http.ResponseWriter, r *http.Request, convSe
 		return
 	}
 	mode, active, _ := db.TemporaryHarnessBuiltinModeForConv(convID)
-	writeJSON(w, http.StatusOK, map[string]any{
+	resp := map[string]any{
 		"agent_id":               agentID,
 		"conv_id":                convID,
 		"temporary_sandbox_mode": mode,
 		"sandbox_unlocked":       active,
 		"restart":                resume.Action,
 		"switched_clients":       switchedClients,
-	})
+	}
+	resume.addTo(resp)
+	writeJSON(w, http.StatusOK, resp)
 }

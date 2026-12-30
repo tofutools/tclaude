@@ -85,6 +85,9 @@ type profileReapplyResult struct {
 	ConvID  string `json:"conv_id,omitempty"`
 	Outcome string `json:"outcome"`
 	Detail  string `json:"detail,omitempty"`
+	// Warnings and Changes are the restart's, as a resume reports them.
+	Warnings []string `json:"warnings,omitempty"`
+	Changes  []string `json:"changes,omitempty"`
 }
 
 // handleSpawnProfileReapply is POST /v1/spawn-profiles/{name}/reapply
@@ -207,7 +210,7 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, res)
 		return
 	}
-	_, applyFail, restartFail := restartIdleAgentLocked(agentID, convID, func() *spawnFailure {
+	done, applyFail, restartFail := restartIdleAgentLocked(agentID, convID, func() *spawnFailure {
 		return applySpawnCopyLocked(agentID, convID, next, caller, &kept, grants)
 	})
 	if applyFail == nil && (restartFail == nil || restartFail.Kind == "restart_failed") {
@@ -246,6 +249,7 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 	}
 	res.Outcome = reapplyAppliedRestarted
 	res.Detail = "stopped, applied and resumed" + keptNote(kept)
+	res.Warnings, res.Changes = done.resume.Warnings, done.resume.Changes
 	setAuditDetail(r, res.Outcome)
 	writeJSON(w, http.StatusOK, res)
 }

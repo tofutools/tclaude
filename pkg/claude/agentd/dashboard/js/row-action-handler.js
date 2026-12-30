@@ -22,6 +22,7 @@ import {
   openGroupSettingsDialog, openNestGroupDialog, openReincarnateAgentDialog, openSandboxImplDialog,
   openTaskLinkDialog, openLaunchTargetDialog, openStewardHandoverDialog } from './action-dialog-controller.js';
 import { launchAgent } from './launch-target-dialog.js';
+import { relaunchNotes } from './relaunch-notes.js';
 import { ensureClaudeSubscription, switchToOwnLogin } from './subscription-relaunch.js';
 import { fleetState } from './fleet-state.js';
 import {
@@ -288,9 +289,10 @@ export async function handleRowAction(action) {
           changed();
           return;
         }
-        toast(unlocking
+        const notes = relaunchNotes(await r.json().catch(() => null));
+        toast(`${unlocking
           ? `${label}: restarted with sandbox OFF ⚠`
-          : `${label}: normal sandbox restored`);
+          : `${label}: normal sandbox restored`}${notes.text}`, notes.fellBack);
         changed();
         return;
       }
@@ -363,7 +365,8 @@ export async function handleRowAction(action) {
           changed();
           return;
         }
-        toast(`${label}: restarted`);
+        const notes = relaunchNotes(await r.json().catch(() => null));
+        toast(`${label}: restarted${notes.text}`, notes.fellBack);
         changed();
         return;
       }

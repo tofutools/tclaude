@@ -180,6 +180,8 @@ type sandboxImplResp struct {
 	// agent to apply it.
 	Restart         string `json:"restart,omitempty"`
 	SwitchedClients int    `json:"switched_clients,omitempty"`
+	// Warnings are that resume's, such as sandbox rules that could not be applied.
+	Warnings []string `json:"warnings,omitempty"`
 	// Note is what an operator should know about what the assignment did.
 	Note string `json:"note,omitempty"`
 	// SandboxProfile is the explicit profile the next relaunch resolves;
@@ -380,7 +382,12 @@ func printSandboxImpl(resp *sandboxImplResp, asJSON bool, stdout, stderr io.Writ
 	if resp.Note != "" {
 		fmt.Fprintln(stdout, "  note: "+resp.Note)
 	}
-	if resp.Restart != "" {
+	if resp.Restart != "" && len(resp.Warnings) > 0 {
+		fmt.Fprintln(stdout, "  restarted: the agent is running")
+		for _, warning := range resp.Warnings {
+			fmt.Fprintln(stdout, "  Warning: "+warning)
+		}
+	} else if resp.Restart != "" {
 		fmt.Fprintln(stdout, "  restarted: the agent is running under the new sandbox posture")
 	} else if resp.Online {
 		fmt.Fprintln(stdout, "  note: the agent is running; the recorded posture applies to its next launch")

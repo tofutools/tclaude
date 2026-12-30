@@ -9,6 +9,7 @@ import { announceNodeChanged, nodeFetch, nodeSnapshot } from './node-api.js';
 import { setFusedSectionOpen } from './groups-fused-sections.js';
 import { markLanded } from './drop-landing.js';
 import { withStartFolder } from './start-folder.js';
+import { relaunchNotes } from './relaunch-notes.js';
 
 const CLONE_TIMEOUT_MS = 35_000;
 const EXPORT_POLL_INTERVAL_MS = 2_000;
@@ -440,9 +441,10 @@ export function createActionDialogActions({
       if (omitSandboxProfiles) changes.push('sandbox profiles → none (omitted)');
       if (typeof sandboxProfile === 'string') changes.push(`sandbox profile → ${payload.sandbox_profile || 'default (global + group)'}`);
       const what = changes.join(', ') || `sandbox implementation → ${payload.sandbox_implementation}`;
+      const relaunch = relaunchNotes(payload);
       notify(payload.restart
-        ? `${name}: ${what} (restarted)${note}`
-        : `${name}: ${what} (applied when you wake it)${note}`);
+        ? `${name}: ${what} (restarted)${note}${relaunch.text}`
+        : `${name}: ${what} (applied when you wake it)${note}`, relaunch.fellBack);
       await refresh();
       return payload;
     },
