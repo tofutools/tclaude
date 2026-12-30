@@ -94,10 +94,9 @@ In the dashboard:
 1. In **Groups**, open the **⚙** menu beside **+ new group**, choose **🛡 sandbox profiles…**, and
    click **+ new sandbox profile**.
 2. Give it a name. Under **Filesystem**, click **add path**, write the folder, and choose **Deny**.
-   The folder has to exist.
 3. Click **Save sandbox profile**, look at what will be written, and save it.
 
-![A new sandbox profile, private-folders, that denies the folder Documents](assets/may-touch.png)
+![A new sandbox profile, with Deny for the folder Documents under Filesystem](assets/may-touch.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -114,6 +113,12 @@ tclaude agent sandbox-profiles group set webshop private-folders
 ```
 
 </details>
+
+**The folder has to exist.** If it doesn't, new agents with this profile don't start, and one that
+you start again keeps its old sandbox, with a warning.
+
+If you ask the Steward, it has you open the profile editor and writes a draft into it. You read
+it and save it.
 
 ### Give it to a group
 
@@ -146,7 +151,7 @@ reach. In a project that's delicate, you may want to be asked more. Save what yo
 
 > **You, to the Steward:**
 > **“Tell me when we've used half of 200 dollars in a month. When it's all used, ask everybody to
-> finish what they're doing, and start nobody new.”**
+> finish what they're doing, and start nobody new. Stop them at 240.”**
 
 In the dashboard:
 
