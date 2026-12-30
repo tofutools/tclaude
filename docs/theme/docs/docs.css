@@ -104,18 +104,14 @@ kbd { padding: 3px 7px; border: 1px solid var(--edge); border-radius: 5px; color
 
 .page {
   display: grid;
-  grid-template-columns: 232px minmax(0, 740px) 300px;
-  gap: 56px;
+  grid-template-columns: 232px minmax(0, 900px) 250px;
+  gap: 48px;
   justify-content: space-between;
-  max-width: 1500px;
+  max-width: 1680px;
   margin: 0 auto;
   padding: 0 36px;
 }
-.with-scenes { grid-template-columns: 212px minmax(0, 680px) 400px; gap: 48px; }
-@media (min-width: 1600px) { /* room for the walk-throughs, pictures and tables; text keeps short lines (text.css) */
-  .page { grid-template-columns: 232px minmax(0, 1060px) 250px; gap: 48px; max-width: 1840px; }
-  .with-scenes { grid-template-columns: 212px minmax(0, 1060px) 400px; }
-}
+.with-scenes { grid-template-columns: 212px minmax(0, 900px) 400px; }
 main { min-width: 0; padding: 38px 0 90px; }
 
 /* A section of the menu is a small room in its colour. */
