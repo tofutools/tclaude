@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -44,7 +45,26 @@ func ListAgentLaunchRecords(includeRetired bool) ([]AgentLaunchRecord, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows, err := d.Query(agentLaunchRecordsQuery(includeRetired))
+	return queryAgentLaunchRecords(d, agentLaunchRecordsQuery(includeRetired))
+}
+
+// ListActiveAgentsOmittingProfiles returns every active agent whose launch
+// snapshot leaves out the sandbox profiles, also one without a recorded spawn
+// request, such as a clone.
+func ListActiveAgentsOmittingProfiles() ([]AgentLaunchRecord, error) {
+	d, err := Open()
+	if err != nil {
+		return nil, err
+	}
+	records, err := queryAgentLaunchRecords(d, `SELECT `+agentLaunchRecordColumns+` FROM agents
+		WHERE retired_at IS NULL AND effective_sandbox_config LIKE '%"profiles_omitted"%' ORDER BY agent_id`)
+	return slices.DeleteFunc(records, func(rec AgentLaunchRecord) bool {
+		return rec.EffectiveSandbox == nil || !rec.EffectiveSandbox.ProfilesOmitted
+	}), err
+}
+
+func queryAgentLaunchRecords(d *sql.DB, query string) ([]AgentLaunchRecord, error) {
+	rows, err := d.Query(query)
 	if err != nil {
 		return nil, err
 	}

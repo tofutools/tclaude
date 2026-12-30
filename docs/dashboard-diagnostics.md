@@ -32,10 +32,11 @@ on a relaunch. Another is the cron jobs, standing orders, automations and runs t
 still refer to retired or deleted agents: copy
 [`tclaude agent cleanup-dependents --orphaned`](spawning-and-lifecycle.md#retire-reinstate-delete).
 
-**Agents without their sandbox profiles** are named when the record says "no sandbox profile", although
-the agent's sandbox can carry profiles and one would apply. A folder that the profile closes is open to them.
+**Agents without their sandbox profiles** are named when they are set to run without any, although their
+sandbox can carry profiles and one would apply. A folder that such a profile closes is open to them.
 Choose **default** under **Sandbox profile** in the agent's
-[sandbox dialog](sandboxing.md#reassigning-an-existing-agent), or leave it if you chose that yourself.
+[sandbox dialog](sandboxing.md#reassigning-an-existing-agent), or the profile it was started with, where
+Doctor names one. Leave it if you chose "none" yourself.
 
 **Database structure** compares the tables, columns, indexes and triggers of tclaude's
 database with those of a new one, and names what is missing or extra. It reads the names

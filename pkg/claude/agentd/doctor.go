@@ -27,7 +27,7 @@ import (
 // Two reads still build inline, because the operator is waiting on the answer
 // itself: the tab's Re-check button (refresh=1), and the first read after a
 // write that changed an answer (the default-sandbox decision, a harness config
-// repin) dropped the cache via invalidateDoctorChecks.
+// repin, a sandbox assignment) dropped the cache via invalidateDoctorChecks.
 const doctorCacheTTL = time.Minute
 
 var doctorProbes = doctor.HostProbes
