@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // Resume lifecycle results use an HTTP-200 envelope even when the per-agent
@@ -57,7 +59,7 @@ func TestDashboardRelaunchNotesMatchTheFallbackWarning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read relaunch notes: %v", err)
 	}
-	if !strings.Contains(string(body), "w.includes('"+relaunchFallbackNote+"')") {
-		t.Errorf("the relaunch notes no longer match the fallback warning %q", relaunchFallbackNote)
+	if !strings.Contains(string(body), "w.includes('"+agentwire.RelaunchFallbackNote+"')") {
+		t.Errorf("the relaunch notes no longer match the fallback warning %q", agentwire.RelaunchFallbackNote)
 	}
 }

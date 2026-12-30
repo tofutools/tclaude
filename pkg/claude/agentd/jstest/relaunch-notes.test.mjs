@@ -30,9 +30,12 @@ test('every restart in the row menu says when the agent goes on under its old ru
     await done;
     return shellState.toast.value;
   };
+  answer = { restart: 'resumed', warnings: ["the agent's sandbox profiles could not be applied (gone); its sandbox is off for now, so no sandbox rules apply"] };
+  const off = await click({ act: 'sandbox-restart', action: 'unlock' });
+  assert.match(off.message, /restarted with sandbox OFF ⚠$/, 'no word of rules that do not apply');
+  assert.equal(!!off.error, false);
   for (const action of [
     { act: 'restart' },
-    { act: 'sandbox-restart', action: 'unlock' },
     { act: 'sandbox-restart', action: 'restore' },
   ]) {
     answer = { restart: 'resumed', warnings: [STANDING, FELL_BACK] };
@@ -68,4 +71,5 @@ test('an assignment with a restart says it too, and so does a re-applied profile
   assert.equal(said[0][1], true);
   assert.match(reapplyOutcomeText({ outcome: 'applied_restarted', warnings: [FELL_BACK] }), /could not be applied/);
   assert.equal(reapplyOutcomeText({ outcome: 'applied_restarted' }), 'applied; restarted');
+  assert.match(reapplyOutcomeText({ outcome: 'restarted_unapplied', detail: 'refused', warnings: [FELL_BACK] }), /^refused.*could not be applied/);
 });

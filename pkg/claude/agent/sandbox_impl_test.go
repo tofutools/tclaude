@@ -94,19 +94,30 @@ func TestRunSandboxImplSet_RestartIsSentAndReported(t *testing.T) {
 		"a restarted agent already runs under the new posture")
 }
 
-func TestRunSandboxImplSet_RestartPrintsItsWarnings(t *testing.T) {
-	var calls []capturedReq
-	stubDaemon(t, &calls, ok(`{"conv_id":"conv-legacy","sandbox_implementation":"tclaude-layer",
-		"online":true,"restart":"resumed","warnings":["relaunched under the sandbox policy stored at its last launch"]}`))
+func TestRunSandboxImplSet_RestartPrintsWhatTheRelaunchReports(t *testing.T) {
+	for _, tc := range []struct {
+		warning string
+		applied bool
+	}{
+		{"profiles could not be applied; " + agentwire.RelaunchFallbackNote, false},
+		{"a standing notice", true},
+	} {
+		var calls []capturedReq
+		stubDaemon(t, &calls, ok(`{"conv_id":"conv-legacy","sandbox_implementation":"tclaude-layer",
+			"online":true,"restart":"resumed","warnings":["`+tc.warning+`"],"changes":["filesystem rules: 1 added, 0 removed"]}`))
 
-	var stdout, stderr bytes.Buffer
-	rc := runSandboxImplSet(&sandboxImplSetParams{
-		Agent: "legacy-worker", Implementation: "tclaude-layer", Restart: true,
-	}, &stdout, &stderr)
+		var stdout, stderr bytes.Buffer
+		rc := runSandboxImplSet(&sandboxImplSetParams{
+			Agent: "legacy-worker", Implementation: "tclaude-layer", Restart: true,
+		}, &stdout, &stderr)
 
-	require.Equal(t, rcOK, rc, "stderr=%s", stderr.String())
-	assert.Contains(t, stdout.String(), "Warning: relaunched under the sandbox policy stored at its last launch")
-	assert.NotContains(t, stdout.String(), "under the new sandbox posture")
+		require.Equal(t, rcOK, rc, "stderr=%s", stderr.String())
+		out := stdout.String()
+		assert.Contains(t, out, "Warning: "+tc.warning)
+		assert.Contains(t, out, "Changed since last launch: filesystem rules: 1 added")
+		assert.Contains(t, out, "restarted: the agent is running")
+		assert.Equal(t, tc.applied, strings.Contains(out, "under the new sandbox posture"), out)
+	}
 }
 
 func TestRunSandboxImplSet_PinsAnExplicitMode(t *testing.T) {

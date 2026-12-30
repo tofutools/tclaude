@@ -242,9 +242,11 @@ func handleSpawnProfileReapply(w http.ResponseWriter, r *http.Request) {
 		res.Outcome = reapplyRestartedNoApply
 		res.Detail = "refused, so the agent was resumed with its old settings: " + applyFail.Msg
 		setAuditDetail(r, res.Outcome+": "+applyFail.Kind)
-		writeJSON(w, applyFail.Status, map[string]any{
+		resp := map[string]any{
 			"error": res.Detail, "code": applyFail.Kind, "agent_id": agentID, "conv_id": convID, "outcome": res.Outcome,
-		})
+		}
+		done.resume.addTo(resp)
+		writeJSON(w, applyFail.Status, resp)
 		return
 	}
 	res.Outcome = reapplyAppliedRestarted

@@ -98,3 +98,9 @@ func NormalizeSpawnName(name string) string {
 	}
 	return out
 }
+
+// RelaunchFallbackNote ends the warning of a relaunch that fell back to its
+// stored sandbox policy. The CLI and the dashboard's message after a wake or a
+// restart (relaunch-notes.js) match on it to tell that warning from standing
+// notices.
+const RelaunchFallbackNote = "relaunched under the sandbox policy stored at its last launch"

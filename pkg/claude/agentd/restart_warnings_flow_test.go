@@ -3,14 +3,18 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // Every restart that re-reads an agent's sandbox profile says when its sandbox profile could
@@ -32,9 +36,14 @@ func TestEveryRestartReportsTheResumesWarnings(t *testing.T) {
 		name, path string
 		body       map[string]any
 		unlocked   bool
+		missing    bool // the profile then closes a folder that doesn't exist, else it is deleted
+		want       string
 	}{
 		{name: "restart", path: "/restart"},
-		{name: "restart without sandbox", path: "/sandbox-restart", body: map[string]any{"action": "unlock"}},
+		{name: "restart, folder missing", path: "/restart", missing: true},
+		{name: "restart without sandbox", path: "/sandbox-restart", body: map[string]any{"action": "unlock"},
+			want: "its sandbox is off for now"},
+		{name: "restart while without sandbox", path: "/restart", unlocked: true, want: "its sandbox is off for now"},
 		{name: "restore the sandbox", path: "/sandbox-restart", body: map[string]any{"action": "restore"}, unlocked: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,13 +62,24 @@ func TestEveryRestartReportsTheResumesWarnings(t *testing.T) {
 				require.Empty(t, warnings, "the profile can still be used")
 				f.SetSessionStatus(spawn.ConvID, session.StatusIdle)
 			}
-			_, err = db.DeleteSandboxProfile("rules")
-			require.NoError(t, err)
+			if tc.missing {
+				profile, err := db.GetSandboxProfile("rules")
+				require.NoError(t, err)
+				profile.Filesystem = []db.SandboxFilesystemGrant{{
+					Path: filepath.Join(testutil.CanonicalTempDir(t), "gone"), Access: sandboxpolicy.AccessDeny}}
+				require.NoError(t, db.UpdateSandboxProfile(profile))
+			} else {
+				_, err = db.DeleteSandboxProfile("rules")
+				require.NoError(t, err)
+			}
 
 			code, warnings, body := restart(t, spawn.AgentID, tc.path, tc.body)
 			require.Equal(t, http.StatusOK, code, body)
 			require.NotEmpty(t, warnings, body)
-			assert.Contains(t, warnings[0], "relaunched under the sandbox policy stored at its last launch")
+			if tc.want == "" {
+				tc.want = agentwire.RelaunchFallbackNote
+			}
+			assert.Contains(t, warnings[0], tc.want)
 		})
 	}
 }
@@ -108,5 +128,5 @@ func TestProfileReapplyReportsTheRestartsWarnings(t *testing.T) {
 	code, res, raw := postReapply(t, f, "worker", spawn.AgentID)
 	require.Equal(t, http.StatusOK, code, raw)
 	assert.Equal(t, "applied_restarted", res.Outcome)
-	assert.Contains(t, raw, "relaunched under the sandbox policy stored at its last launch")
+	assert.Contains(t, raw, agentwire.RelaunchFallbackNote)
 }
