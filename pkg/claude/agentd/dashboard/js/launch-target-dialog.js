@@ -15,6 +15,7 @@ import { ProfileCombobox } from './profile-picker.js';
 import { Dialog } from './ui-dialog.js';
 import { MovePanel, dropPlan, moveProgress, MOVE_POLL_MS, openFleetPage } from './fleet-move-drop.js';
 import { shellToast } from './shell-state.js';
+import { relaunchNotes } from './relaunch-notes.js';
 import { missingPullGrants, needsSuffix } from './peer-view-limits.js';
 import { nodeFetch } from './node-api.js';
 import { unrestrictedOn } from './node-trust.js';
@@ -320,8 +321,9 @@ function MorphPanel({ agent, api, onClose, setCarry, okRef, onPhase, toast = she
     if (!proceedWithoutSummary || !targetProfile || busy) return;
     setBusy(true); setError('');
     try {
-      await api.morph(agent.id, {profile:targetProfile, ...(cross ? carryBody(carry) : {}), ...(backup ? { backup: true } : {}), proceed_without_summary:true, now:true});
-      toast('Morphing with readable history only; the full transcript is saved.'); onClose();
+      const done = await api.morph(agent.id, {profile:targetProfile, ...(cross ? carryBody(carry) : {}), ...(backup ? { backup: true } : {}), proceed_without_summary:true, now:true});
+      const relaunch = relaunchNotes(done);
+      toast(`Morphing with readable history only; the full transcript is saved.${relaunch.text}`, relaunch.fellBack); onClose();
     } catch(e) { setError(errText(e)); }
     finally { setBusy(false); }
   };
@@ -335,9 +337,10 @@ function MorphPanel({ agent, api, onClose, setCarry, okRef, onPhase, toast = she
     }
     // Close on success so the operator sees the agent (and, from Terminals,
     // its new terminal); the toast keeps the result.
+    const relaunch = relaunchNotes(done);
     toast(`${done?.result === 'pending'
       ? `${agent.name} morphs to ${profile} when it next goes idle (within 30 minutes, or the request lapses).${agent.node ? '' : ' Its row shows the pending morph.'}`
-      : `${agent.name} is now ${profile}. It got a short inbox note saying what changed.`}${done?.backup ? ` Backup kept: ${done.backup.name}, stopped.${done.backup.warning ? ` (${done.backup.warning})` : ''}` : ''}${done?.detail ? ` ${done.detail}` : ''}`);
+      : `${agent.name} is now ${profile}. It got a short inbox note saying what changed.`}${done?.backup ? ` Backup kept: ${done.backup.name}, stopped.${done.backup.warning ? ` (${done.backup.warning})` : ''}` : ''}${done?.detail ? ` ${done.detail}` : ''}${relaunch.text}`, relaunch.fellBack);
     onClose();
   };
   return html`

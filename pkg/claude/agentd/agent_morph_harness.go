@@ -572,6 +572,9 @@ func applyCrossHarnessMorphUnderLaunchLock(agentID, convID string, pending db.Ag
 			if resume.Action != "resumed" {
 				return "; the agent could not be resumed in its old form either (" + resume.Detail + "); use the normal wake action"
 			}
+			if warning := relaunchFallback(resume.Warnings); warning != "" {
+				return "; the agent was resumed in its old form, but: " + warning
+			}
 			return "; the agent was resumed in its old form"
 		}
 		if err := requireCurrentAgentGeneration(agentID, convID); err != nil {
@@ -608,13 +611,14 @@ func applyCrossHarnessMorphUnderLaunchLock(agentID, convID string, pending db.Ag
 		if resume.Action != "resumed" {
 			// The rebind is committed: the note must be waiting whenever the
 			// translated conversation is next woken.
-			deliverMorphNote(newConv, pending, cm.previous, res.Report)
+			deliverMorphNote(newConv, pending, cm.previous, res.Report, memberOpResult{})
 			return morphOutcome{status: http.StatusInternalServerError, code: "restart_failed", convID: newConv, history: res.Report,
 				detail: "the agent was morphed to " + dst.Name + " but could not be resumed: " + resume.Detail +
 					"; use the normal wake action to retry"}
 		}
+		out.resume = resume
 	}
-	deliverMorphNote(newConv, pending, cm.previous, res.Report)
+	deliverMorphNote(newConv, pending, cm.previous, res.Report, out.resume)
 	return out
 }
 

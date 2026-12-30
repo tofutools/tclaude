@@ -1,4 +1,5 @@
 import { shellConfirm as confirmModal } from './shell-state.js';
+import { relaunchNotes } from './relaunch-notes.js';
 
 // reportBulkPowerFailures shows the daemon's PER-AGENT reason for every agent a
 // bulk shutdown / power-on could not handle, and reports whether it showed
@@ -35,17 +36,29 @@ const MAX_LISTED_FAILURES = 15;
 export async function reportBulkPowerFailures(verb, out) {
   const failures = (out.agents || [])
     .filter(a => !POWER_SUCCESS_OUTCOMES.has(String(a.outcome || '')));
-  if (!failures.length) return false;
-  const lines = failures.slice(0, MAX_LISTED_FAILURES).map((a) => {
+  // An agent that came up under its old sandbox rules is running, but its
+  // folders may not be closed as the operator thinks. These come first: a long
+  // list of failures must not push them past its end.
+  const fellBack = (out.agents || [])
+    .filter(a => !failures.includes(a) && relaunchNotes({ warnings: a.warnings }).fellBack);
+  const listed = [...fellBack, ...failures];
+  if (!listed.length) return false;
+  const lines = listed.slice(0, MAX_LISTED_FAILURES).map((a) => {
     const name = a.title || a.agent_id || a.conv_id || '(unnamed)';
     const detail = a.detail ? `\n    ${a.detail}` : '';
-    return `${name} — ${a.outcome}${detail}`;
+    const notes = (a.warnings || []).filter((w) => relaunchNotes({ warnings: [w] }).fellBack);
+    return `${name} — ${a.outcome}${detail}${notes.map((w) => `\n    ⚠ ${w}`).join('')}`;
   });
-  if (failures.length > lines.length) {
-    lines.push(`… and ${failures.length - lines.length} more (see the daemon log)`);
+  if (listed.length > lines.length) {
+    lines.push(`… and ${listed.length - lines.length} more`);
   }
+  const agents = (n) => (n === 1 ? '1 agent' : `${n} agents`);
+  const said = [
+    failures.length && `${agents(failures.length)} could not be handled`,
+    fellBack.length && `${agents(fellBack.length)} under old sandbox rules`,
+  ].filter(Boolean).join(', ');
   await confirmModal({
-    title: `${verb}: ${failures.length === 1 ? '1 agent' : failures.length + ' agents'} could not be handled`,
+    title: `${verb}: ${said}`,
     body: lines.join('\n'),
     meta: `${out.targeted} targeted`,
     okLabel: 'Close',
