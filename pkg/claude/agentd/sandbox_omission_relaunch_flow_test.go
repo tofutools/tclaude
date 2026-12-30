@@ -81,6 +81,66 @@ func TestSandboxOmission_ADerivedOmissionIsReResolvedWhenTheModeChanges(t *testi
 	assert.Contains(t, resumed.Effective.Environment, db.SandboxEnvironmentEntry{Name: "FROM_expli", Value: "yes"})
 }
 
+// The assignment dialog and command are told which omission it is, and which
+// profile the agent's spawn named: a derived one ends with the next sandbox
+// that can carry profiles, a chosen one doesn't.
+func TestSandboxOmission_TheAssignmentSaysWhetherProfilesReturn(t *testing.T) {
+	for _, chosen := range []bool{false, true} {
+		f := omissionFixture(t)
+		body := map[string]any{"name": "worker", "harness": "claude", "sandbox_implementation": "off", "sandbox_profile": "explicit-env"}
+		if chosen {
+			delete(body, "sandbox_profile")
+			body["omit_sandbox_profiles"] = true
+		}
+		spawn := f.AsHuman().SpawnWith("crew", body)
+		require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
+		f.MarkOffline(spawn.TmuxSession)
+
+		shown := getSandboxAssign(t, f, spawn.ConvID)
+		assert.True(t, shown.Omitted)
+		assert.Equal(t, !chosen, shown.OmittedDerived)
+		_, code, raw := postSandboxAssign(t, f, spawn.ConvID, map[string]any{"implementation": "tclaude-layer"})
+		require.Equalf(t, http.StatusOK, code, "assign body=%s", raw)
+		resumed := resumedSandbox(t, f, spawn)
+		if chosen {
+			assert.Empty(t, shown.Profile)
+			assert.Empty(t, resumed.Applied, "left out by choice, they stay out")
+			continue
+		}
+		assert.Equal(t, "explicit-env", shown.Profile)
+		assert.ElementsMatch(t, []string{"group-env", "explicit-env"}, appliedNames(resumed))
+	}
+}
+
+// The answer is about the sandbox that the next start uses, not the last one.
+func TestSandboxOmission_TheAssignmentReportsNoProfilesForASandboxWithout(t *testing.T) {
+	for _, harnessName := range []string{"claude", "codex"} {
+		f := omissionFixture(t)
+		spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "harness": harnessName,
+			"sandbox_implementation": "tclaude-layer", "sandbox_profile": "explicit-env"})
+		require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
+		f.MarkOffline(spawn.TmuxSession)
+		_, code, raw := postSandboxAssign(t, f, spawn.ConvID, map[string]any{"implementation": "off"})
+		require.Equalf(t, http.StatusOK, code, "assign body=%s", raw)
+		assert.NotContains(t, raw, "sandbox_profile_tiers")
+		shown := getSandboxAssign(t, f, spawn.ConvID)
+		assert.True(t, shown.Omitted && shown.OmittedDerived)
+		assert.Equal(t, "explicit-env", shown.Profile)
+	}
+}
+
+// A profile that is gone isn't named as one that comes back.
+func TestSandboxOmission_TheAssignmentNamesNoDeletedProfile(t *testing.T) {
+	f := omissionFixture(t)
+	spawn := f.AsHuman().SpawnWith("crew", map[string]any{"name": "worker", "sandbox_implementation": "off", "sandbox_profile": "explicit-env"})
+	require.Equalf(t, http.StatusOK, spawn.Code, "spawn body=%s", spawn.Raw)
+	_, err := db.DeleteSandboxProfile("explicit-env")
+	require.NoError(t, err)
+	shown := getSandboxAssign(t, f, spawn.ConvID)
+	assert.True(t, shown.OmittedDerived)
+	assert.Empty(t, shown.Profile)
+}
+
 // While the mode still cannot carry profiles, a derived omission stays, and
 // stays derived.
 func TestSandboxOmission_ADerivedOmissionStaysWhileTheModeStays(t *testing.T) {

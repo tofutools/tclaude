@@ -70,8 +70,8 @@ In **tclaude's own** sandbox, without a profile:
   [Doctor](dashboard-diagnostics.md#doctor) tells you what.
 - **Limits for memory and processor** are for Linux only. On a Mac an agent with such a profile doesn't start, unless
   you allow it to start without them.
-- **An older installation?** New agents there get only what their coding CLI brings, and OpenCode, Copilot and pi bring
-  no sandbox. Doctor asks you which one you want.
+- **An older installation?** New agents there get only what their coding CLI brings. OpenCode, Copilot and pi bring no
+  sandbox, Gemini only on a Mac. Doctor asks you which one you want.
 - **A `tclaude` that you start in a terminal yourself** isn't covered by that choice. Add
   `--sandbox-impl tclaude-layer`.
 
@@ -142,6 +142,52 @@ On a Mac both are an ordinary refusal, such as `Operation not permitted`.
 [More signs, and what they mean](sandboxing.md#symptom-cause)
 
 The Steward writes the change as a draft into the editor, and you read it and save it.
+
+## Give a running agent another sandbox
+
+cleo was started without a sandbox. It can still get one, and keeps its conversation.
+
+In the dashboard:
+
+1. In **Groups**, open the agent's **⚙** menu and choose **🧩 sandbox implementation / profile…**
+2. Choose who sets up the wall. **tclaude-layer** is tclaude's own sandbox.
+3. Click **Assign & restart**. The agent has to be idle, with nothing running in the background.
+
+![The sandbox of cleo: off is current, and tclaude's own is chosen](assets/sandbox-change.png)
+
+> **You, to the Steward:**
+> **“Give cleo tclaude's sandbox, as soon as it's idle.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent sandbox set cleo tclaude-layer --restart
+```
+
+</details>
+
+| Choice | The wall |
+|---|---|
+| `tclaude-layer` | tclaude's own, on Linux and on a Mac. [What it leaves open](#what-is-open-from-the-start) |
+| `harness-builtin` | The one that the coding CLI brings. Claude Code's has to be switched on, see below. OpenCode, Copilot and pi bring none, Gemini only on a Mac. |
+| `resource-only` | None. It only limits memory and processor. Linux only. |
+| `off` | None |
+
+- **The profiles come along.** With tclaude's sandbox, the team's profile holds for cleo too. With `off` and
+  `resource-only`, no folder is closed, whatever the profiles say.
+- **Claude Code with `harness-builtin`** goes by its own settings, and there its sandbox can be off. To be sure, choose
+  **on** under **Harness sandbox mode** in the same dialog.
+- **Does the dialog say "none" under Sandbox profile?** Then no profile holds for this agent, in any sandbox. Choose
+  **default** there, together with **tclaude-layer**, and the team's holds again.
+- **Look at the sign afterwards.** If something keeps the new sandbox from working, the dialog says so and the agent
+  stays as it was, or it's stopped and you wake it again.
+- **OpenCode** loses its todo list on the way. Out of tclaude's sandbox, other agents can read its conversation.
+  [What moves](sandboxing.md#reassigning-an-existing-agent)
+
+You can also change only the profile there. An agent that is stopped gets its new sandbox when you wake it.
+
+The Steward needs the right `agent.sandbox-impl` for this, which it doesn't have from the start.
 
 ## Look something up
 

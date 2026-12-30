@@ -652,6 +652,9 @@ func (s *simSpawner) spawnNewCodex(args clcommon.SpawnArgs) error {
 	// it keyed by conv-id so a flow test can assert what the launch prompt
 	// delivered — the Codex analogue of the CCSim path's RecordSpawnInitialPrompt.
 	s.w.RecordSpawnInitialPrompt(cx.ConvID, args.InitialPrompt)
+	harnessBuiltinMode := launchHarnessBuiltinMode(codexHarnessName, args.Sandbox, args.SandboxImplementation)
+	launchOSSandbox := resolveLaunchOSSandbox(
+		codexHarnessName, harnessBuiltinMode, args.SandboxChosenBy, cx.Cwd, args.SandboxImplementation)
 	if err := saveSessionWithResumeProvenance(&db.SessionRow{
 		ID:                 label,
 		TmuxSession:        label,
@@ -671,8 +674,12 @@ func (s *simSpawner) spawnNewCodex(args clcommon.SpawnArgs) error {
 		// `session new` persists the mode the implementation launches under, and a
 		// Codex row that carried no mode at all left the sandbox-lineage guard
 		// reading "unknown" for a launch that always has one (TCL-989).
-		HarnessBuiltinMode:    launchHarnessBuiltinMode(codexHarnessName, args.Sandbox, args.SandboxImplementation),
+		HarnessBuiltinMode:    harnessBuiltinMode,
 		SandboxImplementation: args.SandboxImplementation,
+		OSSandboxState:        launchOSSandbox.State,
+		OSSandboxSource:       launchOSSandbox.Source,
+		OSSandboxUnverified:   launchOSSandbox.Unverified,
+		EffectiveSandbox:      args.EffectiveSandbox,
 	}); err != nil {
 		return err
 	}
@@ -723,6 +730,9 @@ func (s *simSpawner) spawnResumeCodex(args clcommon.SpawnArgs) error {
 	if label == "" {
 		label = generateResumeLabel()
 	}
+	harnessBuiltinMode := launchHarnessBuiltinMode(codexHarnessName, args.Sandbox, args.SandboxImplementation)
+	launchOSSandbox := resolveLaunchOSSandbox(
+		codexHarnessName, harnessBuiltinMode, args.SandboxChosenBy, cx.Cwd, args.SandboxImplementation)
 	if err := saveSessionWithResumeProvenance(&db.SessionRow{
 		ID:                     label,
 		TmuxSession:            label,
@@ -731,8 +741,11 @@ func (s *simSpawner) spawnResumeCodex(args clcommon.SpawnArgs) error {
 		Status:                 "running",
 		AskUserQuestionTimeout: args.AskUserQuestionTimeout,
 		Harness:                codexHarnessName,
-		HarnessBuiltinMode:     launchHarnessBuiltinMode(codexHarnessName, args.Sandbox, args.SandboxImplementation),
+		HarnessBuiltinMode:     harnessBuiltinMode,
 		SandboxImplementation:  args.SandboxImplementation,
+		OSSandboxState:         launchOSSandbox.State,
+		OSSandboxSource:        launchOSSandbox.Source,
+		OSSandboxUnverified:    launchOSSandbox.Unverified,
 		EffectiveSandbox:       args.EffectiveSandbox,
 		ApprovalPolicy:         args.Approval,
 		ApprovalAutoReview:     args.AutoReview,

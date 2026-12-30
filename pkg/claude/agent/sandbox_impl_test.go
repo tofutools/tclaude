@@ -120,6 +120,19 @@ func TestRunSandboxImplSet_RestartPrintsWhatTheRelaunchReports(t *testing.T) {
 	}
 }
 
+func TestRunSandboxImplShow_SaysWhetherOmittedProfilesReturn(t *testing.T) {
+	for body, want := range map[string]string{
+		`"sandbox_profiles_omitted":true`:                                         "omitted (the agent's launches omit every",
+		`"sandbox_profiles_omitted":true,"sandbox_profiles_omitted_derived":true`: "none now (the current sandbox can't carry one",
+	} {
+		var calls []capturedReq
+		stubDaemon(t, &calls, ok(`{"conv_id":"conv-legacy","sandbox_implementation":"off",`+body+`}`))
+		var stdout, stderr bytes.Buffer
+		require.Equal(t, rcOK, runSandboxImplShow(&sandboxImplShowParams{Agent: "legacy-worker"}, &stdout, &stderr), stderr.String())
+		assert.Contains(t, stdout.String(), want)
+	}
+}
+
 func TestRunSandboxImplSet_PinsAnExplicitMode(t *testing.T) {
 	var calls []capturedReq
 	stubDaemon(t, &calls, ok(sandboxImplAssignedBody))

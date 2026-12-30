@@ -187,12 +187,15 @@ type sandboxImplResp struct {
 	Note string `json:"note,omitempty"`
 	// SandboxProfile is the explicit profile the next relaunch resolves;
 	// PreviousSandboxProfile the one an assignment replaced.
-	SandboxProfile             string               `json:"sandbox_profile"`
-	SandboxProfilePending      bool                 `json:"sandbox_profile_pending,omitempty"`
-	PreviousSandboxProfile     *string              `json:"previous_sandbox_profile,omitempty"`
-	SandboxProfilesOmitted     bool                 `json:"sandbox_profiles_omitted,omitempty"`
-	SandboxProfileUnchangeable string               `json:"sandbox_profile_unchangeable,omitempty"`
-	SandboxProfileTiers        []sandboxProfileTier `json:"sandbox_profile_tiers,omitempty"`
+	SandboxProfile         string  `json:"sandbox_profile"`
+	SandboxProfilePending  bool    `json:"sandbox_profile_pending,omitempty"`
+	PreviousSandboxProfile *string `json:"previous_sandbox_profile,omitempty"`
+	SandboxProfilesOmitted bool    `json:"sandbox_profiles_omitted,omitempty"`
+	// SandboxProfilesOmittedDerived says that they are omitted only because the
+	// current sandbox cannot carry them.
+	SandboxProfilesOmittedDerived bool                 `json:"sandbox_profiles_omitted_derived,omitempty"`
+	SandboxProfileUnchangeable    string               `json:"sandbox_profile_unchangeable,omitempty"`
+	SandboxProfileTiers           []sandboxProfileTier `json:"sandbox_profile_tiers,omitempty"`
 }
 
 type sandboxProfileTier struct {
@@ -339,6 +342,8 @@ func printSandboxImpl(resp *sandboxImplResp, asJSON bool, stdout, stderr io.Writ
 		return name
 	}
 	switch {
+	case resp.SandboxProfilesOmittedDerived:
+		fmt.Fprintln(stdout, "  sandbox profiles: none now (the current sandbox can't carry one; under tclaude's sandbox the global, the group's and the agent's own apply again)")
 	case resp.SandboxProfilesOmitted:
 		fmt.Fprintln(stdout, "  sandbox profiles: omitted (the agent's launches omit every tclaude sandbox profile)")
 	case resp.PreviousSandboxProfile != nil && *resp.PreviousSandboxProfile != resp.SandboxProfile:

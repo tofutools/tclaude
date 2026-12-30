@@ -905,10 +905,14 @@ type sandboxImplementationAssignmentWire struct {
 	SandboxProfilePending  bool    `json:"sandbox_profile_pending,omitempty"`
 	PreviousSandboxProfile *string `json:"previous_sandbox_profile,omitempty"`
 	// SandboxProfilesOmitted reports an agent whose launches omit every
-	// profile tier; SandboxProfileUnchangeable says why its explicit profile
-	// cannot be changed, "" when it can.
-	SandboxProfilesOmitted     bool   `json:"sandbox_profiles_omitted,omitempty"`
-	SandboxProfileUnchangeable string `json:"sandbox_profile_unchangeable,omitempty"`
+	// profile tier. With SandboxProfilesOmittedDerived that is only because its
+	// recorded sandbox cannot carry them: under one that can they apply again,
+	// and SandboxProfile is the explicit one among them.
+	// SandboxProfileUnchangeable says why its explicit profile cannot be
+	// changed, "" when it can.
+	SandboxProfilesOmitted        bool   `json:"sandbox_profiles_omitted,omitempty"`
+	SandboxProfilesOmittedDerived bool   `json:"sandbox_profiles_omitted_derived,omitempty"`
+	SandboxProfileUnchangeable    string `json:"sandbox_profile_unchangeable,omitempty"`
 	// SandboxProfileTiers is the chain the next relaunch resolves, global
 	// first; SandboxProfileOptions the registry's profile names, for a picker.
 	SandboxProfileTiers   []sandboxProfileTierWire `json:"sandbox_profile_tiers,omitempty"`
@@ -961,7 +965,10 @@ func writeSandboxImplementationResponse(w http.ResponseWriter, convID string, re
 	var tiers []sandboxProfileTierWire
 	planned, _, planErr := resolveCurrentSandboxChainForConv(convID,
 		posture.Harness, posture.NormalSandbox, posture.SandboxImplementation)
-	if planErr == nil && planned != nil {
+	// A sandbox that carries no profiles has no tiers to report, whatever the
+	// last launch applied.
+	carriesNone := sandboxProfilesDisabled(posture.Harness, posture.NormalSandbox, posture.SandboxImplementation)
+	if planErr == nil && planned != nil && !carriesNone {
 		limits = planned.Effective.ResourceLimits
 		for _, applied := range planned.Applied {
 			tiers = append(tiers, sandboxProfileTierWire{Scope: string(applied.Scope), Name: applied.Name})
@@ -997,11 +1004,18 @@ func writeSandboxImplementationResponse(w http.ResponseWriter, convID string, re
 	switch stored, err := db.AgentEffectiveSandboxConfigForConv(convID); {
 	case err != nil || stored == nil:
 		out.SandboxProfileUnchangeable = "this agent has no recorded sandbox snapshot to change"
-	case stored.ProfilesOmitted && planErr == nil && planned != nil && !planned.ProfilesOmitted:
-		out.SandboxProfile = planned.ExplicitProfile().Name
-	case stored.ProfilesOmitted:
+	case stored.ProfilesOmittedByChoice():
 		out.SandboxProfilesOmitted = true
+	case stored.ProfilesOmitted:
+		out.SandboxProfilesOmitted, out.SandboxProfilesOmittedDerived = carriesNone, carriesNone
+		if name, err := explicitSandboxProfileAtSpawn(convID); err == nil && name != "" {
+			// One that is gone doesn't come back.
+			if profile, err := db.GetSandboxProfile(name); err == nil && profile != nil {
+				out.SandboxProfile = name
+			}
+		}
 	default:
+		out.SandboxProfilesOmitted, out.SandboxProfilesOmittedDerived = carriesNone, carriesNone
 		out.SandboxProfile = stored.ExplicitProfile().Name
 		out.SandboxProfilePending = stored.ExplicitProfileReassigned != nil
 	}

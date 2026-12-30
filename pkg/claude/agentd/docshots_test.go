@@ -42,6 +42,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 const (
@@ -163,7 +164,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -231,8 +232,12 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		if err := db.SaveSession(row); err != nil {
 			t.Fatalf("dora waits: %v", err)
 		}
-	case "org-sandbox": // the webshop works in tclaude's sandbox, under a profile; cleo without one
-		closed := []sandboxpolicy.FilesystemGrant{{Path: docHome + "/Documents", Access: sandboxpolicy.AccessDeny}}
+	case "org-sandbox", "org-sandbox-real": // the webshop works in tclaude's sandbox, under a profile; cleo without one
+		folder := docHome + "/Documents"
+		if fixture == "org-sandbox-real" { // an agent is started in it: the closed folder has to exist
+			folder = testutil.CanonicalTempDir(t)
+		}
+		closed := []sandboxpolicy.FilesystemGrant{{Path: folder, Access: sandboxpolicy.AccessDeny}}
 		profile, err := db.CreateSandboxProfile(&db.SandboxProfile{Name: "private-folders", Filesystem: closed})
 		if err != nil {
 			t.Fatalf("sandbox profile: %v", err)
@@ -251,7 +256,14 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			row.EffectiveSandbox = &snapshot
 			if name == "cleo" {
 				row.OSSandboxState, row.HarnessBuiltinMode, row.SandboxImplementation, row.OSSandboxSource = "off", "danger-full-access", "off", ""
-				row.EffectiveSandbox = nil
+				group, err := db.GetAgentGroupByName("webshop")
+				if err != nil {
+					t.Fatalf("webshop: %v", err)
+				}
+				omitted := sandboxpolicy.DerivedOmittedProfilesSnapshot()
+				omitted.ResolutionGroupID = group.ID
+				row.EffectiveSandbox = &omitted
+				row.Cwd = testutil.CanonicalTempDir(t) // it is started again there
 			}
 			if err := db.SaveSession(row); err != nil {
 				t.Fatalf("%s's sandbox: %v", name, err)
