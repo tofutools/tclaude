@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "The newsletter is next, and nobody has it yet. Open the task.",
+   "at": [
+    370,
+    547,
+    106,
+    34
+   ]
+  },
+  {
+   "say": "Say what you want. Whoever gets the task reads this first.",
+   "at": [
+    146,
+    227,
+    790,
+    262
+   ],
+   "value": "Short, with three pictures. Show me a draft before it goes out."
+  },
+  {
+   "say": "Pick who does it: cleo has time.",
+   "at": [
+    145,
+    363,
+    792,
+    34
+   ]
+  },
+  {
+   "say": "The brief goes to cleo's inbox. Save it.",
+   "at": [
+    883,
+    676,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "cleo has it, and the card is in progress.",
+   "look": [
+    514,
+    684,
+    140,
+    52
+   ]
+  }
+ ]
+}

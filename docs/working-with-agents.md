@@ -135,7 +135,7 @@ tclaude agent groups set-context prototype \
 ## What comes next
 
 When there's more to do than fits in your head, put it on the group's
-[task board](taskboard.md).
+[task board](taskboard-guide.md).
 
 In the dashboard:
 
