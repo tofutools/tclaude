@@ -474,9 +474,10 @@ export function spawnCapabilityView(draft, context, resolvedSandboxImpl = '') {
   /* Mirrors agentd's sandboxProfilesDisabled, INCLUDING the order in which it
      asks and the VALUE it asks about. Two things make this easy to get wrong:
 
-     - resource-only must be answered before the harness/mode clause, because it
-       resolves Codex's no-confinement mode, danger-full-access, which is
-       exactly what that clause treats as a profile opt-out.
+     - resource-only and tclaude-layer must be answered before the harness/mode
+       clause, because they resolve Codex's no-confinement mode,
+       danger-full-access, which is exactly what that clause treats as a
+       profile opt-out.
      - it must be answered about the EFFECTIVE implementation, not the dialog's
        explicit one. The daemon resolves the profile chain into
        body.SandboxImplementation before it reaches its own gate, so a blank
@@ -487,6 +488,7 @@ export function spawnCapabilityView(draft, context, resolvedSandboxImpl = '') {
        resource_limits on a launch that otherwise succeeds. */
   const effectiveSandboxImpl = selectedSandboxImpl || text(resolvedSandboxImpl);
   const sandboxProfilesDisabled = effectiveSandboxImpl !== SANDBOX_IMPL_RESOURCE_ONLY
+    && effectiveSandboxImpl !== SANDBOX_IMPL_TCLAUDE_LAYER
     && (effectiveSandboxImpl === SANDBOX_IMPL_OFF
       || (draft.harness === 'codex' && draft.sandbox === 'danger-full-access'));
   const showSSHWorkaround = !!harness?.can_ssh_workaround;
@@ -1310,14 +1312,14 @@ export function spawnPreviewURL(url) {
   return String(url).replace(/\/spawn(\?|$)/, '/spawn-preview$1');
 }
 
-export function buildSpawnRequest(draft, context, worktreeSelection, attachmentPaths = [], omission = null) {
+export function buildSpawnRequest(draft, context, worktreeSelection, attachmentPaths = [], omission = null, resolvedSandboxImpl = '') {
   const sendToggle = (key) => {
     if (!omission || omission.operatorSet?.has(key)) return true;
     if (!omission.resolved) return false;
     const resolved = omission.resolved[PREFILLED_TOGGLES[key]];
     return !resolved || resolved.value !== String(!!draft[key]);
   };
-  const view = spawnCapabilityView(draft, context);
+  const view = spawnCapabilityView(draft, context, resolvedSandboxImpl);
   const body = {
     name: text(draft.name).trim(),
     role: text(draft.role).trim(),
@@ -1342,9 +1344,14 @@ export function buildSpawnRequest(draft, context, worktreeSelection, attachmentP
   if (text(draft.task).trim()) body.task_ref_url = text(draft.task).trim();
   if (draft.harness) body.harness = draft.harness;
   if (view.sandbox.visible && draft.sandbox) body.sandbox = draft.sandbox;
-  if (view.sandboxProfilesDisabled || draft.sandboxProfile === SANDBOX_PROFILE_NONE) {
+  // Only a picked "none" is the operator's choice, which the agent keeps in
+  // every sandbox. What the launch's sandbox cannot carry the daemon leaves out
+  // by itself, for as long as the agent runs in that sandbox. A picked profile
+  // is left out here only when it is known that the sandbox carries none.
+  const sandboxKnown = !!(text(draft.sandboxImpl) || resolvedSandboxImpl);
+  if (draft.sandboxProfile === SANDBOX_PROFILE_NONE) {
     body.omit_sandbox_profiles = true;
-  } else if (draft.sandboxProfile) {
+  } else if (draft.sandboxProfile && !(sandboxKnown && view.sandboxProfilesDisabled)) {
     body.sandbox_profile = draft.sandboxProfile;
   }
   // The deny overlay is sent whenever it is set, even on a launch that cannot

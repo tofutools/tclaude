@@ -88,7 +88,7 @@ func TestSanitizeExportFilename(t *testing.T) {
 // ResolveCurrentSandboxChainForConvForTest exposes the chain a relaunch would
 // compose, which is otherwise only visible by launching.
 func ResolveCurrentSandboxChainForConvForTest(convID string) (*sandboxpolicy.Snapshot, *sandboxpolicy.Snapshot, error) {
-	return resolveCurrentSandboxChainForConv(convID)
+	return resolveCurrentSandboxChainForConv(convID, "", "", "")
 }
 
 // AllocatePrivateOpenCodeStateForTest allocates an agent's private state, as a

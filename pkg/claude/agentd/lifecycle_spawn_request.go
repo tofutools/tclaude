@@ -1283,9 +1283,9 @@ func (req *spawnRequest) checkSandboxLineage() *spawnFailure {
 		return fail
 	}
 
-	// danger-full-access is Codex's explicit raw no-sandbox launch. It cannot
-	// carry the managed permission profile that represents tclaude filesystem
-	// policy, so omit every sandbox-profile tier (global, group, and explicit)
+	// Under Codex's own sandbox, danger-full-access is its explicit raw
+	// no-sandbox launch. It cannot carry the managed permission profile that
+	// represents tclaude filesystem policy, so omit every sandbox-profile tier (global, group, and explicit)
 	// instead of resolving a policy that must fail capability validation later.
 	// The dashboard mirrors this by forcing its selector to the visible "none"
 	// state; this server-side rule also covers CLI callers and older tabs.

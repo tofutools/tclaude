@@ -718,12 +718,13 @@ func applyAgentProfileOverrides(agents []db.GroupTemplateAgent, overrides map[st
 }
 
 // templateRosterExplicitlyDisablesSandboxProfiles reports whether every member
-// pins Codex danger-full-access in its immutable per-agent fields (legacy
-// direct overrides, then the template-local profile_inline tier). The
-// instantiator normally freezes one global/group policy snapshot
-// for the whole roster before spawning any wave. An all-explicit-danger roster
-// never applies that snapshot, so containment-checking it would reject agent
-// callers for capabilities none of their children receive.
+// pins a sandbox that carries no profiles in its immutable per-agent fields
+// (legacy direct overrides, then the template-local profile_inline tier). A
+// member that leaves the sandbox implementation open doesn't: a spawn profile,
+// a role or a default decides it at launch. The instantiator normally freezes
+// one global/group policy snapshot for the whole roster before spawning any
+// wave. Such a roster never applies that snapshot, so containment-checking it
+// would reject agent callers for capabilities none of their children receive.
 //
 // Do not resolve role or spawn-profile references here. Delayed waves resolve
 // those mutable registries when they launch; using their value at deploy time
@@ -746,7 +747,7 @@ func templateRosterExplicitlyDisablesSandboxProfiles(agents []db.GroupTemplateAg
 			}
 			sandboxImplementation = strings.TrimSpace(a.ProfileInline.SandboxImplementation)
 		}
-		if !sandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation) {
+		if sandboxImplementation == "" || !sandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation) {
 			return false
 		}
 	}

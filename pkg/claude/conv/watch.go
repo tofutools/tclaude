@@ -2328,6 +2328,11 @@ func resumeLaunchCmdWithEffectiveSandbox(
 	if err != nil {
 		return "", "", nil, fmt.Errorf("load effective sandbox snapshot for conversation %s: %w", convID, err)
 	}
+	if outerLayer && effectiveSandbox != nil && effectiveSandbox.ProfilesOmitted && effectiveSandbox.ProfilesOmittedDerived {
+		// The stored policy is that of a sandbox without profiles. tclaude's
+		// carries them, and only agentd can say which apply.
+		return "", "", nil, fmt.Errorf("the agent's sandbox profiles must be read again for tclaude’s sandbox, and only agentd can do that: with agentd running and this terminal confirmed as the operator, resume again")
+	}
 	var readDirs, writeDirs, denyDirs []string
 	// Agentd resolves the currently selected sandbox profile before invoking the
 	// watch/session renderer and persists that exact snapshot. This boundary

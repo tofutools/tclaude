@@ -290,7 +290,7 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 			return
 		}
 	default:
-		planned, _, err = resolveCurrentSandboxChainForConv(convID)
+		planned, _, err = resolveCurrentSandboxChainForConv(convID, h.Name, mode, string(implementation))
 		if err != nil {
 			writeError(w, http.StatusConflict, "sandbox_profile_changed", err.Error())
 			return
@@ -959,7 +959,9 @@ func writeSandboxImplementationResponse(w http.ResponseWriter, convID string, re
 	// answer matches the launch this posture is for.
 	limits := sandboxpolicy.ResourceLimits{}
 	var tiers []sandboxProfileTierWire
-	if planned, _, planErr := resolveCurrentSandboxChainForConv(convID); planErr == nil && planned != nil {
+	planned, _, planErr := resolveCurrentSandboxChainForConv(convID,
+		posture.Harness, posture.NormalSandbox, posture.SandboxImplementation)
+	if planErr == nil && planned != nil {
 		limits = planned.Effective.ResourceLimits
 		for _, applied := range planned.Applied {
 			tiers = append(tiers, sandboxProfileTierWire{Scope: string(applied.Scope), Name: applied.Name})
@@ -995,6 +997,8 @@ func writeSandboxImplementationResponse(w http.ResponseWriter, convID string, re
 	switch stored, err := db.AgentEffectiveSandboxConfigForConv(convID); {
 	case err != nil || stored == nil:
 		out.SandboxProfileUnchangeable = "this agent has no recorded sandbox snapshot to change"
+	case stored.ProfilesOmitted && planErr == nil && planned != nil && !planned.ProfilesOmitted:
+		out.SandboxProfile = planned.ExplicitProfile().Name
 	case stored.ProfilesOmitted:
 		out.SandboxProfilesOmitted = true
 	default:

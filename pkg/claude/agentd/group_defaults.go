@@ -53,7 +53,8 @@ func sandboxGroupSourcesLine(snapshot *sandboxpolicy.Snapshot) string {
 // instead (and any pin the source held on it). fresh reports whether the
 // result is a freshly composed chain, whose private agent directories are
 // materialized later rather than validated as predecessor bindings.
-func cloneSandboxForGroup(sourceConv string, launch *sandboxpolicy.Snapshot, groupID int64,
+func cloneSandboxForGroup(sourceConv string, launch *sandboxpolicy.Snapshot,
+	harnessName, harnessBuiltinMode, sandboxImplementation string, groupID int64,
 	keepSandbox, keepEnvironment, reuseGroupEnv, fresh bool) (*sandboxpolicy.Snapshot, bool, error) {
 	if launch == nil || groupID == 0 || (keepSandbox && keepEnvironment) {
 		return launch, fresh, nil
@@ -85,14 +86,15 @@ func cloneSandboxForGroup(sourceConv string, launch *sandboxpolicy.Snapshot, gro
 	// the one the launch already carries (stored at the source's last
 	// launch), not the group's current one.
 	keptStoredEnv := keepEnvironment && reuseGroupEnv
-	if rebound.ResolutionGroupID == launch.ResolutionGroupID || rebound.ProfilesOmitted {
+	ends := endsDerivedOmission(&rebound, harnessName, harnessBuiltinMode, sandboxImplementation)
+	if !ends && (rebound.ResolutionGroupID == launch.ResolutionGroupID || rebound.ProfilesOmitted) {
 		if keptStoredEnv {
 			return &rebound, fresh, nil
 		}
 		refreshed, err := refreshCloneLaunchEnvironment(sourceConv, &rebound, &rebound)
 		return refreshed, fresh, err
 	}
-	resolved, err := resolveSandboxChainFrom(sourceConv, &rebound)
+	resolved, err := resolveSandboxChainForLaunch(sourceConv, &rebound, harnessName, harnessBuiltinMode, sandboxImplementation)
 	if err != nil {
 		return nil, fresh, err
 	}

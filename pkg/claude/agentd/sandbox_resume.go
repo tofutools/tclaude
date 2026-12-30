@@ -48,18 +48,39 @@ func cleanupUncommittedResumeSandboxPolicy(policy *resumeSandboxPolicy) error {
 // A conversation with no recorded snapshot, or one whose durable choice was to
 // omit profiles entirely, has nothing to re-resolve; both cases return the
 // recorded value as the current one so callers see a single answer.
+//
+// The harness, its mode and the sandbox implementation are those of the launch
+// that is asked about (resolveSandboxChainForLaunch).
 func resolveCurrentSandboxChainForConv(
-	convID string,
+	convID, harnessName, harnessBuiltinMode, sandboxImplementation string,
 ) (current, previous *sandboxpolicy.Snapshot, err error) {
 	previous, err = db.AgentEffectiveSandboxConfigForConv(convID)
 	if err != nil || previous == nil {
 		return previous, previous, err
 	}
-	current, err = resolveSandboxChainFrom(convID, previous)
+	current, err = resolveSandboxChainForLaunch(convID, previous, harnessName, harnessBuiltinMode, sandboxImplementation)
 	if err != nil {
 		return nil, nil, err
 	}
 	return current, previous, nil
+}
+
+// resolveSandboxChainForLaunch is resolveSandboxChainFrom for a launch in the
+// given sandbox: an omission that only an earlier mode forced ends when this
+// launch can carry the profiles.
+func resolveSandboxChainForLaunch(convID string, previous *sandboxpolicy.Snapshot,
+	harnessName, harnessBuiltinMode, sandboxImplementation string) (*sandboxpolicy.Snapshot, error) {
+	if endsDerivedOmission(previous, harnessName, harnessBuiltinMode, sandboxImplementation) {
+		return resolveDerivedOmissionChain(convID, previous)
+	}
+	return resolveSandboxChainFrom(convID, previous)
+}
+
+// endsDerivedOmission reports whether a launch in the given sandbox applies
+// the profiles that s omits only because its own mode could not carry them.
+func endsDerivedOmission(s *sandboxpolicy.Snapshot, harnessName, harnessBuiltinMode, sandboxImplementation string) bool {
+	return s != nil && s.ProfilesOmitted && s.ProfilesOmittedDerived &&
+		!sandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation)
 }
 
 // resolveSandboxChainFrom composes the current registry chain for a snapshot's
@@ -198,13 +219,7 @@ func resolveResumeSandboxPolicyFrom(
 			resolved = &stored
 		}
 	} else {
-		resolved, previous, err = resolveCurrentSandboxChainForConv(convID)
-		if err == nil && previous != nil && previous.ProfilesOmittedDerived && previous.ProfilesOmitted &&
-			!sandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation) {
-			// The omission was the old mode's; this launch's mode can carry
-			// the profiles, so they apply again.
-			resolved, err = resolveDerivedOmissionChain(convID, previous)
-		}
+		resolved, previous, err = resolveCurrentSandboxChainForConv(convID, harnessName, harnessBuiltinMode, sandboxImplementation)
 	}
 	if err != nil || previous == nil {
 		return &resumeSandboxPolicy{Snapshot: previous, Previous: previous}, err
