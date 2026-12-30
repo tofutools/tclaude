@@ -157,7 +157,7 @@ export function PhoneLivePage({ snapshot, notify, openTerminal = null, fetchImpl
       ${!page
         ? html`<p class="phone-live-page-note">${value ? 'This page has closed.' : 'Loading the page…'}</p>`
         : src
-          ? html`<${PageFrame} content=${content} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} />`
+          ? html`<${PageFrame} content=${content} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} gone=${probe.gone} />`
           : html`<p class="phone-live-page-note">This page has no address on this connection: open it on the desktop dashboard. A page allowed to load other hosts, or a dashboard reached at a bare IPv6 address, cannot be framed here.</p>`}
       ${page && src && live.reach === 'unreachable' && html`<div class="page-unreachable phone-live-page-note" role="alert">
         <p><b>Nothing is answering for this page.</b> The agent's dev server or files may be gone.</p>

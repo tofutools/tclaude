@@ -38,7 +38,7 @@ export async function fetchWholePage(id, path, fetchImpl, signal) {
   try { body = await response.json(); } catch { /* not the daemon's answer */ }
   if (!response.ok) throw new Error(body?.error?.message || body?.message || body?.error || `The page could not be fetched (${response.status}).`);
   if (typeof body?.html !== 'string') throw new Error(PAGE_LOGIN_ENDED);
-  return { html: body.html, path: typeof body.path === 'string' ? body.path : '/', left: Array.isArray(body.left) ? body.left : [] };
+  return { html: body.html, path: typeof body.path === 'string' ? body.path : '/', hash: typeof body.hash === 'string' ? body.hash : '', left: Array.isArray(body.left) ? body.left : [] };
 }
 
 // The host that stands for the page in its own addresses (stage_whole.go).
@@ -70,7 +70,7 @@ export function blockedName(url) {
 
 const WHY = {
   missing: 'not found', too_big: 'over 8 MB', limit: 'the page is over its limit of 24 MB or 400 files',
-  module: 'a script imports it', frame: 'a frame in the page', asked: 'asked for by its address',
+  module: 'a script imports it', frame: 'a frame in the page', onward: 'the page goes on to it by itself', asked: 'asked for by its address',
 };
 
 // wholePageNote says what a page in one piece lacks and why, or ''. What a
@@ -113,7 +113,7 @@ export const WHOLE_RULE = 'Sent in one piece, because something in front of the 
 //   { mode: 'src', src }                      the page's address, as ever
 //   { mode: 'wait' }                          not known yet
 //   { mode: 'whole', html, path, left, n }    the page in one piece; n is its load,
-//                                             hash where to scroll, said a link that failed
+//                                             hash where to scroll or '', said a link that failed
 //   { mode: 'dev' } | { mode: 'error', message }
 // When reloads changes the page loads again, from its start, as it does at its
 // address. go(href) follows a link of a page in one piece, blocked(url) notes
@@ -169,7 +169,7 @@ export function usePageContent(page, reloads, { fetchImpl = (...args) => globalT
     const signal = begin();
     try {
       const whole = await fetchWholePage(id, to.path, call, signal);
-      if (!signal.aborted) setState({ src, mode: 'whole', ...whole, hash: to.hash, n: ++loads.current });
+      if (!signal.aborted) setState({ src, mode: 'whole', ...whole, hash: whole.hash || to.hash, n: ++loads.current });
     } catch (cause) {
       // The page stays, and a line under it says why the link did not work.
       if (!signal.aborted) setState((s) => (s.mode === 'whole' ? { ...s, said: `${to.path}: ${String(cause?.message || cause).replace(/\.$/, '')}.` } : s));
