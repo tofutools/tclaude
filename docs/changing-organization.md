@@ -72,7 +72,14 @@ in `webshop` itself, and in no other group. So the next time, you tell the team,
 
 You can still open any agent's terminal and work with it directly.
 
-In the dashboard: the spawn button in the group, and **make owner** in ada's **⚙** menu.
+In the dashboard:
+
+1. Click the blue button in `webshop`, name the agent `ben`, write `developer` as its
+   **Display role**, and click **Spawn**.
+2. Do the same for `cleo`, a `reviewer`, and choose **Codex** as its **Harness**.
+3. Open ada's **⚙** menu and choose **make owner**.
+
+![A new agent, cleo: a reviewer that runs on Codex](assets/org-team.png)
 
 <details markdown="1">
 <summary>With commands</summary>

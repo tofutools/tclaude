@@ -168,7 +168,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -197,10 +197,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedCollabFleet(t, f, fixture == "collab-quiet")
 	} else if strings.HasPrefix(fixture, "org") {
 		seedDocOrg(t, f)
-	} else if fixture == "story-new" { // "Your organization changes" begins with nobody
-		nameLearnNode(t)
-		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "git/webshop"))
-		standInTerminal(t, adaTerminal)
+	} else if strings.HasPrefix(fixture, "story") {
+		seedStory(t, f, fixture)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
 	} else if fixture == "learn-new" {
@@ -331,7 +329,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	switch fixture {
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
-	case "learn-setup":
+	case "learn-setup", "story-team":
 		mux = newAgentsWork(t, f, mux)
 	case "learn-keep":
 		mux = aliceGoesOn(t, f, mux)
@@ -1047,6 +1045,27 @@ func seedDocOrg(t *testing.T, f *testharness.Flow) {
 		}
 	}
 	f.HaveMemberWithRole("mobile-app", cleo.conv, "reviewer")
+}
+
+// seedStory is the webshop of "Your organization changes" as each of its sections finds it. Agents
+// can start in its folder.
+func seedStory(t *testing.T, f *testharness.Flow, fixture string) {
+	t.Helper()
+	nameLearnNode(t)
+	project := filepath.Join(f.World.HomeDir, "git/webshop")
+	haveLearnRepo(t, project)
+	standInTerminal(t, adaTerminal)
+	if fixture == "story-new" { // nobody is there yet
+		return
+	}
+	g := f.HaveGroup("webshop")
+	if _, err := db.SetAgentGroupDefaultCwd("webshop", project); err != nil {
+		t.Fatalf("group cwd: %v", err)
+	}
+	seedDocAgent(t, f, g.ID, "webshop", docAgent{
+		conv: orgAda, title: "ada", harness: "claude", model: "Opus 5.6", status: "idle", online: true,
+		startBranch: "ada", age: 24 * time.Hour, last: time.Minute,
+	})
 }
 
 // seedLearnTeam builds the team of "Start: one agent, then a team": a group
