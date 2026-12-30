@@ -1,0 +1,104 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Nobody is here yet. Click + new group.",
+   "at": [
+    837,
+    116,
+    103,
+    30
+   ]
+  },
+  {
+   "say": "Name the group after your project.",
+   "at": [
+    285,
+    172,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "webshop"
+  },
+  {
+   "say": "Write where the project is on this machine.",
+   "at": [
+    296,
+    373,
+    399,
+    32
+   ],
+   "label": 82,
+   "value": "~/git/webshop"
+  },
+  {
+   "say": "Click Create group.",
+   "at": [
+    691,
+    564,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "There's your group. Start its first agent with the blue button.",
+   "at": [
+    144,
+    232,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Give it a name.",
+   "at": [
+    285,
+    164,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "ada"
+  },
+  {
+   "say": "Say what it should do first.",
+   "at": [
+    285,
+    206,
+    512,
+    80
+   ],
+   "label": 82,
+   "value": "Look at the shop, and tell me what the checkout does."
+  },
+  {
+   "say": "Click Spawn.",
+   "at": [
+    730,
+    564,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "ada's terminal opens in Collab: read along there, and answer. Go back to Groups.",
+   "at": [
+    24,
+    57,
+    80,
+    41
+   ]
+  },
+  {
+   "say": "One group, one agent. That's your organization.",
+   "look": [
+    0,
+    294,
+    1025,
+    55
+   ]
+  }
+ ]
+}

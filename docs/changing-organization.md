@@ -23,11 +23,16 @@ any of the steps.
 
 ![One box, webshop, with one agent in it: ada](assets/org-step-one.svg)
 
-You open ada's terminal, tell it what you want, and read what it does. That's all
-there is to begin with.
+In the dashboard:
 
-In the dashboard: **+ new group**, then the spawn button in the group.
-[Start](learn/start.md) goes through it click by click.
+1. Click **+ new group**, name it `webshop`, and write the project's folder.
+2. In the new group, click the blue button with a person and a plus.
+3. Name the agent `ada`, write what it should do first, and click **Spawn**.
+
+![A new group, webshop, for the project in ~/git/webshop](assets/org-one.png)
+
+You tell ada what you want in its terminal, and read what it does. That's all there is to
+begin with.
 
 <details markdown="1">
 <summary>With commands</summary>
