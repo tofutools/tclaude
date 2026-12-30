@@ -37,10 +37,10 @@ async function start(figure) {
     return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y];
   };
 
-  // place is the camera: so close that one can read, and around the thing to do or to look at. Something
-  // wide is to be seen whole, with the label on its left if it has one: from further away, or on a
-  // phone, where that would be too small to read, from the label on. A dialog
-  // that one should read before the click is always whole, however far away that is.
+  // place is the camera, around the thing to do or to look at. On a computer it shows the window from side
+  // to side, so that one sees where one is. On a phone that would be too small to read: there it is
+  // closer, and shows something wide from its label on. A dialog that one should read before the click
+  // is always whole, however far away that is.
   function place() {
     if (hand) { // a phone: as large as in the hand, and whole if the window is high enough
       const { at, look } = frames[now], [, y, , h] = at ?? look ?? [0, 0, 0, 0], scale = Math.min(1, (figure.clientWidth - 12) / width); // 12: its frame
@@ -50,7 +50,7 @@ async function start(figure) {
       sheet.style.transform = `translateY(${clamp(tall / 2 - (y + h / 2) * scale, tall - height * scale, 0)}px) scale(${scale})`;
       return;
     }
-    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, to, look, label, dialog } = frames[now];
+    const room = screen.clientWidth, near = isPhone() ? .72 : clamp(room / width, .54, .95), { at, to, look, label, dialog } = frames[now];
     let [x, y, w, h] = to ? around(at, to) : dialog ?? at ?? look ?? [0, 0, width, 0], scale = near;
     const tall = (s) => Math.min(height * s, room * (isPhone() ? 1.1 : .64), innerHeight * (dialog ? .8 : .62));
     if (dialog) {
@@ -59,7 +59,6 @@ async function start(figure) {
     } else if (at && w > room / near / 2) {
       const left = (label ?? 0) + 12;
       [x, w] = [x - left, w + left + 12];
-      scale = clamp(room / w, far, near);
     }
     if (!dialog) scale = Math.max(scale, room / width);
     screen.style.height = `${tall(scale)}px`;
