@@ -52,6 +52,7 @@ const (
 	learnProject = docHome + "/code/my-project"
 	learnAlice   = "1ea40000-0000-4000-8000-00000000a11c"
 	orgAda       = "0a900000-0000-4000-8000-000000000011"
+	orgBen       = "0a900000-0000-4000-8000-000000000012"
 	orgDora      = "0a900000-0000-4000-8000-000000000014"
 	orgSale      = "0a900000-0000-4000-8000-000000000017"
 )
@@ -998,6 +999,18 @@ func seedOrgChat(t *testing.T, f *testharness.Flow) {
 		s.agentAPI(q.conv, http.MethodPost, "/v1/chat/posts", q.post, &asked)
 		backdateThread(t, asked.ID, q.waiting)
 	}
+	for _, task := range []map[string]any{
+		{"title": "Fewer fields in the address form", "to": orgBen, "ref": docRepo + "/pull/212"},
+		{"title": "Newsletter for the summer sale", "stage": "next"},
+	} {
+		s.api(http.MethodPost, "/v1/groups/webshop/taskboard/tasks", task, nil)
+	}
+	// Every agent has this one by default, but not in a test's empty config.
+	if err := db.GrantAgentPermission(orgAda, agentd.PermSelfSchedule, "docshots"); err != nil {
+		t.Fatalf("ada's right to schedule: %v", err)
+	}
+	s.agentAPI(orgAda, http.MethodPost, "/v1/cron", map[string]any{"target": ".", "action_kind": "message", "name": "new-issues", "cron_expr": "0 8 * * 1-5",
+		"body": "Look through the new issues, and tell the operator in #webshop which ones matter."}, nil)
 }
 
 // backdateThread has a thread of one post begin that long ago.
