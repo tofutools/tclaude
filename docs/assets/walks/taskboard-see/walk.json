@@ -1,0 +1,43 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Who does what, at a glance. The newsletter has a comment: open it.",
+   "at": [
+    523,
+    388,
+    42,
+    22
+   ]
+  },
+  {
+   "say": "At the bottom is what cleo wrote. Answer right below it.",
+   "at": [
+    146,
+    556,
+    790,
+    112
+   ],
+   "value": "Make it brighter. The rest is good."
+  },
+  {
+   "say": "Send it.",
+   "at": [
+    851,
+    675,
+    86,
+    30
+   ]
+  },
+  {
+   "say": "cleo has your answer in its inbox.",
+   "look": [
+    145,
+    337,
+    792,
+    175
+   ]
+  }
+ ]
+}
