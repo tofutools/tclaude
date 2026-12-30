@@ -15,7 +15,7 @@
    "say": "At the bottom is the first-time setup. This address means: in every network that your machine is in.",
    "at": [
     298,
-    266,
+    256,
     648,
     27
    ],
@@ -25,7 +25,17 @@
    "say": "Think up a passphrase. Your phone asks for it, so make it long, and use it nowhere else.",
    "at": [
     298,
-    376,
+    366,
+    648,
+    27
+   ],
+   "value": "seven brown kettles by the harbour"
+  },
+  {
+   "say": "Write it once more, so that no typing error locks you out.",
+   "at": [
+    298,
+    421,
     648,
     27
    ],
@@ -35,7 +45,7 @@
    "say": "Your phone gets a file as its key. This password protects the file on its way there.",
    "at": [
     298,
-    431,
+    476,
     648,
     27
    ],
@@ -45,7 +55,7 @@
    "say": "Click Generate material.",
    "at": [
     298,
-    569,
+    614,
     137,
     30
    ]
