@@ -41,6 +41,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
+	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -211,6 +212,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	} else {
 		seedLearnTeam(t, f)
 	}
+	t.Cleanup(remoteaccess.SetMachineNamesForTest("devbox", "192.168.1.20"))
 	enableDocFeatures(t) // after the teams, which write a config of their own
 	switch fixture {
 	case "steward":

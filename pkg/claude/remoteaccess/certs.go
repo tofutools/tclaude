@@ -232,11 +232,8 @@ func ServerCertHosts(bind string, extra []string) []string {
 	add("localhost")
 	add("127.0.0.1")
 	add("::1")
-	if hn, err := os.Hostname(); err == nil {
-		add(hn)
-	}
-	for _, ip := range localIPv4s() {
-		add(ip)
+	for _, name := range machineNames() {
+		add(name)
 	}
 	// The bind host, when it's a concrete address (not 0.0.0.0 / empty / a
 	// bare port). A wildcard bind contributes no usable SAN.
@@ -249,6 +246,23 @@ func ServerCertHosts(bind string, extra []string) []string {
 		add(h)
 	}
 	return out
+}
+
+// machineNames is this machine's host name and its non-loopback IPv4
+// addresses. A var so that the docs' pictures don't show a real machine's.
+var machineNames = func() []string {
+	names := localIPv4s()
+	if hn, err := os.Hostname(); err == nil {
+		names = append([]string{hn}, names...)
+	}
+	return names
+}
+
+// SetMachineNamesForTest replaces machineNames until the returned func runs.
+func SetMachineNamesForTest(names ...string) func() {
+	previous := machineNames
+	machineNames = func() []string { return names }
+	return func() { machineNames = previous }
 }
 
 // localIPv4s returns this machine's non-loopback IPv4 addresses, so the LAN

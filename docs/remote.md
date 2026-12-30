@@ -1,5 +1,7 @@
 # Operating remotely
 
+The short way, step by step: [Answer from your phone](phone-guide.md).
+
 Two distinct capabilities let you operate away from the host, and they are
 easy to conflate:
 
@@ -55,14 +57,27 @@ tclaude remote-access status             # config + issued devices
 
 Material lives as 0600 files under `~/.tclaude/data/remote-access/`.
 
-Client private keys exist only inside the one-time `.p12` you install on the
-device — the host keeps no copy.
+A device's private key exists only inside its `.p12`. The host keeps that file
+under `clients/`, protected by its password, and the dashboard offers it for
+download until you delete it. The device keeps working without it.
+
+One device can't be shut out alone. After a loss, `--regenerate-certs` makes
+everything new, also the key that signs logins. Once `agentd` has restarted,
+the old certificates and logins no longer work. Every device then needs its new
+`.p12` and the new CA, and added host names have to be added again. Push
+notifications don't go through this listener: remove the lost device with
+`tclaude notifications push rm <device>`.
 
 On a phone: install the `.p12` (iOS profile install; Android VPN & app user
 certificate) and trust the generated CA on the device — the add-device flow
 offers a CA download. With the CA trusted, the browser reaches
 `https://host:8443` without warnings; pick the certificate when prompted and
-enter the passphrase. Do not click through a certificate warning instead of
+enter the passphrase. The CA is not limited to the dashboard's names: a device
+that trusts it accepts any website's certificate signed with its key, which
+lies in `~/.tclaude/data/remote-access/ca.key` for the CA's ten years. An agent
+without a sandbox can read that file; tclaude's sandbox keeps it closed. Trust
+the CA only for a machine of your own, and remove it from the device when you
+stop using remote access or after `--regenerate-certs`. Do not click through a certificate warning instead of
 installing the CA: an untrusted server certificate on this setup means the CA is
 missing from the device — or that something else is answering as the dashboard
 and could capture the passphrase. You get the dashboard's phone layout, and with

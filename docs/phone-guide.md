@@ -1,0 +1,90 @@
+# Answer from your phone
+
+An agent asks, and you're on the sofa. The dashboard opens on your phone too, with a layout of its own. At first it can
+only be opened on the machine where tclaude runs, so you let your phone in once.
+
+## Let your phone in
+
+Your phone gets a door of its own, beside the dashboard you know. It opens only for a device with your **key file**, and
+then asks for your **passphrase**. Without the file, nobody gets as far as that question. Whoever has both can do all
+that you can: approve requests, type into terminals, change the settings. So your phone needs a screen lock.
+
+In the dashboard:
+
+1. Open **Config › Daemon & network**. The setup is at the bottom of the page.
+2. Under **Bind**, write `0.0.0.0:8443`. That means: in every network that your machine is in.
+3. Think up a passphrase and a password for the key file, and click **Generate material**. It asks only once, so type
+   carefully.
+4. Download both files: the key for your phone (**Download .p12**) and your machine's certificate (**Download CA cert**).
+5. Restart agentd: **Config › Installation**, under **Start automatically**. Your agents go on working.
+
+![The first-time setup in Config: an address, a passphrase, and a password for the phone's key file](assets/phone-open.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude remote-access setup       # asks for both, and says where the files are
+tclaude remote-access status
+```
+
+Then restart agentd.
+
+</details>
+
+### On the phone
+
+Bring both files to the phone in a way you trust, for example by cable. Keep the key file's password out of the same
+message. Then:
+
+| | iPhone (iOS 16.4 or newer) | Android |
+|---|---|---|
+| **1. The key** (`phone.p12`) | Open the file, then install the profile in **Settings** | **Settings**, search for *certificate*, install it as **VPN & app user certificate** |
+| **2. Your machine's certificate** | Install it the same way, then switch it on in **Settings › General › About › Certificate Trust Settings** | In the same place, install it as **CA certificate** |
+| **3. Open the dashboard** | In Safari | In Chrome |
+
+!!! note "What step 2 means"
+    From then on your phone believes your machine about **any** website, not only about the dashboard. So do it only
+    with a machine that is yours, and take the certificate off the phone when you no longer use this.
+
+    The key behind it stays on your machine, for ten years. Agents in tclaude's sandbox can't read it. An agent
+    [without a sandbox](sandbox-guide.md#what-may-this-agent-reach) can.
+
+The address is `https://`, your machine's address in your network, and `:8443`, for example
+`https://192.168.1.20:8443`. Choose the key when the phone asks, and enter your passphrase. From then on the phone
+alone is enough, for 30 days.
+
+!!! warning "Does the browser warn you about the certificate?"
+    Don't go on, and don't enter your passphrase. Either step 2 is missing on the phone, or your machine has a new
+    address: add it in Config under **Add host name(s)**, and restart agentd. If it's neither, something else answers in
+    place of your machine.
+
+### You lost the phone
+
+A single device can't be shut out, so make everything new:
+
+1. Fill in the same setup again, with a new passphrase, and tick **regenerate**. Or run
+   `tclaude remote-access setup --regenerate-certs`.
+2. Restart agentd. From now on no old key and no old login gets in.
+3. Did the phone get push messages? They don't come through this door. Remove it under **🔔 › Phone push… › Devices**.
+4. Set up your other devices again, with both new files, and take the old certificate off them. Names you added have
+   to be added again too.
+
+### Good to know
+
+- **From the road,** use a VPN that both devices are in. Add your machine's name there under **Add host name(s)**, and
+  restart agentd. Don't open a port in your router for it.
+- **A rented server** often has a public address, and `0.0.0.0` includes that one. Nobody gets in without a key, but
+  it's better to write the server's VPN address there.
+- **The key file stays on your machine too,** and the dashboard offers it for download. Once it's on the phone, delete
+  it in `~/.tclaude/data/remote-access/clients/`, and the copy among your downloads.
+- **A second device** gets a key of its own: **Add device** in the same place. A key is good for two years.
+- **No answer at all?** The phone is in another network, or a firewall on your machine blocks port 8443.
+
+Who gets in, and that a lost key no longer does, was tried on Linux. The steps on the phone come from what Apple and
+Google describe. They weren't tried on a real phone, and the names in its settings can differ.
+
+## Look something up
+
+- [On a phone](dashboard.md#on-a-phone): every view of the phone's layout, its terminals and notifications
+- [Operating remotely](remote.md): every setting, and other ways in

@@ -122,6 +122,7 @@ nav:
           - Launch resolution: launch-resolution.md
           - Permissions and audit: permissions-and-audit.md
       - Away from this machine:
+          - Answer from your phone: phone-guide.md
           - Operating remotely: remote.md
           - Portable Agent Format: paf.md
           - Portable Workflow Format: pwf.md
