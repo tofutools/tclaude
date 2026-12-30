@@ -101,9 +101,30 @@ something.
 - **The time on the card** is how long you have. When it's up, the answer is no. If there's a **+5 min** button, it
   gives you more.
 - **‹ at the top** goes to the channel instead, and once more to all channels.
-- **An agent that asks in its terminal** has **Open** on its card.
+- **An agent that asks in its terminal** has **Open** on its card: see [the next section](#look-at-an-agents-terminal).
 
 The number on **Now** at the bottom says how much waits for you.
+
+## Look at an agent's terminal
+
+See what an agent does right now, answer what it asks there, and tell it something.
+
+1. In **Now**, tap **Open** on the card of an agent that asks, or tap any agent in the list.
+2. Read. The keys below the terminal answer it: **1**, **2** and **3** choose. If the choices have no numbers, use
+   **↑**, **↓** and **⏎**.
+3. Tap **Message …** to write to the agent, then **Send**.
+
+![An agent's terminal on a phone: it asks whether it may run its tests, with the keys to answer below](assets/phone-terminal.png)
+
+- **To stop what the agent is doing,** tap **Esc**, or **^C** in Copilot. Tap **^C** only once: a second tap can end
+  the agent.
+- **Too small?** Pinch to make the text larger. Each terminal remembers its size.
+- **What came before:** swipe down with one finger.
+- **To copy something,** touch and hold the text.
+- **⌨** is for typing into the terminal itself. For telling an agent something, **Message …** is the better way: there
+  you can read it through before it goes, and add a picture.
+
+More: [Terminals on a phone](dashboard.md#terminals-on-a-phone).
 
 ## Look something up
 
