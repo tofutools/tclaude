@@ -5,8 +5,8 @@ and now and then it needs a reminder. Here is what you do then.
 
 **You need:** alice, leading `hello`, from [Start: one agent, then a team](start.md).
 
-If you leave it to your Steward, it asks for your OK in the dashboard first, unless you allowed
-it more.
+If you leave it to your Steward, it asks for your OK before it schedules something for another
+agent, stops it or wakes it, unless you allowed it more.
 
 ## 1. Watch the context
 
@@ -17,7 +17,7 @@ When it's full, the harness makes room by itself: it **compacts** the conversati
 summary. You can do that sooner, for example before a new piece of work.
 
 > **You, to the Steward:**
-> **“alice's context is nearly full. Have it compact before it takes the next task.”**
+> **“alice's context is nearly full. Tell it to compact before it takes the next task.”**
 
 In the dashboard:
 
@@ -39,9 +39,9 @@ tclaude agent compact -t alice "Continue where you left off."
 <details markdown="1">
 <summary>Does it forget who it is?</summary>
 
-A summary can lose the agent's first message, with its name and its brief. So tclaude sends them
-again after each compaction: its name and groups, and the group's startup context from
-[Set up your team](team-setup.md). Keep that up to date, and an agent that has run for days still
+A summary can lose the agent's first message. So tclaude sends what matters again after a
+compaction: the agent's name and groups, the group's startup context from
+[Set up your team](team-setup.md), and where to find its first task. Keep the context up to date, and an agent that has run for days still
 works the way you want.
 [Re-injection after compaction](../agents-and-groups.md#re-injection-after-compaction-and-clear)
 has all of it.
@@ -78,7 +78,7 @@ tclaude agent cron ls
 
 You find all schedules under **Automations** › **Cron jobs**, the agents' own too. alice can also
 make one itself: just ask. While it's stopped, the messages are skipped, so that no pile of old
-reminders waits for it.
+reminders waits for it. Tick **Queue while offline** if it should get them later.
 
 ## 3. Stop and wake
 
@@ -89,7 +89,8 @@ A stopped agent uses nothing, and stays in its group with all it knows.
 
 In the dashboard:
 
-1. Click the green dot on alice's row, and then **Soft exit**.
+1. Wait until alice is **idle**: what it's in the middle of is cut off. Then click the green dot
+   on its row, and **Soft exit**.
 2. To wake it, click the empty dot. It goes on in the same conversation, with its groups,
    permissions and schedules.
 
@@ -105,8 +106,8 @@ tclaude agent resume alice
 
 </details>
 
-The green and the red button beside the spawn button do it for the whole team. You don't see the
-stopped ones? Tick **show offline** under **▾ view**.
+The green and the red button beside the spawn button do it for the whole team, also for those who
+are in the middle of something. You don't see the stopped ones? Tick **show offline** under **▾ view**.
 
 ## 4. Clone or reincarnate
 
@@ -175,8 +176,8 @@ bottom of **Groups**:
 <!-- The images on this page are maintained by hand. -->
 ![The Groups view with show retired and show conversations ticked. The Retired block lists bob with a reinstate button, and the Conversations block lists a past conversation, "fix the flaky login test", with a promote button.](../assets/learn-dashboard-resume.png)
 
-- **Retired** lists retired agents. **reinstate** makes `bob` an agent
-  again, in **Ungrouped**. Drag its row onto `hello` and click its status
+- **Retired** lists retired agents, for example `bob` from
+  [Start](start.md). **reinstate** makes it an agent again, in **Ungrouped**. Drag its row onto `hello` and click its status
   dot to wake it. Its old permissions do not come back.
 - **Conversations** lists recent sessions that never became agents, for
   example a `tclaude` session in a directory no group uses. (A session

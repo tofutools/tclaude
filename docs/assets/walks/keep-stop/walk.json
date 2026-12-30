@@ -12,7 +12,7 @@
    ]
   },
   {
-   "say": "Soft exit stops alice and keeps its conversation.",
+   "say": "alice is idle, so nothing is cut off. Soft exit stops it and keeps its conversation.",
    "at": [
     639,
     408,
