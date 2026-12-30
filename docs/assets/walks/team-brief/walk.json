@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Open the ⚙ menu beside hello.",
+   "at": [
+    111,
+    178,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose settings.",
+   "at": [
+    116,
+    237,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Write what everybody in hello should know.",
+   "at": [
+    285,
+    223,
+    512,
+    89
+   ],
+   "value": "This is my-project, a small CLI written in Go. Work on your own branch, and open a pull request when a change is ready. Run go test ./... before you push."
+  },
+  {
+   "say": "Save it.",
+   "at": [
+    691,
+    620,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "Whoever starts in hello from now on begins with it.",
+   "look": [
+    24,
+    172,
+    952,
+    411
+   ]
+  }
+ ]
+}

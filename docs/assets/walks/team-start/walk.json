@@ -1,0 +1,72 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Open the spawn dialog of hello again.",
+   "at": [
+    74,
+    280,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Write the name of your profile.",
+   "at": [
+    285,
+    126,
+    318,
+    32
+   ],
+   "value": "worker"
+  },
+  {
+   "say": "Pick it.",
+   "at": [
+    286,
+    161,
+    316,
+    23
+   ]
+  },
+  {
+   "say": "The rest is filled in. Give the agent a name.",
+   "at": [
+    285,
+    168,
+    512,
+    32
+   ],
+   "value": "dave"
+  },
+  {
+   "say": "Say what it should do.",
+   "at": [
+    285,
+    210,
+    512,
+    80
+   ],
+   "value": "Go through the TODO comments and tell me which ones matter."
+  },
+  {
+   "say": "Start it.",
+   "at": [
+    730,
+    620,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "dave is at work, with your settings and what hello should know.",
+   "look": [
+    62,
+    307,
+    914,
+    41
+   ]
+  }
+ ]
+}
