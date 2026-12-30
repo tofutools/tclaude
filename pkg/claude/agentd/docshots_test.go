@@ -18,6 +18,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net"
@@ -37,6 +38,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
+	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
@@ -156,7 +158,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		prs  map[string]docPR
 	)
 	switch fixture {
-	case "fleet", "collab", "steward", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", sandboxFullFixture:
+	case "fleet", "collab", "steward", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", sandboxFullFixture:
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-redesign": {1482, "open", docChecks(14, 0)},
@@ -221,6 +223,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocPage(t)
 	case "chat", "chat-asks", "chat-stuck":
 		seedDocChat(t, f, fixture)
+	case "fleet-limit":
+		seedDocLimit(t, f)
 	case "learn-chat":
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
@@ -548,6 +552,55 @@ func seedDocSteward(t *testing.T, f *testharness.Flow) {
 	}, nil); err != nil {
 		t.Fatalf("decision: %v", err)
 	}
+}
+
+// seedDocLimit has the fleet run into a monthly limit: two steps fired before, and the last one, which
+// stops everybody, fires for real.
+func seedDocLimit(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	// lead is woken in the browser, so its folder has to exist.
+	folder := filepath.Join(f.World.HomeDir, "git/webshop")
+	haveLearnRepo(t, folder)
+	lead, err := db.LoadSession("lbl-lead")
+	if err != nil || lead == nil {
+		t.Fatalf("lead's session: %v", err)
+	}
+	lead.Cwd = folder
+	if err := db.SaveSession(lead); err != nil {
+		t.Fatalf("lead's folder: %v", err)
+	}
+	notify := func(at float64) usagerules.Step {
+		return usagerules.Step{At: at, Action: usagerules.ActionNotify, Notify: []usagerules.Target{usagerules.TargetOperator}}
+	}
+	limit := &db.UsageLimit{Scope: db.UsageScopeGlobal, Enabled: true, Rule: usagerules.Rule{
+		Name: "Monthly spend", Metric: usagerules.MetricTotalUSD, Period: usagerules.PeriodMonth, Budget: 65,
+		Steps: []usagerules.Step{notify(50), {At: 100, Action: usagerules.ActionWrapUp}, {At: 100, Action: usagerules.ActionBlockSpawn}, {At: 120, Action: usagerules.ActionHardStop}},
+	}}
+	if err := db.CreateUsageLimit(limit); err != nil {
+		t.Fatalf("limit: %v", err)
+	}
+	now := time.Now()
+	for _, before := range []struct {
+		step  usagerules.Step
+		ago   time.Duration
+		value float64
+		says  string
+	}{
+		{limit.Rule.Steps[0], 96 * time.Hour, 33.10, "All agents reached 51% of \"Monthly spend\""},
+		{limit.Rule.Steps[1], 25 * time.Hour, 65.40, "All agents asks its agents to wrap up at 101% of \"Monthly spend\""},
+		{limit.Rule.Steps[2], 25 * time.Hour, 65.40, "All agents blocks new spawns at 101% of \"Monthly spend\""},
+	} {
+		at := now.Add(-before.ago)
+		if _, err := db.InsertUsageRuleFiring(db.UsageRuleFiring{
+			RuleKey: "limit:" + itoa(int(limit.ID)), Subject: "global",
+			PeriodKey: usagerules.PeriodKey(usagerules.PeriodMonth, now, time.Time{}) + "|b=65", StepKey: before.step.Key(),
+			Action: string(before.step.Action), RuleName: limit.Rule.Name, Value: before.value, Budget: 65, FiredAt: at,
+		}, &db.HumanMessage{FromTitle: "Usage limits", Subject: before.says, CreatedAt: at,
+			Body: fmt.Sprintf("All agents cost this month: $%.2f of $65.00 (%.0f%%), rule %q from the global limit. Amounts are estimates from the cost ledger.", before.value, before.value/0.65, limit.Rule.Name)}); err != nil {
+			t.Fatalf("firing: %v", err)
+		}
+	}
+	agentd.PollUsageRulesForTest(now)
 }
 
 // seedDocCostHistory backfills two weeks of spend, so the month chart has a

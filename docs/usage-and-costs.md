@@ -198,11 +198,14 @@ limit that blocks spawns blocks clones too.
   while it was offline still applies on resume.
 - A hard stop stays in force for the rest of its period: an agent in scope
   that runs again while the value is still past the step is stopped again on
-  the next evaluation, and the operator is told. Extend the budget, or snooze
-  or exempt the agent, to let it run.
+  the next evaluation, and the operator is told. To let it run, raise the
+  limit or switch it off. For an agent's own budget you can also extend it for that agent, or
+  snooze or exempt the agent; a shared limit holds for a snoozed or exempt agent all the same.
 - A group limit counts the current members' spend, so an agent leaving the
   group takes its spend for the period with it.
 - Quota-window limits act only on a current reading.
+- Estimates count in `total_usd` whether or not **Show cost on subscription** is on. A limit's own
+  reading shows them either way.
 - Ignored and peer-billed conversations do not count, as in the Costs view.
 
 ### Managing rules

@@ -703,7 +703,7 @@ func (st *usageRulesState) fire(t usageRuleTarget, value float64, period string)
 // stop fired, perhaps while every agent was offline) is stopped again while
 // the value stays at or above the step. Extending the budget re-keys the
 // period and lifts it; snoozing or exempting an agent pauses its profile
-// rules, so the operator can let one agent finish.
+// rules, so the operator can let one agent finish; a shared limit holds for it all the same.
 func (st *usageRulesState) enforceStandingStops(t usageRuleTarget, pct float64, firedNow map[string]bool, baseFired func(string) (time.Time, bool)) {
 	for _, step := range t.rule.Steps {
 		if step.Action != usagerules.ActionHardStop || pct < step.At || firedNow[step.Key()] {
@@ -719,12 +719,16 @@ func (st *usageRulesState) enforceStandingStops(t usageRuleTarget, pct float64, 
 			if title == "" {
 				title = conv
 			}
+			letRun := "Extend the budget, or snooze or exempt the agent, to let it run."
+			if t.scope != usagerules.ScopeAgent {
+				letRun = "Raise the limit or switch it off to let it run. Snoozing or exempting an agent only pauses its own budget."
+			}
 			const stoppedAgain = "Stopped %s again: %q is still past its hard stop"
 			msg := &db.HumanMessage{FromTitle: "Usage limits", GroupName: t.group, CreatedAt: st.now,
 				Subject:     fmt.Sprintf(stoppedAgain, title, t.rule.Name),
 				PushSubject: fmt.Sprintf(stoppedAgain, pushNameFor(conv, title), t.rule.Name),
-				Body: fmt.Sprintf("%s was running while %q (%s) stands at %.0f%% of its budget, past the hard stop at %g%%. Extend the budget, or snooze or exempt the agent, to let it run.",
-					title, t.rule.Name, t.owner, pct, step.At)}
+				Body: fmt.Sprintf("%s was running while %q (%s) stands at %.0f%% of its budget, past the hard stop at %g%%. %s",
+					title, t.rule.Name, t.owner, pct, step.At, letRun)}
 			if _, err := db.InsertHumanMessage(msg); err != nil {
 				slog.Warn("usage rules: record re-stop message", "error", err)
 			} else {
