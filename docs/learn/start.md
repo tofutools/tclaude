@@ -103,7 +103,8 @@ tclaude agent groups grant-owner hello alice
 
 </details>
 
-Then tell it in the chat what there is to do. For the pull requests, the project has to be on
+Then tell it what there is to do. You can do that in its terminal, as before. Here you use the
+[chat](../chat.md), where you can follow the whole team. For the pull requests, the project has to be on
 GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and logged in.
 
 1. Open **Chat**, and click the channel `hello`.

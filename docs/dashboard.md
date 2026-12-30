@@ -3,12 +3,10 @@
 !!! tip "New to tclaude?"
     [Start: one agent, then a team](learn/start.md) walks through the everyday parts.
 
-The dashboard is the browser console for your agents. You'll use two of its tabs the most:
-
-- **[Chat](chat.md)** is where you talk with your agents. Each group has a channel, questions
-  to you wait in one list, and it works on your phone too.
-- **[Groups](dashboard-groups.md)** shows every group and agent: status, context, cost, branch
-  and CI. Any row opens a live terminal on that agent's real session.
+The dashboard is the browser console for your agents. **[Groups](dashboard-groups.md)** shows
+every group and agent: status, context, cost, branch and CI. Any row opens a live terminal on
+that agent's real session. In the **[Chat](chat.md)**, each group has a channel, and what your
+agents ask you there waits in one list.
 
 The `agentd` daemon serves it. It's for you, the human; agents use the daemon's API
 instead. See [Agents and groups](agents-and-groups.md) for how they relate.
