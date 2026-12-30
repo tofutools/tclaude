@@ -266,6 +266,9 @@ func TestAnswersThatCross_TypedWhileAtWork(t *testing.T) {
 func TestAnswersThatCross_TypedJustAfterACommand(t *testing.T) {
 	h, root := crossedThread(t)
 	h.Wakes(flowtest.ChatBob, "/v1/chat/posts", map[string]any{"thread": root, "body": "@ann plan B"})
+	// Let the post's delivery worker finish while Ann is still offline. If it
+	// types the answer before PostToolUse, Ann has already seen it.
+	agentd.WaitForBackgroundForTest()
 	h.F.HaveAliveSession(flowtest.ChatAnn, "spwn-ann", "tmux-ann", h.F.TestCwd("ann"))
 	hook := func(event string) {
 		t.Helper()
@@ -277,7 +280,7 @@ func TestAnswersThatCross_TypedJustAfterACommand(t *testing.T) {
 	_, err = d.Exec(`UPDATE sessions SET turn_at = turn_at - 60000000000`) // she has been at it for a while
 	require.NoError(t, err)
 	hook("PostToolUse")
-	agentd.FlushUndeliveredForTest(flowtest.ChatAnn)
+	require.Equal(t, 1, agentd.FlushUndeliveredForTest(flowtest.ChatAnn), "the answer must land after the command")
 	out, _, rc := h.Cli(flowtest.ChatAnn, "message", "ch:alpha", "--thread", root, "plan A")
 	assert.NotZero(t, rc, out)
 	assert.Contains(t, out, "plan B")
