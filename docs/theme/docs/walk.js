@@ -37,17 +37,22 @@ async function start(figure) {
 
   // place is the camera: so close that one can read, and around the thing to do or to look at. Something
   // wide is to be seen whole, with the label on its left if it has one: from further away, or on a
-  // phone, where that would be too small to read, from the label on.
+  // phone, where that would be too small to read, from the label on. A dialog
+  // that one should read before the click is always whole.
   function place() {
-    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, to, look, label } = frames[now];
-    let [x, y, w, h] = to ? around(at, to) : at ?? look ?? [0, 0, width, 0], scale = near;
-    if (at && w > room / near / 2) {
+    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, to, look, label, dialog } = frames[now];
+    let [x, y, w, h] = to || dialog ? around(at, to ?? dialog) : at ?? look ?? [0, 0, width, 0], scale = near;
+    const tall = (s) => Math.min(height * s, room * (isPhone() ? 1.1 : .64), innerHeight * .62);
+    if (dialog) {
+      [x, y, w, h] = [x - 12, y - 12, w + 24, h + 24];
+      scale = Math.min(room / w, tall(near) / h, near);
+    } else if (at && w > room / near / 2) {
       const left = (label ?? 0) + 12;
       [x, w] = [x - left, w + left + 12];
       scale = clamp(room / w, far, near);
     }
     scale = Math.max(scale, room / width);
-    screen.style.height = `${Math.min(height * scale, room * (isPhone() ? 1.1 : .64), innerHeight * .62)}px`;
+    screen.style.height = `${tall(scale)}px`;
     const move = (from, size, space, whole) => clamp(space / 2 - (from + Math.min(size, space / scale) / 2) * scale, Math.min(0, space - whole * scale), 0);
     sheet.scale = scale;
     sheet.style.transform = `translate(${move(x, w, room, width)}px, ${move(y, h, screen.clientHeight, height)}px) scale(${scale})`;

@@ -104,13 +104,14 @@ type Shot struct {
 // Frame is one screen of a walk. The reader does At there: writes Value into it,
 // or clicks it. A frame without At only shows how it looks.
 type Frame struct {
-	Steps []Step `json:"steps"` // before the picture, and not shown
-	Say   string `json:"say"`
-	At    string `json:"at"`
-	Text  string `json:"text"` // narrows At, as in Step
-	Value string `json:"value"`
-	To    string `json:"to"`   // At is dragged there
-	Look  string `json:"look"` // what to show on a narrow screen when there's nothing to do; Text narrows it too
+	Steps  []Step `json:"steps"` // before the picture, and not shown
+	Say    string `json:"say"`
+	At     string `json:"at"`
+	Text   string `json:"text"` // narrows At, as in Step
+	Value  string `json:"value"`
+	To     string `json:"to"`     // At is dragged there
+	Dialog bool   `json:"dialog"` // one should read the dialog around At first, so it is shown whole
+	Look   string `json:"look"`   // what to show on a narrow screen when there's nothing to do; Text narrows it too
 }
 
 type manifest struct {
@@ -507,10 +508,12 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 		Say string `json:"say"`
 		At  []int  `json:"at,omitempty"` // x, y, width and height in the picture
 		// Label is how far left of At its label begins, in a form that has them there.
-		Label int    `json:"label,omitempty"`
-		To    []int  `json:"to,omitempty"`
-		Look  []int  `json:"look,omitempty"`
-		Value string `json:"value,omitempty"`
+		Label int   `json:"label,omitempty"`
+		To    []int `json:"to,omitempty"`
+		// Dialog is the box of the dialog around At, if one should read it first.
+		Dialog []int  `json:"dialog,omitempty"`
+		Look   []int  `json:"look,omitempty"`
+		Value  string `json:"value,omitempty"`
 	}
 	walk := struct {
 		Width  int     `json:"width"`
@@ -569,6 +572,14 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 					return err
 				}
 			}
+			if f.Dialog {
+				if err := p.MustEval(dialogAround, target, f.Text).Unmarshal(&shown.Dialog); err != nil {
+					return err
+				}
+				if len(shown.Dialog) == 0 {
+					return fmt.Errorf("frame %d: no dialog around %q", i+1, f.At)
+				}
+			}
 		}
 		walk.Frames = append(walk.Frames, shown)
 		img, err := p.Screenshot(false, &proto.PageCaptureScreenshot{Format: proto.PageCaptureScreenshotFormatWebp, Quality: new(82)})
@@ -602,6 +613,14 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 }
 
 const rect = `(s, t) => { const r = window.__find(s, t).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }`
+
+// dialogAround is the box of the dialog that an element is in, without the shade behind it.
+const dialogAround = `(s, t) => {
+	let e = window.__find(s, t);
+	while (e && !e.parentElement?.matches('.modal-overlay')) e = e.parentElement;
+	const r = e?.getBoundingClientRect();
+	return r ? [r.x, r.y, r.width, r.height].map(Math.round) : [];
+}`
 
 // drag takes one element and drops it on another, as the mouse would.
 const drag = `(s, t, to) => {
