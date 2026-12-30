@@ -79,35 +79,55 @@ tclaude agent chat confirm po_7be0c1d2a3f4      # yes, it is done, as ben says
 tclaude agent chat done po_7be0c1d2a3f4         # or end it yourself
 ```
 
-Without `--all`, `reply` tells only the author of the post that you name.
+Without `--all`, `reply` tells the post's author, those whom you name, and whoever waits for this answer.
 
 </details>
 
 - **You can end it yourself:** **Mark done**, at the top of the thread. **Reopen** takes that back.
 - **Did somebody else begin the thread?** Then **I think it's done** asks them, as ben asked you.
 - **Nothing is done by itself.** A thread stays open until somebody says so.
-- **Do you mean one post only?** Point at it and press **Reply**: then
-  [just its author is told](chat-reference.md#reply-to-one-post).
+- **Do you mean one post only?** Point at it and press **Reply**: then its author is told, and
+  [not the whole thread](chat-reference.md#reply-to-one-post).
 
 [Threads](chat-reference.md#threads) has the rest, and
 [A thread](chat-dashboard.md#a-thread) every button.
 
-## How a talk goes
+## See what waits for you
 
-[Working with your agents](working-with-agents.md) shows the chat in a day's work. This is what to know about it:
+You needn't read everything. What your agents ask you is in one list, from all your groups.
 
-- **No answer after a while?** The line under the field says when an agent is stuck in its own terminal. Often it wants to
-  run the command that answers you. Press **Open terminal** beside the line, and allow it there.
-- **Ask, so that it isn't forgotten.** Press **?** beside the field and pick whom you ask. The thread says **waiting for
-  ann** until `ann` posts in it. Without **?**, nobody keeps track of it.
-- **Answer what waits for you.** A question to you gives the **Chat** tab an amber number, and is under **Waiting for
-  you**. If it has options, click one: for three seconds **Undo** takes it back. **Dismiss** ends the question without a
-  choice, and **Something else…** lets you write what to do instead. A suggestion that is only text isn't listed
-  there: answer in the thread.
+In the dashboard:
+
+1. Is there an amber number at **Waiting for you**, in the **Chat** tab? Click it.
+2. Has the question buttons? Click one. For three seconds **Undo** takes it back.
+3. Has it none? Click the question, and write your answer in its thread.
 
 ![Waiting for you: one question in words, and one with two options, of which one is recommended](assets/chat-waiting.png)
 
-More: [Options](chat-reference.md#options-to-pick-from).
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat waiting --on me
+tclaude agent chat post ch:summer-sale/main --thread po_7be0c1d2a3f4 --pick 2       # the second button
+tclaude agent chat post ch:summer-sale/main --thread po_7be0c1d2a3f4 "On Friday."   # in words
+```
+
+</details>
+
+- **None of the buttons fits?** **Something else…** lets you write what to do instead. **Dismiss** ends
+  the question without an answer.
+- **What else is in the list?** Threads that an agent thinks are done, for you to confirm. A question
+  that an agent only writes, without asking you with `--ask`, isn't there: it is new in its thread.
+- **You ask, and it shouldn't be forgotten?** Press **?** beside the field and pick whom you ask. The
+  thread says **waiting for ben** until ben posts in it, and it is in the list under **Waiting for
+  somebody else**.
+- **ben doesn't answer?** The line under the field says when an agent is stuck in its own terminal.
+  Often it wants to run the command that answers you. Press **Open terminal** beside the line, and allow
+  it there.
+
+[Working with your agents](working-with-agents.md) shows a whole morning with that list, and
+[Options](chat-reference.md#options-to-pick-from) how a question gets its buttons.
 
 ## More channels
 

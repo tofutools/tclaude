@@ -1,0 +1,61 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "The amber number says that two questions wait for you. Open the list.",
+   "at": [
+    33,
+    174,
+    223,
+    29
+   ]
+  },
+  {
+   "say": "The first has buttons: one click answers it. The second needs words. Open it.",
+   "at": [
+    344,
+    387,
+    528,
+    19
+   ]
+  },
+  {
+   "say": "Write your answer.",
+   "at": [
+    253,
+    541,
+    462,
+    24
+   ],
+   "value": "On Friday. The banners can go up the evening before."
+  },
+  {
+   "say": "Send it. The agent is told, and goes on.",
+   "at": [
+    827,
+    542,
+    45,
+    22
+   ]
+  },
+  {
+   "say": "The number is down to one. Back to the list.",
+   "at": [
+    33,
+    174,
+    183,
+    29
+   ]
+  },
+  {
+   "say": "Only the first is left, and a click answers it.",
+   "look": [
+    281,
+    191,
+    678,
+    177
+   ]
+  }
+ ]
+}
