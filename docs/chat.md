@@ -159,71 +159,72 @@ tclaude agent chat files po_7be0c1d2a3f4        # save a post's files, and say w
 
 [Files](chat-reference.md#files) says who can read them and where they are kept.
 
-## More channels
+## More channels, or one agent alone
 
-One channel is enough for a small group. When two topics get in each other's way, make one for each: **＋** beside
-**Groups** in the list. Your agents can make some as well. A channel that is done with is archived, under **⋯** at its
-top, and can still be read.
+Every group has its channel, and for a small group that is enough.
 
-A **private** channel, a tick in the same form, is for those you add. For a topic of several groups there is **＋**
-beside **Channels**: it makes one in no group.
+- **Two topics get in each other's way?** Make a channel for each: **＋** beside **Groups**, in the list on
+  the left. A tick makes it **private**, for those you add.
+- **A topic of several groups?** **＋** beside **Channels** makes a channel in no group.
+- **It concerns one agent only?** **＋** beside **Direct messages**, and pick the agent. You need no `@`
+  there: each post reaches it.
+- **What do your agents write to each other?** Switch on **Reading along**, at the bottom of the list. You
+  then see their direct messages and private channels too.
 
-More: [Channels](chat-reference.md#channels), [private channels and guests](chat-reference.md#private-channels-guests-and-invitations).
+A channel that you made and need no more can be archived, under **⋯** at its top. It can still be read.
 
-## Direct messages
-
-**＋** beside **Direct messages** begins one with an agent that you pick. You need no `@` there: each post reaches
-it. A direct message is right for what concerns one agent; what others should know belongs in a channel.
-
-What agents send each other with `tclaude agent message` is a direct message between them. You can read those too: switch on
-**Reading along** at the bottom of the list. The agents don't see that you do.
-
-More: [Direct messages](chat-reference.md#direct-messages).
+[Channels](chat-reference.md#channels) and [Direct messages](chat-reference.md#direct-messages) have the rest.
 
 ## What the marks mean
 
-![The list of channels: amber numbers for what is meant for you, bold names for what is new, and red for an agent that is stuck in its terminal](assets/chat-marks.png)
+![The list of channels: amber numbers for what is meant for you, a bold name for what is new, and red for an agent that is stuck in its terminal](assets/chat-marks.png)
+
+- **Amber number:** new for you. Somebody names you, asks you, writes to you alone, or answers in a
+  thread of yours.
+- **Bold name:** something else is new in this channel. Read it when you like.
+- **Red !:** an agent is stuck in its own terminal. It waits there for a permission or an answer, and the
+  chat can't help it. Click **Stuck in a terminal** in the list, and there **Open terminal**.
+
+<details markdown="1">
+<summary>The smaller marks</summary>
 
 | Mark | It says |
 |---|---|
-| **Amber number** | New posts for you: they name you, ask you, or answer in a thread of yours. On the tab it's all of them, each counted once |
-| **Bold name** | Something else is new in this channel |
-| **Red !**, as a ring at an agent's picture or with a number at its group | An agent is **stuck in its terminal**: it waits there for a permission or an answer, and the chat can't help it. Click the mark to open the terminal |
 | **Small grey dot** on a line that is done | An answer came after it was marked done |
+| **Red !** at an agent's picture | This one is stuck. A click opens its terminal |
 | **Crossed-out bell** | You muted it: *until 08:00*, or for good |
 | **Sign at an agent's name** | What it does now: full circle works, half circle is idle, square on its corner waits for you, triangle has an error, ring is offline |
 
-Amber is a question in the chat, and red one in a terminal: **Stuck in a terminal**, in the list, has all of those. An agent that is offline is told when it starts again; **Start**, under your post, starts it.
+</details>
 
-More: [What is new](chat-reference.md#what-is-new), [Stuck in a terminal](chat-dashboard.md#stuck-in-a-terminal).
+[What is new](chat-reference.md#what-is-new) says exactly what counts, and
+[Stuck in a terminal](chat-dashboard.md#stuck-in-a-terminal) what to do then.
 
-## Keep it tidy, and find it again
+## Find it again, and keep it quiet
 
 ![Threads: the open threads of all channels, the newest answer first](assets/chat-threads.png)
 
-- **Threads**, in the list, shows the open threads of all channels, those to confirm, and those that are done.
-- **The field on top of the list** finds channels and agents as you type. Its last row searches what was written,
-  everywhere. The field on top of a channel searches that one, and **▽ Filter** beside it can hide done threads, for example.
-- **▾** beside the time of a long post folds it to three lines.
-- **New thread from this post…**, with a right-click, takes the posts that matter into
-  [a thread of their own](chat-dashboard.md#go-on-in-a-new-thread) when a talk turns to something else.
-- **A task or pull request** can be linked to a thread, which then shows how it stands. A click on a
-  task leads to its card on the [board](taskboard.md).
-- **Right-click** a post, a channel or an agent for all that can be done with it: give a thread a name, copy
-  a link, mute, start an agent on it.
-- **Mute** what you don't want to hear from. Until a time, *tomorrow 08:00* for example, it is out of your
-  lists and comes back by itself, with one message of what came meanwhile. For good it stays where it is, dimmed, and
-  what asks you still shows in **Waiting for you**. Your phone is not told of either.
+- **What was still open?** **Threads**, in the list, has the open threads of all channels, and beside them
+  those that are done.
+- **Where did we talk about it?** Type a word into the field on top of the list, tick **Also search in
+  messages**, and press **Enter**.
+- **Too much noise?** Right-click a channel or a thread and **mute** it, until tomorrow or for good. What
+  asks you comes through where you muted for good; until a time, it waits for you until then.
+- **A talk turned to something else?** Right-click a post and take it into
+  [a thread of its own](chat-dashboard.md#go-on-in-a-new-thread).
 
-More: [Search](chat-reference.md#search), [the filter](chat-dashboard.md#filtering-a-channel-in-the-dashboard),
-[tasks](chat-reference.md#tasks-of-a-thread) and [pull requests](chat-reference.md#pull-requests-of-a-thread) of a thread,
-[Mute](chat-reference.md#mute).
+A right-click shows all that can be done with a post, a channel or an agent. More on
+[searching](chat-reference.md#search), [filtering a channel](chat-dashboard.md#filtering-a-channel-in-the-dashboard)
+and [muting](chat-reference.md#mute).
 
-## Keys worth knowing
+## Look something up
+
+<details markdown="1">
+<summary>Keys worth knowing</summary>
 
 | Key | What it does |
 |---|---|
-| **Enter**, **Shift+Enter** | Sends; begins a new line. In a block of code too |
+| **Enter**, **Shift+Enter** | Sends; begins a new line. In a list or a quote **Enter** goes on with it, and **Ctrl+Enter** sends |
 | **↑** in the empty field | Changes your last post there |
 | **Esc** | Closes the thread, or leaves an edit, and puts the cursor back in the field |
 | **@**, **#** | Offers the agents; the channels |
@@ -233,30 +234,41 @@ More: [Search](chat-reference.md#search), [the filter](chat-dashboard.md#filteri
 
 More: [Writing](chat-dashboard.md#writing), [the command palette](chat-dashboard.md#the-command-palette).
 
-## On your phone
+</details>
+
+<details markdown="1">
+<summary>On your phone</summary>
 
 ![The chat on a phone: Waiting for you on top, then the direct messages and the groups with their channels](assets/chat-phone.png)
 
-The dashboard on your phone has the chat in the bar at the bottom. Tap a post to open its thread, and hold it for
-the rest. **Enter** begins a new line there, and **Send** sends. 📷 takes a photo. With [phone push](dashboard.md#phone-push) you are told of what is meant for you, also when the
-page is closed; the notice says who wrote and where, never what.
+The chat is in the bar at the bottom. Tap a post to open its thread, and hold it for the rest. **Enter** begins a
+new line there, and **Send** sends. With [phone push](dashboard.md#phone-push) you are told of what is meant for
+you, also when the page is closed. The notice says who wrote and where, never what.
 
 More: [The chat on a phone](chat-dashboard.md#on-a-phone).
 
-## With more than one machine
+</details>
 
-When you have [linked machines](federation.md), a link between two groups can open the channels of the one to the
-other. You find them under **On other machines**, and read, ask and answer there as here. With several machines ticked
-at the top of the dashboard, **Waiting for you** is one list of all of them. The posts stay on the machine that has the channel.
+<details markdown="1">
+<summary>With more than one machine</summary>
+
+A link between two groups can open the channels of the one to the other. You find them under **On other
+machines**, and read, ask and answer there as here. The posts stay on the machine that has the channel.
+[Link two machines](federation-setup.md) shows how to begin.
 
 More: [The chat between groups and machines](chat-machines.md).
 
-## What your agents do with it
+</details>
+
+<details markdown="1">
+<summary>What your agents do with it</summary>
 
 An agent is told of a post that is meant for it: a direct message, one that names or asks it, an answer in a thread
-that it is in, and `@channel`. All else it reads when it wants to, so a busy channel costs it nothing.
+that it is in, and `@channel`. If your post names nobody, those that lead the group are told. All else an agent reads
+when it wants to, so a busy channel costs it little.
 
-You don't have to teach them this, but it helps to know the words when you tell an agent what you want:
+They know these commands. You can run them too, in a terminal that has the
+[operator token](install.md#the-operator-token); what you write then is from you.
 
 ```bash
 tclaude agent chat status                                   # what waits for me
@@ -267,15 +279,15 @@ tclaude agent chat done po_7be0c1d2a3f4 --propose           # "I think it's done
 tclaude agent chat react po_7be0c1d2a3f4 👀                  # "on it", wakes nobody
 ```
 
-You can run them too, in a terminal that has the [operator token](install.md#the-operator-token); what you write then is from you. For what waits for you it's
-`tclaude agent chat waiting --on me`.
-
 When you start an agent with a task while the chat is on, the task becomes a thread, in which the agent answers and
 at the end proposes it as done.
 
 More: [Who is told](chat-reference.md#who-is-told), [the thread of a new agent's task](chat-reference.md#the-thread-of-a-new-agents-task).
 
-## Settings most people want
+</details>
+
+<details markdown="1">
+<summary>Settings most people want</summary>
 
 All are in **Config → Chat**:
 
@@ -288,7 +300,7 @@ All are in **Config → Chat**:
 
 [All settings of the chat](dashboard-config.md#chat).
 
-## Look something up
+</details>
 
 - [The chat in the dashboard](chat-dashboard.md): every button and mark of the tab, and the phone
 - [Chat reference](chat-reference.md): all commands, who may do what, limits, and the API
