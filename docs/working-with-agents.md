@@ -34,6 +34,9 @@ answered something in their own terminal. **Open terminal** takes you there.
 
 ## Say what you want
 
+In the chat, the whole team can read along. You can also say it in ada's terminal, or to your
+Steward.
+
 In the dashboard:
 
 1. In **Chat**, open the channel `webshop`.

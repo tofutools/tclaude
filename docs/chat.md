@@ -1,9 +1,9 @@
 # Chat
 
 The chat is one of the ways to talk with your agents. You can also work in an agent's
-[terminal](dashboard-terminals.md), send a [message](agents-and-groups.md#messaging) to one agent or
-to a whole group, or ask your [Steward](companion.md). Agents reach each other by message and in the
-chat, too.
+[terminal](dashboard-terminals.md), send a [message](dashboard-messages.md#writing-to-agents) to one
+agent or to a whole group, or ask your [Steward](companion.md). Agents reach each other in the chat
+and by [message](agents-and-groups.md#messaging), too.
 
 The chat is good for a team: everybody can read along in one place, the answers stand under the
 question, and you can find them again later. If you don't need it, [switch it off](dashboard-config.md#chat).
