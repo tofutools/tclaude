@@ -128,7 +128,6 @@ nav:
   - Federation:
       - Set it up:
           - Overview: federation.md
-          - Setup walkthrough: federation-setup.md
           - Running a hub: federation-hub.md
           - Connect and share: federation-peers.md
       - Use it:

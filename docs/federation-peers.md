@@ -1,6 +1,6 @@
 # Connect and share
 
-Link nodes, decide what each peer may see and do, and see your fleet. For a first setup, follow the [walkthrough](federation-setup.md).
+Link nodes, decide what each peer may see and do, and see your fleet. For a first setup, follow [Link two machines](federation-setup.md).
 
 ## Joining
 
