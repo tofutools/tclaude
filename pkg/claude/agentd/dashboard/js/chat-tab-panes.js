@@ -12,7 +12,8 @@ import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js
 import { ProposeLine, ToConfirm, doneItems, proposing, settling } from './chat-tab-propose.js';
 import { aboutOf, statusWords } from './faces.js';
 import { Arrows, threadPlaces, useJump, useWanted } from './chat-tab-news.js';
-import { alongText, canWrite, cardForChannel, chatLocation, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
+import { useFoundWords } from './chat-tab-found-words.js';
+import { authorName, alongText, canWrite, cardForChannel, chatLocation, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { StuckBar } from './chat-tab-stuck.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
@@ -186,8 +187,9 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
   const [words, setWords] = useState(null);
   const field = useRef(null);
   const query = words?.trim().toLowerCase() || '';
-  const matches = (post) => post && !post.deleted_at && [post.body, post.title, post.state?.name, post.by_name].some((text) => text?.toLowerCase().includes(query));
+  const matches = (post) => post && !post.deleted_at && [post.body, post.title, post.state?.name, authorName(post)].some((text) => text?.toLowerCase().includes(query));
   const results = useMemo(() => query ? posts.filter(matches) : posts, [query, posts]);
+  useFoundWords(field, query, true);
   const rootMatch = !query || !!matches(first);
   const { older, newer, loadingOlder, loadingNewer, error } = feed.view.value;
   useEffect(() => {
