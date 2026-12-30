@@ -31,9 +31,10 @@ export function useSearchSwitch(prefs, phone) {
 }
 
 // SearchButton is the switch among the buttons at the top.
-export function SearchButton({ filter }) {
-  const label = filter.searching ? 'Put the search away' : 'Search in this channel';
-  return html`<${Button} size="sm" icon=${true} class="chat-search-button" pressed=${filter.searching} aria-label="Search in this channel" title=${withShortcut(label, 'chat-search')} onClick=${() => filter.onSearch(!filter.searching)}>🔍<//>`;
+export function SearchButton({ filter, where = 'channel' }) {
+  const name = `Search in this ${where}`;
+  const label = filter.searching ? 'Put the search away' : name;
+  return html`<${Button} size="sm" icon=${true} class="chat-search-button" pressed=${filter.searching} aria-label=${name} title=${withShortcut(label, 'chat-search')} onClick=${() => filter.onSearch(!filter.searching)}>🔍<//>`;
 }
 
 // useSearchKey takes the shortcut (keybindings.js) to the field of the open channel, also while
@@ -50,12 +51,15 @@ export function useSearchKey(shown, show) {
       // Keys that are held down don't go on to the browser's search.
       if (event.repeat && document.activeElement?.closest?.('.chat-channel-search')) { event.preventDefault(); return; }
       // In a narrow window an open thread lies over its channel.
-      const pane = document.querySelector(PANE);
+      const thread = document.activeElement?.closest?.('.chat-thread-pane');
+      const pane = thread || document.querySelector(PANE);
       if (!pane || pane.checkVisibility?.() === false) return;
+      if (thread && !thread.querySelector('.chat-search-button')) return;
       const field = pane.querySelector('.chat-channel-search input');
-      if (!latest.current || (field && field === document.activeElement) || document.querySelector(MODAL) || event.target?.closest?.(ELSEWHERE)) return;
+      if ((!thread && !latest.current) || (field && field === document.activeElement) || document.querySelector(MODAL) || event.target?.closest?.(ELSEWHERE)) return;
       event.preventDefault();
-      if (field) { field.focus(); field.select(); } else latest.current();
+      if (field) { field.focus(); field.select(); } else if (thread) thread.querySelector('.chat-search-button')?.click();
+      else latest.current();
     };
     document.addEventListener('keydown', onKeyDown, true);
     return () => document.removeEventListener('keydown', onKeyDown, true);

@@ -4,7 +4,6 @@
 
 import { useEffect } from 'preact/hooks';
 
-const NAME = 'chat-found';
 const TEXTS = '.chat-scroll .chat-text, .chat-scroll .chat-folded-line[aria-expanded="false"] .chat-folded-text';
 // Text in one of these does not go on in the next.
 const BLOCK = /^(P|LI|PRE|TD|TH|H[1-6]|BLOCKQUOTE|DIV|BR|UL|OL|TABLE|TR)$/;
@@ -63,9 +62,10 @@ export function textOf(root) {
   return { text, pieces };
 }
 
-function rangesIn(root, pattern) {
+function rangesIn(root, pattern, literal) {
   const { text, pieces } = textOf(root);
-  return placesIn(text, pattern).map(([start, end]) => {
+  const places = literal ? [...text.matchAll(pattern)].map((hit) => [hit.index, hit.index + hit[0].length]) : placesIn(text, pattern);
+  return places.map(([start, end]) => {
     const first = pieces.findLast((piece) => piece.start <= start);
     const last = pieces.findLast((piece) => piece.start < end);
     const range = root.ownerDocument.createRange();
@@ -76,22 +76,25 @@ function rangesIn(root, pattern) {
 }
 
 // useFoundWords marks the words q in the pane that box is in, also in posts that come later.
-export function useFoundWords(box, q) {
+export function useFoundWords(box, q, thread = false) {
   useEffect(() => {
     const { CSS, Highlight, MutationObserver, requestAnimationFrame, cancelAnimationFrame } = globalThis;
-    const pattern = q && wordsOf(q);
-    const pane = box.current?.closest('.chat-channel-pane');
+    // A thread filters by literal substring, including punctuation and partial words.
+    const name = thread ? 'chat-thread-found' : 'chat-found';
+    const pattern = q && (thread ? new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu') : wordsOf(q));
+    const pane = box.current?.closest(thread ? '.chat-thread-pane' : '.chat-channel-pane');
+    const texts = thread ? '.chat-filtered-thread :is(.chat-text, .chat-post-title, .chat-author)' : TEXTS;
     if (!pattern || !pane || !CSS?.highlights || !Highlight) return undefined;
     let asked = 0;
     const mark = () => {
       asked = 0;
-      CSS.highlights.set(NAME, new Highlight(...[...pane.querySelectorAll(TEXTS)].flatMap((text) => rangesIn(text, pattern))));
+      CSS.highlights.set(name, new Highlight(...[...pane.querySelectorAll(texts)].flatMap((text) => rangesIn(text, pattern, thread))));
     };
     // Not for each key in the field for a message.
     const ofPosts = ({ target }) => !(target.closest ? target : target.parentElement)?.closest('.chat-composer');
     const watch = new MutationObserver((changes) => { if (changes.some(ofPosts)) asked ||= requestAnimationFrame(mark); });
     watch.observe(pane, { childList: true, characterData: true, subtree: true });
     mark();
-    return () => { watch.disconnect(); cancelAnimationFrame(asked); CSS.highlights.delete(NAME); };
-  }, [q]);
+    return () => { watch.disconnect(); cancelAnimationFrame(asked); CSS.highlights.delete(name); };
+  }, [q, thread]);
 }

@@ -1034,7 +1034,7 @@ button.chat-post-mute:focus-visible { outline: 2px solid var(--ui-focus); outlin
 .chat-filter-says[data-short] { flex: none; margin-left: auto; }
 .chat-found-answer { display: block; max-width: 100%; margin: 4px 0 0; padding: 0; border: 0; background: none; color: var(--ui-muted); font: inherit; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
 .chat-found-answer:hover { text-decoration: underline; }
-::highlight(chat-found) { background-color: color-mix(in srgb, var(--chat-you) 35%, transparent); }
+::highlight(chat-found), ::highlight(chat-thread-found) { background-color: color-mix(in srgb, var(--chat-you) 35%, transparent); }
 .chat-found-answer mark { border-radius: 2px; background: color-mix(in srgb, var(--chat-you) 35%, transparent); color: inherit; }
 
 /* Things of tclaude that a text names (chat-tab-refs.js). A long name is cut, a task's stage stays. */
@@ -1133,3 +1133,6 @@ button.chat-post-mute:focus-visible { outline: 2px solid var(--ui-focus); outlin
 .chat-profile-status > input { flex: 1 1 auto; min-width: 0; }
 .chat-profile-status > select { flex: none; width: 140px; }
 .chat-profile-emoji { padding: 10px; border: 1px solid var(--ui-line); border-radius: 8px; }
+
+.chat-filtered-thread .chat-post { cursor: pointer; }
+.chat-filtered-thread .chat-post:hover { background: var(--ui-menu-hover); }

@@ -1,7 +1,7 @@
 // chat-tab-panes.js -- the open channel, and the thread beside it.
 
 import { h } from 'preact';
-import { useEffect, useMemo, useRef } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { AsyncLoadState } from './async-load-state.js';
 import { ChannelMark } from './chat-tab-list.js';
@@ -12,7 +12,8 @@ import { ResultsButton, ThreadsButton, threadsItem } from './chat-tab-threads.js
 import { ProposeLine, ToConfirm, doneItems, proposing, settling } from './chat-tab-propose.js';
 import { aboutOf, statusWords } from './faces.js';
 import { Arrows, threadPlaces, useJump, useWanted } from './chat-tab-news.js';
-import { alongText, canWrite, cardForChannel, chatLocation, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
+import { useFoundWords } from './chat-tab-found-words.js';
+import { authorName, alongText, canWrite, cardForChannel, chatLocation, directWith, isDirect, newsByThread, newsInThreads, OPERATOR, ownKey, threadStatus, needsYou, toConfirm } from './chat-tab-model.js';
 import { Activity, agentStatus } from './chat-tab-agents.js';
 import { StuckBar } from './chat-tab-stuck.js';
 import { allowedIn, ChannelMenu } from './chat-tab-manage.js';
@@ -25,7 +26,7 @@ import { MailboxHead } from './chat-tab-mailboxes.js';
 import { DirectGroups, groupsWith, StewardMark } from './chat-tab-direct.js';
 import { PlaceMenu, useReading } from './chat-tab-short.js';
 import { StartDirect } from './chat-tab-offline.js';
-import { Button } from './ui-components.js';
+import { Button, Input } from './ui-components.js';
 import { NotAdded } from './chat-tab-who.js';
 import { ReplyContext, startReply } from './chat-tab-reply.js';
 import { copying, NewThreadPanel, stopCopying } from './chat-tab-new-thread.js';
@@ -183,7 +184,32 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
   const count = first?.state?.replies ?? posts.length;
   // The focus goes along: in a narrow window the button that opened the thread
   // is out of sight, and Esc is for whoever has the focus.
+  const [words, setWords] = useState(null);
+  const field = useRef(null);
+  const query = words?.trim().toLowerCase() || '';
+  const matches = (post) => post && !post.deleted_at && [post.body, post.title, post.state?.name, authorName(post)].some((text) => text?.toLowerCase().includes(query));
+  const results = useMemo(() => query ? posts.filter(matches) : posts, [query, posts]);
+  useFoundWords(field, query, true);
+  const rootMatch = !query || !!matches(first);
+  const { older, newer, loadingOlder, loadingNewer, error } = feed.view.value;
+  useEffect(() => {
+    if (!query || error || loadingOlder || loadingNewer) return;
+    if (older) void feed.loadOlder();
+    else if (newer) void feed.loadNewer();
+  }, [feed, query, older, newer, loadingOlder, loadingNewer, error]);
+  const searching = words !== null;
+  useEffect(() => { if (searching) field.current?.focus(); }, [searching]);
   const pane = useRef(null);
+  const closeSearch = () => {
+    setWords(null);
+    pane.current?.focus({ preventScroll: true });
+  };
+  const cancel = (event) => {
+    if (searching && event.key === 'Escape' && !event.isComposing && !event.defaultPrevented) {
+      event.preventDefault();
+      closeSearch();
+    }
+  };
   // Leaving the thread ends the ticking in it.
   const its = useRef(thread); // also when it is left before it is there
   its.current = first?.id || its.current;
@@ -202,7 +228,7 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
     if (!ready || writing.phone || (activeElement && activeElement !== body && activeElement !== pane.current)) return;
     pane.current?.querySelector('.chat-composer :is(textarea, .cm-content)')?.focus({ preventScroll: true });
   }, [ready]);
-  return html`<${ReplyContext.Provider} value=${reply}><section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane}>
+  return html`<${ReplyContext.Provider} value=${reply}><section class="chat-pane chat-thread-pane" aria-label="Thread" tabindex="-1" ref=${pane} onKeyDown=${cancel}>
     <div class="chat-head"><div class="chat-head-name">
       ${via && html`<${ResultsButton} via=${via} onResults=${onResults} />`}
       <h2 class="chat-title">${onShow && first ? html`<button data-ui-exempt type="button" class="chat-title-go" title="Show in the channel" aria-label="Thread: show in the channel" onClick=${() => onShow(first)}>Thread</button>` : 'Thread'}</h2>
@@ -211,17 +237,26 @@ export function ThreadPane({ thread = '', mute = null, onMute = null, onShow = n
       ${can.propose && html`<${Button} size="sm" variant="success" class="chat-think-done" title="Whoever began it confirms, or says what is missing" onClick=${() => { proposing.value = first.id; }} aria-label="I think it’s done"><span class="chat-head-wide">I think it’s done</span><span class="chat-head-slim">Done?</span><//>`}
       ${can.mark && html`<${Button} size="sm" variant=${can.mark === 'reopen' || first.author !== OPERATOR ? '' : 'success'} class="chat-done" onClick=${() => writing.actions.setDone(first.id, can.mark === 'done')}>${can.mark === 'reopen' ? 'Reopen' : can.propose ? 'Mark done' : '✓ Mark done'}<//>`}
       ${onMute && first && !along && html`<${MuteButton} mute=${mute} what="thread" onMute=${() => onMute(first.id)} />`}
+      ${ready && html`<${SearchButton} where="thread" filter=${{ searching, onSearch: (on) => on ? setWords('') : closeSearch() }} />`}
       <${MembersButton} writing=${writing} />
       ${!writing.phone && ready && first && html`<${PlaceMenu} place=${first.id} feed=${feed} what="thread" items=${[...doneItems(first, can, writing.actions), ...(channel && writing.actions.copyLink ? [{ key: 'link', label: 'Copy link', run: () => writing.actions.copyLink(chatLocation(channel.id, first.id)) }] : [])]} />`}
       <${Button} size="sm" class="chat-close" onClick=${onClose} aria-label="Close this pane" title="Close this pane (Esc)">✕<//>
     </div></div>
+    ${searching && html`<div class="chat-channel-search">
+      <span class="chat-search-field"><span class="chat-search-sign" aria-hidden="true">🔍</span>
+        <${Input} size="sm" domRef=${field} type="search" value=${words} placeholder="Filter this thread" aria-label="Filter this thread" autocomplete="off"
+          onInput=${(event) => setWords(event.target.value)} />
+      </span>
+      <span role="status">${query && (error ? 'Incomplete' : older || newer ? 'Searching…' : results.length + Number(rootMatch) || 'No matches')}</span>
+      <${Button} size="sm" onClick=${closeSearch} aria-label="Close thread search">✕<//>
+    </div>`}
     ${mine && html`<${ProposeLine} first=${first} actions=${mine.actions} phone=${!!writing.phone} />`}
     <${ToConfirm} first=${first} actions=${can.confirm ? writing.actions : null} />
     <${FeedState} feed=${feed} label="Thread" onRetry=${onRetry} />
     ${ready && first && writing.actions.newThread && copying.value?.thread === first.id && html`<${NewThreadPanel} key="copying" feed=${feed} actions=${writing.actions} canFold=${!!mine} phone=${!!writing.phone} />`}
-    ${phase === 'ready' && html`<${PostList} of=${first?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
-      before=${first && html`<div class="chat-first"><${PostRow} root post=${first} writing=${mine && { ...mine, offline: null }} />
-        <div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div></div>`} />
+    ${phase === 'ready' && html`<${PostList} query=${query} matches=${query ? results : null} onMatch=${closeSearch} of=${first?.id} reading=${reading} feed=${feed} fresh=${fresh} focus=${focus} here=${here} fromNew label="Replies" since=${first?.created_at} writing=${mine} endRef=${end} upRef=${last} anchor=${first} sending=${sending}
+      before=${rootMatch && first && html`<div class="chat-first"><${PostRow} root post=${first} writing=${mine && { ...mine, offline: null }} />
+        ${!query && html`<div class="chat-day" role="separator"><span>${count ? `${count} ${count === 1 ? 'reply' : 'replies'}` : 'No replies yet'}</span></div>`}</div>`} />
       <${Bottom} channel=${channel} thread=${first?.id} placeholder="Reply in thread" writing=${writing} endRef=${end} upRef=${last} />`}
   </section><//>`;
 }
