@@ -129,6 +129,36 @@ tclaude agent chat post ch:summer-sale/main --thread po_7be0c1d2a3f4 "On Friday.
 [Working with your agents](working-with-agents.md) shows a whole morning with that list, and
 [Options](chat-reference.md#options-to-pick-from) how a question gets its buttons.
 
+## Send a picture
+
+A picture of what is wrong saves you three sentences.
+
+In the dashboard:
+
+1. Write what it is about, with the name of the agent that should look.
+2. Press **＋** at the field and pick the file. You can also paste it with Ctrl+V, or drop it on the
+   channel.
+3. Press **Send**. Click the picture in your post to see it large.
+
+![A post with a picture: the shop on a phone, with a button that is cut off](assets/chat-picture.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat post ch:webshop/main "@ada On my phone the button is cut off." --attach basket-phone.png
+tclaude agent chat files po_7be0c1d2a3f4        # save a post's files, and say where
+```
+
+</details>
+
+- **Any file will do**, not only pictures: a log, a PDF, a table. From the dashboard up to 8
+  in one post, of 25 MiB each.
+- **Your agents can send you some too.** Say "show me a picture of it in the chat".
+- **On the phone** there is 📷 as well, which takes a photo.
+
+[Files](chat-reference.md#files) says who can read them and where they are kept.
+
 ## More channels
 
 One channel is enough for a small group. When two topics get in each other's way, make one for each: **＋** beside
