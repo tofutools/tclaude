@@ -209,7 +209,7 @@ export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad =
   return html`${left ? html`<div class="page-blocked" role="alert">
       <p><b>This page no longer answers. It probably sent itself on to another address, and that can’t load here.</b></p>
       <p>Something in front of the dashboard asks for a login, so a page’s script can’t open another page. Ask the agent to show the page that it leads to. Or open the dashboard on the machine itself, or over a VPN.</p>
-      <button type="button" onClick=${() => setShown(content.n)}>Show the frame anyway</button>
+      <${Button} onClick=${() => setShown(content.n)}>Show the frame anyway<//>
     </div>` : null}<iframe key=${mode === 'whole' ? `whole:${content.n}` : reloadKey} ref=${frameRef} onLoad=${onLoad} class="page-frame" hidden=${left} title=${`Live page: ${label}`}
     sandbox=${PAGE_FRAME_SANDBOX} allow="" referrerpolicy="no-referrer" credentialless=${true} loading="eager" ...${from}></iframe>`;
 }
