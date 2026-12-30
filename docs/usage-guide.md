@@ -56,19 +56,20 @@ there, and when agents are stopped.
 
 ## When a limit is reached
 
-Say you've set 65 dollars a month, as in [What may it cost?](how-much-they-may-do.md#what-may-it-cost), and all of it
-is used. Your agents stand still until you decide.
+Say you've set 65 dollars a month, as in [What may it cost?](how-much-they-may-do.md#what-may-it-cost), and your agents
+went 20% past it. They're stopped, and stand still until you decide.
 
 In the dashboard:
 
-1. A red line above every tab says which limit it is, and how far past it you are. Click **Manage limits…** in it.
+1. A red line above every tab says which limit it is, and how far past it you are. Click **Manage limits…** in it. On a
+   phone the line is in **Groups** and **Usage**.
 2. Click **edit** on the limit, write a higher amount, and click **Save limit**.
-3. The agents don't start by themselves. Click the empty dot of the one that should go on.
+3. The agents don't start by themselves, and neither does the Steward. Click the empty dot of the one that should go on.
 
 ![A red line above the groups says that the monthly limit is at 120 percent and the agents are stopped](assets/limit-reached.png)
 
 > **You, to the Steward:**
-> **“Why did everybody stop? Which agents were in the middle of something?”**
+> **“You were all stopped by the limit, and I've raised it. Which agents were in the middle of something?”**
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -76,12 +77,13 @@ In the dashboard:
 ```bash
 tclaude usage rules                        # each limit with its number, and how far it is
 tclaude usage limit set 1 --name monthly --period month --budget 120 \
-  --step 50:notify:operator --step 100:wrap-up --step 100:block-spawn --step 120:hard-stop
+  --step 50:notify:operator --step 80:notify:agent+operator \
+  --step 100:wrap-up --step 100:block-spawn --step 120:hard-stop
 tclaude usage limit set 1 --disable        # or switch it off
 tclaude agent resume lead
 ```
 
-`limit set` takes the whole limit again, all its steps too. 1 is its number.
+`limit set` replaces the whole limit: give it every step you want to keep. 1 is its number.
 
 </details>
 
@@ -91,7 +93,7 @@ tclaude agent resume lead
 |---|---|
 | **notify** | Tells you, the agents, or both. Nothing else changes. |
 | **wrap up** | Asks each running agent to finish safely, hand over what's left, and wait. It's a request: an agent may take a while. |
-| **block spawns** | Nobody new starts, not for you either. |
+| **block spawns** | tclaude starts nobody new, not for you either. Agents you have can still be woken, and `tclaude` in a terminal of your own still starts one. |
 | **hard stop** | Ends every agent's process at once. If one is started again, it's stopped again, until the limit is raised, switched off, or a new month begins. |
 
 **What does a stopped agent lose?** What it was in the middle of: the answer it was writing, and commands that run in its
@@ -102,9 +104,12 @@ before the hard stop.
 
 - **It isn't exact.** tclaude counts every three minutes, and agents report their costs a little late. Many busy agents can go
   well past the amount in that time, so leave some room.
-- **It counts only while tclaude's daemon runs.**
+- **It's checked only while tclaude's daemon runs.**
 - **With a subscription** the amount is an estimate. It counts, and stops your agents, also when **Show cost on
-  subscription** is off. To hold on to your quota, use a **Quota window guard** instead.
+  subscription** is off.
+- **For your quota** there is the **Quota window guard**. It watches Claude's 5 hours, tells you at 80%, and starts nobody
+  new at 95%. Those who run go on, unless you add a **hard stop**.
+- **Mistral Vibe** reports no costs, so what it does doesn't count towards the amount.
 - **Started without tclaude?** Such a coding CLI isn't stopped, and its cost may not be counted. It does take from the
   quota.
 - **Other machines** have limits of their own. One limit for all of them is a

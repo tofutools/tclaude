@@ -601,7 +601,7 @@ func TestUsageRules_ASharedLimitHoldsForASnoozedAgent(t *testing.T) {
 	pollUsageRules(now)
 	require.Equal(t, []string{"conv-a"}, f.stopped)
 	f.alive["tmux-conv-a"] = struct{}{}
-	pollUsageRules(now.Add(time.Minute))
+	pollUsageRules(now)
 	require.Equal(t, []string{"conv-a", "conv-a"}, f.stopped)
 	msgs, err := db.ListHumanMessagesPage(db.HumanMessageFilter{}, 0, db.MaxHumanMessagesPage)
 	require.NoError(t, err)
@@ -613,6 +613,6 @@ func TestUsageRules_ASharedLimitHoldsForASnoozedAgent(t *testing.T) {
 	_, err = db.UpdateUsageLimit(limit)
 	require.NoError(t, err)
 	f.alive["tmux-conv-a"] = struct{}{}
-	pollUsageRules(now.Add(2 * time.Minute))
+	pollUsageRules(now)
 	require.Len(t, f.stopped, 2, "a raised limit lets it run")
 }
