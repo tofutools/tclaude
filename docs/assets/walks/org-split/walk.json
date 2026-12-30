@@ -1,0 +1,231 @@
+{
+ "width": 1000,
+ "height": 850,
+ "frames": [
+  {
+   "say": "Search gets a team of its own. Click the button on webshop's Subgroups line.",
+   "at": [
+    169,
+    213,
+    35,
+    19
+   ]
+  },
+  {
+   "say": "Name it search. The folder is filled in from webshop.",
+   "at": [
+    285,
+    386,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "search"
+  },
+  {
+   "say": "Click Create group.",
+   "at": [
+    691,
+    760,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "search is inside webshop now. ada knows the most about it, so a copy of ada will lead it: open ada's ⚙ menu.",
+   "at": [
+    150,
+    828,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose clone.",
+   "at": [
+    103,
+    676,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "It takes along what ada and you have said so far. Click Clone.",
+   "at": [
+    736,
+    538,
+    61,
+    30
+   ],
+   "dialog": [
+    180,
+    264,
+    640,
+    323
+   ]
+  },
+  {
+   "say": "Here's the copy. Click its name to give it one of its own.",
+   "at": [
+    338,
+    659,
+    60,
+    21
+   ]
+  },
+  {
+   "say": "Write dora, and press Enter.",
+   "at": [
+    276,
+    660,
+    229,
+    21
+   ],
+   "value": "dora"
+  },
+  {
+   "say": "Fold search. You can drop an agent on the group name even when its rows are hidden.",
+   "at": [
+    64,
+    239,
+    59,
+    19
+   ]
+  },
+  {
+   "say": "Drag dora to search.",
+   "at": [
+    62,
+    342,
+    914,
+    41
+   ],
+   "to": [
+    56,
+    233,
+    920,
+    34
+   ]
+  },
+  {
+   "say": "Move the copy out of webshop and into search.",
+   "at": [
+    656,
+    555,
+    59,
+    30
+   ]
+  },
+  {
+   "say": "Fold search so the group name stays close to eli.",
+   "at": [
+    64,
+    239,
+    59,
+    19
+   ]
+  },
+  {
+   "say": "Now drag eli to join dora.",
+   "at": [
+    62,
+    342,
+    914,
+    56
+   ],
+   "to": [
+    56,
+    233,
+    920,
+    34
+   ]
+  },
+  {
+   "say": "Confirm the move.",
+   "at": [
+    656,
+    555,
+    59,
+    30
+   ]
+  },
+  {
+   "say": "Open search to see both agents.",
+   "at": [
+    64,
+    239,
+    59,
+    19
+   ]
+  },
+  {
+   "say": "Open the gear on dora’s row.",
+   "at": [
+    188,
+    377,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Give dora the right to run search.",
+   "at": [
+    141,
+    556,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "The owner badge is beside dora’s name. On the Links line in webshop, click +.",
+   "at": [
+    134,
+    832,
+    30,
+    18
+   ]
+  },
+  {
+   "say": "Choose the team that webshop should be able to message.",
+   "at": [
+    285,
+    358,
+    512,
+    32
+   ]
+  },
+  {
+   "say": "Pick search.",
+   "at": [
+    286,
+    393,
+    510,
+    24
+   ]
+  },
+  {
+   "say": "Keep the reverse link ticked so search can write back. Create the link.",
+   "at": [
+    706,
+    572,
+    91,
+    30
+   ],
+   "dialog": [
+    180,
+    229,
+    640,
+    392
+   ]
+  },
+  {
+   "say": "The two arrows show that the teams can write to each other in both directions.",
+   "look": [
+    100,
+    396,
+    876,
+    107
+   ]
+  }
+ ]
+}

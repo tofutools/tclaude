@@ -1,0 +1,174 @@
+{
+ "width": 1000,
+ "height": 850,
+ "frames": [
+  {
+   "say": "The sale is over. Click stand down on the summer-sale card.",
+   "at": [
+    189,
+    562,
+    95,
+    22
+   ]
+  },
+  {
+   "say": "This retires the whole task force. Confirm it.",
+   "at": [
+    617,
+    491,
+    98,
+    30
+   ],
+   "dialog": [
+    260,
+    308,
+    480,
+    234
+   ]
+  },
+  {
+   "say": "The empty group keeps the mission. Open its gear menu.",
+   "at": [
+    179,
+    357,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Delete the group now that the mission is over.",
+   "at": [
+    184,
+    827,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Confirm the deletion.",
+   "at": [
+    701,
+    557,
+    106,
+    30
+   ],
+   "dialog": [
+    170,
+    244,
+    660,
+    363
+   ]
+  },
+  {
+   "say": "Retire ben from the shop with the bin on his row.",
+   "at": [
+    124,
+    310,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Keep ben’s worktree so you can bring him back. Leave the delete box clear.",
+   "at": [
+    653,
+    554,
+    62,
+    30
+   ],
+   "dialog": [
+    260,
+    246,
+    480,
+    359
+   ]
+  },
+  {
+   "say": "Open search to retire eli as well.",
+   "at": [
+    64,
+    255,
+    56,
+    19
+   ]
+  },
+  {
+   "say": "Click the bin on eli’s row.",
+   "at": [
+    162,
+    392,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Retire eli.",
+   "at": [
+    653,
+    554,
+    62,
+    30
+   ],
+   "dialog": [
+    260,
+    246,
+    480,
+    359
+   ]
+  },
+  {
+   "say": "The app will wait. Open mobile-app.",
+   "at": [
+    24,
+    58,
+    89,
+    19
+   ]
+  },
+  {
+   "say": "Click the dot beside mobile-app-ada to stop it.",
+   "at": [
+    74,
+    197,
+    18,
+    18
+   ]
+  },
+  {
+   "say": "Choose Soft exit to keep the conversation.",
+   "at": [
+    639,
+    483,
+    76,
+    30
+   ]
+  },
+  {
+   "say": "Stop mobile-app-ben too. Leave cleo running for webshop.",
+   "at": [
+    74,
+    253,
+    18,
+    18
+   ]
+  },
+  {
+   "say": "Choose Soft exit to keep the conversation.",
+   "at": [
+    639,
+    483,
+    76,
+    30
+   ]
+  },
+  {
+   "say": "The two app agents stay in the group, ready for autumn.",
+   "look": [
+    62,
+    187,
+    914,
+    168
+   ]
+  }
+ ]
+}
