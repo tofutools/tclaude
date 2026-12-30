@@ -117,6 +117,9 @@ nav:
       - Task boards:
           - Guide: taskboard-guide.md
           - Reference: taskboard.md
+      - Cost and usage:
+          - Guide: usage-guide.md
+          - Reference: usage-and-costs.md
       - Starting agents:
           - Spawning and lifecycle: spawning-and-lifecycle.md
           - Launch resolution: launch-resolution.md
@@ -155,7 +158,6 @@ nav:
   - Reference:
       - Look up:
           - Architecture: architecture.md
-          - Usage and costs: usage-and-costs.md
           - Utilities: utilities.md
           - Backup: backup.md
           - Host status: host.md

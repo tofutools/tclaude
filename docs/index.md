@@ -92,6 +92,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Run enforced multi-step workflows | [Processes](processes.md) |
 | Share a workflow as a file | [Portable Workflow Format](pwf.md) |
 | Back up every agent and group | [Backup](backup.md) |
+| See what your agents use and cost | [Cost and usage](usage-guide.md) |
 | Status bars, usage reports, DB inspection | [Utilities](utilities.md) |
 
 `tclaude <command> --help` lists every flag.

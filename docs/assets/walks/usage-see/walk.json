@@ -1,0 +1,70 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "Usage shows what your agents have used. Open it.",
+   "at": [
+    611,
+    87,
+    73,
+    54
+   ]
+  },
+  {
+   "say": "At the top: this month, today, and which quota runs out first.",
+   "look": [
+    24,
+    206,
+    952,
+    90
+   ]
+  },
+  {
+   "say": "Below is each quota. At this pace, Claude's 5 hours run out 34 minutes too early; the other two last. Now see where the money went.",
+   "at": [
+    180,
+    523,
+    56,
+    17
+   ]
+  },
+  {
+   "say": "Each bar is a day, and its colours are the providers. The pale ones are a guess at the rest of the month.",
+   "look": [
+    26,
+    591,
+    948,
+    17
+   ]
+  },
+  {
+   "say": "Further down are the models. Opus 5.5 took 65%, for two agents.",
+   "look": [
+    25,
+    45,
+    158,
+    49
+   ]
+  },
+  {
+   "say": "What did one agent cost? Write its name.",
+   "at": [
+    24,
+    0,
+    360,
+    32
+   ],
+   "value": "lead"
+  },
+  {
+   "say": "That's lead, day by day. ≈ and ⚠ mark an estimate: with a subscription, nobody bills you for it.",
+   "look": [
+    53,
+    346,
+    30,
+    19
+   ]
+  }
+ ]
+}

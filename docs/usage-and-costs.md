@@ -1,5 +1,7 @@
 # Usage and costs
 
+New to this? Begin with the guide, [Cost and usage](usage-guide.md).
+
 Use this page to read spend and quota from the command line and to set limits. For the
 charts, see the [Usage tab](dashboard-usage.md).
 
