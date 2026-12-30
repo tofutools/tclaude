@@ -531,6 +531,9 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 		return err
 	}
 	for i, f := range s.Walk {
+		if f.Dialog && (f.At == "" || f.To != "") {
+			return fmt.Errorf("frame %d: dialog needs a click at something", i+1)
+		}
 		for j, st := range f.Steps {
 			if err := runStep(p, st); err != nil {
 				return fmt.Errorf("frame %d, step %d: %w", i+1, j+1, err)
@@ -576,8 +579,8 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 				if err := p.MustEval(dialogAround, target, f.Text).Unmarshal(&shown.Dialog); err != nil {
 					return err
 				}
-				if len(shown.Dialog) == 0 {
-					return fmt.Errorf("frame %d: no dialog around %q", i+1, f.At)
+				if d := shown.Dialog; len(d) == 0 || d[0] < 0 || d[1] < 0 || d[0]+d[2] > w || d[1]+d[3] > h {
+					return fmt.Errorf("frame %d: no dialog around %q that is whole in the picture: %v", i+1, f.At, d)
 				}
 			}
 		}
