@@ -21,25 +21,59 @@ tasks on the board, and makes room in its context when that is full. With the pe
 that [Install](install.md) sets up it can also clone itself. It can't start new agents in its
 team, retire others, or change a team.
 
-**You want `ada` to lead.** An owner of a group starts and retires agents in it, and changes its
-settings, in that group only. Use **make owner** in `ada`'s **⚙** menu, or:
+### Let it lead
+
+An owner of a group starts and retires agents in it, changes its settings, and can make others
+owners too. All that in this group only.
 
 > **You, to the Steward:**
 > **“Make ada an owner of webshop.”**
 
-**An agent needs more, once.** `ada` wants a new group for the summer sale, and may not make
-one. It asks, and a card appears in the dashboard with what it wants to do, **Approve** and
-**Deny**. If you do nothing, the answer is no.
+In the dashboard: in **Groups**, open ada's **⚙** menu and choose **make owner**.
+**revoke owner** in the same place takes it back.
 
-**An agent needs more, for a while.** **+ sudo** in its **⚙** menu gives it what you pick, for
-some minutes, or up to an hour. Then it ends by itself.
+<details markdown="1">
+<summary>With commands</summary>
 
-**An agent needs more, for good.** **permissions** in the same menu lists what it may do and
-where each permission comes from. Add one, or deny one: a deny also wins over what its
-groups give.
+```bash
+tclaude agent groups grant-owner webshop ada
+tclaude agent groups revoke-owner webshop ada
+```
+
+</details>
+
+### Allow something once
+
+ada wants a group for the newsletter, and may not make one. So it asks you:
+
+1. **An agent is requesting access** appears at the top of the dashboard. Click **Review**.
+2. Read what it wants to do, and click **Approve** or **Deny**. Approve holds for this one
+   command. If you do nothing, the answer is no.
+
+![ada's request: permission for one command, groups.create, with the name newsletter, and the buttons Deny and Approve](assets/may-ask.png)
+
+### Allow it for good
+
+1. In **Groups**, open ada's **⚙** menu and choose **permissions**. It lists what ada may do,
+   and where each permission comes from.
+2. Click **Add a permission**, type a part of its name, and pick it.
+3. Click **Save**. It holds at once.
+
+![The permissions of ada: what it may do as the owner of newsletter, which it made, and of webshop, as a member, and what every agent may](assets/may-permission.png)
+
+**Deny** takes something away, also what its groups give. Some things have two permissions, such
+as `agent.spawn` and `groups.members.spawn`: to stop them, deny both. The agent can still ask
+you, and a **+ sudo** that you give it counts for more.
+
+<details markdown="1">
+<summary>Only for a while?</summary>
+
+**+ sudo** in the same menu gives an agent what you pick, for some minutes, or up to an hour.
+Then it ends by itself.
+
+</details>
 
 When an agent gives rights to others, it can only give what it has itself.
-
 [Permissions and audit](permissions-and-audit.md) has all of it.
 
 ## What may it touch?
@@ -105,13 +139,12 @@ you can set a limit on its quota instead, for everything together.
   conversations are kept, and you can start them again.
 - **Take a right away:** **Deny** under **permissions**, or **Remove** if you gave it to this agent
   alone. It holds as soon as you save.
-- **Take the lead away:** **revoke owner** in `ada`'s **⚙** menu.
+- **Take the lead away:** **revoke owner** in ada's **⚙** menu.
 
 <details markdown="1">
 <summary>With commands</summary>
 
 ```bash
-tclaude agent groups grant-owner webshop ada
 tclaude agent permissions ls ada
 tclaude agent permissions grant ada groups.create
 tclaude agent permissions deny ben self.clone

@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "ada wants to do something that it may not. So it asks you. Click Review.",
+   "at": [
+    588,
+    19,
+    59,
+    22
+   ]
+  },
+  {
+   "say": "It wants a group for the newsletter. Approve that, this one time.",
+   "at": [
+    904,
+    300,
+    63,
+    22
+   ]
+  },
+  {
+   "say": "There's the group. Next time, ada has to ask again.",
+   "look": [
+    24,
+    210,
+    952,
+    34
+   ]
+  }
+ ]
+}

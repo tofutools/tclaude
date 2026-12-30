@@ -1083,6 +1083,17 @@ func seedSandboxAccessRequest(s *sandboxSeeder) {
 	if err := config.Save(cfg); err != nil {
 		s.t.Fatal(err)
 	}
+	raiseAccessRequest(s, sbReviewer, "", "/v1/sudo", map[string]any{
+		"slugs": []string{agentd.PermAgentSpawn}, "duration": "30m",
+		"reason": "spawn a second reviewer for the payments PR",
+	})
+}
+
+// raiseAccessRequest has the agent conv ask the operator for what it may not do, and comes
+// back when the dashboard shows the request. wait is how long a command asks (--ask-human);
+// a request for sudo has none.
+func raiseAccessRequest(s *sandboxSeeder, conv, wait, path string, body map[string]any) {
+	s.t.Helper()
 	// The gate refuses a popup without a dashboard URL. Set one only while the
 	// request is raised: the dashboard pins browser requests to it, and the
 	// sandbox's real URL is not known yet (seedDocFixture's warm-up does the same).
@@ -1091,10 +1102,10 @@ func seedSandboxAccessRequest(s *sandboxSeeder) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		req := agentd.AsAgentPeer(testharness.JSONRequest(s.t, http.MethodPost, "/v1/sudo", map[string]any{
-			"slugs": []string{agentd.PermAgentSpawn}, "duration": "30m",
-			"reason": "spawn a second reviewer for the payments PR",
-		}), sbReviewer)
+		req := agentd.AsAgentPeer(testharness.JSONRequest(s.t, http.MethodPost, path, body), conv)
+		if wait != "" {
+			req.Header.Set("X-Tclaude-Ask-Human", wait)
+		}
 		// No t.Logf: an operator's decision can land as the server stops, and
 		// logging after the test returned panics.
 		_ = testharness.Serve(s.f.Mux, req)
@@ -1110,11 +1121,11 @@ func seedSandboxAccessRequest(s *sandboxSeeder) {
 		}
 		select {
 		case <-done:
-			s.t.Fatal("sandbox seed: the sudo request ended before it was pending")
+			s.t.Fatalf("seed: the request for %s ended before it was pending", path)
 		default:
 		}
 		if time.Now().After(deadline) {
-			s.t.Fatal("sandbox seed: the sudo request never became pending")
+			s.t.Fatalf("seed: the request for %s never became pending", path)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

@@ -160,7 +160,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-chat":
+	case "org", "org-chat", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -186,7 +186,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		}))
 	if fixture == "collab-fleet" || fixture == "collab-quiet" {
 		seedCollabFleet(t, f, fixture == "collab-quiet")
-	} else if fixture == "org" || fixture == "org-chat" {
+	} else if fixture == "org" || fixture == "org-chat" || fixture == "org-asks" {
 		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
@@ -210,6 +210,20 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedLearnChat(t, f)
 	case "org-chat":
 		seedOrgChat(t, f)
+	case "org-asks":
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Agent == nil {
+			cfg.Agent = &config.AgentConfig{}
+		}
+		cfg.Agent.DefaultPermissions = config.BundledSkillDefaultPermissions // as after the setup in Install
+		if err := config.Save(cfg); err != nil {
+			t.Fatal(err)
+		}
+		// ada may not make a group, and asks.
+		raiseAccessRequest(&sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}, orgAda, "300s", "/v1/groups", map[string]any{"name": "newsletter"})
 	case sandboxFullFixture:
 		seedDocSteward(t, f)
 		seedSandboxFull(t, f)
