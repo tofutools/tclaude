@@ -203,7 +203,7 @@ async function start(figure) {
     const field = target;
     typing = setInterval(() => {
       field.value = value.slice(0, n += Math.ceil(value.length / 30));
-      if (n >= value.length) { clearInterval(typing); typing = setTimeout(() => go(field === document.activeElement), 350); }
+      if (n >= value.length) { clearInterval(typing); typing = setTimeout(() => go(field === document.activeElement), 100); }
     }, 35);
   });
   new ResizeObserver(place).observe(figure); // also when its tab opens
