@@ -7,6 +7,10 @@ function element(tag, name, more = {}) {
   return Object.assign(document.createElement(tag), { className: name }, more);
 }
 
+const larger = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/></svg>';
+const smaller = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/></svg>';
+const canGrow = location.pathname.includes('/learn/start'); // on trial there
+
 async function start(figure) {
   const folder = new URL(`walks/${figure.dataset.walk}`, figure.querySelector('img').src).href;
   const answer = await fetch(`${folder}/walk.json`).catch(() => null);
@@ -32,6 +36,32 @@ async function start(figure) {
 
   let now = 0, target = null, goal = null, typing = 0;
 
+  // The large view is the walk itself, moved into a dialog that fills the window: it stays at its step.
+  const large = element('dialog', 'walk-large', { ariaLabel: 'Large view' }), size = element('button', 'size', { type: 'button' });
+  const gap = element('div', 'walk-gap');
+  const sized = () => { size.innerHTML = large.open ? smaller : larger; size.title = size.ariaLabel = large.open ? 'Back to the page' : 'Large view'; };
+  size.addEventListener('click', () => {
+    if (large.open) { large.close(); return; }
+    gap.style.height = `${figure.offsetHeight}px`; // so that the page stays where it is
+    figure.replaceWith(gap);
+    large.append(figure);
+    document.body.append(large);
+    large.showModal();
+    sized();
+    place();
+    (target ?? next).focus({ preventScroll: true });
+  });
+  large.addEventListener('close', () => {
+    figure.style.width = '';
+    gap.replaceWith(figure);
+    large.remove();
+    sized();
+    place();
+    size.focus({ preventScroll: true });
+  });
+  sized();
+  if (canGrow && !hand) say.append(size);
+
   const around = (a, b) => {
     const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
     return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y];
@@ -50,9 +80,13 @@ async function start(figure) {
       sheet.style.transform = `translateY(${clamp(tall / 2 - (y + h / 2) * scale, tall - height * scale, 0)}px) scale(${scale})`;
       return;
     }
-    const room = screen.clientWidth, near = isPhone() || innerHeight < 500 ? .72 : clamp(room / width, .54, .95), { at, to, look, label, dialog } = frames[now];
+    // Large: as large as the recording is sharp, with at least three quarters of its height in view.
+    const free = innerHeight - 64 - say.offsetHeight - bar.offsetHeight, most = Math.min(1.5, (innerWidth - 64) / width, free / height / .75);
+    if (large.open) figure.style.width = `${width * most}px`;
+    const room = screen.clientWidth, near = large.open ? most : isPhone() || innerHeight < 500 ? .72 : clamp(room / width, .54, .95), { at, to, look, label, dialog } = frames[now];
     let [x, y, w, h] = to ? around(at, to) : dialog ?? at ?? look ?? [0, 0, width, 0], scale = near;
-    const tall = (s) => Math.min(height * s, room * (isPhone() ? 1.1 : .64), innerHeight * (dialog ? .8 : .62));
+    const tall = (s) => (large.open ? Math.min(height * s, free)
+      : Math.min(height * s, room * (isPhone() ? 1.1 : .64), innerHeight * (dialog ? .8 : .62)));
     if (dialog) {
       [x, y, w, h] = [x - 12, y - 12, w + 24, h + 24];
       scale = Math.min(room / w, tall(near) / h, near);
