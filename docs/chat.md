@@ -161,10 +161,30 @@ tclaude agent chat files po_7be0c1d2a3f4        # save a post's files, and say w
 
 ## More channels, or one agent alone
 
-Every group has its channel, and for a small group that is enough.
+Every group has its channel, and for a small group that is enough. When two topics get in each other's way,
+make a channel for one of them.
 
-- **Two topics get in each other's way?** Make a channel for each: **＋** beside **Groups**, in the list on
-  the left. A tick makes it **private**, for those you add.
+In the dashboard:
+
+1. Press **＋** beside **Groups**, in the list on the left.
+2. Look at **Where**: it should name the right group. Give the channel a short name, and say what belongs
+   in it.
+3. Is it only for some? Tick **Private**, and add them under **Who is in it**. If you have a Steward, it
+   is there already; take it off if you like.
+4. Click **Create**.
+
+![The form for a new channel in webshop: its name, and what it is for](assets/chat-new-channel.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat channels create checkout --group webshop -d "The new checkout, from the basket to the receipt"
+tclaude agent chat channels                     # your channels
+```
+
+</details>
+
 - **A topic of several groups?** **＋** beside **Channels** makes a channel in no group.
 - **It concerns one agent only?** **＋** beside **Direct messages**, and pick the agent. You need no `@`
   there: each post reaches it.

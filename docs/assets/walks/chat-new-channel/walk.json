@@ -1,0 +1,53 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "The new checkout is a topic of its own. Press ＋ beside Groups.",
+   "at": [
+    225,
+    369,
+    30,
+    22
+   ]
+  },
+  {
+   "say": "Give it a short name.",
+   "at": [
+    285,
+    227,
+    512,
+    32
+   ],
+   "value": "checkout"
+  },
+  {
+   "say": "And say what belongs in it. Your agents read that too.",
+   "at": [
+    285,
+    269,
+    512,
+    32
+   ],
+   "value": "The new checkout, from the basket to the receipt"
+  },
+  {
+   "say": "Everyone in webshop is in it anyway. Create it.",
+   "at": [
+    731,
+    454,
+    66,
+    30
+   ]
+  },
+  {
+   "say": "There it is, under webshop. Write in it as you did before.",
+   "look": [
+    61,
+    461,
+    195,
+    29
+   ]
+  }
+ ]
+}
