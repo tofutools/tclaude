@@ -115,9 +115,78 @@ before the hard stop.
 - **Other machines** have limits of their own. One limit for all of them is a
   [fleet limit](usage-and-costs.md#fleet-limits-spend-across-peers).
 
-**Snooze** and **exempt**, under **Agents**, are for an agent's own budget. They don't help against a limit for everybody.
-
 More: [readings, timing and edge cases](usage-and-costs.md#readings-timing-and-edge-cases).
+
+## Give each agent a budget
+
+A limit counts everybody together, so one busy agent can use it up for all. With a **usage profile** each agent has an
+amount of its own.
+
+In the dashboard:
+
+1. In **Groups**, click the **💰** beside the group's name, and choose **＋ new usage profile…**.
+2. Click **＋ Daily agent budget**. Give it a name and an amount, and click **Save profile**.
+3. **Close** the window, click the **💰** again, and choose your new profile.
+
+![The groups list: webshop has a money bag with the name of its usage profile, everyday](assets/budget-each.png)
+
+> **You, to the Steward:**
+> **“Give each agent in webshop 5 dollars a day. Tell me at 80%, and have it hand over at 100%.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude usage profile set everyday --name daily --period day --budget 5 \
+  --step 80:notify:agent+operator --step 100:wrap-up
+tclaude usage assign --scope group --target webshop --profile everyday
+```
+
+</details>
+
+- **Which budget holds?** An agent's own, if it has one. Otherwise its group's, and otherwise the one for all, which is the
+  **💰** at the top of **Groups**. A spawn profile can add one more.
+- **For a day, or for good?** For agents that stay, take a budget for a day. **Standard agent budget** counts an agent's
+  whole life, also what it used before you set it: it can stop an old agent at once. It fits agents that do one task.
+- **A daily budget only asks.** At 100% the agent is asked to hand over and wait. If it should be stopped, add a step with
+  **Hard stop**.
+- **Ten agents, ten budgets.** To hold down the total, [set a limit](#set-a-limit) as well.
+
+## When one agent needs more
+
+An agent that has used half its budget has a **💰** with the percentage in its row.
+
+In the dashboard:
+
+1. Click the **💰** in the agent's row. If it has none, open its **⚙** menu and choose **usage budget…**.
+2. Click **extend…**, write how much more it may use, and click **set**.
+3. Tell the agent to go on. It isn't told by itself.
+
+![The budget of the agent lead: 5.31 of 5 dollars used, and the buttons snooze, exempt and extend](assets/budget-more.png)
+
+> **You, to the Steward:**
+> **“lead needs more than the others: 15 dollars a day. Then tell it to go on.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude usage adjust lead --rule profile:everyday:daily --extra 10
+tclaude agent message lead "You have more budget now. Go on."
+```
+
+</details>
+
+| Button | What it does |
+|---|---|
+| **extend…** | Adds to the amount. With a budget for a day it does so every day, until you set it to 0. |
+| **snooze 1h** | Nothing happens for an hour, whatever the agent uses. After that the budget holds again. |
+| **exempt** | The budget no longer holds for this agent, until you click **unexempt**. |
+
+In all three cases tclaude goes on counting. A limit for everybody still holds: these buttons don't change it.
+
+**Can an agent give itself more?** Only if you allow it: changing budgets needs the permission `usage-rules.manage`, which no
+agent has by default. The Steward has to ask you too.
 
 ## Look something up
 

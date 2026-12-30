@@ -1,0 +1,53 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "lead has used more than its 5 dollars today, and was asked to hand over. Click its 💰.",
+   "at": [
+    610,
+    343,
+    52,
+    15
+   ]
+  },
+  {
+   "say": "lead needs more than the others. Click extend….",
+   "at": [
+    581,
+    370,
+    78,
+    30
+   ]
+  },
+  {
+   "say": "How much more may it use a day?",
+   "at": [
+    581,
+    372,
+    96,
+    27
+   ],
+   "label": 179,
+   "value": "10"
+  },
+  {
+   "say": "Set it.",
+   "at": [
+    681,
+    370,
+    44,
+    30
+   ]
+  },
+  {
+   "say": "15 dollars a day for lead from now on, 5 for everybody else. Tell lead to go on.",
+   "look": [
+    94,
+    370,
+    812,
+    30
+   ]
+  }
+ ]
+}
