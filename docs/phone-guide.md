@@ -6,16 +6,17 @@ only be opened on the machine where tclaude runs, so you let your phone in once.
 ## Let your phone in
 
 Your phone gets a door of its own, beside the dashboard you know. It opens only for a device with your **key file**, and
-then asks for your **passphrase**. Without the file, nobody gets as far as that question. Whoever has both can do all that
-you can: approve requests, type into terminals, change the settings. So your phone needs a screen lock.
+then asks for your **passphrase**. Without the file, nobody gets as far as that question. Whoever has both can do all
+that you can: approve requests, type into terminals, change the settings. So your phone needs a screen lock.
 
 In the dashboard:
 
 1. Open **Config › Daemon & network**. The setup is at the bottom of the page.
 2. Under **Bind**, write `0.0.0.0:8443`. That means: in every network that your machine is in.
-3. Think up a passphrase and a password for the key file, and click **Generate material**.
+3. Think up a passphrase and a password for the key file, and click **Generate material**. It asks only once, so type
+   carefully.
 4. Download both files: the key for your phone (**Download .p12**) and your machine's certificate (**Download CA cert**).
-5. Restart agentd: **Config › Installation › Restart**. Your agents go on working.
+5. Restart agentd: **Config › Installation**, under **Start automatically**. Your agents go on working.
 
 ![The first-time setup in Config: an address, a passphrase, and a password for the phone's key file](assets/phone-open.png)
 
@@ -42,23 +43,35 @@ message. Then:
 | **2. Your machine's certificate** | Install it the same way, then switch it on in **Settings › General › About › Certificate Trust Settings** | In the same place, install it as **CA certificate** |
 | **3. Open the dashboard** | In Safari | In Chrome |
 
-The address is `https://`, one of the addresses that Config shows, and `:8443`, for example `https://192.168.1.20:8443`.
-Choose the key when the phone asks, and enter your passphrase. It asks again after 30 days.
+The address is `https://`, your machine's address in your network, and `:8443`, for example
+`https://192.168.1.20:8443`. Choose the key when the phone asks, and enter your passphrase. From then on the phone
+alone is enough, for 30 days.
 
 !!! warning "Does the browser warn you about the certificate?"
-    Don't go on. Step 2 is missing on the phone, or something else answers in place of your machine and would
-    get your passphrase.
+    Don't go on, and don't enter your passphrase. Either step 2 is missing on the phone, or your machine has a new
+    address: add it in Config under **Add host name(s)**, and restart agentd. If it's neither, something else answers in
+    place of your machine.
+
+### You lost the phone
+
+A single device can't be shut out, so make everything new:
+
+1. Fill in the same setup again, with a new passphrase, and tick **regenerate**. Or run
+   `tclaude remote-access setup --regenerate-certs`.
+2. Restart agentd. From now on no old key and no old login gets in.
+3. Did the phone get push messages? They don't come through this door. Remove it under **🔔 › Phone push… › Devices**.
+4. Set up your other devices again, with both new files. Names you added have to be added again too.
 
 ### Good to know
 
-- **You lost the phone?** Make everything new: tick **regenerate** in the same setup, or run
-  `tclaude remote-access setup --regenerate-certs`, and restart agentd. From then on no old key gets in, so each of your
-  devices needs a new one. A single device can't be shut out.
-- **The key file stays on your machine too,** and the dashboard offers it for download. Once it's on the phone, you can
-  delete it: `~/.tclaude/data/remote-access/clients/phone.p12`.
-- **Only at home, or from anywhere?** At home it works in your own network. For the road, use a VPN that both
-  devices are in, and add your machine's name there under **Add host name(s)**. Don't open a port in your router for it.
-- **A second device** gets a key of its own: **Add device** in the same place.
+- **From the road,** use a VPN that both devices are in. Add your machine's name there under **Add host name(s)**, and
+  restart agentd. Don't open a port in your router for it.
+- **A rented server** often has a public address, and `0.0.0.0` includes that one. Nobody gets in without a key, but
+  it's better to write the server's VPN address there.
+- **The key file stays on your machine too,** and the dashboard offers it for download. Once it's on the phone, delete
+  it in `~/.tclaude/data/remote-access/clients/`, and the copy among your downloads.
+- **A second device** gets a key of its own: **Add device** in the same place. A key is good for two years.
+- **No answer at all?** The phone is in another network, or a firewall on your machine blocks port 8443.
 
 Who gets in, and that a lost key no longer does, was tried on Linux. The steps on the phone come from what Apple and
 Google describe. They weren't tried on a real phone, and the names in its settings can differ.

@@ -54,7 +54,7 @@
    "say": "Here is the key for your phone. Download it.",
    "at": [
     870,
-    372,
+    323,
     81,
     16
    ]
@@ -63,16 +63,16 @@
    "say": "Your phone needs this one too. By it, it knows your machine from any other.",
    "at": [
     704,
-    440,
+    391,
     96,
     16
    ]
   },
   {
-   "say": "Your phone can use any of these addresses, here https://192.168.1.20:8443. Only a restart is missing: Installation, on the left, has the button.",
+   "say": "Your phone will use your machine's address in your network, here https://192.168.1.20:8443. Only a restart is missing: Installation, on the left, has the button.",
    "look": [
     283,
-    370,
+    162,
     678,
     20
    ]

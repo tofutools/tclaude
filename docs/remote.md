@@ -63,7 +63,10 @@ download until you delete it. The device keeps working without it.
 
 One device can't be shut out alone. After a loss, `--regenerate-certs` makes
 everything new, also the key that signs logins. Once `agentd` has restarted,
-the old certificates and logins no longer work.
+the old certificates and logins no longer work. Every device then needs its new
+`.p12` and the new CA, and added host names have to be added again. Push
+notifications don't go through this listener: remove the lost device with
+`tclaude notifications push rm <device>`.
 
 On a phone: install the `.p12` (iOS profile install; Android VPN & app user
 certificate) and trust the generated CA on the device — the add-device flow
