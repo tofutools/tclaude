@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Retired agents are hidden. Open the view menu.",
+   "at": [
+    424,
+    133,
+    76,
+    22
+   ]
+  },
+  {
+   "say": "Tick show retired.",
+   "at": [
+    431,
+    220,
+    189,
+    25
+   ]
+  },
+  {
+   "say": "There is bob. Bring it back.",
+   "at": [
+    836,
+    604,
+    66,
+    22
+   ]
+  },
+  {
+   "say": "bob is back, in no group yet. Drag its row onto hello.",
+   "look": [
+    62,
+    498,
+    914,
+    41
+   ]
+  }
+ ]
+}
