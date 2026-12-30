@@ -74,6 +74,37 @@ What a card tells you:
 - **The row You**, on top, has what waits for you. A comment alone doesn't put a task there. When an
   agent needs your decision, it can ask you on the board, and that question stands in this row.
 
+## Change the order
+
+What stands higher in a column comes first. The order is yours, and your agents see the same one.
+
+In the dashboard:
+
+1. Point at the card, and click **⋯** on it.
+2. Click **Move to top**. **Move up** and **Move down** go one step at a time.
+
+![webshop's board: the banner is now the first of three tasks in Next](assets/taskboard-order.png)
+
+> **You, to the Steward:**
+> **“The sale begins on Monday. Put the banner first on webshop's board.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent taskboard ls webshop                 # numbered, in the order of the board
+tclaude agent taskboard move tk_7c04be19 --top
+tclaude agent taskboard move tk_7c04be19 --after tk_2d96d309
+```
+
+</details>
+
+- **With the mouse:** drag the card to its new place. In another column it changes its state too: from
+  **Ideas** to **Next**, for example.
+- **One has to wait for another?** Open the task, and pick the other one under **After**. That holds, wherever
+  the cards stand.
+- **Not now?** **⋯ → Move to backlog** takes it out of sight, and **Backlog** above the board has it.
+
 ## Look something up
 
 The [task board reference](taskboard.md) has every command and setting: the stages, the backlog, columns of

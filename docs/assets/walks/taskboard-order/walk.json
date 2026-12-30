@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 940,
+ "frames": [
+  {
+   "say": "The banner is urgent, but it comes last. Point at its card, and click ⋯.",
+   "at": [
+    487,
+    648,
+    10,
+    16
+   ]
+  },
+  {
+   "say": "Put it on top.",
+   "at": [
+    341,
+    669,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Now it is the first to be done.",
+   "look": [
+    361,
+    516,
+    140,
+    52
+   ]
+  }
+ ]
+}
