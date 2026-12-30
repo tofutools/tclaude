@@ -1,0 +1,43 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "ben's row shows how it goes. To see more, open its terminal with the eye.",
+   "at": [
+    98,
+    410,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Read along, or type as in any coding CLI.",
+   "at": [
+    20,
+    320,
+    560,
+    28
+   ],
+   "value": "Please leave the country field as it is."
+  },
+  {
+   "say": "ben has heard you. Seen enough? Close the terminal.",
+   "at": [
+    88,
+    125,
+    13,
+    15
+   ]
+  },
+  {
+   "say": "Only the window is closed. ben works on.",
+   "look": [
+    62,
+    401,
+    914,
+    56
+   ]
+  }
+ ]
+}

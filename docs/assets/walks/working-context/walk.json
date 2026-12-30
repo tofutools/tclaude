@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Each group has a ⚙ menu. Open webshop's.",
+   "at": [
+    156,
+    217,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose set startup context.",
+   "at": [
+    161,
+    414,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Write what holds in this project.",
+   "at": [
+    285,
+    258,
+    512,
+    164
+   ],
+   "value": "Ask me before anything changes that customers see. cleo reviews each pull request."
+  },
+  {
+   "say": "Save it.",
+   "at": [
+    743,
+    459,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "Every new agent in webshop begins with it.",
+   "look": [
+    24,
+    210,
+    952,
+    34
+   ]
+  }
+ ]
+}
