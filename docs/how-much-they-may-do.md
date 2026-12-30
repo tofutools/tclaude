@@ -114,8 +114,8 @@ tclaude agent sandbox-profiles group set webshop private-folders
 
 </details>
 
-**The folder has to exist.** If it doesn't, new agents with this profile don't start, and one that
-you start again keeps its old sandbox, with a warning.
+**The folder has to exist.** If it doesn't, new agents with this profile don't start. One that you
+start again keeps its old sandbox, with a warning, or doesn't start if it has none to go back to.
 
 If you ask the Steward, it has you open the profile editor and writes a draft into it. You read
 it and save it.
