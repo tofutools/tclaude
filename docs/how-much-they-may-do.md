@@ -148,7 +148,7 @@ reach. In a project that's delicate, you may want to be asked more. Save what yo
 
 ## What may it cost?
 
-**From the start,** there's no limit. **Usage** shows what each agent, group and model has used.
+**From the start,** there's no limit. [**Usage**](usage-guide.md) shows what each agent and model has used.
 
 > **You, to the Steward:**
 > **“Tell me when we've used half of 200 dollars in a month. When it's all used, ask everybody to
