@@ -11,6 +11,8 @@ article > h2:first-child { margin-top: 20px; }
 .headerlink { margin-left: 10px; color: var(--soft); font-weight: 400; text-decoration: none; opacity: 0; }
 :is(h2, h3, h4, h5, h6):hover .headerlink, .headerlink:focus-visible { opacity: 1; }
 
+/* Keep lines short while demos, pictures and tables use the full column. */
+.page main :is(p:not(:has(img), .say), ul, ol, dl, h2, h3) { max-width: 800px; }
 article p { margin: 0 0 18px; }
 article :is(ul, ol) { margin: 0 0 20px; padding-left: 24px; }
 article li { margin: 0 0 9px; }
@@ -166,9 +168,6 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
 }
 @keyframes here { 50% { box-shadow: 0 0 0 12px #ff9a3d26, 0 0 44px 14px #ff9a3d80; } }
 
-@media (min-width: 1600px) { /* where the page is wide, lines stay short */
-  .page main :is(p:not(:has(img), .say), ul, ol, dl, h2, h3) { max-width: 780px; }
-}
 @media (max-width: 820px), (max-height: 500px) { /* a phone, held sideways too: no larger view to be had */
   .walk:not(.walk-large *) .size { display: none; }
 }
