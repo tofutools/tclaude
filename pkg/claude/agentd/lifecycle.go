@@ -29,6 +29,18 @@ type memberOpResult struct {
 	Dependents *agentCascade `json:"dependents,omitempty"`
 }
 
+// addTo puts what a relaunch reports besides its action into a restart's
+// answer: every way to restart says when the agent's sandbox rules could not
+// be applied, as a resume does.
+func (res memberOpResult) addTo(resp map[string]any) {
+	if len(res.Warnings) > 0 {
+		resp["warnings"] = res.Warnings
+	}
+	if len(res.Changes) > 0 {
+		resp["changes"] = res.Changes
+	}
+}
+
 type groupOpResp struct {
 	Group   string           `json:"group"`
 	Action  string           `json:"action"`

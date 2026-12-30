@@ -10,6 +10,7 @@ import { useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
 import { BatchPreview, selectedRows, selectionOf } from './batch-preview.js';
+import { relaunchNotes } from './relaunch-notes.js';
 
 const html = htm.bind(h);
 
@@ -77,12 +78,15 @@ export function HarnessConfigRepairControl({ notify, onDone, fetchImpl = globalT
 
   async function restartNow() {
     const failures = [];
+    const kept = [];
     for (const row of restartable) {
       try {
-        await readJSON(await fetchImpl(`/api/agents/${encodeURIComponent(row.conv_id)}/restart`, { method: 'POST', credentials: 'same-origin' }));
+        const notes = relaunchNotes(await readJSON(await fetchImpl(`/api/agents/${encodeURIComponent(row.conv_id)}/restart`, { method: 'POST', credentials: 'same-origin' })));
+        if (notes.fellBack) kept.push(`${row.title || row.agent_id}${notes.text}`);
       } catch (e) { failures.push(`${row.title || row.agent_id}: ${e.message || e}`); }
     }
-    notify?.(failures.length ? `Restart failed for ${failures.join('; ')}` : 'Restarted', failures.length > 0);
+    const said = [failures.length ? `Restart failed for ${failures.join('; ')}` : 'Restarted', ...kept];
+    notify?.(said.join('; '), failures.length > 0 || kept.length > 0);
     setRestartable([]);
   }
 

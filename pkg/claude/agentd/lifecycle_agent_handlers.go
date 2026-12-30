@@ -263,12 +263,7 @@ func handleAgentResume(w http.ResponseWriter, r *http.Request, targetConv string
 	if res.Detail != "" {
 		resp["detail"] = res.Detail
 	}
-	if len(res.Warnings) > 0 {
-		resp["warnings"] = res.Warnings
-	}
-	if len(res.Changes) > 0 {
-		resp["changes"] = res.Changes
-	}
+	res.addTo(resp)
 	if res.StartFolder != nil {
 		resp["start_folder"] = res.StartFolder
 	}

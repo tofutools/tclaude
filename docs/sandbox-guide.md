@@ -128,9 +128,9 @@ give it to ben alone: **🧩 sandbox implementation / profile…** in its **⚙*
 
 On a Mac both are an ordinary refusal, such as `Operation not permitted`.
 
-- **Still blocked after the restart?** Look at the path: one that doesn't exist opens nothing. And if a profile can't be
-  used, for example because a folder with **Deny** is gone, the agent goes on with its **old** rules.
-  `tclaude agent sandbox-profiles plan --agent ben` shows what it started with.
+- **Still blocked after the restart?** Look at the path: one that doesn't exist opens nothing. And if the changed profile
+  can't be used, for example because it closes a folder that doesn't exist, the agent goes on with its **old** rules. The
+  message after the restart says so.
 - **Two profiles apply,** say one for all and one for the group? If both name the same folder, the closed one wins. A
   folder inside it can still be opened.
 - **The coding CLI's own sandbox** can't always open a folder inside a closed one. Codex's on a Mac can't, for example.

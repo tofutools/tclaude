@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
@@ -618,9 +619,13 @@ func prepareRereadRelaunchSandbox(req relaunchSandboxRequest) (*relaunchSandbox,
 	if storedFail != nil {
 		return nil, fail
 	}
+	note := agentwire.RelaunchFallbackNote
+	if req.temporaryBuiltinMode {
+		// temporarySandboxLaunchSnapshot kept no sandbox rule of that policy.
+		note = "its sandbox is off for now, so no sandbox rules apply"
+	}
 	fallback.warnings = append([]string{fmt.Sprintf(
-		"the agent's sandbox profiles could not be applied (%s); "+relaunchFallbackNote,
-		fail.Msg)}, fallback.warnings...)
+		"the agent's sandbox profiles could not be applied (%s); %s", fail.Msg, note)}, fallback.warnings...)
 	return fallback, nil
 }
 
@@ -651,11 +656,6 @@ func relaunchSandboxGateFailure(harnessName, mode, implementation string, snapsh
 	_, fail := planSandboxProfileAccessForLaunch(harnessName, mode, snapshot, implementation, transport, false)
 	return fail
 }
-
-// relaunchFallbackNote ends the warning of a relaunch that fell back to its
-// stored sandbox policy. The dashboard's wake toast matches on it to show
-// that warning, and only it, as an error.
-const relaunchFallbackNote = "relaunched under the sandbox policy stored at its last launch"
 
 // noteRelaunchRepository is session.NoteRepository for a relaunch.
 func noteRelaunchRepository(harnessName, mode, implementation, cwd string, effective *sandboxpolicy.Snapshot) string {

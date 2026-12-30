@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 )
 
 // Resume lifecycle results use an HTTP-200 envelope even when the per-agent
@@ -31,7 +33,7 @@ func TestDashboardResumeLifecycleErrorsUseErrorToast(t *testing.T) {
 		t.Error("missing-cwd recovery must run before generic error:* toast handling")
 		return
 	}
-	successAt := strings.Index(source[genericAt:], "toast(`wake ${label}: ${action || 'ok'}${notes.length")
+	successAt := strings.Index(source[genericAt:], "toast(`wake ${label}: ${action || 'ok'}${notes.text}")
 	if successAt < 0 {
 		t.Fatal("dashboard resume is missing its success-toast boundary")
 	}
@@ -50,14 +52,14 @@ func TestDashboardResumeLifecycleErrorsUseErrorToast(t *testing.T) {
 	}
 }
 
-// The wake toast picks out a relaunch's fallback warning by its wording, so
-// the two must not drift apart.
-func TestDashboardWakeToastMatchesTheFallbackWarning(t *testing.T) {
-	body, err := fs.ReadFile(dashboardAssetsFS, "js/dashboard-operations.js")
+// The message after a wake or restart picks out a relaunch's fallback warning
+// by its wording, so the two must not drift apart.
+func TestDashboardRelaunchNotesMatchTheFallbackWarning(t *testing.T) {
+	body, err := fs.ReadFile(dashboardAssetsFS, "js/relaunch-notes.js")
 	if err != nil {
-		t.Fatalf("read dashboard operations: %v", err)
+		t.Fatalf("read relaunch notes: %v", err)
 	}
-	if !strings.Contains(string(body), "w.includes('"+relaunchFallbackNote+"')") {
-		t.Errorf("the wake toast no longer matches the fallback warning %q", relaunchFallbackNote)
+	if !strings.Contains(string(body), "w.includes('"+agentwire.RelaunchFallbackNote+"')") {
+		t.Errorf("the relaunch notes no longer match the fallback warning %q", agentwire.RelaunchFallbackNote)
 	}
 }

@@ -439,7 +439,7 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 		writeError(w, http.StatusInternalServerError, "restart_failed", msg)
 		return
 	}
-	result.restart = &sandboxImplementationRestart{Action: resume.Action, SwitchedClients: switchedClients}
+	result.restart = &sandboxImplementationRestart{Resume: resume, SwitchedClients: switchedClients}
 	writeSandboxImplementationResponse(w, convID, result)
 }
 
@@ -892,6 +892,9 @@ type sandboxImplementationAssignmentWire struct {
 	// live agent. Absent on a read and on an offline assignment.
 	Restart         string `json:"restart,omitempty"`
 	SwitchedClients int    `json:"switched_clients,omitempty"`
+	// Warnings and Changes are that resume's own.
+	Warnings []string `json:"warnings,omitempty"`
+	Changes  []string `json:"changes,omitempty"`
 	// Note is what an operator should know about what the assignment did.
 	Note string `json:"note,omitempty"`
 	// SandboxProfile is the explicit-tier sandbox profile the next relaunch
@@ -915,7 +918,7 @@ type sandboxImplementationAssignmentWire struct {
 // sandboxImplementationRestart is what a restarting assignment adds to the
 // posture it reports.
 type sandboxImplementationRestart struct {
-	Action          string
+	Resume          memberOpResult
 	SwitchedClients int
 }
 
@@ -982,7 +985,8 @@ func writeSandboxImplementationResponse(w http.ResponseWriter, convID string, re
 		SandboxProfileTiers:   tiers,
 	}
 	if result.restart != nil {
-		out.Restart, out.SwitchedClients = result.restart.Action, result.restart.SwitchedClients
+		out.Restart, out.SwitchedClients = result.restart.Resume.Action, result.restart.SwitchedClients
+		out.Warnings, out.Changes = result.restart.Resume.Warnings, result.restart.Resume.Changes
 	}
 	if result.previousProfile != nil {
 		previous := result.previousProfile.Name

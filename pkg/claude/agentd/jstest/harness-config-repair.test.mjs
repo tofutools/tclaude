@@ -19,7 +19,7 @@ function button(container, label) {
   return [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === label);
 }
 
-async function mountRepair(t) {
+async function mountRepair(t, restarted = {}) {
   const harness = await createPreactHarness(t);
   const { HarnessConfigRepairControl } = await harness.importDashboardModule('js/harness-config-repair.js');
   const calls = [];
@@ -30,7 +30,7 @@ async function mountRepair(t) {
     if (url === '/api/harness-config-repairs') {
       return json({ results: calls.at(-1).body.agent_ids.map((id) => ({ agent_id: id, repinned: true, online: id === 'agt_wide' })) });
     }
-    return json({});
+    return json(restarted);
   };
   const view = await harness.mount(harness.html`<${HarnessConfigRepairControl} fetchImpl=${fetchImpl}
     notify=${(msg, err) => notes.push({ msg, err })} />`);
@@ -66,6 +66,18 @@ test('harness_config repair: only the agents left selected are re-pinned, and a 
   await flush(harness);
   assert.ok(calls.some((c) => c.method === 'POST' && c.url === '/api/agents/conv-wide/restart'), 'restart goes to the running agent');
   assert.ok(!calls.some((c) => c.url.includes('conv-loose')), 'never to a deselected one');
+});
+
+test('harness_config repair: a restart that keeps the old sandbox rules is named', async (t) => {
+  const { harness, view, notes } = await mountRepair(t, { warnings: ['gone; relaunched under the sandbox policy stored at its last launch'] });
+  await harness.act(() => button(view.container, 'Review agents').click());
+  await flush(harness);
+  await harness.act(() => button(view.container, 'Restore selected').click());
+  await flush(harness);
+  await harness.act(() => button(view.container, 'Restart now').click());
+  await flush(harness);
+  assert.match(notes.at(-1).msg, /^Restarted; Wide — ⚠ gone/);
+  assert.equal(notes.at(-1).err, true);
 });
 
 test('batch preview: select none disables the apply', async (t) => {
