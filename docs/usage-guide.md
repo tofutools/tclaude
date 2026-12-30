@@ -4,14 +4,15 @@ What your agents use, in money and in quota, and what you can do before it's too
 
 ## See what they use
 
-**Usage** has both sides: what it costs, and how much of each subscription's quota is left.
+**Usage** has both sides: what it costs, and how much is left of your quota with Claude, Codex or Copilot.
 
 In the dashboard:
 
 1. Open **Usage**. At the top is what was spent this month and today, and which quota runs out first.
-2. **Quota** says for each one whether it lasts until it fills up again.
+2. **Quota** says for each one whether it lasts until it fills up again. On a new installation that takes half an hour
+   or so to appear.
 3. Click **all costs ›**. Each bar is a day, and its colours are the providers.
-4. Further down are the models, and what each took of the whole.
+4. Further down are the models, if you use more than one, and what each took of the whole.
 5. Write an agent's name in **Filter agents** to see what it cost, day by day.
 
 ![The Usage overview: the month's cost, today's, the quota that runs out first, and the agents that cost the most](assets/usage-see.png)
@@ -40,6 +41,8 @@ tclaude costs --agents --from 2026-12-01 --to 2026-12-07
 
 With a subscription, look at the quota first: that's what can run out.
 
+- **Codex and Copilot** always count as a subscription here, also with an API key. Switch the setting on to see their
+  costs, and remember that with a key they do bill you.
 - **Not the provider's bill.** tclaude counts what your agents used through it. What you use elsewhere isn't in the costs,
   but it does take from the quota.
 - **No Usage tab?** It comes when there is something to show.
