@@ -8,9 +8,12 @@ the text itself:
 - A picture whose name is in docs/theme/docs/scenes.js becomes a scene in the house.
 - docs/index.md is for GitHub and the Steward only. On the website home.html stands in its place,
   and docs.html is the first page of the docs, at docs/.
+- The addresses of styles and scripts end in a version (?v=…). A browser keeps a file for some
+  minutes, and would otherwise show a new page with the styles of the one before.
 - The search has every section of every page in the menu, and the commands in them.
 """
 
+import hashlib
 import json
 import re
 from html.parser import HTMLParser
@@ -78,7 +81,7 @@ def on_env(env, config, files):
         doc(path)
         return files.get_file_from_path(path).page.meta["heading"]
 
-    env.globals.update(doc=doc, heading=heading, sections_of=sections_of, first_page_of=first_page_of)
+    env.globals.update(version=version(), doc=doc, heading=heading, sections_of=sections_of, first_page_of=first_page_of)
     return env
 
 
@@ -92,7 +95,18 @@ def first_page_of(item):
     return item if item.is_page else first_page_of(item.children[0])
 
 
+def version():
+    """One for all styles and scripts together, as they belong together."""
+    files = sorted(path for path in THEME.rglob("*") if path.suffix in (".css", ".js"))
+    return hashlib.sha256(b"".join(path.read_bytes() for path in files)).hexdigest()[:10]
+
+
 def on_post_build(config):
+    for folder in ("home", "docs", "house"):
+        for script in Path(config.site_dir, folder).glob("*.js"):
+            text = script.read_text(encoding="utf-8")
+            text = re.sub(r"((?:from|import) ?\(?'\.{1,2}/[\w./-]+\.js)'", rf"\1?v={version()}'", text)
+            script.write_text(text, encoding="utf-8")
     pages, sections, commands, numbers = [], [], {}, {}
     for url, (page, html) in searched.items():
         number = numbers[page.file.src_uri] = len(pages)
