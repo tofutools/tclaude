@@ -165,7 +165,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -225,7 +225,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
 		seedOrgChat(t, f)
-	case "org-glance": // dora waits for the operator
+	case "org-glance", "org-phone-terminal": // dora waits for the operator
 		row, err := db.LoadSession("lbl-dora")
 		if err != nil || row == nil {
 			t.Fatalf("dora's session: %v", err)
@@ -330,6 +330,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = answered(t, f, mux, benAnswers)
 	case "org-chat-thread":
 		mux = benIsDone(t, f, mux)
+	case "org-phone-terminal":
+		mux = doraMayRun(t, mux)
 	}
 	if page {
 		// The page's origin is a *.ui.localhost host on this same listener.
@@ -1085,6 +1087,52 @@ read -r line
 printf '%s\r\n\r\n' "$line"
 printf 'Good point, I leave the country field as it is.\r\n\r\n'
 printf '* Edit  checkout/address_form_test.go   +18 -0\r\n\r\n> '
+exec cat >/dev/null`
+
+// doraMayRun has dora ask in its terminal, and work again once the operator said yes there.
+func doraMayRun(t *testing.T, next http.Handler) http.Handler {
+	t.Helper()
+	allowed := filepath.Join(t.TempDir(), "allowed")
+	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
+		RewriteCommand: func(string, string) (string, string) {
+			return "allowed='" + allowed + "'\n" + doraTerminal, ""
+		},
+	}))
+	var once sync.Once
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if _, err := os.Stat(allowed); err == nil {
+			once.Do(func() {
+				row, err := db.LoadSession("lbl-dora")
+				if err != nil || row == nil {
+					t.Errorf("dora's session: %v", err)
+					return
+				}
+				row.Status, row.StatusDetail = "working", ""
+				if err := db.SaveSession(row); err != nil {
+					t.Errorf("dora works: %v", err)
+				}
+			})
+		}
+		next.ServeHTTP(w, req)
+	})
+}
+
+// doraTerminal asks before it runs a command, as a harness does, and goes on after the key 1.
+const doraTerminal = `stty -echo -icanon
+printf '* Edit  search/typos.go   +31 -8\r\n\r\n'
+printf 'Words with one wrong letter are found\r\nnow. I run the tests of the search.\r\n\r\n'
+printf '\033[36mRun this command?\033[0m\r\n\r\n'
+printf '  go test ./search/...\r\n\r\n'
+printf '\033[36m> 1. Yes\033[0m\r\n'
+printf '  2. Yes, and do not ask again\r\n'
+printf '  3. No\r\n'
+while [ "$(dd bs=1 count=1 2>/dev/null)" != 1 ]; do :; done
+: >"$allowed"
+printf '\033[2J\033[H* Edit  search/typos.go   +31 -8\r\n\r\n'
+printf 'Words with one wrong letter are found\r\nnow. I run the tests of the search.\r\n\r\n'
+printf '* Run   go test ./search/...\r\n'
+printf '  \033[32mok\033[0m  search  1.8s\r\n\r\n'
+printf 'All tests pass. Next I look at words\r\nwith two wrong letters.\r\n\r\n'
 exec cat >/dev/null`
 
 // seedOrgChat has two teams of the webshop ask the operator something, as on a morning in
