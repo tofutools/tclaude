@@ -109,6 +109,7 @@ type Frame struct {
 	At    string `json:"at"`
 	Text  string `json:"text"` // narrows At, as in Step
 	Value string `json:"value"`
+	To    string `json:"to"`   // At is dragged there
 	Look  string `json:"look"` // what to show on a narrow screen when there's nothing to do; Text narrows it too
 }
 
@@ -507,6 +508,7 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 		At  []int  `json:"at,omitempty"` // x, y, width and height in the picture
 		// Label is how far left of At its label begins, in a form that has them there.
 		Label int    `json:"label,omitempty"`
+		To    []int  `json:"to,omitempty"`
 		Look  []int  `json:"look,omitempty"`
 		Value string `json:"value,omitempty"`
 	}
@@ -549,7 +551,7 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 		shown := frame{Say: f.Say, Value: f.Value}
 		if target != "" {
 			var at []int
-			if err := p.MustEval(`(s, t) => { const r = window.__find(s, t).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }`, target, f.Text).Unmarshal(&at); err != nil {
+			if err := p.MustEval(rect, target, f.Text).Unmarshal(&at); err != nil {
 				return err
 			}
 			if f.At == "" {
@@ -558,6 +560,14 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 				return fmt.Errorf("frame %d: %q is not in the picture: %v", i+1, f.At, at)
 			} else {
 				shown.Label = p.MustEval(labelLeft, target, f.Text).Int()
+			}
+			if f.To != "" {
+				if err := poll(p, f.To, ""); err != nil {
+					return fmt.Errorf("frame %d: %w", i+1, err)
+				}
+				if err := p.MustEval(rect, f.To, "").Unmarshal(&shown.To); err != nil {
+					return err
+				}
 			}
 		}
 		walk.Frames = append(walk.Frames, shown)
@@ -576,6 +586,10 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 		if f.Value != "" {
 			do = Step{Fill: f.At, Text: f.Text, Value: f.Value}
 		}
+		if f.To != "" {
+			p.MustEval(drag, f.At, f.Text, f.To)
+			continue
+		}
 		if err := runStep(p, do); err != nil {
 			return fmt.Errorf("frame %d: %w", i+1, err)
 		}
@@ -586,6 +600,20 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 	}
 	return os.WriteFile(filepath.Join(dir, "walk.json"), append(raw, '\n'), 0o644)
 }
+
+const rect = `(s, t) => { const r = window.__find(s, t).getBoundingClientRect(); return [r.x, r.y, r.width, r.height].map(Math.round); }`
+
+// drag takes one element and drops it on another, as the mouse would.
+const drag = `(s, t, to) => {
+	const thing = window.__find(s, t), goal = window.__find(to, ''), dataTransfer = new DataTransfer();
+	const send = (e, type) => {
+		const r = e.getBoundingClientRect();
+		e.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2}));
+	};
+	send(thing, 'dragstart');
+	for (const type of ['dragenter', 'dragover', 'drop']) send(goal, type);
+	send(thing, 'dragend');
+}`
 
 // labelLeft is how far left of a field its label begins, 0 without one. The chat's fields have the
 // list of channels there, which is none.

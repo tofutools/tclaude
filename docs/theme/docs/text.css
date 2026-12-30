@@ -134,6 +134,10 @@ html:has(.picture-viewer[open]) { overflow: hidden; }
 .walk :is(input, textarea).target { color: #e6edf3; background: #0d1117; font: 14px/1.4 var(--sans); resize: none; }
 .walk textarea.target { padding-top: 7px; }
 .walk .target::placeholder { color: #8b98a5; opacity: 1; }
+.walk .goal { position: absolute; border-radius: 6px; outline: 3px dashed #ff9a3d; outline-offset: 1px; pointer-events: none; }
+.walk .goal.over { background: #ff9a3d33; }
+.walk .drags { cursor: grab; touch-action: none; }
+.walk .drags.held { z-index: 1; opacity: .9; cursor: grabbing; animation: none; }
 .walk .bar { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .walk .bar button { padding: 8px 16px; border: 1px solid var(--edge); border-radius: 10px; color: var(--strong); background: none; font-size: 15.5px; font-weight: 600; }
 .walk .bar button:hover { border-color: var(--amber); }
@@ -150,6 +154,7 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
 @media (prefers-reduced-motion: no-preference) {
   .walk .sheet { transition: transform .7s cubic-bezier(.3, .1, .2, 1); }
   .walk .target { animation: here 1.6s ease-in-out 3; }
+  .walk .carried { transition: translate .8s cubic-bezier(.3, .1, .2, 1); }
 }
 @keyframes here { 50% { box-shadow: 0 0 0 12px #ff9a3d26, 0 0 44px 14px #ff9a3d80; } }
 

@@ -41,6 +41,40 @@ This fills in the folder only. `tclaude agent groups set-context` gives the grou
   `tclaude agent groups link add webshop checkout`.
 - **Already have both groups?** Drag the one that goes inside by its header, onto the middle of the other.
 
+## Move an agent to another group
+
+An agent goes on with its work and its conversation when it changes teams. What it may do changes with the group.
+
+In the dashboard:
+
+1. Drag the agent's row onto the other group's name.
+2. Three boxes say what the agent takes over from the new group: its permissions, sandbox profile and
+   environment. Untick what should stay as it was.
+3. Click **Move**.
+
+![webshop's subgroups: ben, with its branch and pull request, is in checkout now](assets/group-move.png)
+
+> **You, to the Steward:**
+> **“ben only works on the checkout by now. Move it to that team.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups move webshop ben checkout
+```
+
+</details>
+
+- **When does it count?** The new permissions count at once, the sandbox profile and the environment from the
+  agent's next restart.
+- **In two teams at once?** That works too: `tclaude agent groups add checkout ben`, and it stays in webshop.
+- **What belongs to the agent itself goes along:** its role, and the rights you gave to it alone.
+- **Did it lead the old team?** Being an owner doesn't move: it still owns the old group, until you choose
+  **revoke owner** there, and isn't an owner of the new one.
+
+[Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups) has the details.
+
 [Your organization changes](changing-organization.md) follows a webshop that grows from one agent to several
 teams, and gets smaller again.
 
