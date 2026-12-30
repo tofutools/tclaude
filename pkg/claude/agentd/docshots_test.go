@@ -1139,7 +1139,8 @@ func newAgentsWork(t *testing.T, f *testharness.Flow, next http.Handler) http.Ha
 			return
 		}
 		cc.GitBranch = made.Branch
-		if err := cc.WriteUserTurn("working on " + made.Branch); err != nil {
+		made.Branch = "" // the next agent may start without a worktree
+		if err := cc.WriteUserTurn("working on " + cc.GitBranch); err != nil {
 			t.Errorf("first turn: %v", err)
 		}
 		if conv := agentwire.FreshConvRowResolved(spawned.Conv); conv != nil {

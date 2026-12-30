@@ -34,7 +34,8 @@ tclaude agent spawn hello --name greeter --worktree greeter \
 
 </details>
 
-The new folder is next to your project, for example `my-project-greeter`.
+The new folder is next to your project, for example `my-project-greeter`. Your Steward asks for
+your OK before it starts or retires an agent, unless you allowed it more.
 
 ## 2. Have several at work
 
@@ -49,7 +50,7 @@ it to, as alice does in [Start](start.md#3-a-team).
 
 ## 3. Clean up
 
-Is a branch merged? Then retire its agent, and the worktree goes with it.
+Is a branch merged? Then retire its agent, and the worktree that was made for it goes too.
 
 > **You, to the Steward:**
 > **“greeter's branch is merged. Retire it, with its worktree.”**
@@ -78,10 +79,13 @@ tclaude agent retire greeter
 <details markdown="1">
 <summary>Are old worktrees left?</summary>
 
-Open the group's **⚙** menu and choose **🧹 cleanup worktrees…**. It lists those that nobody
-needs any more, and removes the ones you pick. **Also delete the feature branch** deletes their
-branches too, when the commits are merged or pushed. A branch with the only copy of its commits
-has a tick of its own.
+Open the group's **⚙** menu and choose **🧹 cleanup worktrees…**. It lists all worktrees of
+the group's repositories, and has ticked those that are safe to remove. Each row says why. Look
+before you tick another one: its uncommitted changes would be lost, and an agent that is only
+stopped can't go on without its folder.
+
+**Also delete the feature branch** deletes the branches too, when their commits are merged or
+pushed. A branch with the only copy of its commits has a tick of its own.
 
 </details>
 
