@@ -620,7 +620,7 @@ const rect = `(s, t) => { const r = window.__find(s, t).getBoundingClientRect();
 // dialogAround is the box of the dialog that an element is in, without the shade behind it.
 const dialogAround = `(s, t) => {
 	let e = window.__find(s, t);
-	while (e && !e.parentElement?.matches('.modal-overlay')) e = e.parentElement;
+	while (e && !e.parentElement?.matches('.modal-overlay, .manage-overlay')) e = e.parentElement;
 	const r = e?.getBoundingClientRect();
 	return r ? [r.x, r.y, r.width, r.height].map(Math.round) : [];
 }`
