@@ -1126,7 +1126,7 @@ printf '  go test ./search/...\r\n\r\n'
 printf '\033[36m> 1. Yes\033[0m\r\n'
 printf '  2. Yes, and do not ask again\r\n'
 printf '  3. No\r\n'
-while [ "$(dd bs=1 count=1 2>/dev/null)" != 1 ]; do :; done
+while [ "$(dd bs=1 count=1 2>/dev/null)" != 1 ]; do [ -t 0 ] || exit; done
 : >"$allowed"
 printf '\033[2J\033[H* Edit  search/typos.go   +31 -8\r\n\r\n'
 printf 'Words with one wrong letter are found\r\nnow. I run the tests of the search.\r\n\r\n'

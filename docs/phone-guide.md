@@ -110,11 +110,14 @@ The number on **Now** at the bottom says how much waits for you.
 See what an agent does right now, answer what it asks there, and tell it something.
 
 1. In **Now**, tap **Open** on the card of an agent that asks, or tap any agent in the list.
-2. Read. The keys below the terminal answer it: **1**, **2** and **3** choose, **Esc** and **^C** interrupt.
+2. Read. The keys below the terminal answer it: **1**, **2** and **3** choose. If the choices have no numbers, use
+   **↑**, **↓** and **⏎**.
 3. Tap **Message …** to write to the agent, then **Send**.
 
 ![An agent's terminal on a phone: it asks whether it may run its tests, with the keys to answer below](assets/phone-terminal.png)
 
+- **To stop what the agent is doing,** tap **Esc**, or **^C** in Copilot. Tap **^C** only once: a second tap can end
+  the agent.
 - **Too small?** Pinch to make the text larger. Each terminal remembers its size.
 - **What came before:** swipe down with one finger.
 - **To copy something,** touch and hold the text.
