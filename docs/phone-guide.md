@@ -43,6 +43,13 @@ message. Then:
 | **2. Your machine's certificate** | Install it the same way, then switch it on in **Settings › General › About › Certificate Trust Settings** | In the same place, install it as **CA certificate** |
 | **3. Open the dashboard** | In Safari | In Chrome |
 
+!!! note "What step 2 means"
+    From then on your phone believes your machine about **any** website, not only about the dashboard. So do it only
+    with a machine that is yours, and take the certificate off the phone when you no longer use this.
+
+    The key behind it stays on your machine, for ten years. Agents in tclaude's sandbox can't read it. An agent
+    [without a sandbox](sandbox-guide.md#what-may-this-agent-reach) can.
+
 The address is `https://`, your machine's address in your network, and `:8443`, for example
 `https://192.168.1.20:8443`. Choose the key when the phone asks, and enter your passphrase. From then on the phone
 alone is enough, for 30 days.
@@ -60,7 +67,8 @@ A single device can't be shut out, so make everything new:
    `tclaude remote-access setup --regenerate-certs`.
 2. Restart agentd. From now on no old key and no old login gets in.
 3. Did the phone get push messages? They don't come through this door. Remove it under **🔔 › Phone push… › Devices**.
-4. Set up your other devices again, with both new files. Names you added have to be added again too.
+4. Set up your other devices again, with both new files, and take the old certificate off them. Names you added have
+   to be added again too.
 
 ### Good to know
 

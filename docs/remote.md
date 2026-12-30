@@ -72,7 +72,12 @@ On a phone: install the `.p12` (iOS profile install; Android VPN & app user
 certificate) and trust the generated CA on the device — the add-device flow
 offers a CA download. With the CA trusted, the browser reaches
 `https://host:8443` without warnings; pick the certificate when prompted and
-enter the passphrase. Do not click through a certificate warning instead of
+enter the passphrase. The CA is not limited to the dashboard's names: a device
+that trusts it accepts any website's certificate signed with its key, which
+lies in `~/.tclaude/data/remote-access/ca.key` for the CA's ten years. An agent
+without a sandbox can read that file; tclaude's sandbox keeps it closed. Trust
+the CA only for a machine of your own, and remove it from the device when you
+stop using remote access or after `--regenerate-certs`. Do not click through a certificate warning instead of
 installing the CA: an untrusted server certificate on this setup means the CA is
 missing from the device — or that something else is answering as the dashboard
 and could capture the passphrase. You get the dashboard's phone layout, and with
