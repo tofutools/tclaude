@@ -1,0 +1,61 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "Usage shows what everybody has used. Open it.",
+   "at": [
+    611,
+    87,
+    73,
+    54
+   ]
+  },
+  {
+   "say": "There's no limit yet. Set one.",
+   "at": [
+    248,
+    836,
+    80,
+    22
+   ]
+  },
+  {
+   "say": "Begin with a monthly cap. You can change all of it.",
+   "at": [
+    196,
+    429,
+    159,
+    30
+   ]
+  },
+  {
+   "say": "Write your own amount.",
+   "at": [
+    614,
+    359,
+    84,
+    27
+   ],
+   "value": "200"
+  },
+  {
+   "say": "Below is what happens on the way there. Save it.",
+   "at": [
+    832,
+    670,
+    85,
+    30
+   ]
+  },
+  {
+   "say": "From now on tclaude tells you, and stops them if it has to.",
+   "look": [
+    83,
+    374,
+    834,
+    161
+   ]
+  }
+ ]
+}
