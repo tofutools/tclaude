@@ -2,6 +2,7 @@ package remoteaccess_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
@@ -175,5 +176,18 @@ func TestReissueServerCert(t *testing.T) {
 	}
 	if string(caBefore) != string(caAfter) {
 		t.Error("ReissueServerCert must NOT rotate the CA")
+	}
+}
+
+// A setup from the dashboard takes no shorter passphrase than the command does,
+// and leaves nothing behind when it refuses one.
+func TestSetupRefusesAShortPassphrase(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	_, err := remoteaccess.Setup(remoteaccess.SetupOptions{Bind: "127.0.0.1:8443", Passphrase: "seven77", P12Password: "p12-password"})
+	if err == nil || !strings.Contains(err.Error(), "at least 8 characters") {
+		t.Fatalf("Setup with a short passphrase: %v", err)
+	}
+	if remoteaccess.Exists() {
+		t.Error("a refused setup must write nothing")
 	}
 }

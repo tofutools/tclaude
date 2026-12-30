@@ -58,7 +58,7 @@ function stateText(info, error) {
 // Fields stay raw <input>s, like every Config field (ConfigInput): the
 // .cfg-field / .ra-form-grid skin paints them as one form.
 const hint = (text) => html`<span class="cfg-hint ui-hint" style="padding-left:0">${text}</span>`;
-const EMPTY_SETUP = { bind: '', hosts: '', passphrase: '', p12_password: '', client_name: '', enable: true, regenerate: false };
+const EMPTY_SETUP = { bind: '', hosts: '', passphrase: '', repeated: '', p12_password: '', client_name: '', enable: true, regenerate: false };
 
 // RemoteAdminPanel reloads /api/remote-access/info each time the Config tab
 // opens, so a restart or another operator's change shows on return.
@@ -111,17 +111,19 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
     });
   };
   const runSetup = async () => {
-    const body = { ...setup, bind: setup.bind.trim(), hosts: setup.hosts.trim(), client_name: setup.client_name.trim() };
+    const { repeated, ...form } = setup;
+    const body = { ...form, bind: setup.bind.trim(), hosts: setup.hosts.trim(), client_name: setup.client_name.trim() };
+    if (!body.bind) return fail('A bind address is required (e.g. 0.0.0.0:8443).');
+    if (!body.passphrase) return fail('A login passphrase is required.');
+    if (body.passphrase !== repeated) return fail('The two passphrases are not the same.');
+    if (!body.p12_password) return fail('A device .p12 password is required.');
     if (body.regenerate && !await confirmModal({
       title: 'Regenerate all remote-access material?',
       body: 'This rotates the CA and INVALIDATES every client certificate already installed on a device — each device must reinstall a fresh .p12.',
       okLabel: 'Regenerate',
     })) return;
-    if (!body.bind) return fail('A bind address is required (e.g. 0.0.0.0:8443).');
-    if (!body.passphrase) return fail('A login passphrase is required.');
-    if (!body.p12_password) return fail('A device .p12 password is required.');
     await run('Setup', () => postJSON('/api/remote-access/setup', body), (res) => {
-      setSetup((s) => ({ ...s, passphrase: '', p12_password: '' }));
+      setSetup((s) => ({ ...s, passphrase: '', repeated: '', p12_password: '' }));
       toast(res.enabled ? 'Material generated + enabled — restart agentd' : 'Material generated');
     });
   };
@@ -191,6 +193,7 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
           <label>Bind <input type="text" id="ra-setup-bind" placeholder="0.0.0.0:8443" autocomplete="off" spellcheck="false" ...${field('bind')} /></label>
           <label>Extra host names <input type="text" id="ra-setup-hosts" placeholder="myhost.tailnet.ts.net (optional)" autocomplete="off" spellcheck="false" ...${field('hosts')} /></label>
           <label>Login passphrase <input type="password" id="ra-setup-pass" autocomplete="new-password" ...${field('passphrase')} /></label>
+          <label>Login passphrase, once more <input type="password" id="ra-setup-repeat" autocomplete="new-password" ...${field('repeated')} /></label>
           <label>Device .p12 password <input type="password" id="ra-setup-p12pw" autocomplete="new-password" ...${field('p12_password')} /></label>
           <label>First device name <input type="text" id="ra-setup-client" placeholder="phone" autocomplete="off" spellcheck="false" ...${field('client_name')} /></label>
         </div>

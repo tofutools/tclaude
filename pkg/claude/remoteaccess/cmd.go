@@ -66,7 +66,7 @@ func setupCmd() *cobra.Command {
 }
 
 func runSetup(p *setupParams) error {
-	pass, err := promptNewSecret("Set remote-access passphrase", "Confirm passphrase", 8)
+	pass, err := promptNewSecret("Set remote-access passphrase", "Confirm passphrase", MinPassphraseLen)
 	if err != nil {
 		return err
 	}

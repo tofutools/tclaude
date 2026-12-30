@@ -8,6 +8,9 @@ import (
 	"path/filepath"
 )
 
+// MinPassphraseLen is the shortest login passphrase a setup takes.
+const MinPassphraseLen = 8
+
 // SetupOptions drives a first-time (or --regenerate-certs re-) initialisation
 // of the remote-access material.
 type SetupOptions struct {
@@ -41,6 +44,9 @@ type SetupResult struct {
 func Setup(o SetupOptions) (*SetupResult, error) {
 	if o.Passphrase == "" {
 		return nil, fmt.Errorf("a passphrase is required")
+	}
+	if len(o.Passphrase) < MinPassphraseLen {
+		return nil, fmt.Errorf("the passphrase needs at least %d characters", MinPassphraseLen)
 	}
 	if o.ClientName == "" {
 		o.ClientName = "phone"
