@@ -957,10 +957,29 @@ func seedLearnAlone(t *testing.T, f *testharness.Flow) {
 	backdateAgent(t, learnAlice, 12*time.Minute)
 }
 
+// benTerminal is what one sees when one opens ben's terminal, and what ben says to a line
+// that is typed there. The real attach command can't run here, see seedDocSteward.
+// The walk-through walk-step-in in shots.json writes on the line of the first "> ": when that
+// moves, move it there too.
+const benTerminal = `stty -echo
+printf 'ben is on the branch checkout-steps.\r\n\r\n'
+printf '* Read  checkout/address_form.go\r\n'
+printf '* Read  checkout/address_form_test.go\r\n'
+printf '* Edit  checkout/address_form.go   +12 -3\r\n\r\n'
+printf 'The phone number is optional now. Next I write a test for it.\r\n\r\n> '
+read -r line
+printf '%s\r\n\r\n' "$line"
+printf 'Good point, I leave the country field as it is.\r\n\r\n'
+printf '* Edit  checkout/address_form_test.go   +18 -0\r\n\r\n> '
+exec cat >/dev/null`
+
 // seedOrgChat has two teams of the webshop ask the operator something, as on a morning in
 // "Working with your agents".
 func seedOrgChat(t *testing.T, f *testharness.Flow) {
 	t.Helper()
+	t.Cleanup(agentd.SetTermWSHookForTest(&agentd.TermWSHook{
+		RewriteCommand: func(string, string) (string, string) { return benTerminal, "" },
+	}))
 	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
 	for _, q := range []struct {
 		conv    string

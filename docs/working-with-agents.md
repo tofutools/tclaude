@@ -70,31 +70,67 @@ tclaude agent chat post ch:webshop/main --ask ada \
 
 ## Step in, and out again
 
-ben is working on the address form, and you want to see how. Open its terminal from
-**Groups**. Read along, type as in any coding CLI, or press **Esc** to interrupt it. When
-you've seen enough, close the terminal. ben goes on, and so does the thread.
+In the dashboard:
 
-You don't have to open a terminal to see how it goes: each agent's row in **Groups** has its
-state, its branch, its pull request and the checks.
+1. In **Groups**, ben's row has its state, its branch, its pull request and the checks. To see
+   more, open its terminal with the **eye**.
+2. Read along, or type as in any coding CLI. **Esc** interrupts it.
+3. When you've seen enough, close the terminal. ben goes on, and so does the thread.
+
+![ben's terminal in Collab: it has made the phone number optional and is about to write a test](assets/working-terminal.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude session ls
+tclaude session attach <id>   # Ctrl+B D leaves it again
+```
+
+</details>
 
 ## Each project as it needs it
 
 Your shop has real customers. The prototype next to it has none. So you want to be asked in
-one, and left alone in the other. Tell each group once, under **Startup context** in its
-settings:
+one, and left alone in the other. Tell each group once, in its **startup context**.
 
-> **In webshop:**
-> **“Ask me before anything changes that customers see. cleo reviews each pull request.”**
+In the dashboard:
 
-> **In prototype:**
-> **“Go ahead without asking. Write to me when there's something to try.”**
+1. In **Groups**, open the group's **⚙** menu and choose **set startup context…** If it has one
+   already, it's called **startup context**.
+2. Write what holds in this project. For the shop:
 
-New agents begin with it. Tell those that are running already in the channel: they get the
-new text by themselves only after their next compaction.
-[Set up your team](learn/team-setup.md) goes through it click by click.
+    > **“Ask me before anything changes that customers see. cleo reviews each pull request.”**
 
-This says how you want to work together. What an agent *can't* do without you is set
-elsewhere: see [How much they may do](how-much-they-may-do.md).
+    And for the prototype:
+
+    > **“Go ahead without asking. Write to me when there's something to try.”**
+
+3. Click **Save**.
+
+![The startup context of webshop: Ask me before anything changes that customers see. cleo reviews each pull request.](assets/working-context.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+`set-context` replaces what was there, so look first:
+
+```bash
+tclaude agent groups show webshop
+tclaude agent groups set-context webshop \
+  "Ask me before anything changes that customers see. cleo reviews each pull request."
+tclaude agent groups set-context prototype \
+  "Go ahead without asking. Write to me when there's something to try."
+```
+
+</details>
+
+- **New agents** begin with it. Those that are running already get it only after their next
+  compaction, so tell them in the channel.
+- **It's a wish, not a lock.** What an agent *can't* do without you is set elsewhere: see
+  [How much they may do](how-much-they-may-do.md).
+
+[Set up your team](learn/team-setup.md) has more about it.
 
 ## What comes next
 
