@@ -126,6 +126,8 @@ type morphResult struct {
 	History      *transcript.LossReport `json:"history,omitempty"`
 	Sandbox      *morphSandbox          `json:"sandbox,omitempty"`
 	Backup       *morphBackup           `json:"backup,omitempty"`
+	Warnings     []string               `json:"warnings,omitempty"`
+	Changes      []string               `json:"changes,omitempty"`
 }
 
 // morphBackup is the stopped pre-morph clone a --backup morph left.
@@ -302,6 +304,12 @@ func runMorph(p *morphParams, stdout, stderr io.Writer) int {
 			if b.Warning != "" {
 				fmt.Fprintf(stdout, "  backup warning: %s\n", b.Warning)
 			}
+		}
+		for _, warning := range res.Warnings {
+			fmt.Fprintf(stdout, "  Warning: %s\n", warning)
+		}
+		for _, change := range res.Changes {
+			fmt.Fprintf(stdout, "  Changed since last launch: %s\n", change)
 		}
 		if res.Result == "dry_run" && res.Authority != "" {
 			fmt.Fprintf(stdout, "  allowed by: %s\n", res.Authority)

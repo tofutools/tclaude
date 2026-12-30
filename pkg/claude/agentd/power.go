@@ -104,6 +104,8 @@ type powerAgentOutcome struct {
 	Title   string `json:"title,omitempty"`
 	Outcome string `json:"outcome"`          // shutdown: exited_gracefully|force_killed|already_offline|failed — power-on: resumed|already_online|failed
 	Detail  string `json:"detail,omitempty"` // human-readable note (escalation reason / error)
+	// Warnings are the resume's, for an agent that a power-on brought up.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // shutdownResp is the wire shape returned by /api/shutdown. Agents is
@@ -471,7 +473,7 @@ func runPowerOnWithResume(targets []string, resume func(string) memberOpResult) 
 					powerOnOnlineGrace.String()
 				break
 			}
-			out.Outcome = powerOnResumed
+			out.Outcome, out.Warnings = powerOnResumed, res.Warnings
 		case "skipped:already_online":
 			// Raced — the agent came online between collection and now.
 			out.Outcome = powerOnAlreadyOnline

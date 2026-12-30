@@ -111,3 +111,27 @@ test('a long failure list is capped with a count of the rest', async (t) => {
   shellState.resolveConfirmation(true);
   assert.equal(await shown, true);
 });
+
+test('a power-on lists the agents that run under their old sandbox rules', async (t) => {
+  const harness = await createPreactHarness(t);
+  const [{ shellState }, ops] = await Promise.all([
+    harness.importDashboardModule('js/shell-state.js'),
+    harness.importDashboardModule('js/bulk-power-report.js'),
+  ]);
+  const shown = ops.reportBulkPowerFailures('Power on', {
+    targeted: 3, resumed: 2, failed: 1,
+    agents: [
+      { title: 'alpha', outcome: 'resumed', warnings: ['a standing note'] },
+      { title: 'bravo', outcome: 'resumed', warnings: ['a standing note',
+        'the sandbox profile "rules" is gone; relaunched under the sandbox policy stored at its last launch'] },
+      { title: 'charlie', outcome: 'failed', detail: 'no folder' },
+    ],
+  });
+  const model = shellState.confirmation.value;
+  assert.equal(model.title, 'Power on: 1 agent could not be handled, 1 agent under old sandbox rules');
+  assert.match(model.body, /bravo — resumed\n {4}⚠ the sandbox profile "rules" is gone/);
+  assert.match(model.body, /charlie — failed\n {4}no folder/);
+  assert.doesNotMatch(model.body, /alpha|standing/);
+  shellState.resolveConfirmation(true);
+  assert.equal(await shown, true);
+});

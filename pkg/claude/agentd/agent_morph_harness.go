@@ -613,6 +613,7 @@ func applyCrossHarnessMorphUnderLaunchLock(agentID, convID string, pending db.Ag
 				detail: "the agent was morphed to " + dst.Name + " but could not be resumed: " + resume.Detail +
 					"; use the normal wake action to retry"}
 		}
+		out.resume = resume
 	}
 	deliverMorphNote(newConv, pending, cm.previous, res.Report)
 	return out
