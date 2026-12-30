@@ -1,0 +1,78 @@
+{
+ "width": 390,
+ "height": 660,
+ "frames": [
+  {
+   "say": "Tap More.",
+   "at": [
+    325,
+    605,
+    65,
+    54
+   ]
+  },
+  {
+   "say": "Tap Phone push.",
+   "at": [
+    16,
+    327,
+    358,
+    58
+   ]
+  },
+  {
+   "say": "Is there a line that notifications are off? Then tap Turn on.",
+   "at": [
+    290,
+    173,
+    60,
+    44
+   ]
+  },
+  {
+   "say": "Switch on This device. Your phone then asks whether tclaude may show notifications: allow it.",
+   "at": [
+    32,
+    167,
+    133,
+    28
+   ]
+  },
+  {
+   "say": "See whether it works: tap Send test.",
+   "at": [
+    290,
+    167,
+    68,
+    44
+   ]
+  },
+  {
+   "say": "The test comes in a moment. Lock your phone to see it there.",
+   "look": [
+    32,
+    167,
+    326,
+    44
+   ]
+  },
+  {
+   "say": "What waits for you is ticked already. Want to know when an agent is finished, too? Tap an agent goes idle.",
+   "at": [
+    32,
+    464,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Done. You can close tclaude now: your phone tells you when you're needed.",
+   "look": [
+    32,
+    464,
+    13,
+    13
+   ]
+  }
+ ]
+}

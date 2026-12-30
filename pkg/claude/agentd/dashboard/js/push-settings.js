@@ -157,7 +157,7 @@ export function PushSettings({ fetchImpl = globalThis.fetch, win = globalThis, n
     </div>
     <${Check} checked=${!!state.content_free} disabled=${busy} data-push-content-free="1"
       onChange=${(e) => setContentFree(e.currentTarget.checked)}>
-      Content-free: show only “tclaude needs you”, with no text the push service could read
+      Content-free: show only “tclaude needs you”, not who or what it is about
     <//>
 
     <h4 class="push-settings-head">Devices</h4>

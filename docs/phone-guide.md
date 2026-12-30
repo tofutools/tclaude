@@ -126,6 +126,40 @@ See what an agent does right now, answer what it asks there, and tell it somethi
 
 More: [Terminals on a phone](dashboard.md#terminals-on-a-phone).
 
+## Let it tell you
+
+Your phone can tell you when an agent needs you, also while it's locked and tclaude is closed. **On an iPhone,** first
+add tclaude to the Home Screen (**Share › Add to Home Screen**) and open it from there.
+
+1. Tap **More › Phone push**. If it says that notifications are off, tap **Turn on**.
+2. Switch on **This device**, and allow notifications when your phone asks.
+3. Tap **Send test**, and lock your phone to see it arrive.
+4. Tick what else you want to hear about, such as **an agent goes idle**.
+
+![Phone push on a phone: a switch for this device, and a list of what to be told about](assets/phone-push.png)
+
+**What anyone can read on your locked phone** is who needs you, and for what kind of thing:
+
+| What happens | What the phone shows |
+|---|---|
+| dora asks you in the chat | **tclaude: dora asks you** · # search |
+| ada asks for a right | **tclaude: access request** · ada asks for groups.create · webshop |
+| dora asks in its terminal | **Claude Code: Awaiting permission** · dora |
+| ben has a question on a task | **tclaude:** and the question's title · ben · webshop |
+
+What a chat post says isn't in it, nor an agent's reason for a request. To show even less, tick **Content-free**: then it
+only says **tclaude needs you**.
+
+**Whose service it goes through:** your computer sends it to the maker of your phone's browser, which passes it on to
+your phone: Google for Chrome, Apple for Safari, Mozilla for Firefox, Microsoft for Edge on Windows. It's encrypted, so
+they can't read it. They do see that there is a message, when, and for which device.
+
+**To open what it tells you about,** the phone has to reach your computer, as in [Let your phone in](#let-your-phone-in).
+The message itself arrives anywhere. If your phone is offline for more than 10 minutes, it's dropped, but **Now** still
+shows what waits.
+
+More: [every kind of message, and the commands](notifications.md#push-to-your-phone-web-push).
+
 ## Look something up
 
 - [On a phone](dashboard.md#on-a-phone): every view of the phone's layout, its terminals and notifications
