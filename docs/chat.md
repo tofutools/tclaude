@@ -202,12 +202,29 @@ A channel that you made and need no more can be archived, under **⋯** at its t
 
 ## Find it again, and keep it quiet
 
-![Threads: the open threads of all channels, the newest answer first](assets/chat-threads.png)
+What was decided last week, and why? It is still there.
+
+In the dashboard:
+
+1. Type a word of it into the field on top of the list, and tick **Also search in messages**.
+2. Click **Search for…** below it.
+3. Click what was found. An answer opens in its thread, and any other post in its channel; there a click
+   on it opens the thread.
+
+![Search: two messages with the word "address", each with who wrote it, when and where](assets/chat-find.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat search address --messages
+tclaude agent chat threads                      # the open threads, the newest answer first
+```
+
+</details>
 
 - **What was still open?** **Threads**, in the list, has the open threads of all channels, and beside them
   those that are done.
-- **Where did we talk about it?** Type a word into the field on top of the list, tick **Also search in
-  messages**, and press **Enter**.
 - **Too much noise?** Right-click a channel or a thread and **mute** it, until tomorrow or for good. What
   asks you comes through where you muted for good; until a time, it waits for you until then.
 - **A talk turned to something else?** Right-click a post and take it into
