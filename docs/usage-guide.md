@@ -137,7 +137,7 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude usage profile set everyday --name daily --period day --budget 5 \
+tclaude usage profile set everyday --name "Daily budget" --period day --budget 5 \
   --step 80:notify:agent+operator --step 100:wrap-up
 tclaude usage assign --scope group --target webshop --profile everyday
 ```
@@ -145,11 +145,12 @@ tclaude usage assign --scope group --target webshop --profile everyday
 </details>
 
 - **Which budget holds?** An agent's own, if it has one. Otherwise its group's, and otherwise the one for all, which is the
-  **💰** at the top of **Groups**. A spawn profile can add one more.
+  **💰** at the top of **Groups**. A spawn profile can add one more. A group inside another
+  doesn't take over its budget: set one there too.
 - **For a day, or for good?** For agents that stay, take a budget for a day. **Standard agent budget** counts an agent's
   whole life, also what it used before you set it: it can stop an old agent at once. It fits agents that do one task.
-- **A daily budget only asks.** At 100% the agent is asked to hand over and wait. If it should be stopped, add a step with
-  **Hard stop**.
+- **A daily budget only asks.** At 100% the agent is asked to hand over and wait. The next day it has a new budget, but it
+  waits until you tell it to go on. If it should be stopped, add a step with **Hard stop**.
 - **Ten agents, ten budgets.** To hold down the total, [set a limit](#set-a-limit) as well.
 
 ## When one agent needs more
@@ -171,15 +172,17 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude usage adjust lead --rule profile:everyday:daily --extra 10
+tclaude usage adjust lead --rule "profile:everyday:Daily budget" --extra 10
 tclaude agent message lead "You have more budget now. Go on."
 ```
+
+After `profile:` come the names of the profile and of its budget, as `tclaude usage rules` shows them.
 
 </details>
 
 | Button | What it does |
 |---|---|
-| **extend…** | Adds to the amount. With a budget for a day it does so every day, until you set it to 0. |
+| **extend…** | Adds to the amount. With a budget for a day it does so every day, until you set it to 0. A new number replaces the one before. |
 | **snooze 1h** | Nothing happens for an hour, whatever the agent uses. After that the budget holds again. |
 | **exempt** | The budget no longer holds for this agent, until you click **unexempt**. |
 
