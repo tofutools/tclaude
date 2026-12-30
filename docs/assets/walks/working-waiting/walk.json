@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Good morning! The number on Chat says that something waits for you.",
+   "at": [
+    108,
+    57,
+    84,
+    54
+   ]
+  },
+  {
+   "say": "Open Waiting for you.",
+   "at": [
+    33,
+    174,
+    223,
+    29
+   ]
+  },
+  {
+   "say": "Here are the questions from all your teams. Answer dora with a click.",
+   "at": [
+    344,
+    246,
+    192,
+    36
+   ]
+  },
+  {
+   "say": "Done. For a moment you can still undo it. Then the next question.",
+   "look": [
+    281,
+    191,
+    678,
+    284
+   ]
+  }
+ ]
+}

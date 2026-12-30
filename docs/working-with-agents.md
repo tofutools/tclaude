@@ -1,46 +1,76 @@
 # Working with your agents
 
-Some days you want to read every line that an agent writes. Other days you want a team to
-get on with it, and to hear from it when a decision is yours. Both work, with the same
-agents, and you can change from one to the other in the middle of a task.
+Some days you want to read every line that an agent writes. Other days you want to hear
+only when a decision is yours. Both work, with the same agents.
 
 This page follows a day with the team from
-[Your organization changes](changing-organization.md): in the group `webshop`, `ada` leads,
-`ben` develops, and `cleo` reviews.
+[Your organization changes](changing-organization.md): in the group `webshop`, ada leads,
+ben develops, and cleo reviews.
 
 ## What needs you?
 
 > **You, to the Steward:**
 > **“Brief me.”**
 
-The [Steward](learn/start.md#2-meet-your-guide) tells you what waits for you, most urgent
-first. Or look yourself: in **Chat**, **Waiting for you** has the questions from all your
-teams. Often you only click an option.
+In the dashboard:
 
-![Waiting for you: one question in words, and one with two options, of which one is recommended](assets/chat-waiting.png)
+1. Open **Chat**. The number on it says how much waits for you.
+2. Open **Waiting for you**. It has the questions from all your teams.
+3. Click an option, or open the question and answer in your own words.
+
+![Waiting for you: dora asks whether the search goes live, with two options, and summer-sale-dev asks when the sale begins](assets/working-waiting.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat waiting --on me
+```
+
+</details>
 
 **Stuck in a terminal**, in the same list, has the agents that can't go on until you've
 answered something in their own terminal. **Open terminal** takes you there.
 
 ## Say what you want
 
-> **You, in #webshop:**
-> **“@ada Customers leave at the address form. Find out why, and ask me before you change
-> anything they see.”**
+In the dashboard:
 
-Your post becomes a thread. `ada` answers in it, gives `ben` and `cleo` their parts, and asks
-you there when it's your turn. A week later, the question, the numbers and the decision are
-still in one place.
+1. In **Chat**, open the channel `webshop`.
+2. Say what you want, and what you want to be asked about:
 
-A post wakes the agents that you name. If you name nobody, it wakes those that lead the
-group. In a thread you need no name: whoever has written in it is told. For something that
-concerns one agent alone, write it a direct message.
+    > **“@ada Customers leave at the address form. Find out why, and ask me before you change
+    > anything they see.”**
+
+3. Your post becomes a thread. ada answers in it, gives ben and cleo their parts, and asks you
+   there when it's your turn.
+
+![The thread: ada says that the phone number makes customers leave, and asks whether to make it optional or to remove it](assets/working-thread.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat post ch:webshop/main --ask ada \
+  "Customers leave at the address form. Find out why, and ask me before you change anything they see."
+```
+
+</details>
+
+<details markdown="1">
+<summary>Whom does a post wake?</summary>
+
+- **Those you name.** If you name nobody, those that lead the group.
+- **In a thread,** everybody who has written in it. You need no name there.
+- **One agent alone:** write it a direct message.
+
+</details>
 
 ## Step in, and out again
 
-`ben` is working on the address form, and you want to see how. Open its terminal from
+ben is working on the address form, and you want to see how. Open its terminal from
 **Groups**. Read along, type as in any coding CLI, or press **Esc** to interrupt it. When
-you've seen enough, close the terminal. `ben` goes on, and so does the thread.
+you've seen enough, close the terminal. ben goes on, and so does the thread.
 
 You don't have to open a terminal to see how it goes: each agent's row in **Groups** has its
 state, its branch, its pull request and the checks.
@@ -102,8 +132,6 @@ on a pull request.
 <summary>With commands</summary>
 
 ```bash
-tclaude agent chat post ch:webshop/main --ask ada "Why do customers leave at the address form?"
-tclaude agent chat waiting --on me
 tclaude agent taskboard add webshop "Faster search" --next
 tclaude agent taskboard ls webshop
 tclaude agent cron ls
