@@ -30,12 +30,21 @@ async function start(figure) {
 
   let now = 0, target = null, typing = 0;
 
-  // place is the camera: so close that one can read, and around the thing to do or to look at.
+  // place is the camera: so close that one can read, and around the thing to do or to look at. A wide
+  // field has its label on its left. Both are to be seen: from further away, or on a phone, where
+  // that would be too small to read, from the label on.
+  const LABEL = 145;
   function place() {
-    const scale = Math.max(isPhone() ? .72 : .95, screen.clientWidth / width), at = frames[now].at ?? frames[now].look ?? [0, 0, width, 0];
-    screen.style.height = `${Math.min(height * scale, screen.clientWidth * (isPhone() ? 1.1 : .64), innerHeight * .62)}px`;
-    const move = (from, size, room, whole) => clamp(room / 2 - (from + Math.min(size, room / scale) / 2) * scale, Math.min(0, room - whole * scale), 0);
-    sheet.style.transform = `translate(${move(at[0], at[2], screen.clientWidth, width)}px, ${move(at[1], at[3], screen.clientHeight, height)}px) scale(${scale})`;
+    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, look } = frames[now];
+    let [x, y, w, h] = at ?? look ?? [0, 0, width, 0], scale = near;
+    if (at && w > room / near / 2) {
+      [x, w] = [x - LABEL, w + LABEL + 20];
+      scale = clamp(room / w, far, near);
+    }
+    scale = Math.max(scale, room / width);
+    screen.style.height = `${Math.min(height * scale, room * (isPhone() ? 1.1 : .64), innerHeight * .62)}px`;
+    const move = (from, size, space, whole) => clamp(space / 2 - (from + Math.min(size, space / scale) / 2) * scale, Math.min(0, space - whole * scale), 0);
+    sheet.style.transform = `translate(${move(x, w, room, width)}px, ${move(y, h, screen.clientHeight, height)}px) scale(${scale})`;
   }
 
   const pictures = frames.map((_, i) => Object.assign(new Image(), { src: `${folder}/${i + 1}.webp`, alt: '' }));
