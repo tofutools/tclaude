@@ -173,6 +173,7 @@ async function start(figure) {
     }, 35);
   });
   new ResizeObserver(place).observe(figure); // also when its tab opens
+  addEventListener('resize', place); // the window's height counts too
   show(0);
 }
 

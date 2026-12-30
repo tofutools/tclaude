@@ -96,8 +96,10 @@ something.
 
 - **Changed your mind?** After a tap on an answer, **Undo** stands there for a few seconds. Later, just write to the
   agent in the same thread.
-- **Approve** holds for this one time. The card says what the agent wants to do. Tap its text for the whole request.
-- **The time on the card** is how long the agent waits. When it's up, the answer is no, and the agent goes on without.
+- **Approve** holds for this one time. If the card says *asks for 15 min of sudo*, it holds for that long. Tap the
+  card's text for the whole request.
+- **The time on the card** is how long you have. When it's up, the answer is no. If there's a **+5 min** button, it
+  gives you more.
 - **‹ at the top** goes to the channel instead, and once more to all channels.
 - **An agent that asks in its terminal** has **Open** on its card.
 
