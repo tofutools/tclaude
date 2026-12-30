@@ -11,9 +11,9 @@ two stay together on the page.
 
 In the dashboard:
 
-1. In **Groups**, open the group. Click the button on its **Subgroups** line.
-2. Give the new group a **Name**. The folder and the startup context are filled in from the group around it.
-   Change what should be different.
+1. In **Groups**, open the group. Click the button at **Subgroups**, two people and a plus.
+2. Give the new group a **Name**. Its folder, description, startup context, environment and link are filled in
+   from the group around it. Change what should be different.
 3. Click **Create group**.
 
 ![webshop's subgroups: the new one, checkout, with no agents yet, and the older ones, search and summer-sale](assets/group-inside.png)
@@ -30,13 +30,16 @@ tclaude agent groups nest checkout --under webshop
 tclaude agent groups set-default-dir checkout ~/git/webshop
 ```
 
+This fills in the folder only. `tclaude agent groups set-context` gives the group a startup context.
+
 </details>
 
-- **It stands on its own.** The agents and rights of the group around it aren't its own, and what you change
-  there later doesn't reach it.
+- **It stands on its own.** It doesn't get the agents and rights of the group around it, nor its spawn and
+  [sandbox profiles](how-much-they-may-do.md#give-it-to-a-group): set those yourself. Settings you change there
+  later don't reach it.
 - **Should the two teams write to each other?** Link them: **+** on the **Links** line of one of them, or
   `tclaude agent groups link add webshop checkout`.
-- **Already have both groups?** Drag one by its header onto the other.
+- **Already have both groups?** Drag the one that goes inside by its header, onto the middle of the other.
 
 [Your organization changes](changing-organization.md) follows a webshop that grows from one agent to several
 teams, and gets smaller again.
