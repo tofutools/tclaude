@@ -38,9 +38,9 @@ async function start(figure) {
   };
 
   // place is the camera, around the thing to do or to look at. On a computer it shows the window from side
-  // to side, so that one sees where one is. On a phone that would be too small to read: there it is
-  // closer, and shows something wide from its label on. A dialog that one should read before the click
-  // is always whole, however far away that is.
+  // to side, as far as that can be read, so that one sees where one is. On a phone, held sideways too, it's
+  // closer, and shows something wide from its label on. A dialog that one should read before the click is
+  // always whole, however far away that is.
   function place() {
     if (hand) { // a phone: as large as in the hand, and whole if the window is high enough
       const { at, look } = frames[now], [, y, , h] = at ?? look ?? [0, 0, 0, 0], scale = Math.min(1, (figure.clientWidth - 12) / width); // 12: its frame
@@ -50,7 +50,7 @@ async function start(figure) {
       sheet.style.transform = `translateY(${clamp(tall / 2 - (y + h / 2) * scale, tall - height * scale, 0)}px) scale(${scale})`;
       return;
     }
-    const room = screen.clientWidth, near = isPhone() ? .72 : clamp(room / width, .54, .95), { at, to, look, label, dialog } = frames[now];
+    const room = screen.clientWidth, near = isPhone() || innerHeight < 500 ? .72 : clamp(room / width, .54, .95), { at, to, look, label, dialog } = frames[now];
     let [x, y, w, h] = to ? around(at, to) : dialog ?? at ?? look ?? [0, 0, width, 0], scale = near;
     const tall = (s) => Math.min(height * s, room * (isPhone() ? 1.1 : .64), innerHeight * (dialog ? .8 : .62));
     if (dialog) {
