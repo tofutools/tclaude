@@ -3,7 +3,7 @@
  "height": 900,
  "frames": [
   {
-   "say": "ben needs the price lists in Documents, which the team's profile closes. Under ⚙, sandbox profiles…, edit it.",
+   "say": "ben needs the price lists in Documents, which the team's profile closes. This is the list under ⚙, sandbox profiles…: click edit.",
    "at": [
     718,
     438,
@@ -50,7 +50,7 @@
    ]
   },
   {
-   "say": "Only the new path is open. Save it.",
+   "say": "The new path is in it, to read. The network lines only spell out what held before. Save it.",
    "at": [
     686,
     704,
@@ -80,7 +80,7 @@
    ]
   },
   {
-   "say": "An agent gets the new rules when it starts. Open ben's ⚙ menu.",
+   "say": "Each agent with this profile gets the new rules when it starts next. Open ben's ⚙ menu.",
    "at": [
     150,
     410,

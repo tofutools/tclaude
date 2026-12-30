@@ -742,9 +742,10 @@ implicitly reopened: under `deny ~` an agent can reach the agentd socket and
 still get `tclaude: command not found` until you reopen the directory holding
 the binary (commonly `~/go/bin` or a version-manager install root).
 
-Gotchas worth knowing before you debug: on Linux, a write under a deny can fail
-*silently* (exit 0, file gone by the next command — the write landed in a
-throwaway mount layer), and `ls ~` shows only reopened paths; on macOS,
+Gotchas worth knowing before you debug: on Linux, `ls ~` shows only reopened paths,
+and tclaude’s sandbox refuses a write under a deny (`Read-only file system`), while
+under a harness's own sandbox it can fail *silently* (exit 0, file gone by the next
+command — the write landed in a throwaway mount layer); on macOS,
 Seatbelt returns ordinary permission errors and denied names stay enumerable.
 `command not found` for a tool plainly on `$PATH` usually means its install
 root is denied — and reopening toolchain *caches* is not enough to build if the
@@ -1487,7 +1488,7 @@ cause, not a restored pre-flight contract.
 
 | Symptom | Likely cause |
 |---------|--------------|
-| Files written, exit 0, gone next command | Silent write under a deny (Linux bubblewrap) |
+| Files written, exit 0, gone next command | Silent write under a deny in the harness's own sandbox on Linux; tclaude’s refuses it |
 | `command not found` for a tool on `$PATH` | Install root under a deny and not reopened |
 | Builds fail despite readable caches | Toolchain binary root denied, not just the cache |
 | `tclaude: command not found`, socket fine | tclaude's binary dir not reopened — it is never implicit |
