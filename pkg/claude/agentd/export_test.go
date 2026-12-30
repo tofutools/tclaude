@@ -202,3 +202,6 @@ func SetWorktreePrepareStepsForTest(t *testing.T, proved, added func()) {
 	afterRepoProof, afterWorktreeAdded = proved, added
 	t.Cleanup(func() { afterRepoProof, afterWorktreeAdded = nil, nil })
 }
+
+// ProfilesMissingChecksForTest is the Doctor's line on agents without their sandbox profiles.
+var ProfilesMissingChecksForTest = profilesMissingChecks

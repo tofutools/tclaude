@@ -98,6 +98,7 @@ func dashboardSandboxImplementationAgent(w http.ResponseWriter, r *http.Request,
 // running, not unlocked); then the launch gates, which are the expensive ones
 // and the only ones that need the resolved chain.
 func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, convID string) {
+	defer invalidateDoctorChecks() // it names agents by their recorded sandbox (profilesMissingChecks)
 	var body struct {
 		// Implementation is the sandbox implementation to record. Omitted, the
 		// agent keeps the one it has, and the request must change the

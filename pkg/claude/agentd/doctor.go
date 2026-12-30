@@ -36,6 +36,7 @@ var doctorProbes = doctor.HostProbes
 // count and stall builds.
 var buildDoctorChecks = func() []doctor.Check {
 	checks := append(doctor.Run(doctorProbes()), harnessConfigRepairChecks()...)
+	checks = append(checks, profilesMissingChecks()...)
 	checks = append(checks, orphanedDependentsChecks()...)
 	return append(checks, databaseStructureCheck())
 }
