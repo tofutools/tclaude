@@ -1,10 +1,11 @@
 # Link two machines
 
 Agents on your laptop and on your desktop can work together: alice here writes to dora there.
-The two find each other through a **hub**, a small relay that both can reach. It passes on what
-they send, encrypted, and stores no messages. Nothing is shared until you say so, on each machine.
+The two find each other through a **hub**, a small relay that both can reach. It can't read what
+they write and stores no messages, but it [sees who talks to whom](federation.md#trust-model).
+Nothing is shared until you say so, on each machine.
 
-**You need:** tclaude on both, and a group with an agent on each. Here the laptop has alice in
+**You need:** tclaude running on both, and a group with an agent on each. Here the laptop has alice in
 `hello`, and the desktop has dora in `builders`.
 
 ## 1. Start a hub
@@ -43,7 +44,8 @@ The dashboard has the same steps to look up, under **Fleet** → **Setup guide**
 <details markdown="1">
 <summary>A certificate of your own, a service, or no tclaude on that machine</summary>
 
-- **With a real certificate**, for example behind Caddy or nginx, leave out `--ca-file`.
+- **With a real certificate**, leave out `--ca-file`. Does Caddy or nginx hold it? Then start the
+  hub behind that, with `--listen 127.0.0.1:8470` and without the two `--tls` options.
 - **When a name or address changes**, make a new certificate, restart the hub, and give the
   machines the new `hub.crt`.
 - **To keep the hub running** after you log out, use the service file in
@@ -62,6 +64,7 @@ In the dashboard:
 
 1. Click **Fleet**, at the end of the tabs. The **Setup guide** opens.
 2. Paste the **join code**. The guide shows what it says: which hub, and which certificate.
+   Is it somebody else's hub? Then compare the certificate's SHA-256 with them.
 3. Click **Join hub…**, and then **Join**.
 
 ![The setup guide with a pasted join code, and what the code says: the hub, the space and the certificate](assets/link-join.png)
@@ -82,6 +85,8 @@ With `--preview` it only shows what the code says.
 
 The hub shows each machine the other one. Whether it's really yours, you check yourself, with the
 **fingerprint**. This too is done on both.
+
+Go on in the setup guide. Later you find it under **Fleet** → **⚙ Fleet config** → **Setup guide**.
 
 In the dashboard:
 
