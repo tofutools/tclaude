@@ -14,7 +14,7 @@ ben develops, and cleo reviews.
 
 In the dashboard:
 
-1. Open **Chat**. The number on it says how much waits for you.
+1. Open **Chat**. The number on it counts what's new for you and what waits for you.
 2. Open **Waiting for you**. It has the questions from all your teams.
 3. Click an option, or open the question and answer in your own words.
 
@@ -43,7 +43,7 @@ In the dashboard:
     > anything they see.”**
 
 3. Your post becomes a thread. ada answers in it, gives ben and cleo their parts, and asks you
-   there when it's your turn.
+   there when it's your turn. The question, the numbers and the decision stay in one place.
 
 ![The thread: ada says that the phone number makes customers leave, and asks whether to make it optional or to remove it](assets/working-thread.png)
 
@@ -63,6 +63,8 @@ tclaude agent chat post ch:webshop/main --ask ada \
 - **Those you name.** If you name nobody, those that lead the group.
 - **In a thread,** everybody who has written in it. You need no name there.
 - **One agent alone:** write it a direct message.
+
+[Who is told](chat-reference.md#who-is-told) has the rest.
 
 </details>
 
