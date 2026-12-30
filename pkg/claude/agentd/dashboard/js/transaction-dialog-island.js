@@ -812,8 +812,8 @@ function DeleteGroupDialog({ descriptor, actions, confirmDiscard }) {
     plainBits.push(`${detachTargets.length} detached`);
     wizardBits.push(`${detachTargets.length} detached`);
   }
-  const plainHint = `Deleting "${descriptor.group}" drops the group, owner rows, memberships, and group message history. Conversations are kept. ${plainBits.length ? `Preview: ${plainBits.join(', ')}.` : 'The group has no agents.'}`;
-  const wizardHint = `Disbanding "${descriptor.group}" erases the party, owner marks, memberships, and party message history. Conversation scrolls are kept. ${wizardBits.length ? `Preview: ${wizardBits.join(', ')}.` : 'The party has no heroes.'}`;
+  const plainHint = `Deleting "${descriptor.group}" can't be undone. Its task board, pages, links, settings and automations go with it. Conversations, messages and worktrees are kept. ${plainBits.length ? `Preview: ${plainBits.join(', ')}.` : 'The group has no agents.'}`;
+  const wizardHint = `Disbanding "${descriptor.group}" can't be undone. Its quest board, pages, links, settings and rituals go with it. Conversation scrolls, missives and worktrees are kept. ${wizardBits.length ? `Preview: ${wizardBits.join(', ')}.` : 'The party has no heroes.'}`;
 
   return html`<${TransactionDialogFrame}
     id="delete-group-modal"
@@ -848,12 +848,12 @@ function DeleteGroupDialog({ descriptor, actions, confirmDiscard }) {
         const willRetire = retireEnabled && selected[member.selector] === true;
         const otherNames = member.otherGroups.map((entry) => entry.name);
         const plainWhy = willRetire
-          ? (otherNames.length ? `also in ${otherNames.join(', ')} — explicitly included` : 'only member of this group')
+          ? (otherNames.length ? `also in ${otherNames.join(', ')} — explicitly included` : 'in no other group')
           : otherNames.length
             ? `also in ${otherNames.join(', ')} — not auto-retired`
             : retireEnabled ? 'exempted from retirement' : 'retire option off';
         const wizardWhy = willRetire
-          ? (otherNames.length ? `also in ${otherNames.join(', ')} — explicitly included` : 'only member of this party')
+          ? (otherNames.length ? `also in ${otherNames.join(', ')} — explicitly included` : 'in no other party')
           : otherNames.length
             ? `also in ${otherNames.join(', ')} — not auto-banished`
             : retireEnabled ? 'exempted from banishment' : 'banish option off';

@@ -129,8 +129,9 @@ When the work is done, the team can go: its agents stop, and what they knew stay
 In the dashboard:
 
 1. Open the group's **⚙** menu, and choose **delete group**, at the end.
-2. The agents that are in no other group are ticked: they are **retired** with it. Untick one that should go on.
-3. Click **Delete group**.
+2. The agents that are in no other group are ticked: they are **retired** with it. The others only leave this
+   group, and so does one that you untick. It goes on working.
+3. Click **Delete group**. This can't be undone.
 
 ![The question before summer-sale is deleted, with its two agents ticked to be retired](assets/group-end.png)
 
@@ -150,13 +151,17 @@ tclaude agent groups rm summer-sale
 | What | After that |
 |---|---|
 | The agents' conversations | Kept. A retired agent [can come back](learn/keep-agents-going.md#7-bring-back-earlier-work). |
-| Their worktrees and branches | Kept, until you [clean them up](worktrees.md#dashboard-cleanup-sweep) |
-| The group's channels | Closed, and still there for you to read |
-| Its task board, schedules and standing orders | Gone |
+| The agents' own rights, schedules, standing orders and triggers | Gone, and they don't come back with the agent |
+| Their worktrees and branches | Kept. [Clean them up](worktrees.md#dashboard-cleanup-sweep) later from another group with the same repository, or here before you delete the group. |
+| The group's task board, pages, links, settings and automations | Gone |
+| Its channels | Closed. Those with posts stay in **Chat**, under **Deleted groups**. |
 | Its subgroups | Kept. They stand on the top level then. |
+| Its drawing boards | Kept, in no group |
 
-**Only a pause?** Switch its agents off, with the red button at **Agents**, and keep the group. The green one wakes
-them again.
+- **Only a pause?** Switch its agents off, with the red button at **Agents**, and keep the group. The green one
+  wakes them again. Subgroups have buttons of their own.
+- **Not sure?** `tclaude agent groups archive summer-sale` puts the group out of sight, and `groups unarchive`
+  brings it back. Switch its agents off first.
 
 [Your organization changes](changing-organization.md) follows a webshop that grows from one agent to several
 teams, and gets smaller again.
