@@ -19,6 +19,7 @@
     790,
     262
    ],
+   "label": 83,
    "value": "Short, with three pictures. Show me a draft before it goes out."
   },
   {
@@ -28,7 +29,8 @@
     363,
     792,
     34
-   ]
+   ],
+   "label": 82
   },
   {
    "say": "The brief goes to cleo's inbox. Save it.",

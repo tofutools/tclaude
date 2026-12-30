@@ -30,15 +30,15 @@ async function start(figure) {
 
   let now = 0, target = null, typing = 0;
 
-  // place is the camera: so close that one can read, and around the thing to do or to look at. A wide
-  // field has its label on its left. Both are to be seen: from further away, or on a phone, where
-  // that would be too small to read, from the label on.
-  const LABEL = 145;
+  // place is the camera: so close that one can read, and around the thing to do or to look at. Something
+  // wide is to be seen whole, with the label on its left if it has one: from further away, or on a
+  // phone, where that would be too small to read, from the label on.
   function place() {
-    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, look } = frames[now];
+    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, look, label } = frames[now];
     let [x, y, w, h] = at ?? look ?? [0, 0, width, 0], scale = near;
     if (at && w > room / near / 2) {
-      [x, w] = [x - LABEL, w + LABEL + 20];
+      const left = (label ?? 0) + 12;
+      [x, w] = [x - left, w + left + 12];
       scale = clamp(room / w, far, near);
     }
     scale = Math.max(scale, room / width);
@@ -57,6 +57,7 @@ async function start(figure) {
     await pictures[i].decode().catch(() => {});
     if (wanted !== i) return;
     now = i;
+    screen.scrollLeft = screen.scrollTop = 0; // typing by hand can have moved it
     const frame = frames[now], last = now === frames.length - 1;
     sheet.firstChild.replaceWith(pictures[now]);
     step.textContent = last ? '✓' : now + 1;

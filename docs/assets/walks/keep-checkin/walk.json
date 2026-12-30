@@ -28,6 +28,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "check-on-workers"
   },
   {
@@ -47,6 +48,7 @@
     512,
     80
    ],
+   "label": 82,
    "value": "Check on your workers. Remind those who have gone quiet, and tell me in the chat if one is stuck."
   },
   {

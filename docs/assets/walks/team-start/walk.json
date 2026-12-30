@@ -19,6 +19,7 @@
     318,
     32
    ],
+   "label": 82,
    "value": "worker"
   },
   {
@@ -38,6 +39,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "dave"
   },
   {
@@ -48,6 +50,7 @@
     512,
     80
    ],
+   "label": 82,
    "value": "Go through the TODO comments and tell me which ones matter."
   },
   {

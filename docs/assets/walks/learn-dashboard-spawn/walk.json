@@ -19,6 +19,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "hello"
   },
   {
@@ -29,6 +30,7 @@
     399,
     32
    ],
+   "label": 82,
    "value": "~/code/my-project"
   },
   {
@@ -57,6 +59,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "alice"
   },
   {
@@ -67,6 +70,7 @@
     512,
     80
    ],
+   "label": 82,
    "value": "Read this project and tell me in three sentences what it does."
   },
   {
