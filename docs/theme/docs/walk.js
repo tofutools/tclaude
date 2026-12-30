@@ -28,14 +28,19 @@ async function start(figure) {
   figure.replaceChildren(say, screen, bar);
   figure.classList.add('plays');
 
-  let now = 0, target = null, typing = 0;
+  let now = 0, target = null, goal = null, typing = 0;
+
+  const around = (a, b) => {
+    const x = Math.min(a[0], b[0]), y = Math.min(a[1], b[1]);
+    return [x, y, Math.max(a[0] + a[2], b[0] + b[2]) - x, Math.max(a[1] + a[3], b[1] + b[3]) - y];
+  };
 
   // place is the camera: so close that one can read, and around the thing to do or to look at. Something
   // wide is to be seen whole, with the label on its left if it has one: from further away, or on a
   // phone, where that would be too small to read, from the label on.
   function place() {
-    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, look, label } = frames[now];
-    let [x, y, w, h] = at ?? look ?? [0, 0, width, 0], scale = near;
+    const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, to, look, label } = frames[now];
+    let [x, y, w, h] = to ? around(at, to) : at ?? look ?? [0, 0, width, 0], scale = near;
     if (at && w > room / near / 2) {
       const left = (label ?? 0) + 12;
       [x, w] = [x - left, w + left + 12];
@@ -44,6 +49,7 @@ async function start(figure) {
     scale = Math.max(scale, room / width);
     screen.style.height = `${Math.min(height * scale, room * (isPhone() ? 1.1 : .64), innerHeight * .62)}px`;
     const move = (from, size, space, whole) => clamp(space / 2 - (from + Math.min(size, space / scale) / 2) * scale, Math.min(0, space - whole * scale), 0);
+    sheet.scale = scale;
     sheet.style.transform = `translate(${move(x, w, room, width)}px, ${move(y, h, screen.clientHeight, height)}px) scale(${scale})`;
   }
 
@@ -65,20 +71,22 @@ async function start(figure) {
     count.ariaLabel = `Step ${now + 1} of ${frames.length}`;
     dots.forEach((dot, n) => { dot.className = n === now ? 'now' : n < now ? 'done' : ''; });
     back.disabled = !now;
-    next.textContent = last ? 'Again' : frame.value ? 'Type it for me' : 'Click it for me';
+    next.textContent = last ? 'Again' : frame.value ? 'Type it for me' : frame.to ? 'Drag it for me' : 'Click it for me';
+    goal?.remove();
     target?.remove();
-    target = null;
+    target = goal = null;
     if (frame.at) {
-      const [x, y, w, h] = frame.at;
+      const h = frame.at[3];
       if (frame.value) {
         target = element(h > 50 ? 'textarea' : 'input', 'target', { placeholder: frame.value, ariaLabel: frame.say, spellcheck: false, autocomplete: 'off' });
         target.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); go(true); } });
         target.addEventListener('input', () => { if (target.value.trim() === frame.value) go(true); });
       } else {
         target = element('button', 'target', { type: 'button', ariaLabel: frame.say });
-        target.addEventListener('click', () => go(true));
+        if (frame.to) drags(frame);
+        else target.addEventListener('click', () => go(true));
       }
-      Object.assign(target.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+      cover(target, frame.at);
       sheet.append(target);
       // On a touch screen the keyboard would cover the picture before one has read what to do.
       if (focus) (frame.value && matchMedia('(hover: none)').matches ? next : target).focus({ preventScroll: true });
@@ -87,11 +95,58 @@ async function start(figure) {
   }
 
   const go = (focus) => show(now + 1, focus);
+  const cover = (thing, [x, y, w, h]) => Object.assign(thing.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
+
+  // drags lets one take the target and drop it on the frame's `to`. A click or Enter does it by itself.
+  function drags({ at, to }) {
+    const thing = target;
+    goal = element('div', 'goal');
+    cover(goal, to);
+    sheet.append(goal);
+    thing.classList.add('drags');
+    Object.assign(thing.style, { backgroundImage: `url("${pictures[now].src}")`, backgroundSize: `${width}px ${height}px`, backgroundPosition: `${-at[0]}px ${-at[1]}px` });
+    let from = null, moved = false;
+    const over = ({ clientX, clientY }) => { const r = goal.getBoundingClientRect(); return clientX > r.left && clientX < r.right && clientY > r.top - 12 && clientY < r.bottom + 12; };
+    const drop = () => { from = null; thing.style.translate = ''; thing.classList.remove('held'); goal?.classList.remove('over'); };
+    thing.addEventListener('mousedown', (event) => event.preventDefault()); // else the browser selects the picture, and drags that
+    thing.addEventListener('pointerdown', (event) => {
+      if (event.button || !event.isPrimary) return;
+      [from, moved] = [event, false];
+      thing.setPointerCapture(event.pointerId);
+    });
+    thing.addEventListener('pointermove', (event) => {
+      if (!event.isPrimary) return;
+      if (from && !event.buttons) { drop(); return; }
+      const x = event.clientX - from?.clientX, y = event.clientY - from?.clientY;
+      if (!from || (!moved && Math.hypot(x, y) < 5)) return;
+      moved = true;
+      const { scale } = sheet;
+      thing.classList.add('held');
+      thing.style.translate = `${x / scale}px ${y / scale}px`;
+      goal.classList.toggle('over', over(event));
+    });
+    thing.addEventListener('pointerup', (event) => { if (!event.isPrimary) return; if (from && moved && over(event)) go(true); else drop(); });
+    thing.addEventListener('pointercancel', drop);
+    // After a drag with the mouse a click follows; one by the keyboard has no detail.
+    thing.addEventListener('click', ({ detail }) => { if (!moved || !detail) carry(true); });
+  }
+
+  // carry shows the drag, and goes on.
+  function carry(focus) {
+    const { at, to } = frames[now];
+    if (still) { go(focus); return; }
+    clearInterval(typing);
+    target.classList.add('held', 'carried');
+    target.style.translate = `${to[0] - at[0] + 24}px ${to[1] + to[3] / 2 - at[1] - at[3] / 2}px`;
+    goal.classList.add('over');
+    typing = setTimeout(() => go(focus || target === document.activeElement), 1100);
+  }
 
   back.addEventListener('click', async () => { await show(now - 1); if (!now) next.focus({ preventScroll: true }); });
   next.addEventListener('click', () => {
     const { value } = frames[now];
     if (now === frames.length - 1) { show(0); return; }
+    if (frames[now].to) { carry(); return; }
     if (!value || still) { go(); return; }
     clearInterval(typing);
     let n = 0;

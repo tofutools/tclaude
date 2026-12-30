@@ -163,7 +163,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
+	case "org", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -222,6 +222,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
 		seedOrgChat(t, f)
+	case "org-checkout":
+		s := &sandboxSeeder{t: t, f: f}
+		s.api(http.MethodPost, "/v1/groups", map[string]any{"name": "checkout", "parent": "webshop", "default_cwd": docHome + "/git/webshop"}, nil)
 	case "org-board":
 		seedOrgChat(t, f)
 		seedOrgBoard(t, f)

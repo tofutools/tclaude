@@ -1,0 +1,39 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "ben works on the checkout. Drag its row onto the new group.",
+   "at": [
+    62,
+    554,
+    914,
+    56
+   ],
+   "to": [
+    56,
+    313,
+    920,
+    34
+   ]
+  },
+  {
+   "say": "Move it. It keeps its role and its conversation.",
+   "at": [
+    656,
+    580,
+    59,
+    30
+   ]
+  },
+  {
+   "say": "ben is on the checkout team now, and has been told.",
+   "look": [
+    62,
+    313,
+    914,
+    411
+   ]
+  }
+ ]
+}
