@@ -105,6 +105,7 @@ nav:
       - Notifications: notifications.md
   - Fleet operations:
       - Teams:
+          - Guide: groups-guide.md
           - Agents and groups: agents-and-groups.md
           - Teams at scale: teams-at-scale.md
           - Pictures and status: about.md

@@ -1,0 +1,44 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Checkout has grown into a subject of its own. Click the button on webshop's Subgroups line.",
+   "at": [
+    169,
+    252,
+    35,
+    19
+   ]
+  },
+  {
+   "say": "Give the new group a name. The folder is filled in from webshop.",
+   "at": [
+    285,
+    380,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "checkout"
+  },
+  {
+   "say": "Create it.",
+   "at": [
+    691,
+    676,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "checkout is inside webshop now, ready for its first agent.",
+   "look": [
+    62,
+    313,
+    914,
+    341
+   ]
+  }
+ ]
+}

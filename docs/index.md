@@ -75,7 +75,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Ask a quick, resumable question from the shell | [Ask](ask.md) |
 | Work on branches in parallel | [Worktrees](worktrees.md) |
 | Get alerted when an agent needs you | [Notifications](notifications.md) |
-| Form agent teams that talk to each other | [Agents and groups](agents-and-groups.md) |
+| Form agent teams that talk to each other | [Groups](groups-guide.md) |
 | Keep a short list of what each group does next | [Task boards](taskboard-guide.md) |
 | Talk with your agents in channels and threads | [Chat](chat.md) |
 | Give yourself and your agents a picture and a status | [Pictures and status](about.md) |
