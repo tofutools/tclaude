@@ -3,7 +3,7 @@
 This page covers the parts of the dashboard you see once this node is linked to
 others through [federation](federation.md): switching nodes, seeing several at
 once, the fleet map, and **⚙ Fleet config**. To link your first two machines, follow
-the [setup walkthrough](federation-setup.md).
+[Link two machines](federation-setup.md).
 
 A peer only ever shows what it shares with you: the grants it gave you decide what
 its cards, views and pages can read or change.

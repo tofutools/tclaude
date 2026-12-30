@@ -13,13 +13,13 @@ a shared relay, **`tclaude-hub`**, so no machine needs an inbound listener and
 laptops behind NAT or a corporate network work as-is.
 
 For a step-by-step first setup, including the hub's TLS certificate, see
-the [setup walkthrough](federation-setup.md).
+[Link two machines](federation-setup.md).
 
 ## Find your way around
 
 | I want to | Go to |
 |---|---|
-| Link my first two machines | [Setup walkthrough](federation-setup.md) |
+| Link my first two machines | [Link two machines](federation-setup.md) |
 | Run the relay | [Running a hub](federation-hub.md) |
 | Join a hub, trust peers, share groups | [Connect and share](federation-peers.md) |
 | Message, spawn, run jobs or open terminals on a peer | [Work across nodes](federation-work.md) |
