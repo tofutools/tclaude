@@ -1133,3 +1133,6 @@ button.chat-post-mute:focus-visible { outline: 2px solid var(--ui-focus); outlin
 .chat-profile-status > input { flex: 1 1 auto; min-width: 0; }
 .chat-profile-status > select { flex: none; width: 140px; }
 .chat-profile-emoji { padding: 10px; border: 1px solid var(--ui-line); border-radius: 8px; }
+
+.chat-filtered-thread .chat-post { cursor: pointer; }
+.chat-filtered-thread .chat-post:hover { background: var(--ui-bg-hover); }

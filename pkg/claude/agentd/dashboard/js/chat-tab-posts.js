@@ -385,10 +385,10 @@ function Anchor({ post, shown, domRef, onClick }) {
 // places are the threads with news (threadPlaces), jump leads to them, and marks shows them on
 // the scroll bar. of is the channel or thread that it is of, for what is folded there, and reading
 // the pane's useReading.
-export function PostList({ of = '', reading: given = null, feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
+export function PostList({ query = '', matches = null, onMatch = null, of = '', reading: given = null, feed, label, since = '', before = null, empty = null, onThread = null, openThread = '', openPost = null, opening = null, writing = null, reactions = undefined, endRef = null, upRef = null, fresh = null, fromNew = false, news = null, focus = null, here = () => true, anchor = null, sending = NONE, places = NONE, jump = null, marks = false }) {
   const { posts, older, loadingOlder, phase, newer: windowed } = feed.view.value;
   const open = openPost?.id === openThread ? openPost : null;
-  const shown = useMemo(() => [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [posts, open, older, windowed, sending]);
+  const shown = useMemo(() => matches ?? [...withOpen(posts, open, { older, newer: windowed }), ...(windowed ? [] : sending)], [matches, posts, open, older, windowed, sending]);
   const isThere = !!openThread && shown.some(({ id }) => id === openThread);
   const boxRef = useRef(null);
   const place = useRef({ atEnd: true, id: '', top: 0, at: 0 });
@@ -527,7 +527,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   const unfilled = (box) => Math.max(0, box.clientHeight - box.scrollTop - (contentOf(box).getBoundingClientRect().bottom - box.getBoundingClientRect().top));
   const keep = () => {
     const box = boxRef.current;
-    if (!box) return;
+    if (!box || matches) return;
     const post = atPost.current && [...rowsOf(box, atPost.current)].at(-1);
     if (post) {
       box.scrollTop += post.getBoundingClientRect().top - box.getBoundingClientRect().top - (atDay.current ? DAY_BELOW_TOP + under() : Math.max(under() + 8, box.clientHeight / POST_BELOW_TOP));
@@ -630,6 +630,27 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     };
   }
   if (jump) jump.list.go = (way) => { if (boxRef.current && places.length) void goTo(nextPlace(places, way, { at: jump.at.peek(), sideOf })); };
+  // Wait for the full list to be back before positioning a selected reply.
+  const selected = useRef(null);
+  useLayoutEffect(() => {
+    if (matches) {
+      stopGoing();
+      boxRef.current.scrollTop = 0;
+    } else if (selected.current) {
+      const post = selected.current;
+      selected.current = null;
+      went.current(post);
+    } else {
+      keep();
+    }
+  }, [query]);
+  const choose = (event) => {
+    if (event.target.closest('a,button,input,textarea,[contenteditable],[role="button"]') || globalThis.getSelection?.()?.type === 'Range') return;
+    const id = event.target.closest('[data-post]')?.dataset.post;
+    if (!id) return;
+    selected.current = id === anchor?.id ? anchor : matches.find((post) => post.id === id);
+    if (selected.current) onMatch();
+  };
   if (endRef) endRef.current = toEnd;
   // changeLast lets the operator change their newest post of those that are loaded, and says
   // whether there is one. In a thread its first post is the last to be asked, once all answers
@@ -659,7 +680,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
     folding.current = true;
   };
   const onScroll = () => {
-    if (!boxRef.current) return; // the event of a list that has gone since
+    if (matches || !boxRef.current) return; // the event of a list that has gone since
     // What gets shorter can scroll the list by itself, before keep puts it right. So can a
     // field below that grows, at the end: nobody scrolled then.
     if (place.current.atEnd && tall.current && tall.current !== boxRef.current.clientHeight) { tall.current = boxRef.current.clientHeight; keep(); }
@@ -679,6 +700,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   useLayoutEffect(() => {
     const begin = !begun.current && !!fresh;
     if (begin) begun.current = 'going';
+    if (matches) return;
     if (goingToLine.current || begin) toLine();
     else noteLine();
   }, [posts, fresh]);
@@ -687,16 +709,16 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   // Text is laid out and pictures arrive after the row is there.
   useLayoutEffect(() => {
     const box = boxRef.current;
-    if (!box || !globalThis.ResizeObserver) return undefined;
+    if (matches || !box || !globalThis.ResizeObserver) return undefined;
     const observer = new globalThis.ResizeObserver(() => { tall.current = box.clientHeight; keep(); noteAnchor(); if (folding.current) { folding.current = false; note(); } });
     observer.observe(box);
     observer.observe(contentOf(box));
     return () => observer.disconnect();
-  }, []);
+  }, [!!matches]);
   // A page that does not fill the view cannot be scrolled for more.
   useLayoutEffect(() => {
     const box = boxRef.current;
-    if ((!older && !windowed) || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
+    if (matches || (!older && !windowed) || loadingOlder || filled.current >= FILL_PAGES || !box?.clientHeight || box.scrollHeight > box.clientHeight) return;
     filled.current += 1;
     void (windowed ? feed.loadNewer() : feed.loadOlder());
   }, [posts, phase]);
@@ -712,7 +734,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   const filtered = !!filter?.item;
   const newest = useNewest(items, anchor, (post) => post.source === 'spawn' || (onThread ? isLine(post) : isFolded(post)));
   // Whoever ticks posts to copy sees them all.
-  const rows = onThread ? (filtered ? items : foldRuns(items, { found })) : copyingIn.value === anchor?.id ? items : foldCopied(items);
+  const rows = matches ? items : onThread ? (filtered ? items : foldRuns(items, { found })) : copyingIn.value === anchor?.id ? items : foldCopied(items);
   // Opened from elsewhere, or behind a filter: a thread's post is out of view then. This is
   // for the opening only: when a page with it is loaded later, somebody is reading there.
   // In a run it waits until that is open.
@@ -735,13 +757,13 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
   // What lies over the posts is in the box too, but for the marks: a finger that begins on a
   // button scrolls what is under it only from in there.
   return html`<${PlaceContext.Provider} value=${inPlace}><${NewestContext.Provider} value=${newest}><div class="chat-scroll-wrap">
-    <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
-      ${anchor && html`<div key="anchor" class="chat-anchor-at"><${Anchor} post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} /></div>`}
-      ${(toLineShows || !!day) && html`<div key="over" class="chat-over-at" aria-live="off"><div class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
+    <div key="posts" class="chat-scroll" ref=${boxRef} onScroll=${onScroll} onWheel=${stopGoing} onTouchMove=${stopGoing} onPointerDown=${stopGoing} onClickCapture=${matches ? choose : onFold} onKeyDown=${stopGoing} tabindex="0" role="log" aria-label=${label}>
+      ${anchor && !matches && html`<div key="anchor" class="chat-anchor-at"><${Anchor} post=${anchor} shown=${anchored} domRef=${anchorRef} onClick=${toFirst} /></div>`}
+      ${!matches && (toLineShows || !!day) && html`<div key="over" class="chat-over-at" aria-live="off"><div class="chat-over" style=${anchored ? `top:${under() + 8}px` : null}>${!!day && html`<${DayPicker} day=${day} onPick=${toDay} />`}
         ${toLineShows && html`<${Button} variant="primary" size="sm" class="chat-to-new" onClick=${toNew}>↑ To the first new post<//>`}</div></div>`}
-      <div key="content" class="chat-scroll-content">
+      <div key="content" class=${matches ? "chat-scroll-content chat-filtered-thread" : "chat-scroll-content"}>
         ${before}
-        ${older && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
+        ${older && !matches && html`<div class="chat-older">${loadingOlder ? 'Loading older posts…'
           : html`<${Button} size="sm" onClick=${() => feed.loadOlder()}>Older posts<//>`}</div>`}
         ${phase === 'ready' && !shown.length && empty}
         ${rows.map((item) => {
@@ -753,7 +775,7 @@ export function PostList({ of = '', reading: given = null, feed, label, since = 
           return html`<${KeptPost} key=${item.key} post=${item.post} follows=${item.follows} muted=${item.muted || ''} ofFold=${!!item.ofFold} onThread=${steady.onThread} threadOpen=${item.post.id === openThread} writing=${item.post.sending ? null : steady.writing} reactions=${item.post.sending ? null : reactions} last=${lastOf(writing, item.post.id)} news=${news} found=${item.post.id === found} />`;
         })}
       </div>
-      ${(windowed || newer) && html`<div key="newer" class="chat-newer-at" aria-live="off"><${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//></div>`}
+      ${!matches && (windowed || newer) && html`<div key="newer" class="chat-newer-at" aria-live="off"><${Button} variant=${windowed ? '' : 'primary'} size="sm" class="chat-newer" onClick=${toEnd}>${windowed ? '↓ To the newest' : '↓ New posts'}<//></div>`}
     </div>
     ${marks && onBar.length > 0 && html`<${Marks} key="marks" boxRef=${boxRef} places=${onBar} posts=${posts} rowsOf=${rowsOf} onGo=${(at) => goTo(at)} onScroll=${stopGoing} />`}
   </div><//><//>`;

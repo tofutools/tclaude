@@ -1858,6 +1858,28 @@ test('a channel that is opened has the cursor in its field, unless one is at som
   await mounted.unmount();
 });
 
+test('filtering a thread shows folded replies and opens the selected post in context', async (t) => {
+  const folded = { fold: 1, thread: 'po_8', name: 'Pictures', channel_id: 'ch_1', address: 'ch:web/main', by: 'agt_b', by_name: 'bob', at: at(50) };
+  const replies = [4, 5, 6].map((n) => post(n, { body: `answer ${n}`, thread: 'po_2', ...(n < 6 ? { folded } : {}) }));
+  const { harness, state, settle, root } = await setup(t, { replies });
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  const thread = root.querySelector('.chat-thread-pane');
+  await harness.act(() => thread.querySelector('.chat-search-button').click());
+  const field = thread.querySelector('input[type="search"]');
+  await harness.act(() => {
+    field.value = 'ANSWER 5';
+    field.dispatchEvent(new harness.window.Event('input', { bubbles: true }));
+  });
+  assert.match(thread.textContent, /answer 5/);
+  assert.doesNotMatch(thread.textContent, /answer 6/);
+  await harness.act(() => thread.querySelector('[data-post="po_5"]').click());
+  await settle();
+  assert.equal(thread.querySelector('input[type="search"]'), null);
+  assert.match(thread.textContent, /answer 5/);
+  assert.match(thread.textContent, /answer 6/);
+});
+
 test('a link to a post that is folded in its thread opens the line', async (t) => {
   const folded = { fold: 1, thread: 'po_8', name: 'Pictures', channel_id: 'ch_1', address: 'ch:web/main', by: 'agt_b', by_name: 'bob', at: at(50) };
   const replies = [4, 5, 6].map((n) => post(n, { body: `answer ${n}`, thread: 'po_2', ...(n < 6 ? { folded } : {}) }));
