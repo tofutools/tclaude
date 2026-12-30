@@ -1,0 +1,53 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Open the spawn dialog of hello.",
+   "at": [
+    74,
+    280,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Name the agent. Its branch gets the same name.",
+   "at": [
+    285,
+    168,
+    512,
+    32
+   ],
+   "value": "greeter"
+  },
+  {
+   "say": "Write its task.",
+   "at": [
+    285,
+    210,
+    512,
+    80
+   ],
+   "value": "Add a short greeting to the README and commit it."
+  },
+  {
+   "say": "It gets a worktree of its own already. You could change the branch here.",
+   "at": [
+    730,
+    602,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "greeter works on its own branch. alice stays on main.",
+   "look": [
+    801,
+    321,
+    66,
+    13
+   ]
+  }
+ ]
+}

@@ -244,6 +244,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	switch fixture {
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
+	case "learn-setup":
+		mux = newAgentsWork(t, f, mux)
 	case "learn-keep":
 		mux = aliceGoesOn(t, f, mux)
 	case "org-chat":
@@ -1074,27 +1076,77 @@ func adaAnswers(s *sandboxSeeder, thread string) {
 	}
 }
 
-// answered has an agent answer the first post that the browser starts, so that a walk-through
-// can go from writing it to reading what came back.
-func answered(t *testing.T, f *testharness.Flow, next http.Handler, answer func(s *sandboxSeeder, thread string)) http.Handler {
-	s := &sandboxSeeder{t: t, f: f, dash: next}
-	var once sync.Once
+// afterPost calls then with the answer to each POST of the browser to a path that ends in
+// suffix, when it went well, before the browser has it: for what a test's agent can't do itself.
+func afterPost(next http.Handler, suffix string, then func(answer []byte)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/chat/posts") {
+		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, suffix) {
 			next.ServeHTTP(w, r)
 			return
 		}
 		rec := httptest.NewRecorder()
 		next.ServeHTTP(rec, r)
-		var asked struct {
-			ID string `json:"id"`
-		}
-		if rec.Code < 300 && json.Unmarshal(rec.Body.Bytes(), &asked) == nil && asked.ID != "" {
-			once.Do(func() { answer(s, asked.ID) })
+		if rec.Code < 300 {
+			then(rec.Body.Bytes())
 		}
 		maps.Copy(w.Header(), rec.Header())
 		w.WriteHeader(rec.Code)
 		_, _ = w.Write(rec.Body.Bytes())
+	})
+}
+
+// answered has an agent answer the first post that the browser starts, so that a walk-through
+// can go from writing it to reading what came back.
+func answered(t *testing.T, f *testharness.Flow, next http.Handler, answer func(s *sandboxSeeder, thread string)) http.Handler {
+	s := &sandboxSeeder{t: t, f: f, dash: next}
+	var once sync.Once
+	return afterPost(next, "/chat/posts", func(body []byte) {
+		var asked struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(body, &asked) == nil && asked.ID != "" {
+			once.Do(func() { answer(s, asked.ID) })
+		}
+	})
+}
+
+// newAgentsWork has an agent that the browser starts say on which branch it is, as a harness
+// does with each turn. And its worktree is as old as the frozen clock says: one that is newer
+// than its record counts as another one, which wasn't made for the agent.
+func newAgentsWork(t *testing.T, f *testharness.Flow, next http.Handler) http.Handler {
+	t.Helper()
+	var made struct{ Path, Branch string }
+	next = afterPost(next, "/api/worktrees", func(body []byte) {
+		if err := json.Unmarshal(body, &made); err != nil {
+			t.Errorf("new worktree: %v", err)
+			return
+		}
+		if err := os.Chtimes(filepath.Join(made.Path, ".git"), time.Now(), time.Now()); err != nil {
+			t.Errorf("age of the worktree: %v", err)
+		}
+	})
+	return afterPost(next, "/spawn", func(body []byte) {
+		var spawned struct {
+			Label string `json:"label"`
+			Conv  string `json:"conv_id"`
+		}
+		if err := json.Unmarshal(body, &spawned); err != nil {
+			t.Errorf("new agent: %v", err)
+			return
+		}
+		cc := f.World.CCs.GetByLabel(spawned.Label)
+		if cc == nil || made.Branch == "" {
+			return
+		}
+		cc.GitBranch = made.Branch
+		if err := cc.WriteUserTurn("working on " + made.Branch); err != nil {
+			t.Errorf("first turn: %v", err)
+		}
+		if conv := agentwire.FreshConvRowResolved(spawned.Conv); conv != nil {
+			if err := db.UpsertConvIndex(conv); err != nil {
+				t.Errorf("branch of the new agent: %v", err)
+			}
+		}
 	})
 }
 
@@ -1110,25 +1162,14 @@ func aliceGoesOn(t *testing.T, f *testharness.Flow, next http.Handler) http.Hand
 		}
 	}
 	holds(172_000)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/clone") {
-			rec := httptest.NewRecorder()
-			next.ServeHTTP(rec, r)
-			var copied struct {
-				Label string `json:"label"`
-				Conv  string `json:"new_conv"`
-			}
-			if rec.Code < 300 && json.Unmarshal(rec.Body.Bytes(), &copied) == nil && copied.Conv != "" {
-				nameLearnConv(t, f, copied.Label, copied.Conv, "alice-c-1")
-			}
-			maps.Copy(w.Header(), rec.Header())
-			w.WriteHeader(rec.Code)
-			_, _ = w.Write(rec.Body.Bytes())
-			return
+	next = afterPost(next, "/compact", func([]byte) { holds(24_000) })
+	return afterPost(next, "/clone", func(body []byte) {
+		var copied struct {
+			Label string `json:"label"`
+			Conv  string `json:"new_conv"`
 		}
-		next.ServeHTTP(w, r)
-		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/compact") {
-			holds(24_000)
+		if json.Unmarshal(body, &copied) == nil && copied.Conv != "" {
+			nameLearnConv(t, f, copied.Label, copied.Conv, "alice-c-1")
 		}
 	})
 }

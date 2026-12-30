@@ -1,96 +1,106 @@
 # Work in parallel with worktrees
 
-Two agents editing the same checkout trip over each other: one switches
-branch under the other, or both edit the same file. A **git worktree** gives
-each agent its own checkout of the same repository, on its own branch. In
-this tutorial you start two agents, each in a fresh worktree, and clean up
-when they are done.
+Two agents in one folder trip over each other: both edit the same file, or one switches the
+branch under the other. With a **git worktree**, each has a folder of its own, on its own branch
+of the same repository.
 
-**You need:** [Start: one agent, then a team](start.md) completed, with the `hello`
-group pointing at a git repository with at least one commit on `main` (or
-`master`).
+**You need:** the group `hello` from [Start: one agent, then a team](start.md), in a git
+repository with at least one commit.
 
-## 1. Start an agent on a new branch
+## 1. Start an agent on its own branch
 
-Open the spawn dialog on `hello`. Set **Name** to `greeter` and **Initial
-msg** to a small task, for example:
+It gets a worktree by itself when you name it in the spawn dialog.
 
-> Add a short greeting to the README and commit it.
+> **You, to the Steward:**
+> **“Start greeter in hello, in a worktree of its own. It should add a short greeting to the
+> README and commit it.”**
 
-**Sync worktree branch with name** is on by default, so naming the agent
-already chose **+ create new worktree…** under **Worktree**, with a
-**New branch** called `greeter`. Change **New branch** to `feat/greeting`,
-keep **Base branch** at `main`, and click **Spawn**.
+In the dashboard:
 
-tclaude creates the branch and a separate checkout for it next to your
-project, and starts `greeter` there. Its row shows the worktree under
-**CWD** and the branch under **Branch**.
+1. Open the spawn dialog of `hello`, and write a **Name** and an **Initial msg**.
+2. Further down, **Worktree** is on **+ create new worktree…**, and **New branch** has the
+   agent's name. Change it if you like, for example to `feat/greeting`.
+3. Click **Spawn**.
 
-!!! tip "Name and branch in one go"
-    Leave **New branch** as it is, and the branch takes the agent's name.
+![The end of the spawn dialog: a new worktree, with the new branch greeter from main](../assets/tree-start.png)
 
-## 2. Start a second one in parallel
+<details markdown="1">
+<summary>With commands</summary>
 
-Spawn again with **Name** `fixer`, a branch `fix/typo`, and a task such as:
+```bash
+tclaude agent spawn hello --name greeter --worktree greeter \
+  --initial-message "Add a short greeting to the README and commit it."
+```
 
-> Find one typo in the docs, fix it, and commit.
+</details>
 
-Both agents now work at the same time, each in its own directory and branch.
-Neither sees the other's uncommitted changes. When an agent opens a pull
-request, its row's **Branch** column shows PR and CI pills.
+The new folder is next to your project, for example `my-project-greeter`.
 
-!!! tip "Let the lead do it"
-    A lead prepares worktrees for its workers itself. Ask it to give each
-    worker its own worktree, as `alice` did in
-    [Start: one agent, then a team](start.md#3-a-team). Starting
-    worktree agents by hand, as here, suits one-off tasks.
+## 2. Have several at work
+
+Start the next one the same way. Each works in its own folder, and sees nothing of what the
+others haven't committed. The **Branch** column shows who is where, and the pull request and its
+checks once there is one:
+
+![Three agents in Groups: bob and carol, each on a branch of its own with a pull request, and alice on main](../assets/tree-two.png)
+
+You don't have to start them one by one: a lead gives its workers a worktree each when you ask
+it to, as alice does in [Start](start.md#3-a-team).
 
 ## 3. Clean up
 
-When a branch has been merged, retire its agent with the bin button. The
-retire dialog offers **Also delete the git worktree + branch**, ticked by
-default. It removes the worktree directory, including any uncommitted
-changes in it. It deletes the branch only if the branch is merged; an
-unmerged branch is kept, and the result says how many commits it holds. A
-squash-merged branch counts as unmerged. The main checkout, and worktrees
-another agent still uses, are never removed.
+Is a branch merged? Then retire its agent, and the worktree goes with it.
 
-For leftovers, such as worktrees from agents you retired without deleting,
-open the group's **⚙** menu and choose **🧹 cleanup worktrees…**. It lists
-the stale worktrees in the group's repository and removes the ones you pick.
-**Also delete the feature branch** deletes their branches once the commits are
-merged or pushed. A branch holding the only copy of its commits is kept unless
-you also tick the separate option that lists those branches and their commit
-counts.
+> **You, to the Steward:**
+> **“greeter's branch is merged. Retire it, with its worktree.”**
 
-!!! info "Go deeper"
-    [Spawning and lifecycle → Spawning an agent](../spawning-and-lifecycle.md#spawning-an-agent)
-    covers the worktree options, including monorepos.
+In the dashboard:
 
-## From the terminal
+1. Click the bin on greeter's row.
+2. **Also delete the git worktree + branch** is ticked. Click **Retire**.
 
-The same from the shell, run inside your project. `agent spawn` needs the
-daemon; the `worktree` commands work without it:
+![The question before greeter is retired, with its worktree and branch ticked](../assets/tree-retire.png)
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
-cd ~/code/my-project
-tclaude agent spawn hello --name docs-bot --worktree feat/docs \
-  --initial-message "Add a short greeting to the README and commit it."
-tclaude worktree add fix/readme      # a worktree and a session in one step
-tclaude worktree ls
-tclaude worktree rm fix/readme -D    # remove it and its merged branch
+tclaude agent retire greeter
 ```
 
-[Worktrees](../worktrees.md) covers these, including a shell wrapper that
-moves your shell between worktrees.
+</details>
 
-## What you learned
+- **A branch that isn't merged is kept.** One that was squash-merged counts as not merged.
+- **Changes that aren't committed would be lost.** The dialog says so when there may be any, and
+  the command stops and names them.
+- **Files that git ignores go too**, without a word.
 
-- **+ create new worktree…** in the spawn dialog starts an agent on its own
-  branch and checkout.
-- Agents in different worktrees work in parallel without sharing files.
-- Retiring an agent can remove its worktree and branch; the group's
-  **🧹 cleanup worktrees…** handles leftovers.
+<details markdown="1">
+<summary>Are old worktrees left?</summary>
+
+Open the group's **⚙** menu and choose **🧹 cleanup worktrees…**. It lists those that nobody
+needs any more, and removes the ones you pick. **Also delete the feature branch** deletes their
+branches too, when the commits are merged or pushed. A branch with the only copy of its commits
+has a tick of its own.
+
+</details>
+
+<details markdown="1">
+<summary>A worktree for yourself, in the terminal</summary>
+
+These work without the dashboard, in your project's folder:
+
+```bash
+tclaude worktree add fix/readme      # a worktree, and a session in it
+tclaude worktree ls
+tclaude worktree rm fix/readme -D    # removes it, and its merged branch
+```
+
+</details>
+
+[Worktrees](../worktrees.md) and
+[Spawning an agent](../spawning-and-lifecycle.md#spawning-an-agent) have all of it, also for a
+repository with many projects.
 
 **Next:** [Link two machines](../federation-setup.md), or the
-[Dashboard](../dashboard.md) reference for every other tab.
+[Dashboard](../dashboard.md) with all its tabs.
