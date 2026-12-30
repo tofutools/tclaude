@@ -84,10 +84,19 @@
    "value": "dora"
   },
   {
+   "say": "Fold search. You can drop an agent on the group name even when its rows are hidden.",
+   "at": [
+    64,
+    239,
+    59,
+    19
+   ]
+  },
+  {
    "say": "Drag dora to search.",
    "at": [
     62,
-    651,
+    342,
     914,
     41
    ],
@@ -108,10 +117,19 @@
    ]
   },
   {
+   "say": "Fold search so the group name stays close to eli.",
+   "at": [
+    64,
+    239,
+    59,
+    19
+   ]
+  },
+  {
    "say": "Now drag eli to join dora.",
    "at": [
     62,
-    706,
+    342,
     914,
     56
    ],
@@ -129,6 +147,15 @@
     555,
     59,
     30
+   ]
+  },
+  {
+   "say": "Open search to see both agents.",
+   "at": [
+    64,
+    239,
+    59,
+    19
    ]
   },
   {

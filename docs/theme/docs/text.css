@@ -151,7 +151,7 @@ html:has(.walk-large[open]) { overflow: hidden; }
 .walk .goal.over { background: #ff9a3d33; }
 .walk .drags { cursor: grab; touch-action: none; }
 .walk .drags.held { z-index: 1; opacity: .9; cursor: grabbing; animation: none; }
-.walk .bar { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.walk .bar { container-type: inline-size; display: flex; align-items: center; gap: 14px; margin-top: 12px; }
 .walk .bar button { padding: 8px 16px; border: 1px solid var(--edge); border-radius: 10px; color: var(--strong); background: none; font-size: 15.5px; font-weight: 600; }
 .walk .bar button:hover { border-color: var(--amber); }
 .walk .bar button:disabled { opacity: .4; cursor: default; }
@@ -161,6 +161,14 @@ html:has(.walk-large[open]) { overflow: hidden; }
 .walk .count i { width: 8px; height: 8px; border-radius: 50%; background: var(--edge); }
 .walk .count .done { background: color-mix(in srgb, #ff9a3d 55%, var(--raised)); }
 .walk .count .now { width: 22px; border-radius: 8px; background: #ff9a3d; }
+/* Long walks can have more dots than fit between the two buttons. */
+@container (width < 600px) {
+  .walk .count:has(i:nth-child(11)) { min-width: 0; gap: 3px; }
+}
+@container (width < 400px) {
+  .walk .bar:has(i:nth-child(11)) { flex-wrap: wrap; justify-content: space-between; }
+  .walk .count:has(i:nth-child(11)) { order: -1; flex-basis: 100%; justify-content: center; }
+}
 article .in-words { margin: 0; padding: 0; border: 0; color: var(--soft); font-size: 16px; }
 article > .in-words { margin-bottom: 26px; }
 article .in-words summary { color: var(--soft); font-weight: 400; }

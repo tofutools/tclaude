@@ -36,6 +36,24 @@
    ]
   },
   {
+   "say": "Both app agents are running. Fold mobile-app to make room for the retired agents.",
+   "at": [
+    24,
+    178,
+    91,
+    19
+   ]
+  },
+  {
+   "say": "Fold webshop too. Its header is where you’ll drop ben.",
+   "at": [
+    24,
+    216,
+    75,
+    19
+   ]
+  },
+  {
    "say": "To find ben, open view.",
    "at": [
     424,
@@ -57,13 +75,13 @@
    "say": "Drag ben from Retired onto webshop.",
    "at": [
     62,
-    811,
+    350,
     914,
     39
    ],
    "to": [
     24,
-    230,
+    210,
     952,
     34
    ]
@@ -81,7 +99,7 @@
    "say": "The conversation is back, offline. Click ben’s dot to resume it.",
    "at": [
     74,
-    376,
+    356,
     18,
     18
    ]
@@ -90,7 +108,7 @@
    "say": "ben is running again. Click the role on its row to restore its old job.",
    "at": [
     771,
-    374,
+    354,
     43,
     19
    ]
@@ -118,7 +136,7 @@
    "say": "ben can pick up the checkout where it left off.",
    "look": [
     62,
-    365,
+    345,
     914,
     41
    ]
