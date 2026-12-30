@@ -1,0 +1,61 @@
+{
+ "width": 1240,
+ "height": 700,
+ "frames": [
+  {
+   "say": "What did you decide about the address form, and where was it? Type a word of it.",
+   "at": [
+    33,
+    156,
+    223,
+    25
+   ],
+   "value": "address"
+  },
+  {
+   "say": "No channel has that name. Tick this, and the messages are searched too.",
+   "at": [
+    35,
+    187,
+    219,
+    18
+   ]
+  },
+  {
+   "say": "Search.",
+   "at": [
+    33,
+    264,
+    223,
+    29
+   ]
+  },
+  {
+   "say": "There is the question. Click it.",
+   "at": [
+    281,
+    424,
+    918,
+    75
+   ]
+  },
+  {
+   "say": "It takes you to that day in its channel. The answers are in the thread: open it.",
+   "at": [
+    265,
+    454,
+    950,
+    63
+   ]
+  },
+  {
+   "say": "There is your answer: one form.",
+   "look": [
+    835,
+    517,
+    380,
+    63
+   ]
+  }
+ ]
+}
