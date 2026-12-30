@@ -404,6 +404,6 @@ func pushOperatorQuestion(r *http.Request, group, title string) {
 		if conv != "" && !notify.AllowedForConv(conv) {
 			return
 		}
-		operatorQuestionNotify(askerID, who, group, title)
+		operatorQuestionNotify(askerID, notify.Sender{Conv: conv, Title: who}, group, title)
 	})
 }

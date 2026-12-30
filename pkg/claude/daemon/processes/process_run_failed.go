@@ -72,6 +72,7 @@ func notifyProcessRunFailed(runID string) {
 		m := &db.HumanMessage{
 			FromTitle: "Process oversight", GroupName: view.Scope.Group,
 			Subject:      fmt.Sprintf("Run %s failed at %s: %s", runID, failure.NodeID, processConcernHeadline(reason)),
+			PushSubject:  fmt.Sprintf("Run %s failed at %s", runID, failure.NodeID),
 			Body:         body,
 			ProcessRunID: runID, ProcessNodeID: failure.NodeID,
 		}

@@ -162,14 +162,13 @@ func runPRUpdate(w http.ResponseWriter, r *http.Request, target, caller string) 
 // for notify-human: a muted agent's PR still shows in the dashboard, it
 // just skips the banner.
 func dispatchPresentedPRNotification(targetConv, prURL, summary string) {
-	sessionID := notifyHumanSenderSessionID(targetConv)
-	title := notifyHumanCallerTitle(targetConv)
+	agent := notificationSender(targetConv, notifyHumanCallerTitle(targetConv))
 	group := notifyHumanCallerGroup(targetConv)
 	goBackground(func() {
 		if targetConv != "" && !notify.AllowedForConv(targetConv) {
 			return
 		}
-		notify.SendPresentedPR(sessionID, title, group, prURL, summary)
+		notify.SendPresentedPR(agent, group, prURL, summary)
 	})
 }
 

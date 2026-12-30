@@ -688,7 +688,20 @@ func newHumanMessageRow(fromConv, subject, body, runID, nodeID, commandID string
 }
 
 func dispatchHumanMessageNotification(fromConv, fromTitle, groupName, subject, body string) {
-	dispatchHumanNote(humanMsgNotify, fromConv, fromTitle, groupName, subject, body)
+	dispatchHumanNote(humanMsgNotify, notificationSender(fromConv, fromTitle), groupName, subject, body)
+}
+
+// dispatchHumanMessageSaying is dispatchHumanMessageNotification for a message
+// of tclaude's own: a push gives pushSubject, "" for the same subject.
+func dispatchHumanMessageSaying(pushSubject, fromConv, fromTitle, groupName, subject, body string) {
+	from := notificationSender(fromConv, fromTitle)
+	from.PushSubject = pushSubject
+	dispatchHumanNote(humanMsgNotify, from, groupName, subject, body)
+}
+
+// pushNameFor is what a push calls the agent of conv, which the rest calls title.
+func pushNameFor(conv, title string) string {
+	return notify.Sender{Conv: conv, Title: title}.PushName()
 }
 
 // dispatchHumanQuestionNotification is dispatchHumanMessageNotification for
@@ -698,9 +711,9 @@ func dispatchHumanMessageNotification(fromConv, fromTitle, groupName, subject, b
 // (notify.DecisionLink), or "" for the Messages tab (a process card, which
 // the To decide queue does not hold).
 func dispatchHumanQuestionNotification(link, fromConv, fromTitle, groupName, subject, body string) {
-	dispatchHumanNote(func(sender, title, group, subject, body string) {
-		humanQuestionNotify(link, sender, title, group, subject, body)
-	}, fromConv, fromTitle, groupName, subject, body)
+	dispatchHumanNote(func(from notify.Sender, group, subject, body string) {
+		humanQuestionNotify(link, from, group, subject, body)
+	}, notificationSender(fromConv, fromTitle), groupName, subject, body)
 }
 
 // dispatchHumanFor picks the dispatch for a message: a question when it
@@ -714,9 +727,10 @@ func dispatchHumanFor(link string, options []string) func(fromConv, fromTitle, g
 	return dispatchHumanMessageNotification
 }
 
-func dispatchHumanNote(send func(string, string, string, string, string), fromConv, fromTitle, groupName, subject, body string) {
-	if fromConv != "" {
-		forwardAwayHumanMessage(fromConv, fromTitle, subject, body)
+func dispatchHumanNote(send func(notify.Sender, string, string, string), from notify.Sender, groupName, subject, body string) {
+	if from.Conv != "" {
+		// The machine that covers for this one pushes the subject as it comes.
+		forwardAwayHumanMessage(from.Conv, from.Title, cmp.Or(from.PushSubject, subject), body)
 	}
 	// Also raise a desktop notification (off the request goroutine — a
 	// platform send can spawn a subprocess). Self-gates on config, so this
@@ -724,13 +738,18 @@ func dispatchHumanNote(send func(string, string, string, string, string), fromCo
 	// notification filters apply here too: a muted sender's ping still
 	// lands in the Messages tab (with the unread badge), it just skips
 	// the OS banner. Checked outside the seam so flow tests observe it.
-	senderSession := notifyHumanSenderSessionID(fromConv)
 	goBackground(func() {
-		if fromConv != "" && !notify.AllowedForConv(fromConv) {
+		if from.Conv != "" && !notify.AllowedForConv(from.Conv) {
 			return
 		}
-		send(senderSession, fromTitle, groupName, subject, body)
+		send(from, groupName, subject, body)
 	})
+}
+
+// notificationSender is the agent of conv, called title on the desktop. No conv
+// is somebody else: tclaude itself, or another machine.
+func notificationSender(conv, title string) notify.Sender {
+	return notify.Sender{Session: notifyHumanSenderSessionID(conv), Conv: conv, Title: title}
 }
 
 // notifyHumanSenderSessionID resolves the caller conv-id to its tclaude

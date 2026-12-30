@@ -9,20 +9,16 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"regexp"
 	"strings"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
 const autoNameRequestTimeout = 500 * time.Millisecond
 const autoNamePromptRunes = 2048
-
-var freeFloatingAgentNameRe = regexp.MustCompile(
-	`^(?:(?:session-)?[0-9]{8}-[0-9]{6}|[0-9]{8}-[0-9]{4})-[a-zA-Z0-9]{1,8}$`,
-)
 
 // AutoNameRequest asks agentd to refine a free-floating session's generated
 // name from its first prompt. ConvID is only a cross-check; the daemon resolves
@@ -63,7 +59,7 @@ func FreeFloatingAgentName(created time.Time, agentID string) string {
 // generated fallbacks. Background refinement uses it as a compare-and-swap
 // guard so it cannot replace an explicit or managed-spawn name.
 func IsFreeFloatingAgentName(name string) bool {
-	return freeFloatingAgentNameRe.MatchString(strings.TrimSpace(name))
+	return db.IsGeneratedAgentName(name)
 }
 
 // MaybeRequestAutoName makes the best-effort daemon handoff after the prompt's

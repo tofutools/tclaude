@@ -139,6 +139,7 @@ func postProcessConcernCard(c db.ProcessRunConcern, why string) (int64, error) {
 	m := &db.HumanMessage{
 		FromTitle: "Process oversight", GroupName: group,
 		Subject:      fmt.Sprintf("Concern on %s: %s", c.RunID, processConcernHeadline(c.Reason)),
+		PushSubject:  "Concern on " + c.RunID,
 		Body:         b.String(),
 		ProcessRunID: c.RunID, ProcessNodeID: c.NodeID,
 		Options:     processConcernChoices(view, c),

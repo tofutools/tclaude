@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -141,6 +142,12 @@ func TestStartFolder_theOperatorDecides(t *testing.T) {
 // whatever the caller says, and the operator is asked once for each new folder.
 func TestStartFolder_anyoneElseIsRefusedAndTheOperatorAskedOnce(t *testing.T) {
 	f := newStartFolderFlow(t, harness.ClaudeSandboxOn)
+	pushed := make(chan string, 8)
+	t.Cleanup(agentd.SetPushSubjectNotifierForTest(func(subject string) { pushed <- subject }))
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: f.agent.ConvID, CustomTitle: "the quincunx plan", IndexedAt: time.Now()}))
+	agent, err := db.AgentIDForConv(f.agent.ConvID)
+	require.NoError(t, err)
+	require.NoError(t, db.SetAgentPendingName(agent, ""))
 	f.lead(t, "other")
 	for _, accepted := range []string{"", f.at("other"), ""} {
 		refused := f.resume(t, startFolderLead, accepted)
@@ -150,7 +157,13 @@ func TestStartFolder_anyoneElseIsRefusedAndTheOperatorAskedOnce(t *testing.T) {
 	assert.Empty(t, f.startedIn())
 	questions := f.questions(t)
 	require.Len(t, questions, 1)
-	assert.Contains(t, questions[0].Subject, "start folder leads elsewhere now")
+	assert.Equal(t, "the quincunx plan's start folder leads elsewhere now", questions[0].Subject)
+	select {
+	case subject := <-pushed:
+		assert.Equal(t, "work's start folder leads elsewhere now", subject)
+	case <-time.After(10 * time.Second):
+		t.Fatal("no notification about the start folder")
+	}
 	assert.Contains(t, questions[0].Body, "was: "+f.at("work")+"\nnow leads to: "+f.at("other"))
 
 	f.lead(t, "third")

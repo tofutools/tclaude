@@ -24,7 +24,8 @@ import (
 // relays it encrypted, but the text is kept to what a lock screen should
 // show anyway. An access request names who asks and for which permission,
 // never the request's body or path; a notify-human message gives its
-// sender and subject, never its body. With content_free on there is no text
+// sender and subject, never its body. An agent is called by its own name,
+// else by its folder's (PushName). With content_free on there is no text
 // at all.
 
 // PushPayload is the plaintext a device's service worker reads.
@@ -214,12 +215,8 @@ func QueueTestPush(deviceID int64, contentFree bool) (int64, error) {
 }
 
 // statePushNote is a state change as a push: "Codex: Awaiting input" and
-// the agent, like the desktop banner.
-func statePushNote(category, harness, displayStatus, convTitle, cwd string) pushNote {
-	body := strings.TrimSpace(convTitle)
-	if body == "" {
-		body = projectName(cwd)
-	}
+// the agent.
+func statePushNote(category, harness, displayStatus, convID, cwd string) pushNote {
 	urgency := "normal"
 	if category == "awaiting_permission" || category == "awaiting_input" {
 		urgency = "high"
@@ -227,7 +224,7 @@ func statePushNote(category, harness, displayStatus, convTitle, cwd string) push
 	return pushNote{
 		category: category,
 		title:    notificationTitle(harness, formatStatus(displayStatus)),
-		body:     body,
+		body:     pushNameOf(convID, cwd),
 		url:      "/",
 		urgency:  urgency,
 	}

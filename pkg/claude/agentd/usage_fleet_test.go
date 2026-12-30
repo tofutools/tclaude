@@ -1,7 +1,9 @@
 package agentd
 
 import (
+	"cmp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 )
 
@@ -30,6 +33,14 @@ func TestUsageFleetHardStopStopsOnceThenStands(t *testing.T) {
 		return out, nil
 	}
 	f.agent("c1", 1)
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: "c1", FirstPrompt: "the quincunx plan", IndexedAt: time.Now()}))
+	var mu sync.Mutex
+	var pushed []string
+	humanMsgNotify = func(from notify.Sender, _, subject, _ string) { // the fixture puts it back
+		mu.Lock()
+		defer mu.Unlock()
+		pushed = append(pushed, cmp.Or(from.PushSubject, subject))
+	}
 	const peer = "inst_testpeer0001"
 	require.NoError(t, db.TrustFederationPeer(db.FederationPeer{InstanceID: peer, PubKey: make([]byte, 32), Label: "lead"}))
 	require.NoError(t, db.UpsertFederationPeerGrant(db.FederationPeerGrant{Peer: peer, Slug: PermUsageRulesEnforce}))
@@ -53,4 +64,7 @@ func TestUsageFleetHardStopStopsOnceThenStands(t *testing.T) {
 	_, err = applyUsageFleetEnforce("lead", peer, true, req, time.Now())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"c1", "c1"}, f.stopped)
+	waitBackground()
+	assert.Contains(t, strings.Join(pushed, "\n"), "Stopped c1 again")
+	assert.NotContains(t, strings.Join(pushed, "\n"), "quincunx")
 }

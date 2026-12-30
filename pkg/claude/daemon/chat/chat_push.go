@@ -121,6 +121,12 @@ func pushChatPost(id string, came time.Time) error {
 	if who == "" {
 		who = core.ChatParticipantName(p.Author)
 	}
+	if _, elsewhere := db.ParseChatElsewhere(p.Author); !elsewhere && strings.HasPrefix(p.Author, "agt_") {
+		if conv == "" { // deleted since
+			who = ""
+		}
+		who = notify.Sender{Conv: conv, Title: who}.PushName()
+	}
 	what, place, link := " named you", "# "+c.Name, "/chat/"+c.ID
 	confirms, err := db.ChatPostConfirmer(p)
 	if err != nil {

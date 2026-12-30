@@ -141,3 +141,39 @@ func TestProcessRunFailed_TheRunSaysWhichStepFailedAndWhy(t *testing.T) {
 		assert.Empty(t, operatorCards(t, runID), "an agent's run with an agent overseer: the operator is not flooded")
 	})
 }
+
+// Scenario: the operator's phone is subscribed. A run fails, and in another an agent
+// raises a concern. The pushes say which run, and leave the reason to the card.
+func TestProcessPush_LeavesTheReasonOut(t *testing.T) {
+	f, root := flowtest.ProcessRuntimeFlow(t)
+	p := flowtest.NewPushFixtureOn(t, f)
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
+	rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": map[string]bool{"human_messages": true}}))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	f.HaveGroup("crew")
+	const buildConv = "fbld-1111-2222-3333-5555"
+	flowtest.HavePerformerAgent(t, f, "crew", buildConv, "ivan", "implementor", "idle")
+	require.NoError(t, db.GrantAgentPermission(buildConv, "human.notify", "test"))
+	flowtest.PutProcessRuntimeTemplate(t, root, failingBuildTemplate())
+	start := func(runID string) {
+		created := flowtest.ProcessRuntimeRequest(t, f, http.MethodPost, "/v1/process/runs", map[string]any{
+			"id": runID, "templateId": "build-once", "group": "crew", "authorizeProgramProfiles": []string{}})
+		require.Equal(t, http.StatusCreated, created.Code, created.Body.String())
+	}
+
+	start("run_push_concern")
+	processes.WaitForProcessDispatchForTest()
+	raiseConcernAs(t, f, buildConv, "run_push_concern", "build", "the tests do not compile", http.StatusCreated)
+	got := flowtest.DrainPushes(t, p.Svc, 1)
+	require.Len(t, got, 1)
+	assert.Equal(t, "tclaude: Concern on run_push_concern", got[0].Payload.Title)
+
+	start("run_push_failed")
+	failRun(t, f, buildConv, "run_push_failed")
+	got = flowtest.DrainPushes(t, p.Svc, 1)
+	require.Len(t, got, 1)
+	assert.Equal(t, "tclaude: Run run_push_failed failed at build", got[0].Payload.Title)
+	cards := operatorCards(t, "run_push_failed")
+	require.Len(t, cards, 1)
+	assert.Contains(t, cards[0].Subject, "the tests do not compile", "the card has the reason")
+}

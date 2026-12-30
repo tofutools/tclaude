@@ -68,6 +68,23 @@ func TestPush_QuestionsForTheOperatorArePushedMessagesAreNot(t *testing.T) {
 	assert.NotContains(t, got[0].Payload.Body, "Pick one.")
 }
 
+// Scenario: an agent that nobody named asks on a task. The push has the question's
+// title, and nothing of what the agent's conversation is about.
+func TestPush_AQuestionOfAnAgentWithoutAName(t *testing.T) {
+	h := newTaskboardAssignFlow(t)
+	p := flowtest.NewPushFixtureOn(t, h.f)
+	p.Svc.Subscribe(t, p.Dashboard, "phone")
+	task := h.task(h.call(h.worker, http.MethodPost, "/v1/groups/crew/taskboard/tasks", map[string]any{"title": "Lane tint"}), http.StatusCreated)
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: h.worker, FirstPrompt: "the quincunx plan", Summary: "All about quincunx", IndexedAt: time.Now()}))
+	code, body := h.askOn(h.worker, task.ID, map[string]any{"title": "Lane colour?", "body": "quincunx", "options": []map[string]any{{"label": "Amber"}, {"label": "Teal"}}})
+	require.Equal(t, http.StatusCreated, code, body)
+	got := flowtest.DrainPushes(t, p.Svc, 1)
+	require.Len(t, got, 1)
+	assert.Equal(t, "tclaude: Lane colour?", got[0].Payload.Title)
+	assert.Contains(t, got[0].Payload.Body, " · crew")
+	assert.NotContains(t, got[0].Payload.Body, "quincunx")
+}
+
 // Scenario: an agent asks three questions in a row. The first alerts; the
 // next two, within the minute, replace it in place (same tag and topic, so
 // the phone does not buzz again) with how many wait. After a quiet minute

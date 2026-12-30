@@ -103,7 +103,7 @@ func TestSendPresentedPR_RequiresBothGates(t *testing.T) {
 				Agent: &config.AgentConfig{PresentPRNotification: tc.optIn},
 			}))
 
-			SendPresentedPR("sess-1", "worker", "squad", "https://example.com/pr/9", "fix")
+			SendPresentedPR(Sender{Session: "sess-1", Title: "worker"}, "squad", "https://example.com/pr/9", "fix")
 
 			queued := queuedTitles(t)
 			if !tc.wantNotified {
@@ -135,7 +135,7 @@ func TestSendPresentedPR_AbsentKeyStaysSilent(t *testing.T) {
 		},
 	}))
 
-	SendPresentedPR("sess-1", "worker", "squad", "https://example.com/pr/9", "fix")
+	SendPresentedPR(Sender{Session: "sess-1", Title: "worker"}, "squad", "https://example.com/pr/9", "fix")
 
 	assert.Empty(t, queuedTitles(t), "no agent block at all means the feature is off")
 }
