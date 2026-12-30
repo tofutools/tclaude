@@ -76,7 +76,8 @@ What a card tells you:
 
 ## Change the order
 
-What stands higher in a column comes first. The order is yours, and your agents see the same one.
+What matters most stands on top. You set the order, and your agents see the same one. Nothing starts by
+itself: a task begins when you give it to an agent, or when one takes it.
 
 In the dashboard:
 
@@ -92,17 +93,17 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude agent taskboard ls webshop                 # numbered, in the order of the board
+tclaude agent taskboard ls webshop                 # numbered: what is in progress or next, then the ideas
 tclaude agent taskboard move tk_7c04be19 --top
 tclaude agent taskboard move tk_7c04be19 --after tk_2d96d309
 ```
 
 </details>
 
-- **With the mouse:** drag the card to its new place. In another column it changes its state too: from
-  **Ideas** to **Next**, for example.
-- **One has to wait for another?** Open the task, and pick the other one under **After**. That holds, wherever
-  the cards stand.
+- **With the mouse:** drag the card to its new place. In another column its state changes too, and
+  in another row, who has it.
+- **Does one have to wait for another?** Open the task, and pick the other one under **After**. The card
+  says then what it waits for. It is a sign, not a lock: give the task to an agent, and it starts all the same.
 - **Not now?** **⋯ → Move to backlog** takes it out of sight, and **Backlog** above the board has it.
 
 ## Look something up
