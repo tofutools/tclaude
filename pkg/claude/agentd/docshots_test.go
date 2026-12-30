@@ -1058,7 +1058,7 @@ func seedOrgChat(t *testing.T, f *testharness.Flow) {
 		"body": "Look through the new issues, and tell the operator in #webshop which ones matter."}, nil)
 }
 
-// seedOrgBoard goes on with webshop's board: cleo has the newsletter and asks about its draft, one
+// seedOrgBoard goes on with webshop's board: cleo has the newsletter and wrote about its draft, one
 // task is blocked, and one is done.
 func seedOrgBoard(t *testing.T, f *testharness.Flow) {
 	t.Helper()
@@ -1076,7 +1076,7 @@ func seedOrgBoard(t *testing.T, f *testharness.Flow) {
 		}
 		s.api(http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/assign", map[string]any{"to": orgCleo}, nil)
 		s.agentAPI(orgCleo, http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/comments", map[string]any{
-			"body": "The draft is ready, with three pictures. Is the second one too dark?"}, nil)
+			"body": "The draft is ready, with three pictures. The second one is a bit dark."}, nil)
 	}
 	for _, task := range []map[string]any{
 		{"title": "Pay by invoice", "to": orgBen, "status": "blocked", "block_reason": "Waits for the bank's test account"},

@@ -12,14 +12,14 @@
    ]
   },
   {
-   "say": "cleo has a question. Answer right below it.",
+   "say": "At the bottom is what cleo wrote. Answer right below it.",
    "at": [
     146,
     556,
     790,
     112
    ],
-   "value": "Yes, make it brighter. The rest is good."
+   "value": "Make it brighter. The rest is good."
   },
   {
    "say": "Send it.",

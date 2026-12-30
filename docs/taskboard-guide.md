@@ -40,27 +40,27 @@ tclaude agent taskboard assign tk_2d96d309 --to cleo --note "Short, with three p
 
 ## See how it goes
 
-The columns say where each task is, and the letter on a card who has it. Agents write on the task itself,
-so what was said stays with the work.
+The columns say where each task is, and the letter on an agent's card who has it. Agents write on the
+task itself, so what was said stays with the work.
 
 In the dashboard:
 
-1. Click 💬 on a card. The task opens at its comments.
-2. Read what the agent wrote under **Activity**, and write your answer below it.
+1. Click 💬 on a card, or its title if nobody has written yet. The task opens.
+2. At the bottom, under **Activity**, is what the agent wrote. Write your answer below it.
 3. Click **Comment**. It is sent at once, and the agent has it in its inbox.
 
 ![webshop's board: two tasks in progress, one blocked with its reason, and one done](assets/taskboard-see.png)
 
 > **You, to the Steward:**
-> **“How far is the newsletter? If cleo asks about the second picture: brighter, please.”**
+> **“How far is the newsletter? Tell cleo to make the second picture brighter.”**
 
 <details markdown="1">
 <summary>With commands</summary>
 
 ```bash
-tclaude agent taskboard ls webshop                 # the whole board
+tclaude agent taskboard ls webshop                 # what is open on the board
 tclaude agent taskboard activity tk_2d96d309       # all that happened to one task, with its comments
-tclaude agent taskboard comment add tk_2d96d309 "Yes, make it brighter. The rest is good."
+tclaude agent taskboard comment add tk_2d96d309 "Make it brighter. The rest is good."
 ```
 
 </details>
@@ -68,11 +68,11 @@ tclaude agent taskboard comment add tk_2d96d309 "Yes, make it brighter. The rest
 What a card tells you:
 
 - **#212 ✓ 8/8** is the task's pull request, and how many of its checks have passed.
-- **Blocked** cards wait for something, and say for what.
-- **idle, no report** stands on a card in the same column when its agent has stopped without a word. Ask it
-  how it goes: a comment is enough.
-- **The row You**, on top, has what waits for you. A comment alone doesn't put a task there; a question
-  that an agent asks you does.
+- **Blocked** cards wait for something, and say for what. Point at the reason to read all of it.
+- **idle, no report** stands on a card in the same column when its agent has been idle for a
+  while without reporting. Ask it how it goes: a comment is enough.
+- **The row You**, on top, has what waits for you. A comment alone doesn't put a task there. When an
+  agent needs your decision, it can ask you on the board, and that question stands in this row.
 
 ## Look something up
 
