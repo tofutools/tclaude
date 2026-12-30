@@ -652,6 +652,7 @@ func runStep(p *rod.Page, st Step) error {
 		return poll(p, st.Wait, st.Text)
 	case st.Fill != "":
 		return act(st.Fill, `(e, v) => {
+		  if (e.isContentEditable) { e.focus(); document.execCommand('insertText', false, v); return; }
 		  const proto = e instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : e instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
 		  Object.getOwnPropertyDescriptor(proto, 'value').set.call(e, v);
 		  e.dispatchEvent(new Event('input', {bubbles: true}));
