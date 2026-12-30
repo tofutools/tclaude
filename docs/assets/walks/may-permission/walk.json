@@ -1,0 +1,70 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "ada makes groups often now. To allow it for good, open its ⚙ menu.",
+   "at": [
+    150,
+    504,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose permissions.",
+   "at": [
+    103,
+    617,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Here is what ada may do, and why. Add something.",
+   "at": [
+    812,
+    121,
+    149,
+    30
+   ]
+  },
+  {
+   "say": "Type a part of its name.",
+   "at": [
+    39,
+    164,
+    922,
+    31
+   ],
+   "value": "groups.create"
+  },
+  {
+   "say": "Pick it.",
+   "at": [
+    40,
+    215,
+    920,
+    23
+   ]
+  },
+  {
+   "say": "Save it. It holds at once.",
+   "at": [
+    907,
+    553,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "ada makes groups without asking you now.",
+   "look": [
+    62,
+    406,
+    914,
+    56
+   ]
+  }
+ ]
+}
