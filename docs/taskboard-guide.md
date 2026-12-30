@@ -5,7 +5,7 @@ agents see the same one, so nobody has to ask who does what.
 
 ## Give a task to an agent
 
-You find the board in **Groups**, under the group. [What comes next](working-with-agents.md#what-comes-next)
+You find it in **Groups**: open the group, and its **Task board**. [What comes next](working-with-agents.md#what-comes-next)
 shows how a task gets there. Here one waits for somebody to do it.
 
 In the dashboard:
@@ -26,14 +26,14 @@ In the dashboard:
 
 ```bash
 tclaude agent taskboard ls webshop              # shows each task's id, tk_…
-tclaude agent taskboard assign tk_2d96d309 --to cleo --note "Show me a draft before it goes out."
+tclaude agent taskboard assign tk_2d96d309 --to cleo --note "Short, with three pictures. Show me a draft before it goes out."
 ```
 
 </details>
 
 - **Not yet?** Put **Where it is** back to **Next** before you save. The task is cleo's then, and it
   waits until it is started.
-- **Take it away again:** pick **unassigned**. The agent is told.
+- **Take it away again:** pick **unassigned**, and save. The agent is told.
 - **It's for you?** You are in the list of assignees too. The board shows on top what waits for you.
 
 [Assigning and reporting](taskboard.md#assigning-and-reporting) has the rest.
