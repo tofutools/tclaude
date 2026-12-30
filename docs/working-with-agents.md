@@ -141,7 +141,8 @@ In the dashboard:
 
 1. In **Groups**, under the team, click the blue plus of its **Task board**.
 2. Choose **Write it myself**, or **Ask an agent** to have it written.
-3. Give the task a title, and click **Add task**.
+3. Give the task a title, and click **Add task**. It lands in **Ideas**, unless you choose
+   something else under **Starts in**.
 
 ![webshop's task board: the newsletter is next, and ben has the address form in progress, with its pull request](assets/working-board.png)
 
@@ -149,7 +150,7 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude agent taskboard add webshop "Faster search" --next
+tclaude agent taskboard add webshop "Faster search"   # --next puts it in the queue
 tclaude agent taskboard ls webshop
 ```
 
