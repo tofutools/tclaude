@@ -684,11 +684,7 @@ func (st *usageRulesState) fire(t usageRuleTarget, value float64, period string)
 			continue
 		}
 		if msg != nil {
-			about := ""
-			if a := st.agents[t.subject]; a != nil && t.scope == usagerules.ScopeAgent {
-				about = a.CurrentConvID
-			}
-			dispatchHumanMessageAbout(about, shownTitleOf(about), "", msg.FromTitle, t.group, msg.Subject, msg.Body)
+			dispatchHumanMessageSaying(msg.PushSubject, "", msg.FromTitle, t.group, msg.Subject, msg.Body)
 		}
 		if r.DryRun {
 			continue
@@ -723,14 +719,16 @@ func (st *usageRulesState) enforceStandingStops(t usageRuleTarget, pct float64, 
 			if title == "" {
 				title = conv
 			}
+			const stoppedAgain = "Stopped %s again: %q is still past its hard stop"
 			msg := &db.HumanMessage{FromTitle: "Usage limits", GroupName: t.group, CreatedAt: st.now,
-				Subject: fmt.Sprintf("Stopped %s again: %q is still past its hard stop", title, t.rule.Name),
+				Subject:     fmt.Sprintf(stoppedAgain, title, t.rule.Name),
+				PushSubject: fmt.Sprintf(stoppedAgain, pushNameFor(conv, title), t.rule.Name),
 				Body: fmt.Sprintf("%s was running while %q (%s) stands at %.0f%% of its budget, past the hard stop at %g%%. Extend the budget, or snooze or exempt the agent, to let it run.",
 					title, t.rule.Name, t.owner, pct, step.At)}
 			if _, err := db.InsertHumanMessage(msg); err != nil {
 				slog.Warn("usage rules: record re-stop message", "error", err)
 			} else {
-				dispatchHumanMessageAbout(conv, title, "", msg.FromTitle, t.group, msg.Subject, msg.Body)
+				dispatchHumanMessageSaying(msg.PushSubject, "", msg.FromTitle, t.group, msg.Subject, msg.Body)
 			}
 		}
 		return
@@ -815,17 +813,22 @@ func usageRuleOperatorMessage(st *usageRulesState, t usageRuleTarget, f usagerul
 			usagerules.ActionBlockSpawn: "blocks new spawns at",
 		}[f.Step.Action]
 	}
-	subject := fmt.Sprintf("%s %s %.0f%% of %q", who, what, pct, r.Name)
+	pushWho := who
+	if a := st.agents[t.subject]; a != nil && t.scope == usagerules.ScopeAgent {
+		pushWho = "Agent " + pushNameFor(a.CurrentConvID, strings.TrimPrefix(who, "Agent "))
+	}
+	rest := fmt.Sprintf(" %s %.0f%% of %q", what, pct, r.Name)
+	subject, pushSubject := who+rest, pushWho+rest
 	body := fmt.Sprintf("%s %s %s: %s of %s (%.0f%%), rule %q from the %s.",
 		who, usageMetricLabel(r), usagePeriodLabel(r.Period), usageAmount(r, value), usageAmount(r, r.Budget), pct, r.Name, t.owner)
 	if r.DryRun {
-		subject = "[dry run] " + subject
+		subject, pushSubject = "[dry run] "+subject, "[dry run] "+pushSubject
 		body += " Dry run: no agent was messaged, stopped or blocked."
 	}
 	if r.Metric != usagerules.MetricWindowPct && r.Metric != usagerules.MetricTotalTokens {
 		body += " Amounts are estimates from the cost ledger."
 	}
-	return &db.HumanMessage{FromTitle: "Usage limits", GroupName: t.group, Subject: subject, Body: body, CreatedAt: st.now}
+	return &db.HumanMessage{FromTitle: "Usage limits", GroupName: t.group, Subject: subject, PushSubject: pushSubject, Body: body, CreatedAt: st.now}
 }
 
 // act performs a fired step's effect on agents. Operator messages were

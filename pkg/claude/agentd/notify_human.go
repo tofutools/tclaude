@@ -691,12 +691,17 @@ func dispatchHumanMessageNotification(fromConv, fromTitle, groupName, subject, b
 	dispatchHumanNote(humanMsgNotify, notificationSender(fromConv, fromTitle), groupName, subject, body)
 }
 
-// dispatchHumanMessageAbout is dispatchHumanMessageNotification for a message
-// of tclaude's own whose subject names an agent, as title.
-func dispatchHumanMessageAbout(about, title, fromConv, fromTitle, groupName, subject, body string) {
+// dispatchHumanMessageSaying is dispatchHumanMessageNotification for a message
+// of tclaude's own: a push gives pushSubject, "" for the same subject.
+func dispatchHumanMessageSaying(pushSubject, fromConv, fromTitle, groupName, subject, body string) {
 	from := notificationSender(fromConv, fromTitle)
-	from.About, from.AboutTitle = about, title
+	from.PushSubject = pushSubject
 	dispatchHumanNote(humanMsgNotify, from, groupName, subject, body)
+}
+
+// pushNameFor is what a push calls the agent of conv, which the rest calls title.
+func pushNameFor(conv, title string) string {
+	return notify.Sender{Conv: conv, Title: title}.PushName()
 }
 
 // dispatchHumanQuestionNotification is dispatchHumanMessageNotification for

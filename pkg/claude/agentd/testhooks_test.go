@@ -1891,6 +1891,11 @@ func RunAwayLifecycleObserversForTest(conv string) bool {
 	return !(awbReadyWorker{}).cleanupAfterClose(context.Background(), &db.AWBReadyDispatch{AgentID: id}, awbReadyPRState{})
 }
 
+// ReportPendingMorphFailureForTest tells the operator that a pending morph of conv failed.
+func ReportPendingMorphFailureForTest(conv, detail string) {
+	reportPendingMorphFailure(peerAgentID(conv), conv, db.AgentPendingMorph{}, detail)
+}
+
 // SweepPendingMorphsForTest runs one synchronous pass of the pending-morph
 // idle watcher.
 //

@@ -378,12 +378,14 @@ func applyUsageFleetEnforce(label, peer string, unscoped bool, req usageFleetEnf
 			if title == "" {
 				title = conv
 			}
+			const stoppedAgain = "Stopped %s again: %s's fleet limit %q is past its hard stop"
 			msg := &db.HumanMessage{FromTitle: "Usage limits", CreatedAt: now,
-				Subject: fmt.Sprintf("Stopped %s again: %s's fleet limit %q is past its hard stop", title, label, req.RuleName),
+				Subject:     fmt.Sprintf(stoppedAgain, title, label, req.RuleName),
+				PushSubject: fmt.Sprintf(stoppedAgain, pushNameFor(conv, title), label, req.RuleName),
 				Body: fmt.Sprintf("%s was running while %s's fleet limit %q (%s) stands at %.0f%% of its budget, past its hard stop. %s can raise the budget; you can revoke its %s grant.",
 					title, label, req.RuleName, fleet, req.Pct, label, PermUsageRulesEnforce)}
 			if _, err := db.InsertHumanMessage(msg); err == nil {
-				dispatchHumanMessageAbout(conv, title, "", msg.FromTitle, "", msg.Subject, msg.Body)
+				dispatchHumanMessageSaying(msg.PushSubject, "", msg.FromTitle, "", msg.Subject, msg.Body)
 			}
 		}
 	}

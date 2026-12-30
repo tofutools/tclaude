@@ -9,9 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 )
 
@@ -549,4 +551,34 @@ func TestUsageRules_TokenBudgetFiresWhenPriceIsWrong(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, inbox, "wrap-up notice must reach the agent on its token budget")
 	require.Contains(t, inbox[0].Body, "10M tokens of the 10M tokens budget")
+}
+
+// A usage message about an agent has a subject of its own for a push, which calls the agent as
+// every push does.
+func TestUsageRules_ThePushCallsTheAgentByItsFolder(t *testing.T) {
+	f := newUsageRulesFixture(t)
+	agent := f.agent("conv-a", 9)
+	require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: "conv-a", FirstPrompt: "the quincunx plan", IndexedAt: time.Now()}))
+	var mu sync.Mutex
+	var subjects, pushed []string
+	humanMsgNotify = func(from notify.Sender, _, subject, _ string) { // the fixture puts it back
+		mu.Lock()
+		defer mu.Unlock()
+		subjects, pushed = append(subjects, subject), append(pushed, from.PushSubject)
+	}
+	p := profileWith(t, "default", ladderRule())
+	require.NoError(t, db.SetUsageProfileAssignments(db.UsageScopeAgent, agent, []int64{p.ID}, ""))
+	now := time.Now()
+	pollUsageRules(now)
+	f.setCost("conv-a", 13)
+	pollUsageRules(now.Add(time.Minute))
+	f.alive["tmux-conv-a"] = struct{}{}
+	pollUsageRules(now.Add(2 * time.Minute))
+	waitBackground()
+
+	require.NotEmpty(t, subjects)
+	assert.Contains(t, strings.Join(subjects, "\n"), "Stopped the quincunx plan again")
+	assert.Contains(t, strings.Join(pushed, "\n"), "Stopped conv-a again")
+	assert.Contains(t, strings.Join(pushed, "\n"), "Agent conv-a reached")
+	assert.NotContains(t, strings.Join(pushed, "\n"), "quincunx")
 }

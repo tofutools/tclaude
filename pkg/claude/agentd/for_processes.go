@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/notify"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processseam"
 )
@@ -120,13 +121,20 @@ func ForProcesses() processseam.Agentd {
 		Mail: processseam.Mail{
 			Queue: queueAgentMessage,
 			Tell: func(m *db.HumanMessage) {
-				dispatchHumanMessageNotification("", m.FromTitle, m.GroupName, m.Subject, m.Body)
+				dispatchHumanMessageSaying(m.PushSubject, "", m.FromTitle, m.GroupName, m.Subject, m.Body)
 			},
 			Ask: func(m *db.HumanMessage) {
 				dispatchHumanQuestionNotification("", "", m.FromTitle, m.GroupName, m.Subject, m.Body)
 			},
 			Offer: func(m *db.HumanMessage, group string) {
-				dispatchHumanFor("", m.Options)("", m.FromTitle, group, m.Subject, m.Body)
+				from := notify.Sender{Title: m.FromTitle, PushSubject: m.PushSubject}
+				if len(m.Options) == 0 {
+					dispatchHumanNote(humanMsgNotify, from, group, m.Subject, m.Body)
+					return
+				}
+				dispatchHumanNote(func(from notify.Sender, group, subject, body string) {
+					humanQuestionNotify("", from, group, subject, body)
+				}, from, group, m.Subject, m.Body)
 			},
 			Mirror:   func(id int64) { theTaskboard.Questions.Message(id) },
 			Answered: func(m *db.HumanMessage, choice int, text string) { theTaskboard.Questions.Answered(m, choice, text) },

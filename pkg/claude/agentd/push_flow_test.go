@@ -144,9 +144,9 @@ func TestPush_CategoriesAndContentFree(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code)
 }
 
-// Scenario: an agent that nobody named works in the folder shop. Every kind of
-// push is on. Each calls it by its folder, and none holds a word of its prompt or
-// of its summary. The chat and the board have theirs in their own packages.
+// Scenario: an agent works in the folder shop. Nobody named it, or its name is
+// a sentence. Every kind of push is on. Each calls it by its folder, and none holds
+// a word of its prompt, of its summary or of such a name. The chat and the board have theirs in their own packages.
 func TestPush_AnAgentWithoutANameIsCalledByItsFolder(t *testing.T) {
 	const conv, word = "push-nameless-aaaa-4444", "quincunx"
 	type kind struct {
@@ -184,33 +184,38 @@ func TestPush_AnAgentWithoutANameIsCalledByItsFolder(t *testing.T) {
 			notify.OnStateTransition("sess-nameless", conv, "working", state, p.F.TestCwd("shop"), "["+word+"]: "+word, "claude")
 		}, "Claude: " + title, "shop"}
 	}
+	kinds["morph"] = kind{func(t *testing.T, p *pushFixture) {
+		agentd.ReportPendingMorphFailureForTest(conv, word)
+	}, "tclaude: Morph of shop failed", "An agent"}
 	kinds["recovery"] = kind{func(t *testing.T, p *pushFixture) {
 		notify.OnAgentRecoveryTransition("sess-nameless", conv, "exited", "crashed", p.F.TestCwd("shop"), word, "claude")
 	}, "Claude: Crashed", "shop"}
 
 	for name, kind := range kinds {
-		t.Run(name, func(t *testing.T) {
-			p := newPushFixture(t)
-			p.Svc.Subscribe(t, p.Dashboard, "phone")
-			all := map[string]bool{}
-			for category := range p.PushState(t)["categories"].(map[string]any) {
-				all[category] = true
-			}
-			rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": all}))
-			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-			p.F.HaveAliveSession(conv, "sess-nameless", "tmux-nameless", p.F.TestCwd("shop"))
-			p.F.HaveEnrolledAgent(conv)
-			require.NoError(t, db.GrantAgentPermission(conv, agentd.PermHumanNotify, "test"))
-			require.NoError(t, db.GrantAgentPermission(conv, agentd.PermSelfPR, "test"))
-			require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: conv, FirstPrompt: "the " + word + " plan", Summary: "All about " + word, IndexedAt: time.Now()}))
+		for _, kept := range []string{"", "find the " + word + " plan-x"} {
+			t.Run(name+"/"+kept, func(t *testing.T) {
+				p := newPushFixture(t)
+				p.Svc.Subscribe(t, p.Dashboard, "phone")
+				all := map[string]bool{}
+				for category := range p.PushState(t)["categories"].(map[string]any) {
+					all[category] = true
+				}
+				rec := testharness.Serve(p.Dashboard, testharness.JSONRequest(t, http.MethodPost, "/api/push/config", map[string]any{"categories": all}))
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				p.F.HaveAliveSession(conv, "sess-nameless", "tmux-nameless", p.F.TestCwd("shop"))
+				p.F.HaveEnrolledAgent(conv)
+				require.NoError(t, db.GrantAgentPermission(conv, agentd.PermHumanNotify, "test"))
+				require.NoError(t, db.GrantAgentPermission(conv, agentd.PermSelfPR, "test"))
+				require.NoError(t, db.UpsertConvIndex(&db.ConvIndexRow{ConvID: conv, CustomTitle: kept, FirstPrompt: "the " + word + " plan", Summary: "All about " + word, IndexedAt: time.Now()}))
 
-			kind.do(t, p)
-			got := flowtest.DrainPushes(t, p.Svc, 1)
-			require.Len(t, got, 1)
-			assert.Equal(t, kind.title, got[0].Payload.Title)
-			assert.Equal(t, kind.body, got[0].Payload.Body)
-			assert.NotContains(t, strings.ToLower(got[0].Payload.Title+got[0].Payload.Body), word)
-		})
+				kind.do(t, p)
+				got := flowtest.DrainPushes(t, p.Svc, 1)
+				require.Len(t, got, 1)
+				assert.Equal(t, kind.title, got[0].Payload.Title)
+				assert.Equal(t, kind.body, got[0].Payload.Body)
+				assert.NotContains(t, strings.ToLower(got[0].Payload.Title+got[0].Payload.Body), word)
+			})
+		}
 	}
 }
 

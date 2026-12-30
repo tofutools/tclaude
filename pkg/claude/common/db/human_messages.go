@@ -27,12 +27,14 @@ import (
 // ReadAt is the zero time while the message is unread, and the time the
 // human marked it read otherwise.
 type HumanMessage struct {
-	ID               int64
-	FromConv         string
-	FromAgent        string
-	FromTitle        string
-	GroupName        string
-	Subject          string
+	ID        int64
+	FromConv  string
+	FromAgent string
+	FromTitle string
+	GroupName string
+	Subject   string
+	// PushSubject is what a push says instead of Subject. It isn't stored.
+	PushSubject      string
 	Body             string
 	CreatedAt        time.Time
 	ReadAt           time.Time

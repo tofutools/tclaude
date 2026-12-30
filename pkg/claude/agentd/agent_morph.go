@@ -1258,23 +1258,26 @@ func applyPendingMorph(row db.AgentWithPendingMorph) {
 	// in it goes by message.
 	if warning := relaunchFallback(out.resume.Warnings); warning != "" {
 		label := auditConvLabel(convID)
-		reportPendingMorph(row.AgentID, convID, pending, label+" morphed, but runs under its old sandbox rules",
+		reportPendingMorph(row.AgentID, convID, pending, label, "%s morphed, but runs under its old sandbox rules",
 			fmt.Sprintf("The pending morph of %s (%s), requested by %s, is done, but: %s", label, row.AgentID, pending.Actor, warning))
 	}
 }
 
 func reportPendingMorphFailure(agentID, convID string, pending db.AgentPendingMorph, detail string) {
 	name := auditConvLabel(convID)
-	reportPendingMorph(agentID, convID, pending, "Morph of "+name+" failed",
+	reportPendingMorph(agentID, convID, pending, name, "Morph of %s failed",
 		fmt.Sprintf("The pending morph of %s (%s), requested by %s, failed: %s\n\nIf the agent is offline, wake it to resume it.",
 			name, agentID, pending.Actor, detail))
 }
 
 // reportPendingMorph tells the operator, and the agent that asked for the
-// morph, how a pending morph ended.
-func reportPendingMorph(agentID, convID string, pending db.AgentPendingMorph, subject, body string) {
-	if _, err := recordHumanMessage("", subject, body); err != nil {
+// morph, how a pending morph ended. says is the subject, with %s for the agent, called name.
+func reportPendingMorph(agentID, convID string, pending db.AgentPendingMorph, name, says, body string) {
+	subject := fmt.Sprintf(says, name)
+	if _, fromTitle, group, err := insertHumanMessageRow("", subject, body, "", "", ""); err != nil {
 		slog.Warn("morph watcher: notify operator failed", "agent", agentID, "error", err)
+	} else {
+		dispatchHumanMessageSaying(fmt.Sprintf(says, pushNameFor(convID, name)), "", fromTitle, group, subject, body)
 	}
 	if pending.ActorConv == "" || sameActor(pending.ActorConv, convID) {
 		return

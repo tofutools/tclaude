@@ -3,6 +3,7 @@ package notify
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -386,7 +387,7 @@ func sendHumanMessageAt(category, link string, from Sender, group, subject, body
 		return
 	}
 	// A push carries who and the subject, never the message itself.
-	note := humanMessagePushNote(category, from.PushName(), group, from.pushSubject(subject))
+	note := humanMessagePushNote(category, from.PushName(), group, cmp.Or(from.PushSubject, subject))
 	if link != "" {
 		note.url = link
 	}

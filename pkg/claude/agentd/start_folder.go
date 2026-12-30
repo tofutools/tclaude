@@ -156,7 +156,7 @@ func askAboutStartFolder(convID string, change *startFolderChange, without strin
 		slog.Warn("start folder: could not ask the operator", "conv", short8(convID), "error", err)
 		return
 	}
-	dispatchHumanMessageAbout(convID, title, convID, fromTitle, group, subject, body)
+	dispatchHumanMessageSaying(pushNameFor(convID, title)+"'s start folder leads elsewhere now", convID, fromTitle, group, subject, body)
 }
 
 // startFolderFailure is the change as a refusal for whoever asked for the start.
