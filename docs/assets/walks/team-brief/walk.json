@@ -28,6 +28,7 @@
     512,
     89
    ],
+   "label": 82,
    "value": "This is my-project, a small CLI written in Go. Work on your own branch, and open a pull request when a change is ready. Run go test ./... before you push."
   },
   {

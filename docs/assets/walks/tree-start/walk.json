@@ -19,6 +19,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "greeter"
   },
   {
@@ -29,6 +30,7 @@
     512,
     80
    ],
+   "label": 82,
    "value": "Add a short greeting to the README and commit it."
   },
   {

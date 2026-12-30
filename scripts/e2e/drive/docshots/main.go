@@ -503,8 +503,10 @@ const pinHome = `() => {
 // captureWalk goes through a walk and writes its pictures and walk.json into dir.
 func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 	type frame struct {
-		Say   string `json:"say"`
-		At    []int  `json:"at,omitempty"` // x, y, width and height in the picture
+		Say string `json:"say"`
+		At  []int  `json:"at,omitempty"` // x, y, width and height in the picture
+		// Label is how far left of At its label begins, in a form that has them there.
+		Label int    `json:"label,omitempty"`
 		Look  []int  `json:"look,omitempty"`
 		Value string `json:"value,omitempty"`
 	}
@@ -537,6 +539,9 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 			p.MustEval(`(s, t) => window.__find(s, t).scrollIntoView({block: 'nearest'})`, target, f.Text)
 		}
 		time.Sleep(600 * time.Millisecond) // lets a dialog or the list settle
+		if target != "" {                  // a dialog that grew meanwhile can have moved it out of view
+			p.MustEval(`(s, t) => window.__find(s, t).scrollIntoView({block: 'nearest'})`, target, f.Text)
+		}
 		p.MustEval(pinHome)
 		if err := scrub(p); err != nil {
 			return fmt.Errorf("frame %d: %w", i+1, err)
@@ -551,6 +556,8 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 				shown.Look = at
 			} else if shown.At = at; at[2] == 0 || at[0] < 0 || at[1] < 0 || at[0]+at[2] > w || at[1]+at[3] > h {
 				return fmt.Errorf("frame %d: %q is not in the picture: %v", i+1, f.At, at)
+			} else {
+				shown.Label = p.MustEval(labelLeft, target, f.Text).Int()
 			}
 		}
 		walk.Frames = append(walk.Frames, shown)
@@ -579,6 +586,19 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 	}
 	return os.WriteFile(filepath.Join(dir, "walk.json"), append(raw, '\n'), 0o644)
 }
+
+// labelLeft is how far left of a field its label begins, 0 without one. The chat's fields have the
+// list of channels there, which is none.
+const labelLeft = `(s, t) => {
+	const field = window.__find(s, t), at = field.getBoundingClientRect();
+	if (!field.matches('input:not([type="checkbox"], [type="radio"]), textarea, select, [contenteditable="true"]')) return 0;
+	const lefts = [...(field.closest('label, [role="dialog"], dialog')?.querySelectorAll('*') ?? [])]
+		.filter((e) => [...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim()))
+		.map((e) => e.getBoundingClientRect())
+		.filter((r) => r.width && r.right <= at.x && at.x - r.x < 200 && r.bottom > at.y - 40 && r.y < at.bottom)
+		.map((r) => r.x);
+	return lefts.length ? Math.round(at.x - Math.min(...lefts)) : 0;
+}`
 
 // installWalk replaces an installed walk whose files are not the same any more.
 func installWalk(fresh, target string, install bool) (string, error) {

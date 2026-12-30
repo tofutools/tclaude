@@ -19,6 +19,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "checkout"
   },
   {
@@ -29,6 +30,7 @@
     512,
     32
    ],
+   "label": 82,
    "value": "The new checkout, from the basket to the receipt"
   },
   {
