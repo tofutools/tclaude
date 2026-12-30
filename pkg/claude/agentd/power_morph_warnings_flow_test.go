@@ -92,5 +92,8 @@ func TestMorphReportsTheResumesWarnings(t *testing.T) {
 		require.Len(t, messages, 1)
 		assert.Contains(t, messages[0].Subject, "old sandbox rules")
 		assert.Contains(t, messages[0].Body, agentwire.RelaunchFallbackNote)
+		notes := morphNotes(t, spawn.ConvID)
+		require.Len(t, notes, 1)
+		assert.Contains(t, notes[0].Body, "You run under your old sandbox rules", "the agent itself is told")
 	})
 }

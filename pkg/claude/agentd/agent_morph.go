@@ -1023,7 +1023,7 @@ func applyMorphFormUnderLaunchLock(agentID, convID string, pending db.AgentPendi
 		if err != nil {
 			return fail(http.StatusInternalServerError, "io", err.Error())
 		}
-		deliverMorphNote(convID, pending, previous, nil)
+		deliverMorphNote(convID, pending, previous, nil, memberOpResult{})
 		return morphOutcome{result: "morphed", status: http.StatusOK,
 			detail: "the agent is offline; the new form applies when it is next woken"}
 	}
@@ -1069,7 +1069,7 @@ func applyMorphFormUnderLaunchLock(agentID, convID string, pending db.AgentPendi
 			"the new form is recorded and the agent stopped, but it could not be resumed: "+resume.Detail+
 				"; use the normal wake action to retry")
 	}
-	deliverMorphNote(convID, pending, previous, nil)
+	deliverMorphNote(convID, pending, previous, nil, resume)
 	return morphOutcome{result: "morphed", status: http.StatusOK, resume: resume}
 }
 
@@ -1077,7 +1077,7 @@ func applyMorphFormUnderLaunchLock(agentID, convID string, pending db.AgentPendi
 // like any message; nothing user-controlled is typed into the pane.
 // history is the cross-harness history report (nil within a harness); the
 // note carries its counts and categories only, never transcript content.
-func deliverMorphNote(convID string, pending db.AgentPendingMorph, previous db.AgentMorphForm, history *transcript.LossReport) {
+func deliverMorphNote(convID string, pending db.AgentPendingMorph, previous db.AgentMorphForm, history *transcript.LossReport, resume memberOpResult) {
 	h := harnessForConv(convID)
 	harnessName := harnessOrDefault("")
 	if h != nil {
@@ -1106,6 +1106,9 @@ func deliverMorphNote(convID string, pending db.AgentPendingMorph, previous db.A
 			"which are history, not tools you have.\n\n%s",
 			verb, by, was, now, harnessName, history.Summary())
 	}
+	if warning := relaunchFallback(resume.Warnings); warning != "" {
+		body += "\n\nYou run under your old sandbox rules: " + warning + "."
+	}
 	var groupID int64
 	if groups, err := db.ListGroupsForConv(convID); err == nil && len(groups) > 0 {
 		groupID = groups[0].ID
@@ -1119,6 +1122,17 @@ func deliverMorphNote(convID string, pending db.AgentPendingMorph, previous db.A
 	}); err != nil {
 		slog.Warn("morph: deliver note failed", "conv", convID, "error", err)
 	}
+}
+
+// relaunchFallback is the warning that a relaunch kept its old sandbox rules
+// because the current ones could not be applied, or "".
+func relaunchFallback(warnings []string) string {
+	for _, warning := range warnings {
+		if strings.Contains(warning, agentwire.RelaunchFallbackNote) {
+			return warning
+		}
+	}
+	return ""
 }
 
 // Pending-morph watcher. Applies a pending morph once the agent is fully idle,
@@ -1242,12 +1256,10 @@ func applyPendingMorph(row db.AgentWithPendingMorph) {
 		result, pending.Actor, viewMorphForm(name, pending.Target)), http.StatusOK)
 	// Nobody waits for this morph's answer, so what the requester would read
 	// in it goes by message.
-	for _, warning := range out.resume.Warnings {
-		if strings.Contains(warning, agentwire.RelaunchFallbackNote) {
-			label := auditConvLabel(convID)
-			reportPendingMorph(row.AgentID, convID, pending, label+" morphed, but runs under its old sandbox rules",
-				fmt.Sprintf("The pending morph of %s (%s), requested by %s, is done, but: %s", label, row.AgentID, pending.Actor, warning))
-		}
+	if warning := relaunchFallback(out.resume.Warnings); warning != "" {
+		label := auditConvLabel(convID)
+		reportPendingMorph(row.AgentID, convID, pending, label+" morphed, but runs under its old sandbox rules",
+			fmt.Sprintf("The pending morph of %s (%s), requested by %s, is done, but: %s", label, row.AgentID, pending.Actor, warning))
 	}
 }
 

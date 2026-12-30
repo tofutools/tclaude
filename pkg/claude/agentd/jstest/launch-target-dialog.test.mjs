@@ -458,7 +458,7 @@ test('reopening a summary morph restores its deadline and cancel action', async 
 test('provider outage continuation requires an explicit loss checkbox and works from restored pending state',async(t)=>{
  const sent=[];
  const pending={history:'summary',target:{profile:'small'},expires_at:new Date(Date.now()+60000).toISOString()};
- const s=await mountDialog(t,{initialMode:'morph',api:{status:async()=>({}),profiles:async()=>[{name:'small'}],morphStatus:async()=>({conv_id:AGENT.conv,pending_morph:pending}),morph:async(id,b)=>{if(b.dry_run) return {history:{needs_summary:true}};sent.push(b);return {result:'morphed'};}}});
+ const s=await mountDialog(t,{initialMode:'morph',api:{status:async()=>({}),profiles:async()=>[{name:'small'}],morphStatus:async()=>({conv_id:AGENT.conv,pending_morph:pending}),morph:async(id,b)=>{if(b.dry_run) return {history:{needs_summary:true}};sent.push(b);return {result:'morphed',warnings:['no such folder; relaunched under the sandbox policy stored at its last launch']};}}});
  await s.settle(); await s.settle();
  assert.equal(s.q('#lt-proceed-loss').disabled,true);
  assert.match(s.q('#launch-target').textContent,/Earlier context may be lost/);
@@ -468,6 +468,7 @@ test('provider outage continuation requires an explicit loss checkbox and works 
  assert.equal(s.q('#lt-proceed-loss').disabled,false,s.q('#launch-target').textContent);
  await s.click(s.q('#lt-proceed-loss'));
  assert.deepEqual(sent,[{profile:'small',proceed_without_summary:true,now:true}]);
+ assert.match(s.toasts.at(-1),/^error: .*⚠ no such folder/);
  assert.equal(s.closed(),1);
 });
 

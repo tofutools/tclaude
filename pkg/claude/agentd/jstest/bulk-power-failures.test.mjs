@@ -119,18 +119,18 @@ test('a power-on lists the agents that run under their old sandbox rules', async
     harness.importDashboardModule('js/bulk-power-report.js'),
   ]);
   const shown = ops.reportBulkPowerFailures('Power on', {
-    targeted: 3, resumed: 2, failed: 1,
+    targeted: 22, resumed: 2, failed: 20,
     agents: [
       { title: 'alpha', outcome: 'resumed', warnings: ['a standing note'] },
       { title: 'bravo', outcome: 'resumed', warnings: ['a standing note',
         'the sandbox profile "rules" is gone; relaunched under the sandbox policy stored at its last launch'] },
-      { title: 'charlie', outcome: 'failed', detail: 'no folder' },
+      ...Array.from({ length: 20 }, (_, i) => ({ title: `charlie-${i}`, outcome: 'failed', detail: 'no folder' })),
     ],
   });
   const model = shellState.confirmation.value;
-  assert.equal(model.title, 'Power on: 1 agent could not be handled, 1 agent under old sandbox rules');
+  assert.equal(model.title, 'Power on: 20 agents could not be handled, 1 agent under old sandbox rules');
   assert.match(model.body, /bravo — resumed\n {4}⚠ the sandbox profile "rules" is gone/);
-  assert.match(model.body, /charlie — failed\n {4}no folder/);
+  assert.match(model.body, /charlie-0 — failed\n {4}no folder/);
   assert.doesNotMatch(model.body, /alpha|standing/);
   shellState.resolveConfirmation(true);
   assert.equal(await shown, true);

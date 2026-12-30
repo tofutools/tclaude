@@ -37,10 +37,11 @@ export async function reportBulkPowerFailures(verb, out) {
   const failures = (out.agents || [])
     .filter(a => !POWER_SUCCESS_OUTCOMES.has(String(a.outcome || '')));
   // An agent that came up under its old sandbox rules is running, but its
-  // folders may not be closed as the operator thinks: it is listed too.
+  // folders may not be closed as the operator thinks. These come first: a long
+  // list of failures must not push them past its end.
   const fellBack = (out.agents || [])
     .filter(a => !failures.includes(a) && relaunchNotes({ warnings: a.warnings }).fellBack);
-  const listed = [...failures, ...fellBack];
+  const listed = [...fellBack, ...failures];
   if (!listed.length) return false;
   const lines = listed.slice(0, MAX_LISTED_FAILURES).map((a) => {
     const name = a.title || a.agent_id || a.conv_id || '(unnamed)';

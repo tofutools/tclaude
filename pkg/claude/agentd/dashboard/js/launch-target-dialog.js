@@ -321,8 +321,9 @@ function MorphPanel({ agent, api, onClose, setCarry, okRef, onPhase, toast = she
     if (!proceedWithoutSummary || !targetProfile || busy) return;
     setBusy(true); setError('');
     try {
-      await api.morph(agent.id, {profile:targetProfile, ...(cross ? carryBody(carry) : {}), ...(backup ? { backup: true } : {}), proceed_without_summary:true, now:true});
-      toast('Morphing with readable history only; the full transcript is saved.'); onClose();
+      const done = await api.morph(agent.id, {profile:targetProfile, ...(cross ? carryBody(carry) : {}), ...(backup ? { backup: true } : {}), proceed_without_summary:true, now:true});
+      const relaunch = relaunchNotes(done);
+      toast(`Morphing with readable history only; the full transcript is saved.${relaunch.text}`, relaunch.fellBack); onClose();
     } catch(e) { setError(errText(e)); }
     finally { setBusy(false); }
   };

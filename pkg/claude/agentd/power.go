@@ -104,7 +104,7 @@ type powerAgentOutcome struct {
 	Title   string `json:"title,omitempty"`
 	Outcome string `json:"outcome"`          // shutdown: exited_gracefully|force_killed|already_offline|failed — power-on: resumed|already_online|failed
 	Detail  string `json:"detail,omitempty"` // human-readable note (escalation reason / error)
-	// Warnings are the resume's, for an agent that a power-on brought up.
+	// Warnings are the resume's, for an agent that a power-on launched.
 	Warnings []string `json:"warnings,omitempty"`
 }
 
@@ -461,6 +461,7 @@ func runPowerOnWithResume(targets []string, resume func(string) memberOpResult) 
 	forEachAgentConcurrently(targets, powerOnConcurrency, func(i int, convID string) {
 		out := powerAgentOutcome{AgentID: peerAgentID(convID), ConvID: convID, Title: agentwire.FreshTitle(convID)}
 		res := resume(convID)
+		out.Warnings = res.Warnings
 		switch res.Action {
 		case "resumed":
 			// The spawn was launched — now confirm the agent actually came up.
@@ -473,7 +474,7 @@ func runPowerOnWithResume(targets []string, resume func(string) memberOpResult) 
 					powerOnOnlineGrace.String()
 				break
 			}
-			out.Outcome, out.Warnings = powerOnResumed, res.Warnings
+			out.Outcome = powerOnResumed
 		case "skipped:already_online":
 			// Raced — the agent came online between collection and now.
 			out.Outcome = powerOnAlreadyOnline
