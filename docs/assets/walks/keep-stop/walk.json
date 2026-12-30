@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "The green dot says that alice runs. Click it.",
+   "at": [
+    74,
+    317,
+    18,
+    18
+   ]
+  },
+  {
+   "say": "alice is idle, so nothing is cut off. Soft exit stops it and keeps its conversation.",
+   "at": [
+    639,
+    408,
+    76,
+    30
+   ]
+  },
+  {
+   "say": "alice is offline now. To wake it, click the empty dot.",
+   "at": [
+    74,
+    317,
+    18,
+    18
+   ]
+  },
+  {
+   "say": "alice is back, in the same conversation.",
+   "look": [
+    62,
+    307,
+    914,
+    41
+   ]
+  }
+ ]
+}

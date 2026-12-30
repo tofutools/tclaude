@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "The small bars beside alice's state are nearly all lit: its context is almost full. Open its ⚙ menu.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose compact.",
+   "at": [
+    103,
+    677,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "alice goes on from a summary of what was said so far. Confirm that.",
+   "at": [
+    635,
+    387,
+    80,
+    30
+   ]
+  },
+  {
+   "say": "There's room again, and alice goes on.",
+   "look": [
+    625,
+    264,
+    195,
+    56
+   ]
+  }
+ ]
+}

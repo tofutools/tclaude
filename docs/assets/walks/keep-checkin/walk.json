@@ -1,0 +1,71 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Open alice's ⚙ menu.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose schedule.",
+   "at": [
+    103,
+    672,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Give it a name.",
+   "at": [
+    285,
+    97,
+    512,
+    32
+   ],
+   "value": "check-on-workers"
+  },
+  {
+   "say": "How often? Every hour.",
+   "at": [
+    372,
+    319,
+    31,
+    21
+   ]
+  },
+  {
+   "say": "Write what alice should do then.",
+   "at": [
+    285,
+    468,
+    512,
+    80
+   ],
+   "value": "Check on your workers. Remind those who have gone quiet, and tell me in the chat if one is stuck."
+  },
+  {
+   "say": "Create it.",
+   "at": [
+    731,
+    620,
+    66,
+    30
+   ]
+  },
+  {
+   "say": "alice gets that every hour. You find all schedules under Automations.",
+   "look": [
+    0,
+    0,
+    0,
+    0
+   ]
+  }
+ ]
+}
