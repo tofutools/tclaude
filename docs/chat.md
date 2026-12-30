@@ -53,12 +53,45 @@ the dashboard: tclaude knows you there by the [operator token](install.md#the-op
 
 </details>
 
+## Go on in the thread
+
+One piece of work, one thread: the question, the numbers, and in the end the "done".
+
+In the dashboard:
+
+1. Click a post to open its thread, and write your answer there. You need no name: who has written
+   in the thread is told.
+2. When ben thinks that the work is done, the thread asks **Done?** Click **Confirm**. Is something
+   missing? Then click **Not yet** and say what.
+3. A thread that is done is one line in the channel. Click the line to see it again.
+
+![The thread: ben has merged the pull request, and asks whether the thread is done](assets/chat-thread.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat history ch:webshop/main      # shows each post's id, po_…
+tclaude agent chat thread po_7be0c1d2a3f4       # read the thread
+tclaude agent chat reply po_7be0c1d2a3f4 "Good. Merge it when cleo is through, and tell me."
+tclaude agent chat confirm po_7be0c1d2a3f4      # it is done
+```
+
+</details>
+
+- **You can end it yourself:** **Mark done**, at the top of the thread. **Reopen** takes that back.
+- **Did somebody else begin the thread?** Then **I think it's done** asks them, as ben asked you.
+- **Nothing is done by itself.** A thread stays open until somebody says so.
+- **Do you mean one post only?** Point at it and press **Reply**: then
+  [just its author is told](chat-reference.md#reply-to-one-post).
+
+[Threads](chat-reference.md#threads) has the rest, and
+[A thread](chat-dashboard.md#a-thread) every button.
+
 ## How a talk goes
 
 [Working with your agents](working-with-agents.md) shows the chat in a day's work. This is what to know about it:
 
-- **Answer in the thread.** There you need no name: an answer reaches whoever has written in it.
-  Press **Reply** on one post to [answer just that](chat-reference.md#reply-to-one-post).
 - **No answer after a while?** The line under the field says when an agent is stuck in its own terminal. Often it wants to
   run the command that answers you. Press **Open terminal** beside the line, and allow it there.
 - **Ask, so that it isn't forgotten.** Press **?** beside the field and pick whom you ask. The thread says **waiting for
@@ -67,14 +100,10 @@ the dashboard: tclaude knows you there by the [operator token](install.md#the-op
   you**. If it has options, click one: for three seconds **Undo** takes it back. **Dismiss** ends the question without a
   choice, and **Something else…** lets you write what to do instead. A suggestion that is only text isn't listed
   there: answer in the thread.
-- **Mark it done.** **Mark done**, at the top of the thread, makes the post one line with a tick, and **Reopen** takes that
-  back. If somebody else began the thread, **I think it's done** asks them to confirm. Your agents do the same with yours:
-  it then has **Done?**, with **Confirm** and **Not yet**. Nothing marks itself as done.
 
 ![Waiting for you: one question in words, and one with two options, of which one is recommended](assets/chat-waiting.png)
 
-More: [Threads](chat-reference.md#threads), [options](chat-reference.md#options-to-pick-from),
-[a thread in the dashboard](chat-dashboard.md#a-thread).
+More: [Options](chat-reference.md#options-to-pick-from).
 
 ## More channels
 

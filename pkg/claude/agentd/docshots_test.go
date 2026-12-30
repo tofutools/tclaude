@@ -162,7 +162,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-chat", "org-chat-ben", "org-asks":
+	case "org", "org-chat", "org-chat-ben", "org-chat-thread", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -189,7 +189,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		}))
 	if fixture == "collab-fleet" || fixture == "collab-quiet" {
 		seedCollabFleet(t, f, fixture == "collab-quiet")
-	} else if fixture == "org" || fixture == "org-chat" || fixture == "org-chat-ben" || fixture == "org-asks" {
+	} else if fixture == "org" || fixture == "org-chat" || fixture == "org-chat-ben" || fixture == "org-chat-thread" || fixture == "org-asks" {
 		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
@@ -219,7 +219,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocChat(t, f, fixture)
 	case "learn-chat":
 		seedLearnChat(t, f)
-	case "org-chat", "org-chat-ben":
+	case "org-chat", "org-chat-ben", "org-chat-thread":
 		seedOrgChat(t, f)
 	case "org-asks":
 		cfg, err := config.Load()
@@ -256,6 +256,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = answered(t, f, mux, adaAnswers)
 	case "org-chat-ben":
 		mux = answered(t, f, mux, benAnswers)
+	case "org-chat-thread":
+		mux = benIsDone(t, f, mux)
 	}
 	if page {
 		// The page's origin is a *.ui.localhost host on this same listener.
@@ -1087,6 +1089,21 @@ func benAnswers(s *sandboxSeeder, thread string) {
 	s.t.Helper()
 	s.agentAPI(orgBen, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": thread,
 		"body": "One: #212, fewer fields in the address form. All checks passed, and cleo is reviewing it."}, nil)
+}
+
+// benIsDone is where benAnswers ends, and once the operator has answered in that thread, ben
+// says that it's done.
+func benIsDone(t *testing.T, f *testharness.Flow, next http.Handler) http.Handler {
+	t.Helper()
+	s := &sandboxSeeder{t: t, f: f, dash: next}
+	var asked struct {
+		ID string `json:"id"`
+	}
+	s.api(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:webshop/main", "body": "@ben Which of your pull requests are still open?"}, &asked)
+	benAnswers(s, asked.ID)
+	return answered(t, f, next, func(s *sandboxSeeder, _ string) {
+		s.agentAPI(orgBen, http.MethodPatch, "/v1/chat/threads", map[string]any{"thread": asked.ID, "propose": true, "body": "cleo found nothing, and #212 is merged."}, nil)
+	})
 }
 
 // afterPost calls then with the answer to each POST of the browser to a path that ends in
