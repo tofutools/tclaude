@@ -55,7 +55,8 @@ async function start(figure) {
     screen.style.height = `${tall(scale)}px`;
     const move = (from, size, space, whole) => clamp(space / 2 - (from + Math.min(size, space / scale) / 2) * scale, Math.min(0, space - whole * scale), 0);
     sheet.scale = scale;
-    sheet.style.transform = `translate(${Math.max(move(x, w, room, width), (room - width * scale) / 2)}px, ${move(y, h, screen.clientHeight, height)}px) scale(${scale})`;
+    const spare = room - width * scale; // beside a dialog that is shown from far away
+    sheet.style.transform = `translate(${spare > 0 ? spare / 2 : move(x, w, room, width)}px, ${move(y, h, screen.clientHeight, height)}px) scale(${scale})`;
   }
 
   const pictures = frames.map((_, i) => Object.assign(new Image(), { src: `${folder}/${i + 1}.webp`, alt: '' }));
