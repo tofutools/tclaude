@@ -49,7 +49,7 @@ async function start(figure) {
     large.showModal();
     sized();
     place();
-    (target ?? next).focus({ preventScroll: true });
+    enter();
   });
   large.addEventListener('close', () => {
     figure.style.width = '';
@@ -137,12 +137,13 @@ async function start(figure) {
       }
       cover(target, frame.at);
       sheet.append(target);
-      // On a touch screen the keyboard would cover the picture before one has read what to do.
-      if (focus) (frame.value && matchMedia('(hover: none)').matches ? next : target).focus({ preventScroll: true });
-    } else if (focus) next.focus({ preventScroll: true });
+    }
+    if (focus) enter();
     place();
   }
 
+  // On a touch screen the keyboard would cover the picture before one has read what to do.
+  const enter = () => (!target || (frames[now].value && matchMedia('(hover: none)').matches) ? next : target).focus({ preventScroll: true });
   const go = (focus) => show(now + 1, focus);
   const cover = (thing, [x, y, w, h]) => Object.assign(thing.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px` });
 
