@@ -83,6 +83,26 @@ A single device can't be shut out, so make everything new:
 Who gets in, and that a lost key no longer does, was tried on Linux. The steps on the phone come from what Apple and
 Google describe. They weren't tried on a real phone, and the names in its settings can differ.
 
+## Answer a question
+
+What waits for you comes first, whichever team it's from. Three things wait here: two questions, and a request to allow
+something.
+
+1. Open the dashboard. In **Now**, tap a question under **Needs you**.
+2. Tap one of its answers, or write your own and tap **Send**. The phone's own Back leads to **Now** again.
+3. A request for access has its buttons right there: **Approve** or **Deny**.
+
+![Now on a phone: ada asks for something it may not do, and two questions wait](assets/phone-answer.png)
+
+- **Changed your mind?** After a tap on an answer, **Undo** stands there for a few seconds. Later, just write to the
+  agent in the same thread.
+- **Approve** holds for this one time. The card says what the agent wants to do. Tap its text for the whole request.
+- **The time on the card** is how long the agent waits. When it's up, the answer is no, and the agent goes on without.
+- **‹ at the top** goes to the channel instead, and once more to all channels.
+- **An agent that asks in its terminal** has **Open** on its card.
+
+The number on **Now** at the bottom says how much waits for you.
+
 ## Look something up
 
 - [On a phone](dashboard.md#on-a-phone): every view of the phone's layout, its terminals and notifications

@@ -128,6 +128,7 @@ html:has(.picture-viewer[open]) { overflow: hidden; }
 .walk .say { display: flex; align-items: center; gap: 14px; min-height: 58px; margin: 0 0 12px; color: var(--strong); font-size: 19px; font-weight: 600; line-height: 1.35; }
 .walk .step { flex: none; width: 34px; height: 34px; border-radius: 50%; color: #1b1002; background: #ff9a3d; font: 700 17px/34px var(--sans); text-align: center; }
 .walk .screen { position: relative; border: 1px solid var(--edge); border-radius: 12px; background: #0d1117; overflow: hidden; }
+.walk.hand .screen { box-sizing: content-box; margin: 0 auto; border-width: 6px; border-color: #2a3350; border-radius: 30px; }
 .walk .sheet { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .walk .sheet img { width: 100%; max-width: none; height: 100%; border-radius: 0; }
 .walk .target { position: absolute; margin: 0; padding: 0 9px; border: 0; border-radius: 6px; outline: 3px solid #ff9a3d; outline-offset: 3px; background: none; box-shadow: 0 0 0 6px #ff9a3d40, 0 0 34px 8px #ff9a3d66; }

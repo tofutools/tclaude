@@ -27,6 +27,8 @@ async function start(figure) {
   bar.append(back, count, next);
   figure.replaceChildren(say, screen, bar);
   figure.classList.add('plays');
+  const hand = width < 500;
+  figure.classList.toggle('hand', hand);
 
   let now = 0, target = null, goal = null, typing = 0;
 
@@ -40,6 +42,14 @@ async function start(figure) {
   // phone, where that would be too small to read, from the label on. A dialog
   // that one should read before the click is always whole, however far away that is.
   function place() {
+    if (hand) { // a phone: as large as in the hand, and whole if the window is high enough
+      const { at, look } = frames[now], [, y, , h] = at ?? look ?? [0, 0, 0, 0], scale = Math.min(1, (figure.clientWidth - 12) / width); // 12: its frame
+      const tall = Math.min(height * scale, innerHeight * .76);
+      Object.assign(screen.style, { width: `${width * scale}px`, height: `${tall}px` });
+      sheet.scale = scale;
+      sheet.style.transform = `translateY(${clamp(tall / 2 - (y + h / 2) * scale, tall - height * scale, 0)}px) scale(${scale})`;
+      return;
+    }
     const room = screen.clientWidth, near = isPhone() ? .72 : .95, far = isPhone() ? .72 : .7, { at, to, look, label, dialog } = frames[now];
     let [x, y, w, h] = to ? around(at, to) : dialog ?? at ?? look ?? [0, 0, width, 0], scale = near;
     const tall = (s) => Math.min(height * s, room * (isPhone() ? 1.1 : .64), innerHeight * (dialog ? .8 : .62));
@@ -77,7 +87,7 @@ async function start(figure) {
     count.ariaLabel = `Step ${now + 1} of ${frames.length}`;
     dots.forEach((dot, n) => { dot.className = n === now ? 'now' : n < now ? 'done' : ''; });
     back.disabled = !now;
-    next.textContent = last ? 'Again' : frame.value ? 'Type it for me' : frame.to ? 'Drag it for me' : 'Click it for me';
+    next.textContent = last ? 'Again' : !frame.at ? 'Go on' : frame.value ? 'Type it for me' : frame.to ? 'Drag it for me' : 'Click it for me';
     goal?.remove();
     target?.remove();
     target = goal = null;
