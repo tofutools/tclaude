@@ -96,7 +96,8 @@ one, and left alone in the other. Tell each group once, in its **startup context
 
 In the dashboard:
 
-1. In **Groups**, open the group's **⚙** menu and choose **set startup context…**
+1. In **Groups**, open the group's **⚙** menu and choose **set startup context…** If it has one
+   already, it's called **startup context**.
 2. Write what holds in this project. For the shop:
 
     > **“Ask me before anything changes that customers see. cleo reviews each pull request.”**
@@ -112,7 +113,10 @@ In the dashboard:
 <details markdown="1">
 <summary>With commands</summary>
 
+`set-context` replaces what was there, so look first:
+
 ```bash
+tclaude agent groups show webshop
 tclaude agent groups set-context webshop \
   "Ask me before anything changes that customers see. cleo reviews each pull request."
 tclaude agent groups set-context prototype \

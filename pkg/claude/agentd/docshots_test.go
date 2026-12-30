@@ -959,6 +959,8 @@ func seedLearnAlone(t *testing.T, f *testharness.Flow) {
 
 // benTerminal is what one sees when one opens ben's terminal, and what ben says to a line
 // that is typed there. The real attach command can't run here, see seedDocSteward.
+// The walk-through walk-step-in in shots.json writes on the line of the first "> ": when that
+// moves, move it there too.
 const benTerminal = `stty -echo
 printf 'ben is on the branch checkout-steps.\r\n\r\n'
 printf '* Read  checkout/address_form.go\r\n'
