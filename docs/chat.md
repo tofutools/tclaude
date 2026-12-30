@@ -109,8 +109,8 @@ In the dashboard:
 
 ```bash
 tclaude agent chat waiting --on me
-tclaude agent chat post ch:mobile-ui --thread po_7be0c1d2a3f4 --pick 2          # the second button
-tclaude agent chat post ch:mobile-ui --thread po_7be0c1d2a3f4 "On Friday."      # in words
+tclaude agent chat post ch:summer-sale/main --thread po_7be0c1d2a3f4 --pick 2       # the second button
+tclaude agent chat post ch:summer-sale/main --thread po_7be0c1d2a3f4 "On Friday."   # in words
 ```
 
 </details>
@@ -120,7 +120,8 @@ tclaude agent chat post ch:mobile-ui --thread po_7be0c1d2a3f4 "On Friday."      
 - **What else is in the list?** Threads that an agent thinks are done, for you to confirm. A question
   that an agent only writes, without asking you with `--ask`, isn't there: it is new in its thread.
 - **You ask, and it shouldn't be forgotten?** Press **?** beside the field and pick whom you ask. The
-  thread says **waiting for ben** until ben posts in it.
+  thread says **waiting for ben** until ben posts in it, and it is in the list under **Waiting for
+  somebody else**.
 - **ben doesn't answer?** The line under the field says when an agent is stuck in its own terminal.
   Often it wants to run the command that answers you. Press **Open terminal** beside the line, and allow
   it there.
