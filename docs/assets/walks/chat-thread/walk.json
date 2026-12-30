@@ -40,7 +40,7 @@
    ]
   },
   {
-   "say": "In the channel, the whole thread is one line now, with a tick. A click brings it back.",
+   "say": "In the channel, the whole thread is one line now, with a tick. Its replies open it again.",
    "look": [
     265,
     262,

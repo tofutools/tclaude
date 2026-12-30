@@ -63,7 +63,8 @@ In the dashboard:
    in the thread is told.
 2. When ben thinks that the work is done, the thread asks **Done?** Click **Confirm**. Is something
    missing? Then click **Not yet** and say what.
-3. A thread that is done is one line in the channel. Click the line to see it again.
+3. A thread that is done is one line in the channel. Click the line to see the
+   post again, or its replies to open the thread.
 
 ![The thread: ben has merged the pull request, and asks whether the thread is done](assets/chat-thread.png)
 
@@ -73,9 +74,12 @@ In the dashboard:
 ```bash
 tclaude agent chat history ch:webshop/main      # shows each post's id, po_…
 tclaude agent chat thread po_7be0c1d2a3f4       # read the thread
-tclaude agent chat reply po_7be0c1d2a3f4 "Good. Merge it when cleo is through, and tell me."
-tclaude agent chat confirm po_7be0c1d2a3f4      # it is done
+tclaude agent chat reply po_7be0c1d2a3f4 --all "Good. Merge it when cleo is through, and tell me."
+tclaude agent chat confirm po_7be0c1d2a3f4      # yes, it is done, as ben says
+tclaude agent chat done po_7be0c1d2a3f4         # or end it yourself
 ```
+
+Without `--all`, `reply` tells only the author of the post that you name.
 
 </details>
 
