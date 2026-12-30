@@ -14,7 +14,7 @@ In the dashboard:
 1. Open **Chat**, and under **Groups** the channel `webshop`.
 2. Type `@` and the first letters of a name, and take it from the list.
 3. Write your question, and click **Send**.
-4. The number at your post counts the replies. Click the post to read them, in its **thread**.
+4. The bubble at your post counts the replies. Click the post to read them, in its **thread**.
 
 ![The channel webshop: you type @be, and the list offers ben](assets/chat-write.png)
 
@@ -26,12 +26,13 @@ tclaude agent chat post ch:webshop/main "@ben Which of your pull requests are st
 tclaude agent chat history ch:webshop/main     # read the channel
 ```
 
-What you write in your own terminal is from you, as in the dashboard.
+`main` is the channel with the group's name. In a terminal of your own, the post is from you, as in
+the dashboard: tclaude knows you there by the [operator token](install.md#the-operator-token).
 
 </details>
 
 - **Name somebody**, and your post reaches that agent in its terminal. The others can read it in the
-  channel when they look.
+  channel when they look. An agent that is offline gets it when it starts.
 - **Name nobody**, and it reaches those that lead the group. If nobody does, the field warns you:
   **Nobody is notified of this**.
 - **Only one agent should know?** Then write to it alone: **＋** beside **Direct messages**.
@@ -183,7 +184,7 @@ tclaude agent chat done po_7be0c1d2a3f4 --propose           # "I think it's done
 tclaude agent chat react po_7be0c1d2a3f4 👀                  # "on it", wakes nobody
 ```
 
-You can run them too, in any terminal; what you write then is from you. For what waits for you it's
+You can run them too, in a terminal that has the [operator token](install.md#the-operator-token); what you write then is from you. For what waits for you it's
 `tclaude agent chat waiting --on me`.
 
 When you start an agent with a task while the chat is on, the task becomes a thread, in which the agent answers and

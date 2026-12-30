@@ -26,6 +26,7 @@ when you need them. Or ask [the Steward](start.md#2-meet-your-guide), which know
 
 Nearly all that the dashboard does, `tclaude` does in the terminal too. It suits scripts, and
 machines without a browser. `tclaude` alone starts an agent where you are, and `tclaude agent …`
-works with those you have. In the guides you find the commands under **Type it** or **With
+works with those you have. For most of them the terminal needs the
+[operator token](../install.md#the-operator-token), by which tclaude knows you from an agent. In the guides you find the commands under **Type it** or **With
 commands**. There is more in [Sessions](../sessions.md), [Conversations](../conversations.md) and
 [Spawning and lifecycle](../spawning-and-lifecycle.md).
