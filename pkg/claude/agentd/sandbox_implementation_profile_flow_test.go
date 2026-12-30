@@ -268,8 +268,9 @@ func TestDashboardSnapshot_SandboxImplCatalogDisclosesHostAvailability(t *testin
 			}
 			sawTclaudeLayer = true
 			assert.Equal(t, "tclaude’s built-in sandbox", option["label"])
-			assert.Contains(t, option["descr"], "Linux only",
-				"the platform caveat must be stated, not implied")
+			assert.Contains(t, option["descr"], "On Linux it uses bubblewrap and needs bwrap",
+				"what the host must have is to be stated, not implied")
+			assert.Contains(t, option["descr"], "on macOS it uses Seatbelt")
 		}
 		assert.True(t, sawTclaudeLayer, "the catalog must offer the tclaude layer")
 		assert.True(t, sawBuiltin, "the catalog must always offer the harness-owned option")

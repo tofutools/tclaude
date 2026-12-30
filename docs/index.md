@@ -86,7 +86,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Operate away from the host machine | [Remote](remote.md) |
 | Link your instance with colleagues' or your other machines | [Federation](federation.md) |
 | Export, snapshot, share or archive an agent's state | [Portable Agent Format](paf.md) |
-| Confine what agents can touch | [Sandboxing](sandboxing.md) and [network filtering](network-filtering.md) |
+| Confine what agents can touch | [Sandbox](sandbox-guide.md) ([reference](sandboxing.md)) and [network filtering](network-filtering.md) |
 | Give tokenless agents git, GitHub, GitLab, Linear, AWB or HTTP API access | [Proxies](proxies.md) |
 | Run enforced multi-step workflows | [Processes](processes.md) |
 | Share a workflow as a file | [Portable Workflow Format](pwf.md) |

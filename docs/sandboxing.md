@@ -8,6 +8,9 @@ consume. The policy is authored once, as a harness-neutral **sandbox
 profile**, and enforced by whichever backend can faithfully carry it — or the
 launch is refused.
 
+This page is the reference. The [guide](sandbox-guide.md) shows how to see what an agent
+may reach.
+
 Three ideas carry this page:
 
 - A **profile** is what you author: a JSON capability bundle.

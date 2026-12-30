@@ -82,9 +82,9 @@ func buildSandboxImplCatalog() dashboardSandboxImpl {
 			{
 				Value: string(sandboxpolicy.ImplementationTclaudeLayer),
 				Label: "tclaude’s built-in sandbox",
-				Descr: "Runs the authoritative tool executor inside a tclaude-owned bubblewrap mount namespace " +
-					"(the whole pane for interactive harnesses, or OpenCode's managed server). Linux only; " +
-					"requires bwrap and unprivileged user namespaces.",
+				Descr: "Runs the authoritative tool executor inside a sandbox that tclaude sets up " +
+					"(the whole pane for interactive harnesses, or OpenCode's managed server). On Linux it " +
+					"uses bubblewrap and needs bwrap and unprivileged user namespaces; on macOS it uses Seatbelt.",
 			},
 			{
 				Value: string(sandboxpolicy.ImplementationResourceOnly),

@@ -36,7 +36,7 @@ theme:
     - room: search
       name: What they may touch
       about: Decide what your agents may do, reach and spend.
-      pages: [how-much-they-may-do.md, sandboxing.md, permissions-and-audit.md, proxies.md]
+      pages: [how-much-they-may-do.md, sandbox-guide.md, permissions-and-audit.md, proxies.md]
     - room: mobile-app
       name: Pause a team
       about: Switch a team off, wake it in autumn, or take it along to another machine.
@@ -142,9 +142,12 @@ nav:
       - Look up:
           - Reference: federation-reference.md
   - Confinement:
-      - Sandboxing: sandboxing.md
-      - Network filtering: network-filtering.md
-      - Credential proxies: proxies.md
+      - Sandbox:
+          - Guide: sandbox-guide.md
+          - Reference: sandboxing.md
+      - Network and logins:
+          - Network filtering: network-filtering.md
+          - Credential proxies: proxies.md
   - Automation:
       - Processes: processes.md
       - Task runner: tasks.md
