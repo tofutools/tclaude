@@ -1,0 +1,89 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "In Groups, ⚙ and then sandbox profiles… opens this list. Make a new one.",
+   "at": [
+    757,
+    297,
+    160,
+    30
+   ]
+  },
+  {
+   "say": "Give it a name.",
+   "at": [
+    155,
+    116,
+    772,
+    32
+   ],
+   "value": "private-folders"
+  },
+  {
+   "say": "What it may read and write is under Filesystem.",
+   "at": [
+    74,
+    242,
+    852,
+    29
+   ]
+  },
+  {
+   "say": "Add a path.",
+   "at": [
+    81,
+    507,
+    97,
+    30
+   ]
+  },
+  {
+   "say": "Which folder?",
+   "at": [
+    247,
+    507,
+    518,
+    32
+   ],
+   "value": "~/Documents"
+  },
+  {
+   "say": "Nobody may even read it: Deny.",
+   "at": [
+    188,
+    508,
+    53,
+    27
+   ]
+  },
+  {
+   "say": "Save the profile.",
+   "at": [
+    774,
+    620,
+    153,
+    30
+   ]
+  },
+  {
+   "say": "tclaude shows what will be written. Save it.",
+   "at": [
+    686,
+    568,
+    153,
+    30
+   ]
+  },
+  {
+   "say": "There it is. Next, give it to somebody.",
+   "look": [
+    83,
+    327,
+    834,
+    90
+   ]
+  }
+ ]
+}

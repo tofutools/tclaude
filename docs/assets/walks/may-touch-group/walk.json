@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "The 🛡 beside a group's name is its sandbox profile. Click it.",
+   "at": [
+    417,
+    219,
+    23,
+    17
+   ]
+  },
+  {
+   "say": "Choose private-folders.",
+   "at": [
+    417,
+    216,
+    177,
+    27
+   ]
+  },
+  {
+   "say": "It holds for each agent of the webshop from its next start.",
+   "look": [
+    417,
+    219,
+    129,
+    17
+   ]
+  }
+ ]
+}

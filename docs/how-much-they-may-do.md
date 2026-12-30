@@ -82,19 +82,55 @@ When an agent gives rights to others, it can only give what it has itself.
 the files on your machine and use the internet, but change little outside its own checkout.
 tclaude's own data is closed to it.
 
-**You want it tighter, or wider.** Make a sandbox profile, and give it to one agent, to a group,
-or to all.
+You want it tighter, or wider? Make a **sandbox profile**, and give it to one agent, to a group,
+or to all. Say nobody at the webshop should read your documents:
 
 > **You, to the Steward:**
-> **“cleo only reviews. Make a sandbox profile for it that sees the webshop's folder, but
-> nothing else in my home folder, and reaches only GitHub and its model.”**
+> **“The webshop's agents may not read my Documents folder. Make a sandbox profile for that and
+> give it to the group.”**
 
-The Steward asks you to open the profile editor, and writes a draft into it. You read it and save
-it. By hand:
-**🛡 sandbox profiles…** in the menu of the Groups tab, then **Sandbox profile** in the spawn dialog.
+In the dashboard:
 
-An agent keeps the sandbox that it started with, until it's started anew. The lock **🔒** on its
-row tells you what holds. Your agents can work with GitHub without having your login: see
+1. In **Groups**, open the **⚙** menu beside **+ new group**, choose **🛡 sandbox profiles…**, and
+   click **+ new sandbox profile**.
+2. Give it a name. Under **Filesystem**, click **add path**, write the folder, and choose **Deny**.
+3. Click **Save sandbox profile**, look at what will be written, and save it.
+
+![A new sandbox profile, with Deny for the folder Documents under Filesystem](assets/may-touch.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+cat > private-folders.json <<'EOF'
+{
+  "name": "private-folders",
+  "filesystem": [{"path": "~/Documents", "access": "deny"}]
+}
+EOF
+tclaude agent sandbox-profiles create --file private-folders.json
+tclaude agent sandbox-profiles group set webshop private-folders
+```
+
+</details>
+
+**The folder has to exist.** If it doesn't, new agents with this profile don't start. One that you
+start again keeps its old sandbox, with a warning, or doesn't start if it has none to go back to.
+
+If you ask the Steward, it has you open the profile editor and writes a draft into it. You read
+it and save it.
+
+### Give it to a group
+
+1. In **Groups**, click the **🛡** beside the group's name.
+2. Choose the profile.
+
+![The group webshop with the sandbox profile private-folders beside its name](assets/may-touch-group.png)
+
+For one new agent, it's **Sandbox profile** in the spawn dialog. An agent keeps the sandbox that
+it started with, until it's started anew. The lock **🔒** on its row tells you what holds.
+
+Your agents can work with GitHub without having your login: see
 [Credential proxies](proxies.md).
 
 [Sandboxing](sandboxing.md) and [Network filtering](network-filtering.md) have all of it.
@@ -114,14 +150,29 @@ reach. In a project that's delicate, you may want to be asked more. Save what yo
 **From the start,** there's no limit. **Usage** shows what each agent, group and model has used.
 
 > **You, to the Steward:**
-> **“Tell me when the webshop has used 80 dollars in a week. At 100, ask them to finish what
-> they're doing, and start nobody new.”**
+> **“Tell me when we've used half of 200 dollars in a month. When it's all used, ask everybody to
+> finish what they're doing, and start nobody new. Stop them at 240.”**
 
-By hand: open **Usage**, and click **Set a limit…** under **Limits**. **＋ Monthly spend cap** and the
-others beside it are a start that you change to your own numbers. Once you have a limit, the way
-in is **limits & budgets ›** beside the heading.
+In the dashboard:
 
-![The dialog for a new limit, with its amount and the steps: tell the operator at 50 percent, ask the agents to wrap up at 100, and stop them at 120](assets/usage-limit.png)
+1. Open **Usage**, and click **Set a limit…** under **Limits**.
+2. Click **Monthly spend cap**, and write your own amount.
+3. Look at the steps below it: who is told at which part of it, and when agents are stopped.
+   Change them as you like, and click **Save limit**.
+
+![A new limit of 200 dollars a month and its steps: tell the operator at 50 percent, ask the agents to wrap up at 100, and stop them at 120](assets/may-cost.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude usage limit add --name monthly --period month --budget 200 \
+  --step 50:notify:operator --step 80:notify:agent+operator \
+  --step 100:wrap-up --step 100:block-spawn --step 120:hard-stop
+tclaude usage rules
+```
+
+</details>
 
 A limit in money counts for everything together, or for one group. With a **usage profile**
 each agent has a budget of its own. If you have a subscription, the amount is an estimate, and

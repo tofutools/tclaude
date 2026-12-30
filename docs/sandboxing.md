@@ -304,9 +304,12 @@ The axes:
   file**; anything else (a socket, device node, or FIFO) is rejected. `~`
   expands to the daemon's home; paths are symlink-resolved and
   case/NFC-canonicalized, and duplicate spellings of one physical directory fold
-  into a single row with deny > write > read. Missing paths are retained with a
-  warning and skipped at launch — tclaude never creates operator-authored host
-  paths.
+  into a single row with deny > write > read. A missing `read` or `write`
+  path is retained with a warning and skipped at launch — tclaude never creates
+  operator-authored host paths. A missing `deny` path can't be enforced, so a
+  launch under it is refused. A relaunch then falls back to the policy stored at
+  the agent's last launch, with a warning, and is refused if that can't be used
+  either.
 - **File rows** — `{"path": "~/.gitconfig", "access": "read"}` reopens exactly
   that one dotfile beneath a denied Home, without handing over the rest of the
   directory it lives in. A saved file row records `"kind": "file"`, and a launch
