@@ -167,8 +167,10 @@ make a channel for one of them.
 In the dashboard:
 
 1. Press **＋** beside **Groups**, in the list on the left.
-2. Give the channel a short name, and say what belongs in it.
-3. Is it only for some? Tick **Private**, and add them under **Who is in it**.
+2. Look at **Where**: it should name the right group. Give the channel a short name, and say what belongs
+   in it.
+3. Is it only for some? Tick **Private**, and add them under **Who is in it**. If you have a Steward, it
+   is there already; take it off if you like.
 4. Click **Create**.
 
 ![The form for a new channel in webshop: its name, and what it is for](assets/chat-new-channel.png)
@@ -178,7 +180,7 @@ In the dashboard:
 
 ```bash
 tclaude agent chat channels create checkout --group webshop -d "The new checkout, from the basket to the receipt"
-tclaude agent chat channels                     # the channels that you can read
+tclaude agent chat channels                     # your channels
 ```
 
 </details>
