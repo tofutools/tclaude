@@ -162,7 +162,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-chat", "org-asks":
+	case "org", "org-chat", "org-chat-ben", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -189,7 +189,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		}))
 	if fixture == "collab-fleet" || fixture == "collab-quiet" {
 		seedCollabFleet(t, f, fixture == "collab-quiet")
-	} else if fixture == "org" || fixture == "org-chat" || fixture == "org-asks" {
+	} else if fixture == "org" || fixture == "org-chat" || fixture == "org-chat-ben" || fixture == "org-asks" {
 		seedDocOrg(t, f)
 	} else if repo == docRepo {
 		seedDocFleet(t, f)
@@ -219,7 +219,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocChat(t, f, fixture)
 	case "learn-chat":
 		seedLearnChat(t, f)
-	case "org-chat":
+	case "org-chat", "org-chat-ben":
 		seedOrgChat(t, f)
 	case "org-asks":
 		cfg, err := config.Load()
@@ -254,6 +254,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = aliceGoesOn(t, f, mux)
 	case "org-chat":
 		mux = answered(t, f, mux, adaAnswers)
+	case "org-chat-ben":
+		mux = answered(t, f, mux, benAnswers)
 	}
 	if page {
 		// The page's origin is a *.ui.localhost host on this same listener.
@@ -1078,6 +1080,13 @@ func adaAnswers(s *sandboxSeeder, thread string) {
 		body["thread"] = thread
 		s.agentAPI(orgAda, http.MethodPost, "/v1/chat/posts", body, nil)
 	}
+}
+
+// benAnswers has ben say which of its pull requests is open, in the walk-through of the page Chat.
+func benAnswers(s *sandboxSeeder, thread string) {
+	s.t.Helper()
+	s.agentAPI(orgBen, http.MethodPost, "/v1/chat/posts", map[string]any{"thread": thread,
+		"body": "One: #212, fewer fields in the address form. All checks passed, and cleo is reviewing it."}, nil)
 }
 
 // afterPost calls then with the answer to each POST of the browser to a path that ends in

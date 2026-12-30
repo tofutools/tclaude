@@ -1,0 +1,71 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Each group has a channel with its name. Open webshop.",
+   "at": [
+    47,
+    432,
+    209,
+    29
+   ]
+  },
+  {
+   "say": "Write @ and the first letters of a name.",
+   "at": [
+    292,
+    541,
+    423,
+    24
+   ],
+   "value": "@be"
+  },
+  {
+   "say": "Take ben from the list.",
+   "at": [
+    287,
+    435,
+    310,
+    27
+   ]
+  },
+  {
+   "say": "Now your question.",
+   "at": [
+    292,
+    541,
+    423,
+    24
+   ],
+   "value": "Which of your pull requests are still open?"
+  },
+  {
+   "say": "Send it.",
+   "at": [
+    827,
+    542,
+    45,
+    22
+   ]
+  },
+  {
+   "say": "ben has answered: the bubble at your post counts the replies. Click the post.",
+   "at": [
+    265,
+    262,
+    710,
+    63
+   ]
+  },
+  {
+   "say": "This is the thread: the question and the answer stay together.",
+   "look": [
+    226,
+    346,
+    749,
+    63
+   ]
+  }
+ ]
+}
