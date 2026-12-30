@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "This is what you wrote, and alice has answered. Click your post.",
+   "at": [
+    265,
+    262,
+    710,
+    84
+   ]
+  },
+  {
+   "say": "bob and carol are done, and alice has a question. Pick an answer.",
+   "at": [
+    288,
+    499,
+    237,
+    36
+   ]
+  },
+  {
+   "say": "That's all it takes. alice goes on from here.",
+   "look": [
+    288,
+    499,
+    243,
+    36
+   ]
+  }
+ ]
+}

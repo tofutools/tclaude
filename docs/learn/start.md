@@ -42,27 +42,29 @@ tclaude agent spawn hello --name alice --worktree alice \
 > **“Make a group called hello for ~/code/my-project, and start an agent there called alice,
 > in a worktree of its own. Ask it to tell me in three sentences what the project does.”**
 
-alice's terminal opens in **Collab**; after the commands, open it with the **eye** on alice's
-row in **Groups**. If it asks whether you trust the folder, answer it
-there. Until then alice waits under **Pending spawns** in **Groups**, where **focus** opens
-the terminal again.
+alice's terminal opens in **Collab**. If it doesn't, open it with the **eye** on alice's row
+in **Groups**. **This is the real session:** type in it, as in any coding CLI. If it asks
+whether you trust the folder, answer it there.
 
 In a git repository alice gets a checkout and a branch of its own, so it doesn't touch your
-files. The dialog begins them at the newest state on the remote, without what you haven't
-pushed. If that can't be fetched, the agent doesn't start: untick **Fetch latest worktree
-base**, or choose **(no worktree — use CWD above)** under **Worktree**.
-[Worktrees](parallel-worktrees.md) tells more.
+files. From the dialog, they begin at the newest state on the remote, without what you
+haven't pushed.
 
-**This is the real session.** Type in it, as in any coding CLI. Back in **Groups**, alice
-has a row that shows whether it works, waits for you, or is done:
+<details markdown="1">
+<summary>alice doesn't start?</summary>
+
+- **It waits for an answer:** under **Pending spawns** in **Groups**, **focus** opens its terminal.
+- **The newest state can't be fetched:** untick **Fetch latest worktree base** in the dialog,
+  or choose **(no worktree — use CWD above)** under **Worktree**.
+  [Worktrees](parallel-worktrees.md) tells more.
+
+</details>
+
+In **Groups**, alice's row shows whether it works, waits for you, or is done. The **eye** opens
+its terminal, the **dot** switches it off and wakes it again with its whole conversation, and
+**⚙** has [everything else](../dashboard-groups.md#the-member-row).
 
 ![The group hello lists alice, which is working, with its model below the buttons.](../assets/learn-dashboard-groups.png)
-
-- The **eye** opens the terminal.
-- The **dot** switches the agent off, and wakes it again with its whole conversation.
-- **⚙** has everything else.
-
-[The member row](../dashboard-groups.md#the-member-row) explains the rest.
 
 ## 2. Meet your guide
 
@@ -70,10 +72,9 @@ tclaude can do a lot, and you don't have to learn it all first. Click **✦ Stew
 bottom right, then **Summon the Steward**. It's an agent that knows tclaude and sees your
 setup.
 
-> **You, to the Steward:**
-> **“What can I do on this page?”**
+Try it with a question:
 
-![The Steward answering "What can I do on this page?" on the Groups tab, listing what you can do from there and offering to show you the spawn button.](../assets/learn-steward-guide.png)
+![The Steward's window. You asked "What can I do on this page?", and it lists what one can do on the Groups tab and offers to show you the spawn button.](../assets/learn-steward-guide.png)
 
 Some more things to say to it:
 
@@ -116,14 +117,17 @@ alice answers under your post, and the work goes on in that thread:
 
 ![The chat: in the channel hello you asked alice for two things. In the thread, alice says that bob and carol are on it, and later that both pull requests are up, and asks with two buttons whether to retire them once they're merged](../assets/learn-chat-team.png)
 
-- **Somebody needs an answer from you?** It's under **Waiting for you**, at the top of the
-  chat's list, also on your phone. Often you only pick one of the options.
-- **No answer?** The agent may be asking for a permission in its own terminal. Then it's under
-  **Stuck in a terminal** in the same list: open the terminal from there and allow it.
-- **You want to see for yourself?** In **Groups**, bob and carol have rows like alice,
-  with their branch, their pull request and its checks. Open any terminal and type.
-- **What's next?** The group's [task board](../taskboard.md) lists it, if you or alice
-  put it there.
+All questions to you are under **Waiting for you**, at the top of the chat's list, also on your
+phone. And if you want to see for yourself: in **Groups**, bob and carol have rows like alice,
+with their branch, their pull request and its checks.
+
+<details markdown="1">
+<summary>No answer?</summary>
+
+The agent may be asking for a permission in its own terminal. Then it's under **Stuck in a
+terminal** in the chat's list: open the terminal from there and allow it.
+
+</details>
 
 [Working with your agents](../working-with-agents.md) goes on from here.
 

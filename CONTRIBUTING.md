@@ -583,6 +583,9 @@ some of it on the website:
   a `<details markdown="1">` whose summary is `With commands`. Two of them are enough. Clicks
   that need steps are a numbered list after `In the dashboard:` and an empty line. A picture
   right after the list belongs to it.
+- **A walk-through** that the reader clicks and types through: a picture `name.png` for
+  which there's a folder `docs/assets/walks/name`. A numbered list right before the
+  picture goes into a fold, as it says the same. GitHub shows the list and the picture.
 - **A scene in the house:** a picture `name.svg` for which `docs/theme/docs/scenes.js`
   has a scene called `name`.
 
@@ -601,6 +604,10 @@ scripts/docs/screenshots.sh                  # capture and install changed image
 scripts/docs/screenshots.sh --dry-run        # capture and report only
 scripts/docs/screenshots.sh --only 'learn-'  # capture matching shots
 ```
+
+A shot with a `walk` is recorded as a walk-through: a picture of each screen, with the
+place to click or write in. Each frame has what the reader is told (`say`) and what they
+do it to (`at`, with `value` if they write). Then the command does the same and goes on.
 
 The manifest `scripts/docs/shots.json` lists each shot's name, fixture, page,
 tab, target and setup steps, and, where needed, `clip` (a CSS selector: only that

@@ -1,0 +1,34 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "The Steward is always at the bottom right. Click it.",
+   "at": [
+    607,
+    614,
+    118,
+    23
+   ]
+  },
+  {
+   "say": "Ask what you'd ask a colleague.",
+   "at": [
+    349,
+    185,
+    614,
+    34
+   ],
+   "value": "What can I do on this page?"
+  },
+  {
+   "say": "It sees the page you're on, and can put a ring around the right button.",
+   "look": [
+    337,
+    171,
+    638,
+    383
+   ]
+  }
+ ]
+}
