@@ -5783,6 +5783,8 @@ body.wizard .force-fold-label-wizard { display: inline; }
    layer keeps it above every dialog and popover; only toasts and the
    out-of-band system layer sit higher. */
 #confirm-modal { z-index: var(--z-confirm); }
+/* What it asks about can be one long word: a fingerprint, a path, an address. */
+#confirm-modal .modal { overflow-wrap: anywhere; }
 .modal {
   padding: 20px 24px; max-width: 480px; width: calc(100% - 32px);
 }
