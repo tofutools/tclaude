@@ -115,10 +115,18 @@ the new group and moves the agents one by one. And a subgroup is a group of its 
 doesn't share the members or rights of the group around it, and what you change there later
 doesn't reach it.
 
-In the dashboard: the button on the **Subgroups** line, which fills in the outer group's
-folder and context as a start; **clone…** and **rename** in ada's **⚙** menu; then drag
-the rows to `search`. More in
-[Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups).
+In the dashboard:
+
+1. Click the blue button on the **Subgroups** line in `webshop`. Name the group `search` and
+   click **Create group**. The form starts with the folder and context of `webshop`.
+2. In ada's **⚙** menu, choose **clone…**. Keep **Copy conversation history**
+   ticked. Click **Clone**, then click the copy's name, type `dora` and press Enter.
+3. [Drag dora and eli](agents-and-groups.md#moving-an-agent-between-groups) to
+   `search`, one at a time. In dora's **⚙** menu, choose **make owner**.
+4. Click **+** on the **Links** line in `webshop`. Choose `search`, leave
+   **Also create reverse link** ticked and click **Create link**.
+
+![Move dora and eli into search and link the two teams](assets/org-split.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -151,8 +159,16 @@ nobody needs a sale team.
 That's a **task force**: a team with one mission, made from a template. tclaude brings
 three templates to begin with, and you can change them or make your own.
 
-In the dashboard: the templates are in the [library](dashboard-library.md) on the right,
-and a task force's group has a card with its mission.
+In the dashboard:
+
+1. In the [library](dashboard-library.md), open the **⚙** menu on your
+   `sale-team` template and choose **Deploy…**.
+2. Write the mission and name the group `summer-sale`. Under **Mirror settings**,
+   choose `webshop` and tick **Deploy as subgroup under the mirrored group**.
+3. Check the folder and click **Deploy task force**. Open **Subgroups** in
+   `webshop` to see the mission and the two agents.
+
+![Deploy summer-sale under webshop with a tester and a developer](assets/org-sale.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -189,9 +205,17 @@ This is how it looks in the dashboard now:
 
 ![The Groups page: mobile-app, and webshop with its subgroups search and summer-sale, each with its agents, what they are doing, their branches and pull requests](assets/org-teams.png)
 
-In the dashboard: **⧉ save as template…** in the group's **⚙** menu, then **+ new group** and
-**Start from: Template**. Or **⧉ clone…** in the same menu, with **Clone member agents too**
-ticked; the clones start in the folder of the agent they come from.
+In the dashboard:
+
+1. In the **⚙** menu of `webshop`, choose **save as template…**. Name it
+   `shop-team`. Click **Save as template**. In the editor, click **×** beside cleo
+   and save. This keeps just the lead and the developer in the template.
+2. Click **+ new group**, choose **Template** and pick `shop-team`. Name the
+   group `mobile-app`, set the folder to `~/git/mobile-app` and create it.
+3. In the new group's **⚙** menu, choose **add member**. Pick cleo and press
+   Escape to close the list. Click the role on cleo's row and enter `reviewer`.
+
+![Make mobile-app from a template and add cleo to both teams](assets/org-app.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -226,9 +250,16 @@ autumn.
   back: it can only be woken in the folder where it worked.
 - **Stopped** agents are switched off and stay in their team.
 
-In the dashboard: **⏻ stand down** on the task force's card, the bin on an agent's row to
-retire it, and the dot on its row to stop it. The sale's group stays, empty, until you choose
-**delete group** in its **⚙** menu.
+In the dashboard:
+
+1. Click **stand down** on the task force's card. This retires its agents.
+   To remove the empty group too, choose **delete group** in its **⚙** menu.
+2. Click the bin on ben's row. Leave the worktree box clear so you can wake ben
+   later. Click **Retire**. Repeat for eli in `search`.
+3. In `mobile-app`, click the dot beside each of the two app agents and choose
+   **Soft exit**. Leave cleo running for `webshop`.
+
+![Stand down summer-sale, retire ben and eli and stop the app agents](assets/org-small.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -260,9 +291,15 @@ In autumn the app goes on, and the checkout needs ben again, who built it.
 ben has its whole conversation from before. Its old groups and rights don't come back by
 themselves, so it gets what it needs now.
 
-In the dashboard: the green button on the group's **Agents** line wakes a whole team. For
-ben, tick **show retired** under **▾ view**, drag it from **Retired** to `webshop`, and click
-its dot to wake it.
+In the dashboard:
+
+1. Click the green button on the **Agents** line in `mobile-app` and confirm.
+   It wakes the two offline agents.
+2. Under **▾ view**, tick **show retired**. Drag ben from **Retired** to
+   `webshop` and click **Reinstate**.
+3. Click ben's dot to wake it. Click its role, type `developer` and save.
+
+![Resume the app team and bring ben back from Retired to webshop](assets/org-back.png)
 
 <details markdown="1">
 <summary>With commands</summary>

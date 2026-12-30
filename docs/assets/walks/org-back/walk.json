@@ -1,0 +1,127 @@
+{
+ "width": 1000,
+ "height": 850,
+ "frames": [
+  {
+   "say": "Open mobile-app.",
+   "at": [
+    24,
+    178,
+    89,
+    19
+   ]
+  },
+  {
+   "say": "Click the green power button to wake the offline agents.",
+   "at": [
+    113,
+    278,
+    32,
+    22
+   ]
+  },
+  {
+   "say": "The two agents will resume their conversations. Confirm.",
+   "at": [
+    576,
+    491,
+    139,
+    30
+   ],
+   "dialog": [
+    260,
+    308,
+    480,
+    234
+   ]
+  },
+  {
+   "say": "To find ben, open view.",
+   "at": [
+    424,
+    133,
+    76,
+    22
+   ]
+  },
+  {
+   "say": "Tick show retired.",
+   "at": [
+    439,
+    226,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Drag ben from Retired onto webshop.",
+   "at": [
+    62,
+    811,
+    914,
+    39
+   ],
+   "to": [
+    24,
+    230,
+    952,
+    34
+   ]
+  },
+  {
+   "say": "Bring ben back into webshop.",
+   "at": [
+    632,
+    482,
+    83,
+    30
+   ]
+  },
+  {
+   "say": "The conversation is back, offline. Click ben’s dot to resume it.",
+   "at": [
+    74,
+    376,
+    18,
+    18
+   ]
+  },
+  {
+   "say": "ben is running again. Click the role on its row to restore its old job.",
+   "at": [
+    771,
+    374,
+    43,
+    19
+   ]
+  },
+  {
+   "say": "Enter the role ben had on checkout.",
+   "at": [
+    285,
+    386,
+    430,
+    32
+   ],
+   "value": "developer"
+  },
+  {
+   "say": "Save the role.",
+   "at": [
+    661,
+    613,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "ben can pick up the checkout where it left off.",
+   "look": [
+    62,
+    365,
+    914,
+    41
+   ]
+  }
+ ]
+}

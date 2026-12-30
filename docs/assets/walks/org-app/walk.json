@@ -1,0 +1,204 @@
+{
+ "width": 1000,
+ "height": 850,
+ "frames": [
+  {
+   "say": "Open the gear on webshop.",
+   "at": [
+    139,
+    178,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Save this team’s roles and settings as a template.",
+   "at": [
+    144,
+    713,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Name the template shop-team.",
+   "at": [
+    285,
+    369,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "shop-team"
+  },
+  {
+   "say": "Save it.",
+   "at": [
+    668,
+    523,
+    130,
+    30
+   ]
+  },
+  {
+   "say": "You want to share cleo. Remove the reviewer from this template before you save it.",
+   "at": [
+    758,
+    776,
+    27,
+    30
+   ]
+  },
+  {
+   "say": "Save the two remaining roles.",
+   "at": [
+    684,
+    776,
+    113,
+    30
+   ]
+  },
+  {
+   "say": "Create a separate group for the app.",
+   "at": [
+    837,
+    129,
+    103,
+    30
+   ]
+  },
+  {
+   "say": "Start from a template.",
+   "at": [
+    627,
+    186,
+    167,
+    30
+   ]
+  },
+  {
+   "say": "Open the template list.",
+   "at": [
+    285,
+    187,
+    298,
+    32
+   ],
+   "label": 82
+  },
+  {
+   "say": "Choose the template you just saved.",
+   "at": [
+    286,
+    222,
+    296,
+    23
+   ]
+  },
+  {
+   "say": "Name the new team.",
+   "at": [
+    285,
+    237,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "mobile-app"
+  },
+  {
+   "say": "Point it at the app’s folder.",
+   "at": [
+    296,
+    575,
+    399,
+    32
+   ],
+   "label": 82,
+   "value": "~/git/mobile-app"
+  },
+  {
+   "say": "Create the group.",
+   "at": [
+    691,
+    760,
+    106,
+    30
+   ]
+  },
+  {
+   "say": "Open the gear on mobile-app.",
+   "at": [
+    155,
+    178,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose add member.",
+   "at": [
+    160,
+    260,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Find the reviewer in webshop.",
+   "at": [
+    239,
+    275,
+    522,
+    32
+   ],
+   "value": "cleo"
+  },
+  {
+   "say": "Choose cleo. The same agent can belong to two groups.",
+   "at": [
+    240,
+    423,
+    520,
+    29
+   ]
+  },
+  {
+   "say": "Click cleo’s empty role in mobile-app. Each group can give the same agent a different role.",
+   "at": [
+    785,
+    568,
+    43,
+    19
+   ]
+  },
+  {
+   "say": "Give cleo the same job here as in webshop.",
+   "at": [
+    285,
+    386,
+    430,
+    32
+   ],
+   "value": "reviewer"
+  },
+  {
+   "say": "Save the role.",
+   "at": [
+    661,
+    613,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "Both teams now share one reviewer. Open cleo from either group to continue the same conversation.",
+   "look": [
+    62,
+    560,
+    914,
+    56
+   ]
+  }
+ ]
+}

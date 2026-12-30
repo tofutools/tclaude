@@ -1,0 +1,121 @@
+{
+ "width": 1000,
+ "height": 850,
+ "frames": [
+  {
+   "say": "Open the gear beside sale-team in the library. You’ll need a template with a tester and a developer.",
+   "at": [
+    954,
+    498,
+    29,
+    18
+   ]
+  },
+  {
+   "say": "Choose Deploy.",
+   "at": [
+    857,
+    616,
+    120,
+    27
+   ]
+  },
+  {
+   "say": "Give the two agents their mission.",
+   "at": [
+    285,
+    191,
+    512,
+    80
+   ],
+   "label": 82,
+   "value": "Get the shop ready for the summer sale"
+  },
+  {
+   "say": "Give the team a name.",
+   "at": [
+    285,
+    281,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "summer-sale"
+  },
+  {
+   "say": "Open Mirror settings to pick the group whose settings you want.",
+   "at": [
+    285,
+    323,
+    512,
+    32
+   ],
+   "label": 82
+  },
+  {
+   "say": "Choose webshop.",
+   "at": [
+    286,
+    382,
+    510,
+    23
+   ]
+  },
+  {
+   "say": "Put the team under webshop.",
+   "at": [
+    203,
+    332,
+    594,
+    17
+   ]
+  },
+  {
+   "say": "Check that the folder points at the shop.",
+   "at": [
+    285,
+    401,
+    421,
+    32
+   ],
+   "label": 82,
+   "value": "~/git/webshop"
+  },
+  {
+   "say": "Deploy the task force.",
+   "at": [
+    666,
+    760,
+    131,
+    30
+   ]
+  },
+  {
+   "say": "Open Subgroups under webshop.",
+   "at": [
+    62,
+    213,
+    97,
+    19
+   ]
+  },
+  {
+   "say": "Open summer-sale to check the team.",
+   "at": [
+    64,
+    319,
+    103,
+    19
+   ]
+  },
+  {
+   "say": "The tester and developer share the mission on the card. Stand the team down here when the sale ends.",
+   "look": [
+    111,
+    520,
+    854,
+    22
+   ]
+  }
+ ]
+}

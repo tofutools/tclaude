@@ -65,6 +65,7 @@ const (
 
 // docAgent is one seeded fleet member.
 type docAgent struct {
+	dir                                       string // "" means by project and startBranch
 	conv, title, role, harness, model, effort string
 	status, detail                            string // "" leaves the session "running"
 	online, owner                             bool
@@ -168,7 +169,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-sale", "story-app", "story-small", "story-back":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -329,8 +330,10 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	switch fixture {
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
-	case "learn-setup", "story-team":
+	case "learn-setup", "story-team", "story-sale", "story-app", "story-back":
 		mux = newAgentsWork(t, f, mux)
+	case "story-split":
+		mux = copyIsNamed(t, f, mux, "ada-c-1")
 	case "learn-keep":
 		mux = aliceGoesOn(t, f, mux)
 	case "org-chat":
@@ -785,6 +788,7 @@ func seedDocAgent(t *testing.T, f *testharness.Flow, groupID int64, group string
 	if a.startBranch != "main" {
 		launch = docHome + "/git/webshop-" + a.startBranch
 	}
+	launch = cmp.Or(a.dir, launch)
 	f.HaveAliveSessionOnBranch(a.conv, label, tmux, launch, a.startBranch)
 	// The title goes into the transcript too, as a /rename would put it: a
 	// freshness read that rescans the .jsonl (the Retire dialog's worktree
@@ -1062,10 +1066,82 @@ func seedStory(t *testing.T, f *testharness.Flow, fixture string) {
 	if _, err := db.SetAgentGroupDefaultCwd("webshop", project); err != nil {
 		t.Fatalf("group cwd: %v", err)
 	}
-	seedDocAgent(t, f, g.ID, "webshop", docAgent{
-		conv: orgAda, title: "ada", harness: "claude", model: "Opus 5.6", status: "idle", online: true,
-		startBranch: "ada", age: 24 * time.Hour, last: time.Minute,
-	})
+	agent := func(n int, title, role, status string, age time.Duration) docAgent {
+		dir := project + "-" + title
+		if out, err := exec.Command("git", "-C", project, "worktree", "add", "-q", "-b", title, dir).CombinedOutput(); err != nil {
+			t.Fatalf("worktree of %s: %v\n%s", title, err, out)
+		}
+		return docAgent{
+			conv: "0a900000-0000-4000-8000-0000000000" + itoa(10+n), title: title, role: role, dir: dir,
+			harness: "claude", model: "Opus 5.6", status: status, online: true, startBranch: title,
+			age: age, last: time.Duration(n) * time.Minute,
+		}
+	}
+	const day = 24 * time.Hour
+	if fixture == "story-team" {
+		seedDocAgent(t, f, g.ID, "webshop", agent(1, "ada", "", "idle", day))
+		return
+	}
+	ada := agent(1, "ada", "lead", "idle", 9*day)
+	ada.owner = true
+	ben := agent(2, "ben", "developer", "idle", 5*day)
+	cleo := agent(3, "cleo", "reviewer", "idle", 5*day)
+	cleo.harness, cleo.model = "codex", "gpt-5.5"
+	for _, a := range []docAgent{ada, ben, cleo} {
+		seedDocAgent(t, f, g.ID, "webshop", a)
+	}
+	eli := agent(5, "eli", "developer", "idle", 2*day)
+	if fixture == "story-split" {
+		seedDocAgent(t, f, g.ID, "webshop", eli)
+		return
+	}
+	search := f.HaveGroup("search")
+	if _, err := db.SetAgentGroupParent(search.ID, "webshop"); err != nil {
+		t.Fatal(err)
+	}
+	dora := agent(4, "dora", "lead", "idle", 2*day)
+	dora.owner = true
+	seedDocAgent(t, f, search.ID, "search", dora)
+	if fixture != "story-back" {
+		seedDocAgent(t, f, search.ID, "search", eli)
+	}
+	if fixture == "story-sale" {
+		if _, err := db.CreateGroupTemplate(&db.GroupTemplate{Name: "sale-team", PerAgentWorktrees: true, Agents: []db.GroupTemplateAgent{
+			{Ordinal: 0, Name: "tester", Role: "tester"}, {Ordinal: 1, Name: "dev", Role: "developer"},
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	haveLearnRepo(t, filepath.Join(f.World.HomeDir, "git/mobile-app"))
+	if fixture != "story-back" {
+		sale := f.HaveGroup("summer-sale")
+		if _, err := db.SetAgentGroupParent(sale.ID, "webshop"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.SetAgentGroupDeployMeta("summer-sale", "Get the shop ready for the summer sale", "", "sale-team"); err != nil {
+			t.Fatal(err)
+		}
+		seedDocAgent(t, f, sale.ID, "summer-sale", agent(6, "summer-sale-tester", "tester", "idle", day))
+		seedDocAgent(t, f, sale.ID, "summer-sale", agent(7, "summer-sale-dev", "developer", "idle", day))
+	}
+	if fixture == "story-app" {
+		return
+	}
+	app := f.HaveGroup("mobile-app")
+	if _, err := db.SetAgentGroupDefaultCwd("mobile-app", docHome+"/git/mobile-app"); err != nil {
+		t.Fatal(err)
+	}
+	for i, role := range []string{"lead", "developer"} {
+		a := agent(8+i, []string{"mobile-app-ada", "mobile-app-ben"}[i], role, "idle", day)
+		a.owner, a.online = i == 0, fixture != "story-back"
+		seedDocAgent(t, f, app.ID, "mobile-app", a)
+	}
+	f.HaveMemberWithRole("mobile-app", cleo.conv, "reviewer")
+	if fixture == "story-back" {
+		f.MarkOffline("tmux-ben")
+		f.HaveRetiredAgent(ben.conv)
+	}
 }
 
 // seedLearnTeam builds the team of "Start: one agent, then a team": a group
@@ -1452,13 +1528,19 @@ func aliceGoesOn(t *testing.T, f *testharness.Flow, next http.Handler) http.Hand
 	}
 	holds(172_000)
 	next = afterPost(next, "/compact", func([]byte) { holds(24_000) })
+	return copyIsNamed(t, f, next, "alice-c-1")
+}
+
+// copyIsNamed gives an agent's copy the name that tclaude types into its terminal.
+func copyIsNamed(t *testing.T, f *testharness.Flow, next http.Handler, name string) http.Handler {
+	t.Helper()
 	return afterPost(next, "/clone", func(body []byte) {
 		var copied struct {
 			Label string `json:"label"`
 			Conv  string `json:"new_conv"`
 		}
 		if json.Unmarshal(body, &copied) == nil && copied.Conv != "" {
-			nameLearnConv(t, f, copied.Label, copied.Conv, "alice-c-1")
+			nameLearnConv(t, f, copied.Label, copied.Conv, name)
 		}
 	})
 }
