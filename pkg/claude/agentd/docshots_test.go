@@ -15,6 +15,7 @@ package agentd_test
 // same on every run.
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -82,7 +83,8 @@ type docPR struct {
 
 type learnAgent struct {
 	conv, title, model, status, detail string
-	branch                             string // "" means main in learnProject
+	dir                                string // "" means learnProject
+	branch                             string // "" means main in dir
 	age, last                          time.Duration
 }
 
@@ -167,7 +169,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup":
+	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -194,15 +196,12 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		nameLearnNode(t)
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
 	} else if fixture == "learn-lead" {
-		seedLearnAlone(t, f)
-	} else if fixture == "learn-setup" {
-		// alice alone, in a folder that is there: a new agent starts in it.
-		seedLearnAlone(t, f)
+		seedLearnAlone(t, f, learnProject)
+	} else if fixture == "learn-setup" || fixture == "learn-keep" {
+		// alice alone, in a folder that is there: an agent can start in it.
 		project := filepath.Join(f.World.HomeDir, "code/my-project")
 		haveLearnRepo(t, project)
-		if _, err := db.SetAgentGroupDefaultCwd("hello", project); err != nil {
-			t.Fatalf("group cwd: %v", err)
-		}
+		seedLearnAlone(t, f, project)
 	} else {
 		seedLearnTeam(t, f)
 	}
@@ -242,6 +241,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	switch fixture {
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
+	case "learn-keep":
+		mux = aliceFillsUp(t, mux)
 	case "org-chat":
 		mux = answered(t, f, mux, adaAnswers)
 	}
@@ -968,14 +969,14 @@ func aliceAnswers(s *sandboxSeeder, thread string) {
 }
 
 // seedLearnAlone is the group hello as step 1 of "Start" leaves it: alice alone, no owner yet.
-func seedLearnAlone(t *testing.T, f *testharness.Flow) {
+func seedLearnAlone(t *testing.T, f *testharness.Flow, dir string) {
 	t.Helper()
 	nameLearnNode(t)
 	f.HaveGroup("hello")
-	if _, err := db.SetAgentGroupDefaultCwd("hello", learnProject); err != nil {
+	if _, err := db.SetAgentGroupDefaultCwd("hello", dir); err != nil {
 		t.Fatalf("group cwd: %v", err)
 	}
-	seedLearnSession(t, f, learnAgent{conv: learnAlice, title: "alice", model: "Sonnet 5.5", status: "idle", age: 12 * time.Minute, last: time.Minute})
+	seedLearnSession(t, f, learnAgent{conv: learnAlice, title: "alice", model: "Sonnet 5.5", status: "idle", dir: dir, age: 12 * time.Minute, last: time.Minute})
 	f.HaveMemberWithRole("hello", learnAlice, "")
 	backdateAgent(t, learnAlice, 12*time.Minute)
 }
@@ -1089,6 +1090,25 @@ func answered(t *testing.T, f *testharness.Flow, next http.Handler, answer func(
 	})
 }
 
+// aliceFillsUp gives alice a context that is nearly full, and empties it when the browser has
+// it compacted: the agent of a test has no conversation that gets shorter.
+func aliceFillsUp(t *testing.T, next http.Handler) http.Handler {
+	t.Helper()
+	holds := func(tokens int64) {
+		const window = 200_000
+		if err := db.UpdateContextSnapshot("lbl-alice", float64(tokens)*100/window, tokens, 0, window); err != nil {
+			t.Errorf("alice's context: %v", err)
+		}
+	}
+	holds(172_000)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r)
+		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/compact") {
+			holds(24_000)
+		}
+	})
+}
+
 // nameLearnNode is all that a new installation (the fixture "learn-new") needs: the
 // header's node chip defaults to the real user@host, so it pins a fake one.
 func nameLearnNode(t *testing.T) {
@@ -1139,9 +1159,9 @@ func seedLearnOfflineConv(t *testing.T, f *testharness.Flow, conv, title string)
 func seedLearnSession(t *testing.T, f *testharness.Flow, a learnAgent) {
 	t.Helper()
 	label := "lbl-" + a.title
-	cwd, branch := learnProject, "main"
+	cwd, branch := cmp.Or(a.dir, learnProject), "main"
 	if a.branch != "" {
-		cwd, branch = learnProject+"-"+a.branch, a.branch
+		cwd, branch = cwd+"-"+a.branch, a.branch
 	}
 	f.HaveAliveSessionOnBranch(a.conv, label, "tmux-"+a.title, cwd, branch)
 	// In the transcript too, so that a rescan keeps the name (see seedDocAgent).

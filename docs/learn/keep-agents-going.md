@@ -1,60 +1,112 @@
 # Keep agents going
 
-A lead like `alice` runs for hours or days. Her context window fills up,
-she gets stopped and woken again, and her team needs a nudge now and then.
-In this tutorial you keep a long-running agent on track. You watch its
-context, schedule check-ins, stop and wake it, give it a fresh session or a
-different model, and bring back agents and conversations from earlier.
+An agent like alice runs for hours or days. Its context fills up, it's stopped and woken again,
+and now and then it needs a reminder. Here is what you do then.
 
-**You need:** [Start: one agent, then a team](start.md) completed, with
-`alice` leading `hello`, and `bob` retired. Is `bob` still there? Click the bin on its row.
+**You need:** alice, leading `hello`, from [Start: one agent, then a team](start.md).
+
+If you leave it to your Steward, it asks for your OK in the dashboard first, unless you allowed
+it more.
 
 ## 1. Watch the context
 
-Each row's **State** column has a small meter beside the pill: how full the
-agent's context window is. Hover it for the numbers. When it gets high, the
-harness compacts the conversation on its own, summarizing it and carrying on,
-or you can step in with the actions below.
+An agent can hold only so much in mind: its **context**. The small bars beside its state in
+**Groups** show how full that is. Point at them for the numbers.
 
-A compaction can drop the agent's first message, where its identity and
-brief live. tclaude sends them again after every compaction: the agent's
-name and groups, and the group's startup context from
-[Set up your team](team-setup.md). Keep that context up to date, and even a
-long-lived lead keeps working the way you want.
+When it's full, the harness makes room by itself: it **compacts** the conversation into a
+summary. You can do that sooner, for example before a new piece of work.
 
-!!! info "Go deeper"
-    [Dashboard → The context meter](../dashboard-groups.md#the-context-meter) and
-    [Agents and groups → Re-injection after compaction](../agents-and-groups.md#re-injection-after-compaction-and-clear).
+> **You, to the Steward:**
+> **“alice's context is nearly full. Have it compact before it takes the next task.”**
+
+In the dashboard:
+
+1. In **Groups**, open alice's **⚙** menu and choose **compact**.
+2. Confirm with **Compact**. The details can't be brought back afterwards.
+
+![alice's row in Groups, with four of the five small bars lit beside its state](../assets/keep-context.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent context-info -g hello
+tclaude agent compact -t alice "Continue where you left off."
+```
+
+</details>
+
+<details markdown="1">
+<summary>Does it forget who it is?</summary>
+
+A summary can lose the agent's first message, with its name and its brief. So tclaude sends them
+again after each compaction: its name and groups, and the group's startup context from
+[Set up your team](team-setup.md). Keep that up to date, and an agent that has run for days still
+works the way you want.
+[Re-injection after compaction](../agents-and-groups.md#re-injection-after-compaction-and-clear)
+has all of it.
+
+</details>
 
 ## 2. Schedule check-ins
 
-A lead waits for mail. If a worker goes quiet, nothing wakes the lead to
-notice. A scheduled message does. Open `alice`'s **⚙** menu and choose
-**⏰ schedule…**. The dialog targets `alice`. Set:
+alice waits for mail. If a worker goes quiet, nothing wakes alice to notice. A scheduled message
+does.
 
-- **Schedule**: **Interval**, `1h`;
-- **Body**: `Check on your workers. Nudge any that have gone quiet, and send the human a notification if one is stuck.`
+> **You, to the Steward:**
+> **“Have alice check on its workers every hour. It should remind those who have gone quiet, and
+> tell me in the chat if one is stuck.”**
 
-Click **Create**. Every hour the message lands in `alice`'s inbox. While
-she is stopped, the ticks are skipped, so she does not wake up to a pile of
-stale reminders.
+In the dashboard:
 
-Agents schedule their own check-ins too: ask `alice` to "check on your
-workers every hour" and she sets it up herself. The **Automations** tab →
-**Cron jobs** lists every scheduled job, yours and the agents', with edit,
-run-now and delete.
+1. Open alice's **⚙** menu and choose **⏰ schedule…**.
+2. Give it a name, choose **1h**, and write under **Body** what alice should do then.
+3. Click **Create**.
+
+![A schedule for alice, every hour: check on your workers](../assets/keep-checkin.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent cron add --target alice --interval 1h --name check-on-workers \
+  --body "Check on your workers. Remind those who have gone quiet, and tell me in the chat if one is stuck."
+tclaude agent cron ls
+```
+
+</details>
+
+You find all schedules under **Automations** › **Cron jobs**, the agents' own too. alice can also
+make one itself: just ask. While it's stopped, the messages are skipped, so that no pile of old
+reminders waits for it.
 
 ## 3. Stop and wake
 
-A stopped agent stays in its group with an empty status dot, `○`. Stop
-`alice` from her status dot (**Soft exit**), then click the dot again to
-wake her. She resumes the same conversation, through the harness she ran
-on, with her groups, permissions and scheduled check-ins.
+A stopped agent uses nothing, and stays in its group with all it knows.
 
-The 🟢 and 🛑 buttons beside the spawn button act on the whole team: the green one
-wakes every stopped member, the red one stops every running one. Stopped
-agents are shown by default. If you have hidden them, **▾ view** at the top
-of **Groups** has **show offline**.
+> **You, to the Steward:**
+> **“Stop alice for today.”** And tomorrow: **“Wake alice.”**
+
+In the dashboard:
+
+1. Click the green dot on alice's row, and then **Soft exit**.
+2. To wake it, click the empty dot. It goes on in the same conversation, with its groups,
+   permissions and schedules.
+
+![The question before alice is stopped, with the buttons Cancel, Force kill and Soft exit](../assets/keep-stop.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent stop alice
+tclaude agent resume alice
+```
+
+</details>
+
+The green and the red button beside the spawn button do it for the whole team. You don't see the
+stopped ones? Tick **show offline** under **▾ view**.
 
 ## 4. Clone or reincarnate
 
@@ -76,9 +128,9 @@ next to `alice`. Retire it with its bin button
 when you are done.
 
 Now choose **reincarnate** in `alice`'s **⚙** menu. Keep the recommended
-**Ask the agent to reincarnate itself**: `alice` writes a handoff for her
-successor at her next clean point, then reincarnates. An optional **Focus hint**
-tells her what the handoff should cover. Click **Ask agent**. (**Force
+**Ask the agent to reincarnate itself**: `alice` writes a handoff for its
+successor at its next clean point, then reincarnates. An optional **Focus hint**
+tells it what the handoff should cover. Click **Ask agent**. (**Force
 reincarnate now** is for an agent that is stuck: it skips the handoff.)
 
 The successor keeps the name `alice`. The replaced session is kept as
@@ -100,12 +152,12 @@ dashboard morphs into a spawn profile:
 
 The dialog previews the change, **was** and **now**, before anything
 happens. A profile for another harness moves `alice` there: tclaude
-translates her conversation, and the preview says what the history keeps
+translates its conversation, and the preview says what the history keeps
 and loses.
 
 Click **Morph at next idle turn**. If `alice` is busy, the morph waits until
-she is idle (within 30 minutes, or the request lapses), and her row shows a
-**⇢ morph** badge beside the state pill. Tick **now** to stop her at once
+it is idle (within 30 minutes, or the request lapses), and its row shows a
+**⇢ morph** badge beside the state pill. Tick **now** to stop it at once
 instead.
 
 !!! info "Go deeper"
@@ -124,8 +176,8 @@ bottom of **Groups**:
 ![The Groups view with show retired and show conversations ticked. The Retired block lists bob with a reinstate button, and the Conversations block lists a past conversation, "fix the flaky login test", with a promote button.](../assets/learn-dashboard-resume.png)
 
 - **Retired** lists retired agents. **reinstate** makes `bob` an agent
-  again, in **Ungrouped**. Drag his row onto `hello` and click his status
-  dot to wake him. His old permissions do not come back.
+  again, in **Ungrouped**. Drag its row onto `hello` and click its status
+  dot to wake it. Its old permissions do not come back.
 - **Conversations** lists recent sessions that never became agents, for
   example a `tclaude` session in a directory no group uses. (A session
   started in a group's directory joins that group automatically.)
@@ -147,13 +199,10 @@ undoing a morph, and searching past conversations with a regular expression.
 These are the commands for what this page covers:
 
 ```bash
-tclaude agent context-info -g hello           # context of every member
-tclaude agent compact -t alice "Continue where you left off."
 tclaude agent clone -t alice "List the project's dependencies."
 tclaude agent reincarnate -t alice "Summarize how this project is structured."
 tclaude agent morph alice --model sonnet --dry-run
 tclaude agent morph alice --back              # undo the last morph
-tclaude agent cron ls                         # scheduled jobs
 tclaude conv search -g "flaky login"          # search inside every conversation
 tclaude conv resume -g <conv-id>              # continue one in a new session
 ```
@@ -162,20 +211,5 @@ tclaude conv resume -g <conv-id>              # continue one in a new session
 conversation, in its own project directory.
 [Lifecycle verbs](../spawning-and-lifecycle.md#lifecycle-verbs) and
 [Conversations](../conversations.md) cover these commands.
-
-## What you learned
-
-- The context meter shows how full an agent's window is. After a
-  compaction, tclaude re-sends the agent's identity and the group's startup
-  context.
-- **⏰ schedule…** sends an agent a message on a schedule. **Automations** →
-  **Cron jobs** lists every job.
-- The status dot stops and wakes an agent; the group's buttons do it for
-  the whole team.
-- **Clone** forks a sibling, **reincarnate** replaces the agent with a
-  fresh session that keeps its identity, and **morph** changes model,
-  effort or harness in place.
-- **▾ view** shows retired agents (**reinstate**) and past conversations
-  (**promote**).
 
 **Next:** [Work in parallel with worktrees](parallel-worktrees.md).
