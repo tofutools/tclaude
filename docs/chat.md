@@ -208,8 +208,8 @@ In the dashboard:
 
 1. Type a word of it into the field on top of the list, and tick **Also search in messages**.
 2. Click **Search for…** below it.
-3. Click what was found. It takes you to that post in its channel, and a click on the post opens the
-   thread.
+3. Click what was found. An answer opens in its thread, and any other post in its channel; there a click
+   on it opens the thread.
 
 ![Search: two messages with the word "address", each with who wrote it, when and where](assets/chat-find.png)
 
@@ -218,7 +218,7 @@ In the dashboard:
 
 ```bash
 tclaude agent chat search address --messages
-tclaude agent chat threads                      # all open threads
+tclaude agent chat threads                      # the open threads, the newest answer first
 ```
 
 </details>
