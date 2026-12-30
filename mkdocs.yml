@@ -15,7 +15,7 @@ theme:
   sections:
     Begin here: {colour: "#ff9a3d", about: "Five pages, in order"}
     Learn: {colour: "#f3c98b", about: "Step by step"}
-    Dashboard: {colour: "#8fb7ff", about: "The chat, every tab and panel"}
+    Dashboard: {colour: "#8fb7ff", about: "Every tab and panel"}
     Everyday use: {colour: "#7fd8c0", about: "Sessions, worktrees, asking"}
     Fleet operations: {colour: "#f0a08c", about: "Teams, boards, cost, rights"}
     Federation: {colour: "#b9b5e6", about: "Several machines"}
@@ -76,15 +76,10 @@ nav:
       - Work in parallel with worktrees: learn/parallel-worktrees.md
       - Link two machines: federation-setup.md
   - Dashboard:
-      - Look around:
+      - The tabs:
           - Tour: dashboard.md
-      - Chat:
-          - Guide: chat.md
-          - In the dashboard: chat-dashboard.md
-          - Between machines: chat-machines.md
-          - Reference: chat-reference.md
-      - The other tabs:
           - Groups: dashboard-groups.md
+          - Chat: chat.md
           - Messages: dashboard-messages.md
           - Automations and Plugins: dashboard-automations.md
           - Access: dashboard-access.md
@@ -100,6 +95,10 @@ nav:
           - Drawing boards: drawing-boards.md
           - Live pages: live-page.md
           - Wheels of context: wheels.md
+      - More on the chat:
+          - In the dashboard: chat-dashboard.md
+          - Between machines: chat-machines.md
+          - Reference: chat-reference.md
       - Its look:
           - Fleet UI: fleet-ui.md
   - Everyday use:
