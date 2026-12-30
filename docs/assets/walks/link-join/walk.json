@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "On the laptop, click Fleet, at the end of the tabs.",
+   "at": [
+    900,
+    66,
+    72,
+    24
+   ]
+  },
+  {
+   "say": "Paste the laptop's join code.",
+   "at": [
+    401,
+    385,
+    542,
+    36
+   ],
+   "value": "tchj_eyJ2IjoxLCJodWIiOiJ3c3M6Ly9odWIuZXhhbXBsZTo4NDcwIiwiaW52aXRlIjoidGNoaV8wMDAxMDIwMzA0MDUwNjA3MDgwOTBhMGIwYzBkMGUwZjEwMTExMjEzMTQxNTE2MTciLCJzcGFjZSI6ImhvbWUiLCJleHAiOiIyMDI2LTA2LTE3VDEwOjMwOjAwWiJ9"
+  },
+  {
+   "say": "This is what the code says. Is it your hub? Then join.",
+   "at": [
+    263,
+    589,
+    72,
+    22
+   ]
+  },
+  {
+   "say": "Nothing is shared yet. Click Join.",
+   "at": [
+    666,
+    434,
+    49,
+    30
+   ]
+  },
+  {
+   "say": "The laptop is on the hub.",
+   "look": [
+    263,
+    307,
+    694,
+    18
+   ]
+  }
+ ]
+}
