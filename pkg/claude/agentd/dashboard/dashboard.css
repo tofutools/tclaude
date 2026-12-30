@@ -4522,6 +4522,46 @@ tr:hover .agent-harness { color: #c9d1d9; }
 /* An OS sandbox that is OFF (or a verdict tclaude could not verify) trades the
    padlock for ⚠ — amber where the glyph renders as text rather than emoji, so
    an unconfined agent stands apart from a confined one either way. */
+.sandbox-badge.sandbox-action:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 3px; }
+
+#sandbox-status-modal .modal { max-width: 560px; overflow-wrap: anywhere; }
+.sandbox-heading, .sandbox-setting, .sandbox-temporary {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+}
+.sandbox-heading { flex-wrap: wrap; }
+.sandbox-meta { font-size: 12px; color: var(--ui-muted-text); }
+.sandbox-verdict.ui-badge { font-size: 12px; padding: 3px 9px; border-radius: 14px; }
+.sandbox-verdict.active { color: #7ee2a3; background: #23863630; }
+.sandbox-verdict.warning, .sandbox-notice, .sandbox-disable.ui-btn {
+  color: var(--ui-warn-text); background: #d2992212; border: 1px solid #d2992255;
+}
+.sandbox-notice { padding: 10px 12px; border-radius: var(--ui-radius); white-space: pre-wrap; }
+#sandbox-status-modal h4 { margin: 18px 0 6px; font-size: 14px; }
+#sandbox-status-modal dl { margin: 0; font-size: 13px; }
+.sandbox-setting { padding: 8px 0; border-bottom: 1px solid var(--ui-line); }
+.sandbox-setting dt { color: var(--ui-muted-text); }
+.sandbox-setting dd { margin: 0; text-align: right; max-width: 65%; }
+.sandbox-expand { margin-top: 10px; }
+.sandbox-expand summary { color: var(--ui-focus); cursor: pointer; width: fit-content; padding: 4px 0; }
+.sandbox-expand pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; background: var(--ui-field-bg); padding: 12px; }
+#sandbox-status-modal .sandbox-limits {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 6px;
+  background: var(--ui-field-bg); border: 1px solid var(--ui-line); padding: 10px 0;
+}
+.sandbox-limits .sandbox-setting { display: block; padding: 0 12px; border: 0; }
+.sandbox-limits .sandbox-setting:first-child { grid-column: 1/-1; display: flex; border-bottom: 1px solid var(--ui-line); margin-bottom: 10px; padding-bottom: 8px; }
+.sandbox-limits .sandbox-setting:nth-child(n+3) { border-left: 1px solid var(--ui-line); }
+.sandbox-limits .sandbox-setting dd { text-align: left; max-width: none; margin-top: 4px; }
+.sandbox-change.ui-btn { margin-top: 12px; }
+.sandbox-temporary { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--ui-line); }
+.sandbox-temporary .ui-hint { margin-top: 4px; }
+.sandbox-disable.ui-btn { flex: none; }
+@media (max-width: 540px) {
+  .sandbox-temporary { flex-direction: column; align-items: stretch; }
+  .sandbox-limits .sandbox-setting { padding-inline: 8px; }
+  .sandbox-expand summary { padding: 9px 0; }
+  #sandbox-status-modal .modal-buttons { flex-wrap: wrap; }
+}
 .sandbox-badge.sandbox-danger { color: #f0883e; }
 /* Rollout-authoritative Codex Fast mode. It trails the sandbox glyph as a
    similarly compact, unframed indicator and is shown only while Fast is on. */

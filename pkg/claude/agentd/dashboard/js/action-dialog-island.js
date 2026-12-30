@@ -5,6 +5,7 @@ import htm from 'htm';
 import { Button, OptionalSelect, Select } from './ui-components.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
 import { Dialog } from './ui-dialog.js';
+import { SandboxStatusDialog } from './sandbox-status-dialog.js';
 import { normaliseFollowUp } from './action-dialog-actions.js';
 import { registerActionDialogController } from './action-dialog-controller.js';
 import { BranchCombobox, WorktreeCombobox } from './git-picker.js';
@@ -689,6 +690,7 @@ export function ActionDialogApp({ state, actions, confirmDiscard, snapshot }) {
   if (descriptor.kind === 'group-settings') return html`<${GroupSettingsDialog} key=${descriptor.launchID} descriptor=${descriptor} snapshot=${snapshot} actions=${actions} confirmDiscard=${confirmDiscard} />`;
   if (descriptor.kind === 'preset-clone') return html`<${PresetCloneDialog} key=${descriptor.launchID} descriptor=${descriptor} actions=${actions} confirmDiscard=${confirmDiscard} />`;
   if (descriptor.kind === 'agent-export') return html`<${AgentExportDialog} key=${descriptor.launchID} descriptor=${descriptor} actions=${actions} confirmDiscard=${confirmDiscard} />`;
+  if (descriptor.kind === 'sandbox-status') return html`<${SandboxStatusDialog} key=${descriptor.launchID} descriptor=${descriptor} snapshot=${snapshot} actions=${actions} />`;
   if (descriptor.kind === 'sandbox-impl') return html`<${SandboxImplDialog} key=${descriptor.launchID} descriptor=${descriptor} actions=${actions} confirmDiscard=${confirmDiscard} />`;
   if (descriptor.kind === 'steward-handover') return html`<${StewardHandoverDialog} key=${descriptor.launchID} descriptor=${descriptor} actions=${actions} />`;
   if (descriptor.kind === 'launch-target') return html`<${LaunchTargetGate} key=${descriptor.launchID} descriptor=${descriptor} actions=${actions} snapshot=${snapshot} />`;

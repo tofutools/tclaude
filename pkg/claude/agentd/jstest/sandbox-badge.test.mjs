@@ -20,7 +20,7 @@ const CASES = [
       os_sandbox_state: 'on', os_sandbox_source: '~/.claude/settings.json',
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: CC\nProfile: None\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: CC\nProfile: None',
   },
   {
     name: 'a forced-off Claude Code sandbox',
@@ -47,7 +47,7 @@ const CASES = [
       os_sandbox_source: '/etc/claude-code/managed-settings.json',
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: CC\nProfile: None\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: CC\nProfile: None',
   },
   {
     name: 'an unverified harness sandbox fails closed',
@@ -66,7 +66,7 @@ const CASES = [
       sandbox_profiles: [{ scope: 'global', name: 'tclaude-agent' }],
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: tclaude-agent\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: tclaude-agent',
   },
   {
     name: 'an unknown implementation earns no lock',
@@ -152,7 +152,7 @@ const CASES = [
       }],
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: CC\nProfile: None\nWarning: network access list was not enforced\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: CC\nProfile: None\nWarning: network access list was not enforced',
   },
   {
     name: 'an operator-authorized unenforced network boundary never earns a lock',
@@ -216,7 +216,7 @@ const CASES = [
       }],
     },
     glyph: '⚠', danger: true,
-    tooltip: 'Status: PARTLY ENFORCED\nImplementation: tclaude’s built-in sandbox\nProfile: None\nThe sandbox is on, but some rules are enforced more loosely than configured.\nWarning: abstract-namespace Unix sockets remain reachable\nClick to temporarily disable',
+    tooltip: 'Status: PARTLY ENFORCED\nImplementation: tclaude’s built-in sandbox\nProfile: None\nThe sandbox is on, but some rules are enforced more loosely than configured.\nWarning: abstract-namespace Unix sockets remain reachable',
   },
   {
     name: 'the pre-verdict mode fallback warns on a partly enforced rule too',
@@ -228,7 +228,7 @@ const CASES = [
       }],
     },
     glyph: '⚠', danger: true,
-    tooltip: 'Status: PARTLY ENFORCED\nImplementation: CC\nProfile: None\nThe sandbox is on, but some rules are enforced more loosely than configured.\nWarning: the network allow list applies only to tool execution, not the harness process\nClick to temporarily disable',
+    tooltip: 'Status: PARTLY ENFORCED\nImplementation: CC\nProfile: None\nThe sandbox is on, but some rules are enforced more loosely than configured.\nWarning: the network allow list applies only to tool execution, not the harness process',
   },
   {
     name: 'a dropped rule outranks a loosened one',
@@ -258,7 +258,7 @@ const CASES = [
       sandbox_access_notices: [{ class: 'degradation', axis: 'resource_limits', effect: 'enforced_wider' }],
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: CC\nProfile: None\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: CC\nProfile: None',
   },
   {
     name: 'a waived resource limit leaves the padlock alone',
@@ -270,7 +270,7 @@ const CASES = [
       }],
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: CC\nProfile: None\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: CC\nProfile: None',
   },
   {
     name: 'an off launch stays OFF whatever its notices say',
@@ -297,7 +297,7 @@ const CASES = [
       }],
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nWarning: filtered-network prerequisite probe: detected (bubblewrap user/network namespace execution passed; trusted pasta, nft, and nsenter executables were found; end-to-end gateway readiness is decided at the gated launch boundary); launch remains gated on atomic nft policy installation before the supervised pasta route becomes available\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nWarning: filtered-network prerequisite probe: detected (bubblewrap user/network namespace execution passed; trusted pasta, nft, and nsenter executables were found; end-to-end gateway readiness is decided at the gated launch boundary); launch remains gated on atomic nft policy installation before the supervised pasta route becomes available',
   },
   {
     name: 'an authored cgroup budget rides the badge as its own axis',
@@ -308,7 +308,7 @@ const CASES = [
       resource_pids_limit: 512,
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nCgroup: on\nMemory limit: 8GiB\nCPU limit: 2.5 cores\nPID limit: 512 processes\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nCgroup: on\nMemory limit: 8GiB\nCPU limit: 2.5 cores\nPID limit: 512 processes',
   },
   {
     name: 'a resource-only launch has a cgroup and no access boundary',
@@ -341,7 +341,7 @@ const CASES = [
       }],
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nCgroup: requested — not enforced\nMemory limit: 4GB\nCPU limit: unlimited\nPID limit: unlimited\nWarning: the human operator used the dashboard launch override; configured resource limits are not enforced\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nCgroup: requested — not enforced\nMemory limit: 4GB\nCPU limit: unlimited\nPID limit: unlimited\nWarning: the human operator used the dashboard launch override; configured resource limits are not enforced',
   },
   {
     name: 'a launch with no cgroup spends no tooltip line on saying so',
@@ -350,10 +350,10 @@ const CASES = [
       sandbox_implementation: 'tclaude-layer',
     },
     glyph: '🔒', danger: false,
-    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None\nClick to temporarily disable',
+    tooltip: 'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: None',
   },
   {
-    name: 'an offline lock stays informative but non-actionable',
+    name: 'an offline lock stays informative',
     online: false,
     state: {
       harness: 'claude', sandbox_mode: 'inherit', os_sandbox_state: 'on',
@@ -390,8 +390,8 @@ test('SandboxBadge keeps its posture semantics with the compact tooltip', async 
           `danger styling should be ${row.danger}`);
         assert.equal(el.classList.contains('runtime-meta-offline'), row.offlineClass === true,
           'offline rows are dimmed');
-        assert.equal(el.getAttribute('title'), row.tooltip);
-        assert.equal(el.getAttribute('aria-label'), row.tooltip,
+        assert.equal(el.getAttribute('title'), row.tooltip + '\nOpen sandbox details');
+        assert.equal(el.getAttribute('aria-label'), el.title,
           'the compact tooltip is also the glyph-only badge accessible name');
       } finally {
         await mounted.unmount();
@@ -400,7 +400,7 @@ test('SandboxBadge keeps its posture semantics with the compact tooltip', async 
   }
 });
 
-test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t) => {
+test('SandboxBadge opens status without a direct transition', async (t) => {
   const harness = await createPreactHarness(t);
   await harness.replaceDashboardModule('js/dashboard.js', `
     export const lastSnapshot = { groups: [], ungrouped: [] };
@@ -412,7 +412,7 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     state: { sandbox_profiles_recorded: true, ...state },
   }} />`);
 
-  await t.test('a live lock offers the temporary disable action', async () => {
+  await t.test('a live lock opens the status dialog', async () => {
     const mounted = await mount({
       harness: 'claude', sandbox_mode: 'inherit', os_sandbox_state: 'on',
     });
@@ -420,17 +420,17 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
       const badge = mounted.container.querySelector('.sandbox-badge');
       assert.equal(badge.getAttribute('role'), 'button');
       assert.equal(badge.getAttribute('tabindex'), '0');
-      assert.equal(badge.dataset.act, 'sandbox-restart');
-      assert.equal(badge.dataset.action, 'unlock');
+      assert.equal(badge.dataset.act, 'sandbox-status');
+      assert.equal(badge.dataset.action, undefined);
       assert.equal(badge.dataset.agent, 'agt_shortcut');
       assert.equal(badge.title,
-        'Status: ON\nImplementation: CC\nProfile: None\nClick to temporarily disable');
+        'Status: ON\nImplementation: CC\nProfile: None\nOpen sandbox details');
     } finally {
       await mounted.unmount();
     }
   });
 
-  await t.test('a temporary warning offers normal-configuration restoration', async () => {
+  await t.test('a temporary warning opens status', async () => {
     const mounted = await mount({
       harness: 'claude', sandbox_mode: 'off', os_sandbox_state: 'off',
       temporary_sandbox_mode: 'off',
@@ -438,15 +438,15 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
       assert.equal(badge.textContent.trim(), '⚠');
-      assert.equal(badge.dataset.action, 'restore');
+      assert.equal(badge.dataset.action, undefined);
       assert.equal(badge.title,
-        'Status: TEMP OFF\nImplementation: None\nProfile: None\nClick to restore normal sandbox');
+        'Status: TEMP OFF\nImplementation: None\nProfile: None\nOpen sandbox details');
     } finally {
       await mounted.unmount();
     }
   });
 
-  await t.test('a partly enforced sandbox keeps the click a lock had', async () => {
+  await t.test('a partly enforced sandbox opens status', async () => {
     const mounted = await mount({
       harness: 'claude', sandbox_mode: 'off', os_sandbox_state: 'on',
       sandbox_implementation: 'tclaude-layer',
@@ -456,7 +456,7 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
       const badge = mounted.container.querySelector('.sandbox-badge');
       assert.equal(badge.textContent.trim(), '⚠');
       assert.equal(badge.getAttribute('role'), 'button');
-      assert.equal(badge.dataset.action, 'unlock');
+      assert.equal(badge.dataset.action, undefined);
     } finally {
       await mounted.unmount();
     }
@@ -471,8 +471,8 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
       assert.equal(badge.textContent.trim(), '⚠');
-      assert.equal(badge.getAttribute('role'), 'note');
-      assert.equal(badge.hasAttribute('data-act'), false);
+      assert.equal(badge.getAttribute('role'), 'button');
+      assert.equal(badge.dataset.act, 'sandbox-status');
       assert.match(badge.title, /Codex restores its persisted sandbox policy/);
     } finally {
       await mounted.unmount();
@@ -487,8 +487,8 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     });
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
-      assert.equal(badge.getAttribute('role'), 'note');
-      assert.equal(badge.hasAttribute('data-act'), false);
+      assert.equal(badge.getAttribute('role'), 'button');
+      assert.equal(badge.dataset.act, 'sandbox-status');
     } finally {
       await mounted.unmount();
     }
@@ -501,8 +501,8 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     });
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
-      assert.equal(badge.getAttribute('role'), 'note');
-      assert.equal(badge.hasAttribute('data-act'), false);
+      assert.equal(badge.getAttribute('role'), 'button');
+      assert.equal(badge.dataset.act, 'sandbox-status');
       assert.match(badge.title, /Codex restores its persisted sandbox policy/);
     } finally {
       await mounted.unmount();
@@ -527,7 +527,7 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     assert.deepEqual(await render('off'), unrecorded);
   });
 
-  await t.test('a Codex tclaude-layer lock still offers outer-layer removal', async () => {
+  await t.test('a Codex tclaude-layer lock opens status', async () => {
     const mounted = await mount({
       harness: 'codex', sandbox_mode: 'danger-full-access', os_sandbox_state: 'on',
       sandbox_implementation: 'tclaude-layer',
@@ -535,13 +535,13 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
       assert.equal(badge.getAttribute('role'), 'button');
-      assert.equal(badge.dataset.action, 'unlock');
+      assert.equal(badge.dataset.action, undefined);
     } finally {
       await mounted.unmount();
     }
   });
 
-  await t.test('an override kept on by managed policy is still a restore action', async () => {
+  await t.test('managed policy can keep a temporary override confined', async () => {
     const mounted = await mount({
       harness: 'claude', sandbox_mode: 'off', os_sandbox_state: 'on',
       temporary_sandbox_mode: 'off',
@@ -549,37 +549,37 @@ test('SandboxBadge shortcuts only valid temporary sandbox transitions', async (t
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
       assert.equal(badge.textContent.trim(), '🔒');
-      assert.equal(badge.dataset.action, 'restore');
+      assert.equal(badge.dataset.action, undefined);
       assert.equal(badge.title,
-        'Status: ON\nImplementation: CC\nProfile: None\nClick to restore normal sandbox');
+        'Status: ON\nImplementation: CC\nProfile: None\nOpen sandbox details');
     } finally {
       await mounted.unmount();
     }
   });
 
-  await t.test('an ordinary unconfined warning is information, not an action', async () => {
+  await t.test('an ordinary unconfined warning opens status', async () => {
     const mounted = await mount({
       harness: 'codex', sandbox_mode: 'danger-full-access',
     });
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
-      assert.equal(badge.getAttribute('role'), 'note');
-      assert.equal(badge.hasAttribute('data-act'), false);
-      assert.equal(badge.hasAttribute('tabindex'), false);
-      assert.equal(badge.title, 'Status: OFF\nImplementation: None\nProfile: None');
+      assert.equal(badge.getAttribute('role'), 'button');
+      assert.equal(badge.dataset.act, 'sandbox-status');
+      assert.equal(badge.getAttribute('tabindex'), '0');
+      assert.equal(badge.title, 'Status: OFF\nImplementation: None\nProfile: None\nOpen sandbox details');
     } finally {
       await mounted.unmount();
     }
   });
 
-  await t.test('an offline lock remains non-actionable', async () => {
+  await t.test('an offline lock opens the last recorded launch', async () => {
     const mounted = await mount({
       harness: 'claude', sandbox_mode: 'on', os_sandbox_state: 'on',
     }, false);
     try {
       const badge = mounted.container.querySelector('.sandbox-badge');
-      assert.equal(badge.getAttribute('role'), 'note');
-      assert.equal(badge.hasAttribute('data-act'), false);
+      assert.equal(badge.getAttribute('role'), 'button');
+      assert.equal(badge.dataset.act, 'sandbox-status');
     } finally {
       await mounted.unmount();
     }
@@ -619,10 +619,10 @@ test('SandboxBadge gates the adjacent recorded-facts chevron without changing th
     const details = mounted.container.querySelector('.sandbox-details-chevron');
     assert.ok(badge);
     assert.ok(details);
-    assert.equal(badge.dataset.act, 'sandbox-restart');
-    assert.equal(badge.dataset.action, 'unlock');
+    assert.equal(badge.dataset.act, 'sandbox-status');
+    assert.equal(badge.dataset.action, undefined);
     assert.equal(badge.title,
-      'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: base\nWarning: socket selector did not materialize\nClick to temporarily disable');
+      'Status: ON\nImplementation: tclaude’s built-in sandbox\nProfile: base\nWarning: socket selector did not materialize\nOpen sandbox details');
     assert.equal(details.dataset.act, 'sandbox-details');
     assert.match(details.dataset.details, /Source: tclaude’s sandbox \(bubblewrap; host network\)/);
     assert.match(details.dataset.details, /Notice: socket selector did not materialize/);
@@ -674,8 +674,8 @@ test('SandboxBadge discloses an operator-authorized unenforced boundary in detai
   try {
     const badge = mounted.container.querySelector('.sandbox-badge');
     assert.equal(badge.textContent.trim(), '⚠');
-    assert.equal(badge.dataset.act, undefined,
-      'the warning is disclosure, not a temporary sandbox transition');
+    assert.equal(badge.dataset.act, 'sandbox-status',
+      'the warning leads to recorded status');
     assert.match(badge.title, /^Status: NOT ENFORCED/);
     const details = mounted.container.querySelector('.sandbox-details-chevron');
     assert.ok(details);

@@ -366,7 +366,7 @@ export function sandboxIndicator(member) {
   return { status: 'ON', danger: false, confined: true, offline };
 }
 
-function sandboxImplementationLabel(member, badge) {
+export function sandboxImplementationLabel(member, badge) {
   if (badge.status === 'OFF') return 'None';
   const implementation = member.state?.sandbox_implementation || 'harness-builtin';
   if (implementation === 'tclaude-layer') return 'tclaude’s built-in sandbox';
@@ -394,7 +394,7 @@ export function sandboxProfileLabel(member) {
 // the lines appear exactly when there is a boundary to describe. An enforcement
 // failure still shows here, because a recorded request that did not take effect
 // is precisely what a reader must not be left guessing about.
-function resourceLimitLines(member) {
+export function resourceLimits(member) {
   const state = member.state || {};
   if (!state.resource_cgroup) return [];
   // Both spellings mean the same for this line: the operator's own dashboard
@@ -406,11 +406,15 @@ function resourceLimitLines(member) {
   const cpu = state.resource_cpu_limit;
   const pids = state.resource_pids_limit;
   return [
-    `Cgroup: ${unenforced ? 'requested — not enforced' : 'on'}`,
-    `Memory limit: ${state.resource_memory_limit || 'unlimited'}`,
-    `CPU limit: ${typeof cpu === 'number' ? `${cpu} core${cpu === 1 ? '' : 's'}` : 'unlimited'}`,
-    `PID limit: ${typeof pids === 'number' ? `${pids} process${pids === 1 ? '' : 'es'}` : 'unlimited'}`,
+    ['Cgroup', unenforced ? 'requested — not enforced' : 'on'],
+    ['Memory limit', state.resource_memory_limit || 'unlimited'],
+    ['CPU limit', typeof cpu === 'number' ? `${cpu} core${cpu === 1 ? '' : 's'}` : 'unlimited'],
+    ['PID limit', typeof pids === 'number' ? `${pids} process${pids === 1 ? '' : 'es'}` : 'unlimited'],
   ];
+}
+
+function resourceLimitLines(member) {
+  return resourceLimits(member).map(([label, value]) => `${label}: ${value}`);
 }
 
 const CODEX_OWN_SANDBOX_UNLOCK_UNAVAILABLE = 'Temporary disable unavailable: Codex restores its persisted sandbox policy when this conversation resumes. Use tclaude’s built-in sandbox or start a new Codex conversation without the built-in sandbox.';
@@ -422,7 +426,7 @@ function codexOwnSandboxUnlockUnsupported(member, unlocked) {
     && implementation === 'harness-builtin';
 }
 
-function sandboxTooltip(member, badge, actionable, unlocked) {
+function sandboxTooltip(member, badge, unlocked) {
   const unlockUnsupported = badge.confined && codexOwnSandboxUnlockUnsupported(member, unlocked);
   const lines = [
     `Status: ${unlocked && badge.status === 'OFF' ? 'TEMP OFF' : badge.status}`,
@@ -436,11 +440,8 @@ function sandboxTooltip(member, badge, actionable, unlocked) {
   for (const notice of member.state?.sandbox_access_notices || []) {
     if (notice?.detail) lines.push(`Warning: ${notice.detail}`);
   }
-  if (actionable) {
-    lines.push(unlocked ? 'Click to restore normal sandbox' : 'Click to temporarily disable');
-  } else if (unlockUnsupported) {
-    lines.push(CODEX_OWN_SANDBOX_UNLOCK_UNAVAILABLE);
-  }
+  if (unlockUnsupported) lines.push(CODEX_OWN_SANDBOX_UNLOCK_UNAVAILABLE);
+  lines.push('Open sandbox details');
   return lines.join('\n');
 }
 
@@ -496,7 +497,7 @@ export function sandboxNetwork(member) {
   return key.includes('; host network') ? 'host' : '';
 }
 
-function sandboxRecordedDetails(member) {
+export function sandboxRecordedDetails(member) {
   const state = member.state || {};
   const implementation = state.sandbox_implementation || 'harness-builtin';
   const source = state.os_sandbox_source || state.sandbox_mode_source || '';
@@ -530,23 +531,12 @@ export function SandboxBadge({ member, showDetails = false }) {
   const badge = sandboxIndicator(member);
   if (!badge) return null;
   const unlocked = !!member.state?.temporary_sandbox_mode;
-  // A warning can also mean a normally unconfined launch or an unverified
-  // verdict. Only the warning produced by this temporary override is a
-  // restore shortcut; otherwise clicking a warning would misleadingly offer
-  // to "unlock" an agent that is already unconfined. A partly enforced
-  // sandbox is still on, so its warning keeps the padlock's click.
-  const unlockUnsupported = badge.confined && codexOwnSandboxUnlockUnsupported(member, unlocked);
-  const actionable = !!member.online && !unlockUnsupported && (unlocked || badge.confined);
-  const action = unlocked ? 'restore' : 'unlock';
-  const title = sandboxTooltip(member, badge, actionable, unlocked);
-  const className = `sandbox-badge${badge.danger ? ' sandbox-danger' : ''}${badge.offline ? ' runtime-meta-offline' : ''}${actionable ? ' sandbox-action' : ''}`;
+  const title = sandboxTooltip(member, badge, unlocked);
+  const className = `sandbox-badge sandbox-action${badge.danger ? ' sandbox-danger' : ''}${badge.offline ? ' runtime-meta-offline' : ''}`;
   // aria-label carries the same full text as the tooltip: a glyph-only
   // indicator whose whole meaning is the hover would otherwise be pointer-only.
-  return html`<span class="sandbox-badge-group"><span class=${className} role=${actionable ? 'button' : 'note'}
-    tabindex=${actionable ? '0' : null}
-    data-act=${actionable ? 'sandbox-restart' : null}
-    data-action=${actionable ? action : null}
-    ...${actionable ? memberAttrs(member) : {}}
+  return html`<span class="sandbox-badge-group"><span class=${className} role="button" tabindex="0"
+    data-act="sandbox-status" ...${memberAttrs(member)}
     aria-label=${title} title=${title}>${badge.danger ? '⚠' : '🔒'}</span>${showDetails ? html`<button data-ui-exempt
     type="button" class="sandbox-details-chevron chevron-btn" data-act="sandbox-details"
     data-details=${sandboxRecordedDetails(member)} ...${memberAttrs(member)}
@@ -812,23 +802,32 @@ function RestartMenuItem({ member }) {
   />`;
 }
 
-function SandboxRestartMenuItem({ member }) {
+// A warning alone never grants temporary access. Only the recorded
+// override offers restoration, even if a managed policy kept the sandbox on.
+export function sandboxRestart(member) {
   const unlocked = !!member.state?.temporary_sandbox_mode;
-  const unlockUnsupported = codexOwnSandboxUnlockUnsupported(member, unlocked);
+  const unsupported = codexOwnSandboxUnlockUnsupported(member, unlocked);
+  return {
+    unlocked,
+    reason: unsupported ? CODEX_OWN_SANDBOX_UNLOCK_UNAVAILABLE : '',
+    action: unlocked ? 'restore' : 'unlock',
+  };
+}
+
+function SandboxRestartMenuItem({ member }) {
+  const { unlocked, reason, action } = sandboxRestart(member);
   const label = member.title || member.conv_id;
   const regular = unlocked ? '🔒 restore sandbox + restart' : '⚠ restart without sandbox';
   const wizard = unlocked ? '🔒 restore ward + reincant' : '⚠ reincant without ward';
-  const title = unlockUnsupported
-    ? CODEX_OWN_SANDBOX_UNLOCK_UNAVAILABLE
-    : !member.online
+  const title = reason || (!member.online
     ? `${regular} is unavailable while ${label} is offline`
     : unlocked
       ? `Stop and restart ${label} with its preserved normal sandbox configuration. Requires the agent to be fully idle with no background agents or shell commands.`
-      : `Stop and restart ${label} with its sandbox OFF and full machine access. Its normal sandbox configuration is preserved for restoration. Requires the agent to be fully idle with no background agents or shell commands.`;
+      : `Stop and restart ${label} with its sandbox OFF and full machine access. Its normal sandbox configuration is preserved for restoration. Requires the agent to be fully idle with no background agents or shell commands.`);
   return html`<${MenuButton}
     member=${member} act="sandbox-restart" className=${unlocked ? undefined : 'danger'}
-    attrs=${{ 'data-action': unlocked ? 'restore' : 'unlock' }}
-    regular=${regular} wizard=${wizard} title=${title} disabled=${!member.online || unlockUnsupported}
+    attrs=${{ 'data-action': action }}
+    regular=${regular} wizard=${wizard} title=${title} disabled=${!member.online || !!reason}
   />`;
 }
 

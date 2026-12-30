@@ -19,7 +19,7 @@ import {
 } from './links-controller.js';
 import {
   chooseTerminalAction, chooseTerminalDirectory, openAgentExportDialog, openCloneAgentDialog,
-  openGroupSettingsDialog, openNestGroupDialog, openReincarnateAgentDialog, openSandboxImplDialog,
+  openGroupSettingsDialog, openNestGroupDialog, openReincarnateAgentDialog, openSandboxImplDialog, openSandboxStatusDialog,
   openTaskLinkDialog, openLaunchTargetDialog, openStewardHandoverDialog } from './action-dialog-controller.js';
 import { launchAgent } from './launch-target-dialog.js';
 import { relaunchNotes } from './relaunch-notes.js';
@@ -321,6 +321,16 @@ export async function handleRowAction(action) {
         }
         toast(`${label}: Fast mode ${intent} requested`);
         changed();
+        return;
+      }
+      case 'sandbox-status': {
+        // Keep the originating node, stable selector and existing restart confirmation.
+        openSandboxStatusDialog({
+          agent, node,
+          restart: (direction) => handleRowAction({
+            ...action, data: { ...action.data, act: 'sandbox-restart', action: direction },
+          }),
+        });
         return;
       }
       case 'sandbox-details': {

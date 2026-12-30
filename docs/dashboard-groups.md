@@ -303,10 +303,13 @@ stay at their last accepted value, so don't trust the row. The usual cause is a
 dead session row on the same process, or a session ID mismatch. See
 [Logs](dashboard-diagnostics.md#logs) for how to investigate it.
 
-**The sandbox badge** tooltip gives the status, which sandbox applies, the
-profile and any resource limits. Click it to turn the sandbox off temporarily or
-restore it (not for Codex built-in sandboxes). See
-[Sandboxing](sandboxing.md).
+**The sandbox badge** opens the agent’s launch status, applied profiles, warnings
+and recorded limits. On a local dashboard, expand **Current profile rules** to
+read today’s definitions of the profiles named at launch. Expand the saved settings to check the configuration for
+the next launch. **Change implementation or profile** opens the same picker as
+the gear menu. **Turn off temporarily** asks before restarting with full machine
+access. Open the warning again to restore the saved sandbox. On a phone choose
+**Sandbox details** in the agent menu. See [Sandboxing](sandboxing.md).
 
 ### The context meter
 

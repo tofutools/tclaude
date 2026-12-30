@@ -49,6 +49,10 @@ export function openAgentExportDialog(conv, label) {
   return requireController().openExport({ conv, label });
 }
 
+export function openSandboxStatusDialog(options) {
+  return requireController().openSandboxStatus(options);
+}
+
 export function openSandboxImplDialog({ conv, label, harness, node }) {
   return requireController().openSandboxImpl({ conv, label, harness, node });
 }

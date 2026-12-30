@@ -79,6 +79,9 @@ export function createActionDialogState() {
     openExport({ conv, label = '' }) {
       return !!open({ kind: 'agent-export', conv, label });
     },
+    openSandboxStatus({ agent, node = '', restart }) {
+      return !!open({ kind: 'sandbox-status', agent, node, restart });
+    },
     // The dialog deliberately carries no current implementation: the row's
     // recorded value comes from the last LAUNCH, while what this dialog edits is
     // durable relaunch intent, and those differ the moment an assignment lands.
