@@ -70,12 +70,13 @@ in `webshop` itself, and in no other group. So the next time, you tell the team,
 > **“@ada the checkout has too many steps. Get it done, and take on somebody if you need
 > to.”**
 
-You can still open any agent's terminal and work with it directly.
+You can still open any agent's terminal and work with it directly. For cleo you need
+[Codex](harnesses.md) on your machine; without it, let cleo run on what the others use.
 
 In the dashboard:
 
-1. Click the blue button in `webshop`, name the agent `ben`, write `developer` as its
-   **Display role**, and click **Spawn**.
+1. In `webshop`, click the blue button with a person and a plus. Name the agent `ben`, write
+   `developer` as its **Display role**, and click **Spawn**.
 2. Do the same for `cleo`, a `reviewer`, and choose **Codex** as its **Harness**.
 3. Open ada's **⚙** menu and choose **make owner**.
 
@@ -85,8 +86,8 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude agent spawn webshop --name ben --role developer
-tclaude agent spawn webshop --name cleo --role reviewer --harness codex
+tclaude agent spawn webshop --name ben --role developer --worktree ben
+tclaude agent spawn webshop --name cleo --role reviewer --worktree cleo --harness codex
 tclaude agent groups grant-owner webshop ada
 tclaude agent groups update-member webshop ada --role lead
 ```
