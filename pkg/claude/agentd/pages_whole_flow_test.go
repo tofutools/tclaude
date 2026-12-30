@@ -24,6 +24,7 @@ import (
 // login, and the dashboard asks for the page in one piece instead.
 
 type wholeOut struct {
+	Hash string
 	HTML string `json:"html"`
 	Path string `json:"path"`
 	Left []struct {
@@ -184,6 +185,59 @@ func TestPageInOnePieceNamesNoAddress(t *testing.T) {
 	}
 	assert.Contains(t, e.wholeOK(t, p.ID, "?path=/utf16.html").HTML, "<p>åäö")
 	assert.Equal(t, []string{"PNG"}, dataFiles(t, e.wholeOK(t, p.ID, "?path=/own.html").HTML)["image/png"])
+}
+
+func TestPageInOnePieceFollowsARefresh(t *testing.T) {
+	e := newPageEnv(t)
+	a := e.agent(t, "wholeon", true)
+	require.NoError(t, os.WriteFile(filepath.Join(a.cwd, "secret.html"), []byte("SECRET"), 0o644))
+	refresh := func(content string) string {
+		return `<meta http-equiv="Refresh" content="` + content + `"><p>` + "START"
+	}
+	site := writeSite(t, a.cwd, "site", map[string]string{
+		"index.html":             refresh("0; url=learn/start#team"),
+		"learn/start/index.html": `<p>THERE<img src="p.png">`, "learn/start/p.png": "PNG",
+		"quoted.html":   refresh("1, URL='learn/start/index.html'"),
+		"bare.html":     refresh("0 learn/start/"),
+		"later.html":    refresh("30; url=learn/start/"),
+		"away.html":     refresh("0; url=https://example.com/x"),
+		"again.html":    refresh("60"),
+		"noscript.html": "<noscript>" + refresh("0; url=learn/start/") + "</noscript>",
+		"round.html":    refresh("0; url=trip.html"), "trip.html": refresh("0; url=round.html"),
+		"out.html":  refresh("0; url=../secret.html"),
+		"none.html": refresh("0; url=nowhere.html"),
+	})
+	p, rec := e.show(t, a, site, "site", "")
+	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
+
+	// At once, to a file of the page: that file comes, with its own.
+	for _, f := range []string{"index.html", "quoted.html", "bare.html"} {
+		out := e.wholeOK(t, p.ID, "?path=/"+f)
+		assert.Contains(t, out.HTML, "THERE", f)
+		assert.True(t, strings.HasPrefix(out.Path, "/learn/start/"), "%s: %s", f, out.Path)
+		assert.Equal(t, []string{"PNG"}, dataFiles(t, out.HTML)["image/png"], f)
+		assert.Equal(t, map[string]string{"index.html": "#team"}[f], out.Hash, f)
+		assert.Empty(t, out.Left, f)
+	}
+	// Anything else that leads away stays out, and is named.
+	for f, on := range map[string]string{"later.html": "/learn/start", "away.html": "https://example.com/x", "round.html": "/round.html"} {
+		out := e.wholeOK(t, p.ID, "?path=/"+f)
+		assert.Contains(t, out.HTML, "START", f)
+		assert.NotContains(t, strings.ToLower(out.HTML), "refresh", f)
+		require.Len(t, out.Left, 1, f)
+		assert.Equal(t, on, out.Left[0].Path, f)
+		assert.Equal(t, "onward", out.Left[0].Why, f)
+	}
+	for _, f := range []string{"again.html", "noscript.html"} { // leads nowhere, or is not in force
+		out := e.wholeOK(t, p.ID, "?path=/"+f)
+		assert.Contains(t, out.HTML, "Refresh", f)
+		assert.Empty(t, out.Left, f)
+	}
+	for _, f := range []string{"out.html", "none.html"} {
+		rec := e.whole(t, p.ID, "?path=/"+f)
+		assert.Equal(t, http.StatusNotFound, rec.Code, f)
+		assert.NotContains(t, rec.Body.String(), "SECRET", f)
+	}
 }
 
 func TestPageInOnePieceStaysInItsFolder(t *testing.T) {

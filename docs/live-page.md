@@ -376,8 +376,12 @@ A page in one piece has these limits:
   page tries to fetch something, the line says that too, and what helps: ask
   the agent to put the data into the page.
 
+- A page whose script sends the reader on to another address (`location = …`)
+  can't get there. The view says so, in place of the browser's error.
+
 Links to other files of the page and `#` links work, and so do marks, live
-patches and `page eval`.
+patches and `page eval`. So does a start page that only leads to another file of
+the page at once, with `<meta http-equiv="refresh" content="0; url=…">`.
 
 The page gets no more rights this way. It runs in the same sandboxed frame,
 with an opaque origin and no cookies. Its policy, which tclaude writes ahead of

@@ -189,8 +189,9 @@ const baseName = (path) => String(path || '').split('/').filter(Boolean).pop() |
 // a sandbox without allow-same-origin, allow-popups, allow-top-navigation* or
 // allow-downloads; no permissions; no referrer; credentialless. They are the
 // same for a page in one piece (content.mode 'whole', page-whole.js), which
-// comes as srcdoc in place of an address.
-export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad = null }) {
+// comes as srcdoc in place of an address. gone (usePageProbe) says that such a
+// page has left the frame: what happened is said in place of the browser's error.
+export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad = null, gone = false }) {
   const { mode, src } = content;
   if (!src) return html`<div class="ui-empty-block">This page has no address on this dashboard.</div>`;
   if (mode === 'wait') return html`<div class="page-blocked" role="status"><p>Loading the page…</p></div>`;
@@ -202,7 +203,11 @@ export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad =
     </div>`;
   }
   const from = mode === 'whole' ? { srcdoc: content.html } : { src };
-  return html`<iframe key=${mode === 'whole' ? `whole:${content.n}` : reloadKey} ref=${frameRef} onLoad=${onLoad} class="page-frame" title=${`Live page: ${label}`}
+  const left = mode === 'whole' && gone;
+  return html`${left ? html`<div class="page-blocked" role="alert">
+      <p><b>This page no longer answers. It probably sent itself on to another address, and that can’t load here.</b></p>
+      <p>Something in front of the dashboard asks for a login, so a page’s script can’t open another page. Ask the agent to show the page that it leads to. Or open the dashboard on the machine itself, or over a VPN.</p>
+    </div>` : null}<iframe key=${mode === 'whole' ? `whole:${content.n}` : reloadKey} ref=${frameRef} onLoad=${onLoad} class="page-frame" hidden=${left} title=${`Live page: ${label}`}
     sandbox=${PAGE_FRAME_SANDBOX} allow="" referrerpolicy="no-referrer" credentialless=${true} loading="eager" ...${from}></iframe>`;
 }
 
@@ -317,7 +322,7 @@ export function PageView({ pageId, snapshot, moves = [], onOpenSender = null, fe
     ${drawing ? html`<${PageDrawBar} tool=${tool} setTool=${setTool} color=${color} setColor=${setColor} marks=${marks.marks}
       onUndo=${marks.undo} onClear=${marks.clear} note=${note} setNote=${setNote} onSend=${() => void send()} sending=${sending} agentName=${sender.name} />` : null}
     <div class="page-body">
-      <${PageFrame} content=${content} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} />
+      <${PageFrame} content=${content} label=${label} reloadKey=${`${live.reloads}:${manual}:${src}`} frameRef=${frameRef} onLoad=${probe.onLoad} gone=${probe.gone} />
       ${content.mode === 'src' || content.mode === 'whole' ? html`<${PageDrawLayer} active=${drawing} tool=${tool} color=${color} marks=${marks.marks} onMark=${marks.add} scroll=${probe.scroll} />` : null}
       ${live.reach === 'unreachable' ? html`<div class="page-unreachable" role="alert">
         <p><b>Nothing is answering for this page.</b> The agent's dev server or files may be gone.</p>

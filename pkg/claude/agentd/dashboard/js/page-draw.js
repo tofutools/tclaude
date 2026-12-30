@@ -23,6 +23,8 @@ import {
 const html = htm.bind(h);
 
 const PROBE_TIMEOUT_MS = 3000;
+// How long a page in one piece may be silent after a load before the view says that it is gone.
+const PAGE_GONE_MS = 2000;
 // An eval may await a promise; the daemon waits ten seconds for its answer.
 const PROBE_EVAL_TIMEOUT_MS = 8000;
 export const PAGE_NOTE_MAX = 4000;
@@ -57,16 +59,19 @@ export const PAGE_DRAW_COLORS = Object.freeze(['#e03131', ...DRAWING_BOARD_COLOR
 //
 // contentRef holds usePageContent's answer (page-whole.js): a page in one
 // piece has no address of its own, so its path is the one it was fetched by,
-// and its links and refused addresses go there.
+// and its links and refused addresses go there. When its script sends it to
+// another address, the frame loads the browser's error page: a load after which
+// no probe answers. gone says so, until something answers again.
 export function usePageProbe(frameRef, { win = globalThis.window, onReload = null, contentRef = null } = {}) {
   const [scroll, setScroll] = useState(null);
   const [connected, setConnected] = useState(false);
+  const [gone, setGone] = useState(false);
   const onReloadRef = useRef(onReload);
   onReloadRef.current = onReload;
   const api = useRef(null);
   if (!api.current) {
     const s = {
-      nonce: '', acked: false, pending: new Map(),
+      nonce: '', acked: false, pending: new Map(), watch: null,
       journal: [], applied: [], results: new Map(), without: false, chain: Promise.resolve(),
     };
     const post = (message) => {
@@ -152,6 +157,8 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
       onMessage: (event) => {
         const message = acceptProbeMessage(event, frameRef.current?.contentWindow, s.nonce);
         if (!message) return;
+        clearTimeout(s.watch);
+        setGone(false);
         switch (message.kind) {
           case 'ready': contentRef?.current?.fresh(); hello(); break;
           case 'hello': s.acked = true; setConnected(true); void sync(); break;
@@ -175,7 +182,13 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
       },
       // A document without the probe (or one that ran before the view
       // listened) still gets a hello when it loads.
-      onLoad: () => { if (!s.acked) hello(); },
+      onLoad: () => {
+        if (!s.acked) hello();
+        if (contentRef?.current?.mode !== 'whole') return;
+        post(probeElementsAt(s.nonce, newProbeRequestId(), [])); // any answer will do
+        clearTimeout(s.watch);
+        s.watch = setTimeout(() => setGone(true), PAGE_GONE_MS);
+      },
       elementsAt: (points) => request((nonce, id) => probeElementsAt(nonce, id, points))
         .then((m) => (Array.isArray(m.elements) ? m.elements : [])),
       dom: (selector, mode) => request((nonce, id) => probeDom(nonce, id, selector, mode))
@@ -183,7 +196,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
           if (!Array.isArray(m.items)) throw new Error('the page sent no DOM result');
           return m;
         }),
-      dispose: dropPending,
+      dispose: () => { clearTimeout(s.watch); dropPending(); },
     };
   }
   useEffect(() => {
@@ -194,7 +207,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
       api.current.dispose();
     };
   }, [win]);
-  return { ...api.current, scroll, connected };
+  return { ...api.current, scroll, connected, gone };
 }
 
 // elementToMark turns a drawn drawing board element (page coordinates) into the mark

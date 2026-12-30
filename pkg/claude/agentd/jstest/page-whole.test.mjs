@@ -106,6 +106,47 @@ test('its links go to another file of the page only, told by the window they com
   assert.equal(posted.at(-1).hash, '#y');
 });
 
+test('a page in one piece that has left its frame is told of in place of the browser\'s error, until it answers', async (t) => {
+  // The view's patience, held here: the other timers run.
+  const PATIENCE = 2000;
+  const waits = [];
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    if (ms !== PATIENCE) return real(fn, ms, ...rest);
+    waits.push(fn);
+    return real(() => {}, 0);
+  };
+  t.after(() => { globalThis.setTimeout = real; });
+  const { harness, root, until, say } = await setup(t, (url) => (url.startsWith('/p/') ? login
+    : json(200, { html: '<p>x', path: '/', hash: '#team', left: [] })));
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [];
+  const own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  const load = () => harness.act(() => { frame.dispatchEvent(new harness.window.Event('load')); });
+  const silent = () => harness.act(() => { waits.at(-1)(); });
+  await say(own, { kind: 'ready' });
+  const { nonce, hash } = posted.at(-1);
+  assert.equal(hash, '#team', 'the place that the page\'s own way on named');
+  await say(own, { kind: 'hello', nonce });
+  await load();
+  const asked = posted.at(-1);
+  assert.equal(asked.kind, 'elementsAt', 'each load is asked whether it is the page');
+  await say(own, { kind: 'result', nonce, id: asked.id, elements: [] });
+  assert.equal(root.querySelector('.page-blocked'), null);
+  // A load, and nothing answers.
+  await load();
+  await silent();
+  assert.match(root.querySelector('.page-blocked[role=alert]').textContent, /no longer answers.*sent itself on to another address.*Ask the agent to show the page that it leads to/);
+  assert.equal(root.querySelector('iframe'), frame, 'the same frame, behind it');
+  assert.equal(frame.hidden || frame.hasAttribute('hidden'), true);
+  // It was only slow.
+  await say(own, { kind: 'scroll', nonce, x: 0, y: 0, vw: 800, vh: 600, docW: 800, docH: 600 });
+  assert.equal(root.querySelector('.page-blocked'), null);
+  assert.equal(root.querySelector('iframe'), frame);
+  assert.equal(frame.hidden || frame.hasAttribute('hidden'), false);
+});
+
 test('a link that fails leaves the page as it is and says why, and Reload starts from the start', async (t) => {
   const { harness, root, calls, sockets, until, say } = await setup(t, (url) => {
     if (url.startsWith('/p/')) return login;

@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
@@ -50,6 +51,7 @@ const (
 	wholeMaxTotal = 24 << 20
 	wholeMaxFiles = 400
 	wholeMaxDepth = 8 // stylesheets that import each other
+	wholeMaxOn    = 3 // pages that send the reader on to the next
 	wholeMaxLeft  = 50
 	// What the work may cost, whatever the page names: bytes read, addresses
 	// looked at, the length of one, the part of a script searched for imports,
@@ -79,7 +81,9 @@ type wholeLeft struct {
 type wholePage struct {
 	HTML string `json:"html"`
 	// Path is the document's path in the page, for its links and views.
-	Path string      `json:"path"`
+	Path string `json:"path"`
+	// Hash is where to scroll, when the page's own way on named a place.
+	Hash string      `json:"hash,omitempty"`
 	Left []wholeLeft `json:"left"`
 }
 
@@ -163,24 +167,47 @@ type wholeBuilder struct {
 	out   map[string]bool   // files that stay out
 	left  []wholeLeft
 	named map[string]bool
+	on    string // the file that the document sends the reader on to at once
+	hash  string // and the place in it
 }
 
+// buildWholePage puts the document at start together, or the one that it sends
+// the reader on to: the frame could not go there itself.
 func buildWholePage(ctx context.Context, up http.RoundTripper, start string) (*wholePage, error) {
+	hash := ""
+	for on := 0; ; on++ {
+		out, b, err := buildWholeDocument(ctx, up, start)
+		if err != nil {
+			return nil, err
+		}
+		if b.on == "" || on == wholeMaxOn {
+			if b.on != "" {
+				b.leave(b.on, "onward")
+				out.Left = b.left
+			}
+			out.Hash = hash
+			return out, nil
+		}
+		start, hash = b.on, b.hash
+	}
+}
+
+func buildWholeDocument(ctx context.Context, up http.RoundTripper, start string) (*wholePage, *wholeBuilder, error) {
 	b := &wholeBuilder{ctx: ctx, up: up, left: []wholeLeft{}, named: map[string]bool{}, done: map[string]string{}, out: map[string]bool{}}
 	// It is the operator's frame loading a document (see serveStagePage).
 	doc, ctype, at, err := b.read(context.WithValue(ctx, stageFrameLoadKey{}, true), start, wholeMaxDocument)
 	switch {
 	case errors.Is(err, errWholeTooBig):
-		return nil, &wholeError{http.StatusRequestEntityTooLarge, "too_big", "this page is larger than the 4 MB that can be sent in one piece"}
+		return nil, nil, &wholeError{http.StatusRequestEntityTooLarge, "too_big", "this page is larger than the 4 MB that can be sent in one piece"}
 	case err != nil:
-		return nil, err
+		return nil, nil, err
 	}
 	if !strings.HasPrefix(ctype, "text/html") {
-		return nil, &wholeError{http.StatusUnsupportedMediaType, "not_html", "this file is not a web page"}
+		return nil, nil, &wholeError{http.StatusUnsupportedMediaType, "not_html", "this file is not a web page"}
 	}
 	body := b.document([]byte(wholeText(doc)), at)
 	if ctx.Err() != nil {
-		return nil, ctx.Err()
+		return nil, nil, ctx.Err()
 	}
 	var out bytes.Buffer
 	out.Grow(len(body) + len(stageProbeTag) + 1024)
@@ -194,7 +221,7 @@ func buildWholePage(ctx context.Context, up http.RoundTripper, start string) (*w
 		`"><meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(wholePageCSP) + `">`)
 	out.Write(stageProbeTag)
 	out.Write(body)
-	return &wholePage{HTML: out.String(), Path: at, Left: b.left}, nil
+	return &wholePage{HTML: out.String(), Path: at, Left: b.left}, b, nil
 }
 
 // wholeText decodes a text file as the stage serves it: UTF-8, unless a byte
@@ -394,6 +421,7 @@ func (b *wholeBuilder) document(doc []byte, at string) []byte {
 	var out bytes.Buffer
 	base := at
 	baseSeen, inStyle, inScript := false, false, false
+	unused := 0 // in how many <noscript> and <template>, which show nothing here
 	z := html.NewTokenizer(bytes.NewReader(doc))
 	for {
 		if b.ctx.Err() != nil {
@@ -420,10 +448,16 @@ func (b *wholeBuilder) document(doc []byte, at string) []byte {
 		case html.StartTagToken, html.SelfClosingTagToken:
 		default:
 			inStyle, inScript = false, false
+			if tt == html.EndTagToken && unused > 0 && wholeUnused(z.Token().Data) {
+				unused--
+			}
 			out.Write(raw)
 			continue
 		}
 		tok := z.Token()
+		if tt == html.StartTagToken && wholeUnused(tok.Data) {
+			unused++
+		}
 		inStyle = tok.Data == "style" && tt == html.StartTagToken
 		inScript = tok.Data == "script" && tt == html.StartTagToken
 		if tok.Data == "base" {
@@ -444,6 +478,10 @@ func (b *wholeBuilder) document(doc []byte, at string) []byte {
 			// files are not at one here. The daemon's allows none at all.
 			if v, _ := wholeAttr(tok, "http-equiv"); strings.EqualFold(strings.TrimSpace(v), "content-security-policy") {
 				continue
+			} else if strings.EqualFold(strings.TrimSpace(v), "refresh") && unused == 0 {
+				if content, _ := wholeAttr(tok, "content"); b.onward(content, base) {
+					continue
+				}
 			}
 		}
 		if b.tag(&tok, base) {
@@ -452,6 +490,42 @@ func (b *wholeBuilder) document(doc []byte, at string) []byte {
 			out.Write(raw)
 		}
 	}
+}
+
+func wholeUnused(tag string) bool { return tag == "noscript" || tag == "template" }
+
+// wholeRefresh is a refresh's content: the seconds, and the address if it names one.
+var wholeRefresh = regexp.MustCompile(`(?is)^\s*(\d+)[\d.]*(?:\s*[;,]\s*|\s+)(?:url\s*=\s*)?(.+)$`)
+
+// onward reads a refresh that leads to another address, and says whether it was
+// one. The frame cannot go there, so the tag stays out of the document: the
+// builder follows it when it is due at once and leads to a file of the page,
+// and names it otherwise.
+func (b *wholeBuilder) onward(content, base string) bool {
+	m := wholeRefresh.FindStringSubmatch(content)
+	if m == nil {
+		return false
+	}
+	to := strings.TrimSpace(m[2])
+	if to != "" && (to[0] == '"' || to[0] == '\'') {
+		to, _, _ = strings.Cut(to[1:], to[:1])
+	}
+	seconds, err := strconv.Atoi(m[1])
+	if err != nil {
+		return false
+	}
+	p, fragment, ok := resolveIn(to, base)
+	switch {
+	case !ok && to == "":
+		return false
+	case !ok:
+		b.leave(to, "onward")
+	case b.on == "" && seconds <= 1:
+		b.on, b.hash = p, fragment
+	default:
+		b.leave(p, "onward")
+	}
+	return true
 }
 
 func wholeAttr(t html.Token, name string) (string, bool) {
