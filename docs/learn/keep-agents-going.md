@@ -201,8 +201,8 @@ Without a profile: `tclaude agent morph alice --model sonnet`.
 <details markdown="1">
 <summary>What if alice is busy, or gets another harness?</summary>
 
-If alice is busy, tclaude waits until it's idle, at most 30 minutes. Until then its row has a
-**⇢ morph** badge. Tick **now** to stop it at once instead.
+If alice is busy, tclaude waits until it's idle. Until then its row has a **⇢ morph** badge.
+After 30 minutes it gives up, and alice stays as it is. Tick **now** to stop it at once instead.
 
 For another harness, tclaude translates the conversation. The dialog says what is kept and what
 is lost. [Morph](../spawning-and-lifecycle.md#morph) and
@@ -213,7 +213,8 @@ of it.
 
 ## 7. Bring back earlier work
 
-Nothing is thrown away when you retire an agent. Say you retired bob, and need it again:
+The conversation of a retired agent is kept, so you can have it back. Say you retired bob, and
+need it again:
 
 > **You, to the Steward:**
 > **“Bring bob back, and put it into hello again.”**
@@ -237,7 +238,10 @@ tclaude agent resume bob
 
 </details>
 
-Permissions you gave bob before don't come back with it.
+**What doesn't come back:** its groups, its permissions and its schedules. The worktree that was
+made for it is gone too, unless you unticked that in the dialog when you retired it. Is
+bob's folder gone? Then the dashboard asks whether to make it again, empty, when you wake bob. To
+let it work in the project, start a new agent instead.
 
 <details markdown="1">
 <summary>What about a conversation that never was an agent?</summary>
