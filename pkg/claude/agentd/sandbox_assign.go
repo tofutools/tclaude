@@ -386,6 +386,7 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 			writeSpawnFailure(w, fail)
 			return
 		}
+		invalidateDoctorChecks()
 		writeSandboxImplementationResponse(w, convID, result)
 		return
 	}
@@ -440,6 +441,7 @@ func assignAgentSandboxImplementation(w http.ResponseWriter, r *http.Request, co
 		return
 	}
 	result.restart = &sandboxImplementationRestart{Resume: resume, SwitchedClients: switchedClients}
+	invalidateDoctorChecks()
 	writeSandboxImplementationResponse(w, convID, result)
 }
 
