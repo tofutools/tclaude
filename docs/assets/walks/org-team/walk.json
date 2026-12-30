@@ -1,0 +1,123 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "ada works alone. The blue button with a person and a plus starts one more.",
+   "at": [
+    74,
+    280,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Name it ben.",
+   "at": [
+    285,
+    164,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "ben"
+  },
+  {
+   "say": "Say what it's there for.",
+   "at": [
+    285,
+    527,
+    235,
+    32
+   ],
+   "label": 82,
+   "value": "developer"
+  },
+  {
+   "say": "Click Spawn.",
+   "at": [
+    730,
+    564,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "ben is here. Now one who only reviews.",
+   "at": [
+    74,
+    280,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Name it cleo.",
+   "at": [
+    285,
+    164,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "cleo"
+  },
+  {
+   "say": "Write its role.",
+   "at": [
+    285,
+    527,
+    235,
+    32
+   ],
+   "label": 82,
+   "value": "reviewer"
+  },
+  {
+   "say": "cleo runs on Codex, so that somebody else's eyes see the work. Choose it here.",
+   "at": [
+    285,
+    560,
+    512,
+    34
+   ],
+   "label": 82
+  },
+  {
+   "say": "Click Spawn.",
+   "at": [
+    730,
+    565,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "Three agents. ada shall lead them: open its ⚙ menu.",
+   "at": [
+    150,
+    412,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose make owner.",
+   "at": [
+    103,
+    591,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "ada leads webshop now, and may start and retire agents in it.",
+   "look": [
+    337,
+    404,
+    234,
+    56
+   ]
+  }
+ ]
+}
