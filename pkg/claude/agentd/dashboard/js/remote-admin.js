@@ -83,15 +83,16 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
   };
   useEffect(() => activeTab.subscribe((tab) => { if (tab === 'config') void load(); }), [activeTab]);
 
-  const fail = (text) => setMsg({ text, err: true });
+  // A message of the setup form stands beside its button, far below the panel's top.
+  const fail = (text, setup = false) => setMsg({ text, err: true, setup });
   // run posts one form, clears the message, and reloads the panel; a failure
   // shows in the panel's error banner, prefixed with what was attempted.
-  const run = async (label, request, done) => {
+  const run = async (label, request, done, setup = false) => {
     try {
       done(await request());
       setMsg(null);
       await load();
-    } catch (e) { fail(`${label} failed: ` + (e.message || e)); }
+    } catch (e) { fail(`${label} failed: ` + (e.message || e), setup); }
   };
 
   const addHosts = () => {
@@ -112,11 +113,13 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
   };
   const runSetup = async () => {
     const { repeated, ...form } = setup;
+    const refuse = (text) => fail(text, true);
     const body = { ...form, bind: setup.bind.trim(), hosts: setup.hosts.trim(), client_name: setup.client_name.trim() };
-    if (!body.bind) return fail('A bind address is required (e.g. 0.0.0.0:8443).');
-    if (!body.passphrase) return fail('A login passphrase is required.');
-    if (body.passphrase !== repeated) return fail('The two passphrases are not the same.');
-    if (!body.p12_password) return fail('A device .p12 password is required.');
+    if (!body.bind) return refuse('A bind address is required (e.g. 0.0.0.0:8443).');
+    if (!body.passphrase) return refuse('A login passphrase is required.');
+    if ([...body.passphrase].length < 8) return refuse('The passphrase needs at least 8 characters.');
+    if (body.passphrase !== repeated) return refuse('The two passphrases are not the same.');
+    if (!body.p12_password) return refuse('A device .p12 password is required.');
     if (body.regenerate && !await confirmModal({
       title: 'Regenerate all remote-access material?',
       body: 'This rotates the CA and INVALIDATES every client certificate already installed on a device — each device must reinstall a fresh .p12.',
@@ -125,13 +128,14 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
     await run('Setup', () => postJSON('/api/remote-access/setup', body), (res) => {
       setSetup((s) => ({ ...s, passphrase: '', repeated: '', p12_password: '' }));
       toast(res.enabled ? 'Material generated + enabled — restart agentd' : 'Material generated');
-    });
+    }, true);
   };
 
   const field = (key) => ({ value: setup[key], onInput: (e) => { const value = e.currentTarget.value; setSetup((s) => ({ ...s, [key]: value })); } });
   const check = (key) => ({ checked: setup[key], onChange: (e) => { const value = e.currentTarget.checked; setSetup((s) => ({ ...s, [key]: value })); } });
   const sans = info?.sans || [];
   const clients = info?.clients || [];
+  const message = msg && html`<div id="ra-admin-msg" role="alert" class=${`ra-msg${msg.err ? ' err' : ''}`}>${msg.text}</div>`;
   return html`<div class="cfg-section" id="cfg-remote-admin">
     <h3 class="ui-eyebrow ui-eyebrow-section">Remote access — certificate management</h3>
     <p class="cfg-hint ui-hint" style="padding-left:0">
@@ -139,7 +143,7 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
       <code>.p12</code> bundles, the login passphrase) without dropping to the${' '}
       <code>tclaude remote-access</code> CLI.
     </p>
-    ${msg && html`<div id="ra-admin-msg" class=${`ra-msg${msg.err ? ' err' : ''}`}>${msg.text}</div>`}
+    ${!msg?.setup && message}
 
     <div class="cfg-field">
       <span class="cfg-label">Material</span>
@@ -192,13 +196,14 @@ export function RemoteAdminPanel({ activeTab = dashboardState.activeTab }) {
         <div class="ra-form-grid">
           <label>Bind <input type="text" id="ra-setup-bind" placeholder="0.0.0.0:8443" autocomplete="off" spellcheck="false" ...${field('bind')} /></label>
           <label>Extra host names <input type="text" id="ra-setup-hosts" placeholder="myhost.tailnet.ts.net (optional)" autocomplete="off" spellcheck="false" ...${field('hosts')} /></label>
-          <label>Login passphrase <input type="password" id="ra-setup-pass" autocomplete="new-password" ...${field('passphrase')} /></label>
+          <label>Login passphrase, at least 8 characters <input type="password" id="ra-setup-pass" autocomplete="new-password" ...${field('passphrase')} /></label>
           <label>Login passphrase, once more <input type="password" id="ra-setup-repeat" autocomplete="new-password" ...${field('repeated')} /></label>
           <label>Device .p12 password <input type="password" id="ra-setup-p12pw" autocomplete="new-password" ...${field('p12_password')} /></label>
           <label>First device name <input type="text" id="ra-setup-client" placeholder="phone" autocomplete="off" spellcheck="false" ...${field('client_name')} /></label>
         </div>
         <div><label class="cfg-inline"><input type="checkbox" id="ra-setup-enable" ...${check('enable')} /> enable in config.json (restart agentd to start the listener)</label></div>
         <div><label class="cfg-inline"><input type="checkbox" id="ra-setup-regenerate" ...${check('regenerate')} /> regenerate even though material exists (rotates the CA — invalidates installed devices)</label></div>
+        ${msg?.setup && message}
         <div class="ra-inline-form"><${Button} variant="primary" id="ra-setup-btn" onClick=${runSetup}>Generate material<//></div>
       </div>
     </details>

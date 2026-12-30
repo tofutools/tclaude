@@ -2,7 +2,6 @@ package remoteaccess_test
 
 import (
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
@@ -179,15 +178,37 @@ func TestReissueServerCert(t *testing.T) {
 	}
 }
 
-// A setup from the dashboard takes no shorter passphrase than the command does,
-// and leaves nothing behind when it refuses one.
-func TestSetupRefusesAShortPassphrase(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
-	_, err := remoteaccess.Setup(remoteaccess.SetupOptions{Bind: "127.0.0.1:8443", Passphrase: "seven77", P12Password: "p12-password"})
-	if err == nil || !strings.Contains(err.Error(), "at least 8 characters") {
-		t.Fatalf("Setup with a short passphrase: %v", err)
+// A refused setup writes nothing, and a refused regenerate leaves the keys in
+// use as they are.
+func TestSetupRefusesBadInputBeforeItWrites(t *testing.T) {
+	good := remoteaccess.SetupOptions{Bind: "127.0.0.1:8443", Passphrase: "eight888", P12Password: "p12-password"}
+	short, name, password := good, good, good
+	short.Passphrase, name.ClientName, password.P12Password = "åäöåäöå", "my phone", ""
+	for _, bad := range []remoteaccess.SetupOptions{short, name, password} {
+		t.Setenv("HOME", t.TempDir())
+		if _, err := remoteaccess.Setup(bad); err == nil || remoteaccess.Exists() {
+			t.Fatalf("Setup(%+v): err %v, written %v", bad, err, remoteaccess.Exists())
+		}
 	}
-	if remoteaccess.Exists() {
-		t.Error("a refused setup must write nothing")
+	setupTempMaterial(t)
+	ca, err := remoteaccess.CACert()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []remoteaccess.SetupOptions{short, name, password} {
+		bad.RegenerateCerts = true
+		if _, err := remoteaccess.Setup(bad); err == nil {
+			t.Fatalf("regenerate with %+v was taken", bad)
+		}
+	}
+	after, err := remoteaccess.CACert()
+	if err != nil || string(after) != string(ca) {
+		t.Errorf("the CA changed (%v)", err)
+	}
+	if _, err := remoteaccess.ClientP12("phone"); err != nil {
+		t.Errorf("the device's key file: %v", err)
+	}
+	if m, err := remoteaccess.Load(); err != nil || !m.VerifyPassphrase("passphrase-12") {
+		t.Errorf("the old passphrase no longer works (%v)", err)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"unicode/utf8"
 )
 
 // MinPassphraseLen is the shortest login passphrase a setup takes.
@@ -45,11 +46,16 @@ func Setup(o SetupOptions) (*SetupResult, error) {
 	if o.Passphrase == "" {
 		return nil, fmt.Errorf("a passphrase is required")
 	}
-	if len(o.Passphrase) < MinPassphraseLen {
+	if utf8.RuneCountInString(o.Passphrase) < MinPassphraseLen {
 		return nil, fmt.Errorf("the passphrase needs at least %d characters", MinPassphraseLen)
 	}
 	if o.ClientName == "" {
 		o.ClientName = "phone"
+	}
+	// All of the input is judged before anything is written: a refused
+	// regenerate must leave the keys in use as they are.
+	if err := checkClient(o.ClientName, o.P12Password); err != nil {
+		return nil, err
 	}
 	if Exists() && !o.RegenerateCerts {
 		return nil, fmt.Errorf("remote-access already configured in %s — pass --regenerate-certs to rotate everything (this INVALIDATES installed client certs), or `tclaude remote-access add-client` to add a device", Dir())
@@ -127,19 +133,27 @@ type ClientResult struct {
 	P12Path string
 }
 
+// checkClient judges a new device's name and .p12 password.
+func checkClient(name, p12Password string) error {
+	// The name becomes a path component (clients/<name>.crt / .p12), so it is
+	// charset-validated — a path-traversal guard now that AddClient is reachable
+	// from the localhost dashboard, not only the operator's own CLI.
+	if !ValidClientName(name) {
+		return fmt.Errorf("invalid client name %q: use letters, digits, '-' or '_' (1–64 chars, leading alphanumeric)", name)
+	}
+	if p12Password == "" {
+		return fmt.Errorf("a .p12 password is required (it protects the client key in transit to the device)")
+	}
+	return nil
+}
+
 // AddClient issues a new device client cert from the existing CA and writes its
 // password-protected .p12 to p12Out (default clients/<name>.p12). The client
 // PRIVATE key is only ever in that .p12 — the server keeps the public cert
 // (for the record) but never the key. Requires Setup to have run.
 func AddClient(name, p12Password, p12Out string) (*ClientResult, error) {
-	// The name becomes a path component (clients/<name>.crt / .p12), so it is
-	// charset-validated — a path-traversal guard now that AddClient is reachable
-	// from the localhost dashboard, not only the operator's own CLI.
-	if !ValidClientName(name) {
-		return nil, fmt.Errorf("invalid client name %q: use letters, digits, '-' or '_' (1–64 chars, leading alphanumeric)", name)
-	}
-	if p12Password == "" {
-		return nil, fmt.Errorf("a .p12 password is required (it protects the client key in transit to the device)")
+	if err := checkClient(name, p12Password); err != nil {
+		return nil, err
 	}
 	if !Exists() {
 		return nil, fmt.Errorf("remote-access not configured — run `tclaude remote-access setup` first")

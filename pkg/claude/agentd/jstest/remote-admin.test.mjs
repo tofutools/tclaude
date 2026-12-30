@@ -88,6 +88,10 @@ test('first-time setup validates in order, posts the form and clears only the pa
   await harness.input(q('#ra-setup-bind'), ' 0.0.0.0:8443 ');
   await submit();
   assert.equal(banner(), 'A login passphrase is required.');
+  await harness.input(q('#ra-setup-pass'), 'åäöåäöå');
+  await submit();
+  assert.equal(banner(), 'The passphrase needs at least 8 characters.');
+  assert.ok(q('#ra-setup-details #ra-admin-msg'), 'the message stands beside the button');
   await harness.input(q('#ra-setup-pass'), 'secret phrase');
   await harness.input(q('#ra-setup-repeat'), 'secret phrsae');
   await submit();
