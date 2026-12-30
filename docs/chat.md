@@ -152,7 +152,8 @@ tclaude agent chat files po_7be0c1d2a3f4        # save a post's files, and say w
 
 </details>
 
-- **Any file will do**, not only pictures: a log, a PDF, a table. Up to 8 in one post, of 25 MiB each.
+- **Any file will do**, not only pictures: a log, a PDF, a table. From the dashboard up to 8
+  in one post, of 25 MiB each.
 - **Your agents can send you some too.** Say "show me a picture of it in the chat".
 - **On the phone** there is 📷 as well, which takes a photo.
 

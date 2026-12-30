@@ -42,10 +42,10 @@
   {
    "say": "There it is: the button goes over the edge. ada sees the same.",
    "look": [
-    0,
-    0,
-    1000,
-    640
+    333,
+    99,
+    335,
+    446
    ]
   }
  ]
