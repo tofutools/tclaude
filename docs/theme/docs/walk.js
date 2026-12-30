@@ -110,11 +110,13 @@ async function start(figure) {
     const drop = () => { from = null; thing.style.translate = ''; thing.classList.remove('held'); goal?.classList.remove('over'); };
     thing.addEventListener('mousedown', (event) => event.preventDefault()); // else the browser selects the picture, and drags that
     thing.addEventListener('pointerdown', (event) => {
-      if (event.button) return;
+      if (event.button || !event.isPrimary) return;
       [from, moved] = [event, false];
       thing.setPointerCapture(event.pointerId);
     });
     thing.addEventListener('pointermove', (event) => {
+      if (!event.isPrimary) return;
+      if (from && !event.buttons) { drop(); return; }
       const x = event.clientX - from?.clientX, y = event.clientY - from?.clientY;
       if (!from || (!moved && Math.hypot(x, y) < 5)) return;
       moved = true;
@@ -123,9 +125,10 @@ async function start(figure) {
       thing.style.translate = `${x / scale}px ${y / scale}px`;
       goal.classList.toggle('over', over(event));
     });
-    thing.addEventListener('pointerup', (event) => { if (moved && over(event)) go(true); else drop(); });
+    thing.addEventListener('pointerup', (event) => { if (!event.isPrimary) return; if (from && moved && over(event)) go(true); else drop(); });
     thing.addEventListener('pointercancel', drop);
-    thing.addEventListener('click', () => { if (!moved) carry(true); moved = false; });
+    // After a drag with the mouse a click follows; one by the keyboard has no detail.
+    thing.addEventListener('click', ({ detail }) => { if (!moved || !detail) carry(true); });
   }
 
   // carry shows the drag, and goes on.
@@ -136,7 +139,7 @@ async function start(figure) {
     target.classList.add('held', 'carried');
     target.style.translate = `${to[0] - at[0] + 24}px ${to[1] + to[3] / 2 - at[1] - at[3] / 2}px`;
     goal.classList.add('over');
-    typing = setTimeout(() => go(focus), 1100);
+    typing = setTimeout(() => go(focus || target === document.activeElement), 1100);
   }
 
   back.addEventListener('click', async () => { await show(now - 1); if (!now) next.focus({ preventScroll: true }); });

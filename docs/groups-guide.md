@@ -43,13 +43,15 @@ This fills in the folder only. `tclaude agent groups set-context` gives the grou
 
 ## Move an agent to another group
 
-An agent goes on with its work and its conversation when it changes teams. What it may do changes with the group.
+An agent keeps its conversation, its folder and its role when it changes teams. What it may do changes with
+the group.
 
 In the dashboard:
 
 1. Drag the agent's row onto the other group's name.
 2. Three boxes say what the agent takes over from the new group: its permissions, sandbox profile and
-   environment. Untick what should stay as it was.
+   environment. Untick what should stay as it was. Without the tick at the
+   permissions, those of both groups count.
 3. Click **Move**.
 
 ![webshop's subgroups: ben, with its branch and pull request, is in checkout now](assets/group-move.png)
@@ -66,12 +68,14 @@ tclaude agent groups move webshop ben checkout
 
 </details>
 
+- **Its open tasks stay behind,** on the old group's [board](taskboard-guide.md), with nobody assigned. Give them
+  to somebody else, or let the agent finish them first.
 - **When does it count?** The new permissions count at once, the sandbox profile and the environment from the
   agent's next restart.
 - **In two teams at once?** That works too: `tclaude agent groups add checkout ben`, and it stays in webshop.
 - **What belongs to the agent itself goes along:** its role, and the rights you gave to it alone.
 - **Did it lead the old team?** Being an owner doesn't move: it still owns the old group, until you choose
-  **revoke owner** there, and isn't an owner of the new one.
+  **revoke owner** in the **⚙** menu of its row there, and isn't an owner of the new one.
 
 [Moving an agent between groups](agents-and-groups.md#moving-an-agent-between-groups) has the details.
 
