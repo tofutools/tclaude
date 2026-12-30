@@ -169,7 +169,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep":
+	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep",
+		"learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -195,7 +196,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	} else if fixture == "learn-new" {
 		nameLearnNode(t)
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
-	} else if fixture == "learn-lead" {
+	} else if _, linked := linkFixtures[fixture]; linked || fixture == "learn-lead" {
 		seedLearnAlone(t, f, learnProject)
 	} else if fixture == "learn-setup" || fixture == "learn-keep" {
 		// alice alone, in a folder that is there: an agent can start in it.
@@ -241,6 +242,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 
 	page = fixture == "page"
 	mux = agentd.BuildDashboardHandlerForTest()
+	if stage, ok := linkFixtures[fixture]; ok {
+		mux = linkLaptop(t, mux, stage)
+	}
 	switch fixture {
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)

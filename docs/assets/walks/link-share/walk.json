@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Choose a group and what the desktop may do there. Here it may write to alice.",
+   "at": [
+    263,
+    588,
+    58,
+    22
+   ]
+  },
+  {
+   "say": "Read it once more, and click Share.",
+   "at": [
+    654,
+    396,
+    61,
+    30
+   ]
+  },
+  {
+   "say": "hello is shared: the desktop may write to alice.",
+   "look": [
+    263,
+    389,
+    226,
+    90
+   ]
+  }
+ ]
+}

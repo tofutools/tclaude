@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "The desktop shares its group builders. Choose who may write there.",
+   "at": [
+    484,
+    526,
+    260,
+    27
+   ]
+  },
+  {
+   "say": "The group hello is chosen: alice, and who comes later. Click Allow messaging.",
+   "at": [
+    750,
+    529,
+    118,
+    22
+   ]
+  },
+  {
+   "say": "Click Give access.",
+   "at": [
+    619,
+    407,
+    96,
+    30
+   ]
+  },
+  {
+   "say": "alice can write to dora on the desktop now.",
+   "look": [
+    484,
+    504,
+    94,
+    20
+   ]
+  }
+ ]
+}

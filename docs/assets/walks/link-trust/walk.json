@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "The laptop sees the desktop now. Click Trust.",
+   "at": [
+    895,
+    431,
+    54,
+    22
+   ]
+  },
+  {
+   "say": "Is the fingerprint the same as on the desktop's own screen? Then tick this.",
+   "at": [
+    207,
+    418,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Click Trust.",
+   "at": [
+    740,
+    492,
+    57,
+    30
+   ]
+  },
+  {
+   "say": "The laptop trusts the desktop. Now the other way round, on the desktop.",
+   "look": [
+    263,
+    487,
+    694,
+    18
+   ]
+  }
+ ]
+}
