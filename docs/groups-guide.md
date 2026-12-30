@@ -4,6 +4,44 @@ A group is a team: the agents in it can write to each other, start in the same f
 [channel](chat.md) and a [task board](taskboard-guide.md). [Start](learn/start.md#3-a-team) makes the first
 one, and [Set up your team](learn/team-setup.md) gives it a context. This page is for the time after that.
 
+## See all your teams at a glance
+
+Folded, each team is one line. The robots at its name say how its agents are doing, those of the folded subgroups
+too, so you see from the outside where somebody waits.
+
+In the dashboard:
+
+1. Look for **❓** in **Groups**: somebody there waits for you. Click the group's name to open it.
+2. Nobody in the group itself? Open its **Subgroups**, and follow the **❓**.
+3. The agent's row says what it waits for. The eye on the row opens its terminal.
+
+![webshop, opened: its own three agents are at work or idle, and the question mark is at its subgroup search](assets/group-glance.png)
+
+> **You, to the Steward:**
+> **“How are my teams doing, and who needs me?”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent fleet          # who works, who waits, in every group
+tclaude agent groups ls
+```
+
+</details>
+
+| Robot | Says |
+|---|---|
+| ❓ | Waits for you: an answer or a permission |
+| 💥 | Stopped at an error |
+| dancing, or with a green dot | At work |
+| still | Idle |
+| 💀 | Ended unexpectedly |
+| 💤 | Switched off, shown only when that's so for the whole group |
+
+A number at a robot says how many. **Filter groups & members** above the list finds an agent in any team by its
+name, role, description, folder or branch.
+
 ## Make a group inside another
 
 When a part of the work has become a subject of its own, give it a group of its own. Inside the first one, the

@@ -163,7 +163,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
+	case "org", "org-glance", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -222,6 +222,15 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
 		seedOrgChat(t, f)
+	case "org-glance": // dora waits for the operator
+		row, err := db.LoadSession("lbl-dora")
+		if err != nil || row == nil {
+			t.Fatalf("dora's session: %v", err)
+		}
+		row.Status, row.StatusDetail = "awaiting_permission", "Bash"
+		if err := db.SaveSession(row); err != nil {
+			t.Fatalf("dora waits: %v", err)
+		}
 	case "org-checkout":
 		s := &sandboxSeeder{t: t, f: f}
 		s.api(http.MethodPost, "/v1/groups", map[string]any{"name": "checkout", "parent": "webshop", "default_cwd": docHome + "/git/webshop"}, nil)
