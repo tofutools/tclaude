@@ -128,6 +128,7 @@ export function createActionDialogActions({
       return state.openPresetClone(options);
     },
     openExport: state.openExport,
+    openSandboxStatus: state.openSandboxStatus,
     openSandboxImpl: state.openSandboxImpl,
     openLaunchTarget: state.openLaunchTarget,
     openStewardHandover: state.openStewardHandover,

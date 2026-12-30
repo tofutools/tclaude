@@ -199,12 +199,11 @@ func TestDashboardHTML_HarnessBadgeAndSandboxWired(t *testing.T) {
 	must("function sandboxProfileLabel(member)", "the compact tooltip derives applied profile names")
 	must("names.join(' + ')", "multiple profile names retain resolution order")
 	must("'Not recorded'", "legacy rows do not invent an absent profile")
-	must("function sandboxTooltip(member, badge, actionable, unlocked)", "the compact tooltip has a dedicated formatter")
+	must("function sandboxTooltip(member, badge, unlocked)", "the compact tooltip has a dedicated formatter")
 	must("unlocked && badge.status === 'OFF' ? 'TEMP OFF' : badge.status", "a resolved temporary disable is visually distinct from normal off")
 	must("`Implementation: ${sandboxImplementationLabel(member, badge)}`", "the second tooltip line names the implementation")
 	must("`Profile: ${sandboxProfileLabel(member)}`", "the third tooltip line names the applied profiles")
-	must("'Click to restore normal sandbox'", "temporary overrides offer restoration")
-	must("'Click to temporarily disable'", "normally confined agents offer a temporary disable")
+	must("'Open sandbox details'", "the glyph names the status dialog")
 
 	// The sandbox indicator rides INSIDE the harness line, trailing the effort
 	// token next to the 📱 remote indicator, rather than owning a second line

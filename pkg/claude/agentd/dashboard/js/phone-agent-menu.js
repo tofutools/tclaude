@@ -187,6 +187,7 @@ export function menuModel(row, group, snapshot, { owners = [], here = false, sel
   ] : null;
   const runsHere = !row.member?.external_steward;
   const agent = [
+    ...(row.member && sandboxIndicator(row.member) ? [{ key: 'sandbox-status', label: 'Sandbox details' }] : []),
     ...agentShellEntries(snapshot, row, group?.group ? group.name : ''),
     ...(group?.group ? [{ key: 'rename', label: 'Rename…' }] : []),
     ...(online && runsHere ? [{ key: 'reincarnate', label: 'Reincarnate…', sub: 'A fresh successor with the same identity' }] : []),
@@ -265,6 +266,7 @@ export function AgentMenu({ state, order, actions, agentKey, groupKey = '', here
       'copy-id': () => actions.copy(row.member?.agent_id || row.conv, `${row.name}'s id`),
       'claude-app': () => actions.openClaudeApp(row, !!model.session?.find((entry) => entry.key === 'claude-app')?.turnOn),
       compact: () => actions.rowAction('compact-agent', row),
+      'sandbox-status': () => actions.rowAction('sandbox-status', row),
       restart: () => actions.rowAction('restart', row),
       shutdown: () => actions.rowAction('dot-toggle', row),
       rename: () => actions.rename(row, group),

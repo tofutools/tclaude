@@ -15,12 +15,10 @@ func TestDashboardHTML_TemporarySandboxRestartWired(t *testing.T) {
 	must("function SandboxRestartMenuItem({ member })",
 		"the agent cog owns a reversible sandbox restart item")
 	must(`act="sandbox-restart"`, "the menu item dispatches the sandbox restart action")
-	must(`'data-action': unlocked ? 'restore' : 'unlock'`,
+	must(`action: unlocked ? 'restore' : 'unlock'`,
 		"stable agent state selects restore versus unlock")
-	must(`data-act=${actionable ? 'sandbox-restart' : null}`,
-		"the live sandbox glyph is a direct restart shortcut")
-	must(`role=${actionable ? 'button' : 'note'}`,
-		"the clickable glyph exposes button semantics")
+	must(`data-act="sandbox-status"`, "the glyph opens the status dialog first")
+	must(`class=${className} role="button" tabindex="0"`, "the glyph exposes button semantics")
 	must("case 'sandbox-restart':", "the delegated action handler routes the click")
 	must("/sandbox-restart`", "the browser posts to the dedicated agent endpoint")
 	must("no background agents or shell commands",

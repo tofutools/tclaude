@@ -918,6 +918,69 @@ function sandboxImplActions(calls, overrides = {}) {
   };
 }
 
+function mountStatus(t, state, { online = true, peer, restart, ...options } = {}) {
+  const member = { agent_id: 'agt_01', conv_id: 'old', title: 'builder', online, state };
+  return mountDialogs(t, 'sandbox-status', { agent: member.agent_id, node: '', restart },
+    sandboxImplActions([], options), async () => true,
+    { value: { groups: [{ members: [member] }], peer_view: peer } });
+}
+
+test('sandbox status opens read-only, separating the recorded launch and next assignment', async (t) => {
+  const requested = [];
+  const { host, cleanup, harness, state } = await mountStatus(t, {
+    harness: 'claude', os_sandbox_state: 'on', sandbox_implementation: 'tclaude-layer',
+    sandbox_profiles: [{ scope: 'group', name: 'launch-only' }],
+    resource_cgroup: true, resource_memory_limit: '2GB',
+    sandbox_access_notices: [{ class: 'degradation', axis: 'filesystem', effect: 'enforced_wider', detail: 'Rule relaxed' }],
+  }, {
+    loadSandboxImpl: async (id) => { requested.push(id); return sandboxImplPosture({ sandbox_profile: 'new-setting', sandbox_profile_pending: true }); },
+    restart: (direction) => requested.push(direction),
+  });
+  await harness.act(async () => {});
+  assert.deepEqual(requested, ['agt_01']);
+  assert.match(host.textContent, /Rule relaxed/);
+  assert.match(host.textContent, /2GB/);
+  assert.match(host.textContent, /launch-only/);
+  assert.match(host.textContent, /new-setting/);
+  assertAbsent(host.querySelector('pre'), 'raw details stay gated');
+  await harness.act(() => host.querySelector('.sandbox-disable').click());
+  assert.deepEqual(requested, ['agt_01', 'unlock']);
+  assert.equal(state.dialog.value, null);
+  await cleanup();
+});
+
+test('the status panel checks restart grants separately for restore and temporary disable', async (t) => {
+  const peer = { agents: { agt_01: ['groups.members.stop', 'groups.members.resume'] } };
+  const mounted = await mountStatus(t, { os_sandbox_state: 'on', sandbox_profiles: [{ name: 'private' }] }, {
+    peer, loadSandboxImpl: () => assert.fail('denied agent settings should never be fetched'),
+  });
+  assert.match(mounted.host.textContent, /private/);
+  assertAbsent(mounted.host.querySelector('.sandbox-disable'), 'no full machine access');
+  assertAbsent(mounted.host.querySelector('.sandbox-change'), 'no assignment');
+  assert.equal(mounted.host.textContent.includes('Current profile rules'), false);
+  await mounted.cleanup();
+  const calls = [];
+  const restored = await mountStatus(t, { os_sandbox_state: 'off', sandbox_mode: 'off', temporary_sandbox_mode: 'off' },
+    { peer, restart: (action) => calls.push(action) });
+  await restored.harness.act(() => restored.host.querySelector('.ui-btn-primary').click());
+  assert.deepEqual(calls, ['restore']);
+  await restored.cleanup();
+});
+
+test('offline, Codex-owned, and unconfined launches can be inspected without offering a temporary disable', async (t) => {
+  for (const [member, online] of [
+    [{ os_sandbox_state: 'on' }, false],
+    [{ os_sandbox_state: 'on', harness: 'codex', sandbox_implementation: 'harness-builtin' }, true],
+    [{ os_sandbox_state: 'off', sandbox_mode: 'off' }, true],
+  ]) {
+    const { host, cleanup, harness } = await mountStatus(t, member, { online });
+    assertAbsent(host.querySelector('.sandbox-disable'), 'no temporary disable');
+    assert.ok(host.querySelector('.sandbox-change'));
+    await harness.act(async () => {});
+    await cleanup();
+  }
+});
+
 test('sandbox-impl dialog renders the SERVER posture, not the row it was opened from', async (t) => {
   const calls = [];
   // The descriptor deliberately carries no implementation — a row's recorded

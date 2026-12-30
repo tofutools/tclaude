@@ -48,7 +48,7 @@ sandbox. See [Symptom → cause](#symptom-cause).
   unenforced rules** in the spawn dialog, for one fresh launch. It doesn't help with
   masked or protected paths.
 - On a running agent, use **⚠ restart without sandbox** in its ⚙ menu, or click the
-  sandbox badge. **🔒 restore sandbox + restart** puts it back.
+  sandbox badge and choose **Turn off temporarily**. **Restore sandbox** puts it back.
 - `tclaude agent debug-export <agent>` shows what really ran, as does
   **export debug info** in the agent's ⚙ menu.
 
@@ -1365,7 +1365,7 @@ A sandbox that is on but enforces a rule more loosely than configured, recorded
 as a notice with effect `enforced_wider`, gets the same warning badge. Its hover
 says `PARTLY ENFORCED`, confirms the sandbox is on and names what is loose. This
 is display only: the launch and its enforcement are unchanged, and the badge
-keeps the click that temporarily disables the sandbox.
+opens the sandbox dialog where you can review the warning before changing access.
 
 ### Ubuntu blocks `bwrap`
 

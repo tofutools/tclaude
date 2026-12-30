@@ -1103,7 +1103,7 @@ test('native member rows preserve the legacy field, capability and selector matr
   const sandboxGlyph = harnessLine.querySelector('.sandbox-badge');
   assert.equal(sandboxGlyph.textContent, '🔒');
   assert.equal(sandboxGlyph.title,
-    'Status: ON\nImplementation: CC\nProfile: Not recorded\nClick to temporarily disable',
+    'Status: ON\nImplementation: CC\nProfile: Not recorded\nOpen sandbox details',
     'the glyph tooltip exposes only the compact sandbox summary');
   assert.equal(richRow.querySelector('.remote-badge').dataset.act, 'web-open-window');
 

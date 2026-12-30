@@ -390,7 +390,7 @@ export function sandboxPredictionWarnings(prediction) {
   return { capability: [...new Set(capability)], composition };
 }
 
-function networkRuleLabel(entry = {}, mode = 'allow') {
+export function networkRuleLabel(entry = {}, mode = 'allow') {
   let selector = '';
   if (entry.host) selector = `host ${entry.host}`;
   if (entry.domain) selector = `domain ${entry.domain}${entry.include_subdomains ? ' and subdomains' : ''}`;
