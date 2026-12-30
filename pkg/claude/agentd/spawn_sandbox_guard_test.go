@@ -591,18 +591,25 @@ func TestSandboxProfileCapabilityFailureIgnoresMissingAllowRulesButRejectsMissin
 }
 
 func TestSandboxProfilesDisabledForExplicitNoContainmentModes(t *testing.T) {
-	require.True(t, sandboxProfilesDisabled(harness.CodexName, harness.SandboxDangerFull))
+	require.True(t, sandboxProfilesDisabled(harness.CodexName, harness.SandboxDangerFull, ""))
 	for _, name := range []string{harness.DefaultName, harness.CodexName, harness.OpenCodeName} {
 		require.True(t, sandboxProfilesDisabled(
 			name, "", string(sandboxpolicy.ImplementationOff)))
 	}
-	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, harness.OpenCodeSandboxOff))
-	require.False(t, sandboxProfilesDisabled(harness.CodexName, harness.SandboxManagedProfile))
-	require.False(t, sandboxProfilesDisabled(harness.CodexName, harness.SandboxReadOnly))
-	require.False(t, sandboxProfilesDisabled(harness.DefaultName, harness.ClaudeSandboxOff))
-	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, harness.OpenCodeSandboxAccessControl))
-	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, harness.OpenCodeSandboxTclaudeLayer))
-	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, ""))
+	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, harness.OpenCodeSandboxOff, ""))
+	require.False(t, sandboxProfilesDisabled(harness.CodexName, harness.SandboxManagedProfile, ""))
+	require.False(t, sandboxProfilesDisabled(harness.CodexName, harness.SandboxReadOnly, ""))
+	require.False(t, sandboxProfilesDisabled(harness.DefaultName, harness.ClaudeSandboxOff, ""))
+	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, harness.OpenCodeSandboxAccessControl, ""))
+	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, harness.OpenCodeSandboxTclaudeLayer, ""))
+	require.False(t, sandboxProfilesDisabled(harness.OpenCodeName, "", ""))
+	for _, name := range harness.Names() {
+		for _, mode := range []string{"", harness.SandboxManagedProfile, harness.SandboxDangerFull, harness.ClaudeSandboxOff} {
+			require.False(t, sandboxProfilesDisabled(name, mode, string(sandboxpolicy.ImplementationTclaudeLayer)),
+				"tclaude's sandbox enforces the profiles for %s, whatever its own mode %q", name, mode)
+		}
+	}
+
 }
 
 func TestOpenCodeHarnessBuiltinModeAndImplementationMustAgree(t *testing.T) {

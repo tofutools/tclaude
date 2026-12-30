@@ -606,20 +606,12 @@ func planSandboxProfileAccessForLaunch(
 // spawn actually going to bind the child" — must treat resource-only exactly
 // as it treats off, which is the contract Implementation.OmitsOSConfinement
 // exists to state.
-func sandboxProfileTierInert(
-	harnessName, harnessBuiltinMode string,
-	sandboxImplementation ...string,
-) bool {
-	if sandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation...) {
+func sandboxProfileTierInert(harnessName, harnessBuiltinMode, sandboxImplementation string) bool {
+	if sandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation) {
 		return true
 	}
-	if len(sandboxImplementation) > 0 {
-		implementation, err := sandboxpolicy.NormalizeImplementation(sandboxImplementation[0])
-		if err == nil && implementation.OmitsOSConfinement() {
-			return true
-		}
-	}
-	return false
+	implementation, err := sandboxpolicy.NormalizeImplementation(sandboxImplementation)
+	return err == nil && implementation.OmitsOSConfinement()
 }
 
 func filesystemHasDeny(filesystem []sandboxpolicy.FilesystemGrant) bool {

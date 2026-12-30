@@ -1121,12 +1121,12 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       let omission = null;
       if (!remote && !away && actions.previewSpawn) {
         const probe = buildSpawnRequest(next, { ...context, chatPlaces }, worktreeSelection, attachmentPaths,
-          { operatorSet: operatorSet.current, resolved: null });
+          { operatorSet: operatorSet.current, resolved: null }, launchDefaults?.implementation);
         const resolved = await actions.previewSpawn(probe).catch(() => null);
         if (!state.isCurrent(current.generation)) return;
         if (resolved) omission = { operatorSet: operatorSet.current, resolved };
       }
-      const request = buildSpawnRequest(next, { ...context, chatPlaces }, worktreeSelection, attachmentPaths, omission);
+      const request = buildSpawnRequest(next, { ...context, chatPlaces }, worktreeSelection, attachmentPaths, omission, launchDefaults?.implementation);
       if (policyDrifted()) throw new Error(STALE_POLICY_ERROR);
       setProgress('Launching agent…');
       markTiming('request_sent_ms');

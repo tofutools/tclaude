@@ -175,11 +175,15 @@ func (p *childSandboxParent) contain(launch sandboxpolicy.Snapshot, denies []str
 // environment and group are set for the child by the spawn.
 func (p *childSandboxParent) inheritedProfiles(groupID int64) (sandboxpolicy.Snapshot, bool) {
 	s := p.stored
-	if s == nil || s.ProfilesOmitted || s.GroupBinding != nil || s.ResolutionGroupID == 0 || s.ResolutionGroupID != groupID {
+	if s == nil || s.GroupBinding != nil {
 		return sandboxpolicy.Snapshot{}, false
 	}
-	chain, err := resolveSandboxChainFrom(p.conv, s)
-	if err != nil || chain == nil {
+	// A snapshot without profiles may name no group; its chain then does.
+	if s.ResolutionGroupID != groupID && (s.ResolutionGroupID != 0 || !s.ProfilesOmitted) || groupID == 0 {
+		return sandboxpolicy.Snapshot{}, false
+	}
+	chain, err := parentSandboxChain(p.conv, s)
+	if err != nil || chain == nil || chain.ProfilesOmitted || chain.ResolutionGroupID != groupID {
 		return sandboxpolicy.Snapshot{}, false
 	}
 	inherited := *chain
@@ -221,10 +225,29 @@ func parentSandboxBound(conv string, stored *sandboxpolicy.Snapshot) (sandboxpol
 	if err == nil {
 		return now, nil
 	}
+	if stored.ProfilesOmitted {
+		// The profiles that apply to the parent cannot be read. Its stored
+		// snapshot has none, which is no limit to judge a launch by.
+		return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusConflict, Kind: "sandbox_profile_changed", Msg: "resolve the parent's sandbox: " + err.Error()}
+	}
 	if !isRelaunchChainUnusable(err) {
 		return sandboxpolicy.Snapshot{}, &spawnFailure{Status: http.StatusInternalServerError, Kind: "io", Msg: "resolve the parent's sandbox: " + err.Error()}
 	}
 	return unmaterializedAgentDirectories(*stored), nil
+}
+
+// parentSandboxChain is the profile chain that conv's own next relaunch would
+// resolve from its stored snapshot, in its normal sandbox: what it launches
+// outlives a sandbox that is off for now.
+func parentSandboxChain(conv string, stored *sandboxpolicy.Snapshot) (*sandboxpolicy.Snapshot, error) {
+	if !stored.ProfilesOmitted || !stored.ProfilesOmittedDerived {
+		return resolveSandboxChainFrom(conv, stored)
+	}
+	launch, err := durableRelaunchConfigForConv(conv)
+	if err != nil {
+		return nil, err
+	}
+	return resolveSandboxChainForLaunch(conv, stored, launch.Harness, launch.NormalSandbox, launch.SandboxImplementation)
 }
 
 // parentSandboxNow is the configuration conv's own next relaunch would resolve
@@ -243,7 +266,7 @@ func parentSandboxNow(conv string, stored *sandboxpolicy.Snapshot) (sandboxpolic
 	if useStored {
 		chain = unmaterializedAgentDirectories(*stored)
 	} else {
-		resolved, err := resolveSandboxChainFrom(conv, stored)
+		resolved, err := parentSandboxChain(conv, stored)
 		if err != nil {
 			return sandboxpolicy.Snapshot{}, err
 		}

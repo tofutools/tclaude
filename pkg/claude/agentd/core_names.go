@@ -127,8 +127,8 @@ func processStoreRoot() string { return core.ProcessStoreRoot() }
 
 func sameActor(a string, b string) bool { return core.SameActor(a, b) }
 
-func sandboxProfilesDisabled(harnessName string, harnessBuiltinMode string, sandboxImplementation ...string) bool {
-	return core.SandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation...)
+func sandboxProfilesDisabled(harnessName string, harnessBuiltinMode string, sandboxImplementation string) bool {
+	return core.SandboxProfilesDisabled(harnessName, harnessBuiltinMode, sandboxImplementation)
 }
 
 func short8(s string) string { return core.Short8(s) }

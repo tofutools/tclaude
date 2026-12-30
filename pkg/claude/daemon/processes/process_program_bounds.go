@@ -122,7 +122,7 @@ func agentProgramUnconfinedReason(implementation sandboxpolicy.Implementation, h
 	if implementation.UsesTclaudeLayer() {
 		return ""
 	}
-	if core.SandboxProfilesDisabled(harnessName, harnessMode) {
+	if core.SandboxProfilesDisabled(harnessName, harnessMode, string(implementation)) {
 		return fmt.Sprintf("the agent runs with --sandbox %s", harnessMode)
 	}
 	switch strings.TrimSpace(osSandboxState) {
@@ -173,7 +173,7 @@ func groupProgramBounds(groupID int64) *executor.ProgramBounds {
 		bounds.Reason = fmt.Sprintf("the group's default spawn profile %q runs with --sandbox-impl %s", profile.Name, implementation)
 		return bounds
 	}
-	if !implementation.UsesTclaudeLayer() && core.SandboxProfilesDisabled(profile.Harness, profile.Sandbox) {
+	if core.SandboxProfilesDisabled(profile.Harness, profile.Sandbox, string(implementation)) {
 		bounds.Sandbox = executor.ProgramUnconfined
 		bounds.Reason = fmt.Sprintf("the group's default spawn profile %q runs with --sandbox %s", profile.Name, profile.Sandbox)
 		return bounds

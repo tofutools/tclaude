@@ -457,10 +457,10 @@ test('agent-spawn model normalizes names and builds exact launch bodies', async 
     ...codex, name: 'worker', sandbox: 'danger-full-access', sandboxProfile: 'stale',
     approval: 'on-request', approvalReviewer: 'auto_review',
     trustDir: false, trustDirSpecified: true,
-  }, context, { path: '', branch: '' }).body;
+  }, context, { path: '', branch: '' }, [], null, 'harness-builtin').body;
   assert.equal(codexBody.trust_dir, false);
   assert.equal('sandbox_profile' in codexBody, false);
-  assert.equal(codexBody.omit_sandbox_profiles, true);
+  assert.equal('omit_sandbox_profiles' in codexBody, false, 'the daemon decides what the mode carries');
   assert.equal('remote_control' in codexBody, false);
   assert.equal(codexBody.approval, 'on-request');
   assert.equal(codexBody.auto_review, true);

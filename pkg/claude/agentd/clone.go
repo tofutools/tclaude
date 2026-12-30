@@ -1230,7 +1230,7 @@ func resolveCloneSandbox(p cloneSpawnParams, relaunch *durableRelaunchConfig, cl
 			launch, err = db.AgentEffectiveSandboxConfigForConv(sourceConv)
 			previous = launch
 		} else {
-			launch, previous, err = resolveCurrentSandboxChainForConv(sourceConv)
+			launch, previous, err = resolveCurrentSandboxChainForConv(sourceConv, relaunch.Harness, cloneSandbox, relaunch.SandboxImplementation)
 		}
 		if err == nil && launch != nil {
 			var composed sandboxpolicy.Snapshot
@@ -1240,7 +1240,7 @@ func resolveCloneSandbox(p cloneSpawnParams, relaunch *durableRelaunchConfig, cl
 		}
 		fresh := !stored
 		if err == nil {
-			launch, fresh, err = cloneSandboxForGroup(sourceConv, launch,
+			launch, fresh, err = cloneSandboxForGroup(sourceConv, launch, relaunch.Harness, cloneSandbox, relaunch.SandboxImplementation,
 				p.SandboxGroupID, p.KeepSandbox, p.KeepEnvironment, reuseGroupEnv, fresh)
 		}
 		if err != nil {

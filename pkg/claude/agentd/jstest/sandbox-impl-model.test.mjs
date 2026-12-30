@@ -426,8 +426,8 @@ test('the spawn request omits an untouched row and sends an explicit one', async
   assert.equal(layered.body.sandbox_implementation, 'tclaude-layer');
   const off = model.buildSpawnRequest({ ...base, sandboxImpl: 'off' }, context, null);
   assert.equal(off.body.sandbox_implementation, 'off');
-  assert.equal(off.body.omit_sandbox_profiles, true,
-    'off is a durable backend value and explicitly omits unenforceable profile policy');
+  assert.equal('omit_sandbox_profiles' in off.body, false,
+    'the daemon leaves the profiles out under off; only a picked "none" is a choice');
 
   // resource-only must NOT omit the profile tiers, and must answer BEFORE the
   // codex/danger-full clause. Its resolved harness mode IS danger-full-access
@@ -462,6 +462,21 @@ test('the spawn request omits an untouched row and sends an explicit one', async
   assert.equal(resolvedResourceOnly.sandboxProfilesDisabled, false,
     'a profile-resolved resource-only must keep the profile tiers, exactly as an '
     + 'explicitly selected one does');
+
+  // tclaude's sandbox enforces the profiles whatever Codex's own mode is,
+  // chosen in the dialog or resolved from a profile.
+  for (const [sandboxImpl, resolved] of [['tclaude-layer', ''], ['', 'tclaude-layer']]) {
+    assert.equal(model.spawnCapabilityView(
+      { ...base, harness: 'codex', sandbox: 'danger-full-access', sandboxImpl }, context, resolved,
+    ).sandboxProfilesDisabled, false, "tclaude's sandbox keeps the profile tiers");
+    const { body } = model.buildSpawnRequest({ ...base, harness: 'codex', sandbox: 'danger-full-access',
+      sandboxImpl, sandboxProfile: 'strict' }, context, null, [], null, resolved);
+    assert.equal(body.sandbox_profile, 'strict', 'the picked profile is sent');
+    assert.equal('omit_sandbox_profiles' in body, false);
+  }
+  const unknown = model.buildSpawnRequest({ ...base, harness: 'codex', sandbox: 'danger-full-access',
+    sandboxImpl: '', sandboxProfile: 'strict' }, context, null);
+  assert.equal(unknown.body.sandbox_profile, 'strict', 'the daemon decides while the sandbox is not known here');
 
   // OpenCode supports the layer through its managed server topology.
   const oc = model.buildSpawnRequest(
