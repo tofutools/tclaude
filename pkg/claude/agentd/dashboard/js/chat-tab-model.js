@@ -113,7 +113,7 @@ export const isAgent = (id) => !!id && id.startsWith('agt_') && !isThere(id);
 // (chat-tab-card.js). click also opens it with a click, nameCard with the keyboard too.
 export function cardFor(id, name, { click = false } = {}) {
   if (!id || isThere(id)) return {};
-  if (id === theSteward()?.id) name = theSteward().full;
+  if (isAgent(id)) name = agentNames()?.get(id) || name;
   return { 'data-card': id, 'data-card-name': name, ...(click ? { 'data-card-click': '' } : {}) };
 }
 export const nameCard = (id, name) => (isAgent(id) || id === OPERATOR ? { ...cardFor(id, name, { click: true }), role: 'button', tabIndex: 0 } : {});
@@ -154,8 +154,12 @@ export function stewardShort(snapshot) {
 // theSteward is stewardShort of the snapshot; faces.js says it.
 let theSteward = () => null;
 export const nameStewardBy = (steward) => { theSteward = steward; };
+// A post keeps the spelling that identified each mention when it was written.
+// Look up the current name only after matching that spelling to an id.
+let agentNames = () => null;
+export const nameAgentsBy = (names) => { agentNames = names; };
 // calledHere is what an agent is called in the chat: the Steward by its short name.
-export const calledHere = (id, name) => (id && id === theSteward()?.id ? theSteward().name : name);
+export const calledHere = (id, name) => (id && id === theSteward()?.id ? theSteward().name : agentNames()?.get(id) || name);
 // bothNames are the names that people can be written with: the Steward has two.
 export const bothNames = (people) => people.flatMap((person) => (person.id && person.id === theSteward()?.id ? [person, { ...person, name: theSteward().name }] : [person]));
 
@@ -677,7 +681,7 @@ export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : 
 // asYou is a line of a post for the operator's own screen: their mention is "@you", or the name
 // they gave themselves, and the Steward's its short name. What is edited, copied or given to an
 // agent keeps what was written.
-export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR || id === theSteward()?.id)
+export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR || id === theSteward()?.id || agentNames()?.has(id))
   ? mentionParts(text, mentions).map((part) => (typeof part === 'string' ? part : part.mention.id === OPERATOR ? `@${operatorName() || 'you'}` : mentionText(part))).join('') : text);
 // mentionText is how a part of mentionParts shows an agent.
 export const mentionText = ({ mention, text }) => `@${calledHere(mention.id, text.slice(1))}`;
