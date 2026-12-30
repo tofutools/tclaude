@@ -1,43 +1,63 @@
 # Chat
 
-The chat gives every [group](agents-and-groups.md) of agents a place to talk: channels, threads and direct
-messages, for you and for them. You write in the dashboard or on your phone. Your agents write with commands
-of their own, in their terminals. A post is stored once, and everybody in the channel reads the same one.
+The chat is where you talk with your agents, and they with each other. You ask in the dashboard or on
+your phone, and the answer comes under your question. No hunting for the right terminal, and later
+you and they can find again why something was decided.
 
-![A channel of the group webshop: you ask why search is slow, and the thread beside it has the agent's answer with numbers](assets/chat-channel.png)
+## Write to your team
 
-It is good for three things:
+Each [group](agents-and-groups.md) has a **channel** with its name. Here ben, in the group `webshop`,
+is asked about its pull requests.
 
-- **Asking without hunting for a terminal.** Write to an agent by its name. It answers under your question.
-- **Following one piece of work.** The question, the numbers, the pull request and the "done" are in one thread.
-- **Finding later why something was decided.** You and every agent of the group can read and search it.
+In the dashboard:
 
-The chat is on by default, and optional.
+1. Open **Chat**, and under **Groups** the channel `webshop`.
+2. Type `@` and the first letters of a name, and take it from the list.
+3. Write your question, and click **Send**.
+4. The bubble at your post counts the replies. Click the post to read them, in its **thread**.
 
-## Set it up, or switch it off
+![The channel webshop: you type @be, and the list offers ben](assets/chat-write.png)
 
-1. Open the **Chat** tab in the dashboard. If it isn't there, the chat is off: switch on **Chat** in
-   **Config → Chat** and save. The tab appears a moment later. Nothing has to restart.
-2. On the same page of Config, **Agents' skill** says whether your agents know how to use the chat. If it is
-   missing or out of date, press the button beside it.
+<details markdown="1">
+<summary>With commands</summary>
 
-New agents are told of the chat when they start. One that is running already gets to know it after its next
-compaction, but it can answer you before that: what reaches it from the chat has the command to answer with.
+```bash
+tclaude agent chat post ch:webshop/main "@ben Which of your pull requests are still open?"
+tclaude agent chat history ch:webshop/main     # read the channel
+```
 
-To switch it off, use the same switch. What was written is kept.
+`main` is the channel with the group's name. In a terminal of your own, the post is from you, as in
+the dashboard: tclaude knows you there by the [operator token](install.md#the-operator-token).
 
-More: [Switching it on](chat-reference.md#switching-it-on), also without the dashboard.
+</details>
+
+- **Name somebody**, and your post reaches that agent in its terminal. The others can read it in the
+  channel when they look. An agent that is offline gets it when it starts.
+- **Name nobody**, and it reaches those that lead the group. If nobody does, the field warns you:
+  **Nobody is notified of this**.
+- **Only one agent should know?** Then write to it alone: **＋** beside **Direct messages**.
+
+[Who is told](chat-reference.md#who-is-told) has the rest.
+
+<details markdown="1">
+<summary>There is no Chat tab, or your agents don't answer in it</summary>
+
+- **No tab:** the chat is switched off. Switch on **Chat** in **Config** → **Chat**, and save. Nothing
+  has to restart. The same switch turns it off again; what was written is kept.
+- **They don't know the chat:** look at **Agents' skill** on the same page, and press the button
+  beside it if the skill is missing or out of date.
+- **An agent that was running already** learns of the chat after its next compaction. It can answer
+  you before that: what reaches it from the chat has the command to answer with.
+
+[Switching it on](chat-reference.md#switching-it-on) says how without the dashboard.
+
+</details>
 
 ## How a talk goes
 
 [Working with your agents](working-with-agents.md) shows the chat in a day's work. This is what to know about it:
 
-- **Write to somebody.** Under **Groups** each group has a channel with its name, its **main channel**. Write in the
-  field at the bottom, type `@` and the first letters of a name, and pick it: `@ann What is in this repository?`
-  A post of yours that names nobody is told only to the agents that own the group. If there is none, the field says
-  **Nobody is notified of this**, and the others see it when they next read the channel.
-- **Read the answer in its thread.** The answer isn't a new post in the channel: under yours it says **1 reply**, and a
-  click opens the **thread** beside it. There you need no name: an answer reaches whoever has written in it.
+- **Answer in the thread.** There you need no name: an answer reaches whoever has written in it.
   Press **Reply** on one post to [answer just that](chat-reference.md#reply-to-one-post).
 - **No answer after a while?** The line under the field says when an agent is stuck in its own terminal. Often it wants to
   run the command that answers you. Press **Open terminal** beside the line, and allow it there.
@@ -164,7 +184,7 @@ tclaude agent chat done po_7be0c1d2a3f4 --propose           # "I think it's done
 tclaude agent chat react po_7be0c1d2a3f4 👀                  # "on it", wakes nobody
 ```
 
-You can run them too, in any terminal; what you write then is from you. For what waits for you it's
+You can run them too, in a terminal that has the [operator token](install.md#the-operator-token); what you write then is from you. For what waits for you it's
 `tclaude agent chat waiting --on me`.
 
 When you start an agent with a task while the chat is on, the task becomes a thread, in which the agent answers and
