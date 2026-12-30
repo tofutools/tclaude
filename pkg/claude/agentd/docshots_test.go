@@ -54,6 +54,7 @@ const (
 	learnAlice   = "1ea40000-0000-4000-8000-00000000a11c"
 	orgAda       = "0a900000-0000-4000-8000-000000000011"
 	orgBen       = "0a900000-0000-4000-8000-000000000012"
+	orgCleo      = "0a900000-0000-4000-8000-000000000013"
 	orgDora      = "0a900000-0000-4000-8000-000000000014"
 	orgSale      = "0a900000-0000-4000-8000-000000000017"
 )
@@ -162,7 +163,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-asks":
+	case "org", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-asks":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -221,6 +222,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
 		seedOrgChat(t, f)
+	case "org-board":
+		seedOrgChat(t, f)
+		seedOrgBoard(t, f)
 	case "org-asks":
 		cfg, err := config.Load()
 		if err != nil {
@@ -1052,6 +1056,34 @@ func seedOrgChat(t *testing.T, f *testharness.Flow) {
 	}
 	s.agentAPI(orgAda, http.MethodPost, "/v1/cron", map[string]any{"target": ".", "action_kind": "message", "name": "new-issues", "cron_expr": "0 8 * * 1-5",
 		"body": "Look through the new issues, and tell the operator in #webshop which ones matter."}, nil)
+}
+
+// seedOrgBoard goes on with webshop's board: cleo has the newsletter and asks about its draft, one
+// task is blocked, and one is done.
+func seedOrgBoard(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	s := &sandboxSeeder{t: t, f: f}
+	var board struct {
+		Tasks []struct {
+			ID    string `json:"id"`
+			Title string `json:"title"`
+		} `json:"tasks"`
+	}
+	s.api(http.MethodGet, "/v1/groups/webshop/taskboard", nil, &board)
+	for _, task := range board.Tasks {
+		if !strings.HasPrefix(task.Title, "Newsletter") {
+			continue
+		}
+		s.api(http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/assign", map[string]any{"to": orgCleo}, nil)
+		s.agentAPI(orgCleo, http.MethodPost, "/v1/taskboard/tasks/"+task.ID+"/comments", map[string]any{
+			"body": "The draft is ready, with three pictures. Is the second one too dark?"}, nil)
+	}
+	for _, task := range []map[string]any{
+		{"title": "Pay by invoice", "to": orgBen, "status": "blocked", "block_reason": "Waits for the bank's test account"},
+		{"title": "Prices with tax in the basket", "to": orgAda, "status": "done"},
+	} {
+		s.api(http.MethodPost, "/v1/groups/webshop/taskboard/tasks", task, nil)
+	}
 }
 
 // backdateThread has a thread of one post begin that long ago.
