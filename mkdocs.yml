@@ -15,9 +15,9 @@ theme:
   sections:
     Begin here: {colour: "#ff9a3d", about: "Five pages, in order"}
     Learn: {colour: "#f3c98b", about: "Step by step"}
-    Dashboard: {colour: "#8fb7ff", about: "Every tab and panel"}
+    Dashboard: {colour: "#8fb7ff", about: "The chat, every tab and panel"}
     Everyday use: {colour: "#7fd8c0", about: "Sessions, worktrees, asking"}
-    Fleet operations: {colour: "#f0a08c", about: "Teams, chat, rights"}
+    Fleet operations: {colour: "#f0a08c", about: "Teams, boards, cost, rights"}
     Federation: {colour: "#b9b5e6", about: "Several machines"}
     Confinement: {colour: "#ffcf5c", about: "Sandbox, network, secrets"}
     Automation: {colour: "#8fdc8f", about: "Processes and tasks"}
@@ -76,8 +76,14 @@ nav:
       - Work in parallel with worktrees: learn/parallel-worktrees.md
       - Link two machines: federation-setup.md
   - Dashboard:
-      - The tabs:
+      - Look around:
           - Tour: dashboard.md
+      - Chat:
+          - Guide: chat.md
+          - In the dashboard: chat-dashboard.md
+          - Between machines: chat-machines.md
+          - Reference: chat-reference.md
+      - The other tabs:
           - Groups: dashboard-groups.md
           - Messages: dashboard-messages.md
           - Automations and Plugins: dashboard-automations.md
@@ -109,11 +115,6 @@ nav:
           - Agents and groups: agents-and-groups.md
           - Teams at scale: teams-at-scale.md
           - Pictures and status: about.md
-      - Chat:
-          - Guide: chat.md
-          - In the dashboard: chat-dashboard.md
-          - Between machines: chat-machines.md
-          - Reference: chat-reference.md
       - Task boards:
           - Guide: taskboard-guide.md
           - Reference: taskboard.md
