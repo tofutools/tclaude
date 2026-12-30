@@ -5,11 +5,11 @@
 {% block title %}tclaude docs: what do you want to do?{% endblock %}
 
 {% block styles %}
-<link rel="stylesheet" href="{{ 'docs/first-page.css' | url }}">
+<link rel="stylesheet" href="{{ 'docs/first-page.css' | url }}?v={{ version }}">
 {% endblock %}
 
 {% block scripts %}
-<script type="module" src="{{ 'docs/doors.js' | url }}"></script>
+<script type="module" src="{{ 'docs/doors.js' | url }}?v={{ version }}"></script>
 {% endblock %}
 
 {% block body %}

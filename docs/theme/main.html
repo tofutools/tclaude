@@ -42,17 +42,17 @@
 <link rel="canonical" href="{{ page.canonical_url }}">
 {%- endif %}
 <link rel="icon" type="image/svg+xml" href="{{ 'home/logo.svg' | url }}">
-<link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}">
-<link rel="stylesheet" href="{{ 'docs/docs.css' | url }}">
-<link rel="stylesheet" href="{{ 'docs/text.css' | url }}">
-<link rel="stylesheet" href="{{ 'docs/search.css' | url }}">
+<link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}?v={{ version }}">
+<link rel="stylesheet" href="{{ 'docs/docs.css' | url }}?v={{ version }}">
+<link rel="stylesheet" href="{{ 'docs/text.css' | url }}?v={{ version }}">
+<link rel="stylesheet" href="{{ 'docs/search.css' | url }}?v={{ version }}">
 {%- block styles %}{% endblock %}
 <script>
   // Before anything is painted: dark, unless one chose light.
   document.documentElement.classList.remove('no-js');
   try { document.documentElement.dataset.theme = localStorage.getItem('tclaude-docs-theme') || 'dark'; } catch { /* no storage */ }
 </script>
-<script type="module" src="{{ 'docs/docs.js' | url }}"></script>
+<script type="module" src="{{ 'docs/docs.js' | url }}?v={{ version }}"></script>
 {%- block scripts %}{% endblock %}
 </head>
 <body data-base="{{ base_url }}"{% if home %} class="first-page"{% endif %}>

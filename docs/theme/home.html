@@ -63,13 +63,13 @@
   if ({{ sections_of(page.toc) | map(attribute="id") | list | tojson }}.includes(location.hash.slice(1))) location.replace("{{ doc('docs.md') | url }}")
 </script>
 <link rel="preload" href="{{ 'fonts/familjen-grotesk.woff2' | url }}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}">
-<link rel="stylesheet" href="{{ 'home/home.css' | url }}">
-<link rel="stylesheet" href="{{ 'home/question.css' | url }}">
+<link rel="stylesheet" href="{{ 'fonts/fonts.css' | url }}?v={{ version }}">
+<link rel="stylesheet" href="{{ 'home/home.css' | url }}?v={{ version }}">
+<link rel="stylesheet" href="{{ 'home/question.css' | url }}?v={{ version }}">
 {%- for name in ["house/base", "house/world", "house/stage", "house/rooms", "home/state", "home/sky", "home/draw", "home/terminal", "home/camera", "home/story", "home/question", "home/steps", "home/finder"] %}
-<link rel="modulepreload" href="{{ (name ~ '.js') | url }}">
+<link rel="modulepreload" href="{{ (name ~ '.js') | url }}?v={{ version }}">
 {%- endfor %}
-<script type="module" src="{{ 'home/home.js' | url }}" onerror="document.documentElement.className = 'no-js'"></script>
+<script type="module" src="{{ 'home/home.js' | url }}?v={{ version }}" onerror="document.documentElement.className = 'no-js'"></script>
 </head>
 <body>
 <a class="skip" href="#end">Skip the story</a>
