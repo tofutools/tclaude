@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -25,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -161,7 +163,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat", "learn-new":
+	case "learn", "learn-chat", "learn-new", "learn-lead":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -187,6 +189,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	} else if fixture == "learn-new" {
 		nameLearnNode(t)
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
+	} else if fixture == "learn-lead" {
+		seedLearnAlone(t, f)
 	} else {
 		seedLearnTeam(t, f)
 	}
@@ -207,6 +211,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 
 	page = fixture == "page"
 	mux = agentd.BuildDashboardHandlerForTest()
+	if fixture == "learn-lead" {
+		mux = answeredByAlice(t, f, mux)
+	}
 	if page {
 		// The page's origin is a *.ui.localhost host on this same listener.
 		mux = agentd.BuildPopupHandlerForTest()
@@ -911,16 +918,59 @@ func seedLearnChat(t *testing.T, f *testharness.Flow) {
 	}
 	s.api(http.MethodPost, "/v1/chat/posts", map[string]any{"channel": "ch:hello/main", "ask": "alice",
 		"body": "@alice The README has typos, and the config loader has no tests. Take on two people, each in a worktree of its own, have each open a pull request, and tell me here when I should look."}, &asked)
+	aliceAnswers(s, asked.ID)
+	s.api(http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}, nil)
+}
+
+// aliceAnswers has alice take on bob and carol in the thread, and come back with a question.
+func aliceAnswers(s *sandboxSeeder, thread string) {
+	s.t.Helper()
 	for _, body := range []map[string]any{
 		{"body": "On it. bob fixes the README, and carol writes the tests."},
 		{"body": "Both are up:\n\n- **README:** four typos fixed, #12, all checks passed.\n- **Config loader:** tests for each setting, #13, checks are running.\n\nShall I retire bob and carol when these are merged?",
 			"ask": "operator", "recommend": 1, "options": []map[string]any{
 				{"label": "Yes, retire both"}, {"label": "Keep them, there's more to do"}}},
 	} {
-		body["thread"] = asked.ID
+		body["thread"] = thread
 		s.agentAPI(learnAlice, http.MethodPost, "/v1/chat/posts", body, nil)
 	}
-	s.api(http.MethodPost, "/v1/chat/read", map[string]any{"everything": true}, nil)
+}
+
+// seedLearnAlone is the group hello as step 1 of "Start" leaves it: alice alone, no owner yet.
+func seedLearnAlone(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	nameLearnNode(t)
+	f.HaveGroup("hello")
+	if _, err := db.SetAgentGroupDefaultCwd("hello", learnProject); err != nil {
+		t.Fatalf("group cwd: %v", err)
+	}
+	seedLearnSession(t, f, learnAgent{conv: learnAlice, title: "alice", model: "Sonnet 5.5", status: "idle", age: 12 * time.Minute, last: time.Minute})
+	f.HaveMemberWithRole("hello", learnAlice, "")
+	backdateAgent(t, learnAlice, 12*time.Minute)
+}
+
+// answeredByAlice answers the first post that the browser writes, so that a walk-through
+// can go from writing it to reading what came back.
+func answeredByAlice(t *testing.T, f *testharness.Flow, next http.Handler) http.Handler {
+	s := &sandboxSeeder{t: t, f: f, dash: next}
+	var once sync.Once
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, "/chat/posts") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		var asked struct {
+			ID string `json:"id"`
+		}
+		if rec.Code < 300 && json.Unmarshal(rec.Body.Bytes(), &asked) == nil && asked.ID != "" {
+			once.Do(func() { aliceAnswers(s, asked.ID) })
+		}
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	})
 }
 
 // nameLearnNode is all that a new installation (the fixture "learn-new") needs: the

@@ -4,9 +4,7 @@ You begin with one agent in a project of yours. Then you meet the Steward, your 
 through tclaude. Then your one agent gets a team, and you follow the work in the chat.
 
 **You need:** [tclaude installed](../install.md), its dashboard open, and a git
-repository to try things in. Here it's `~/code/my-project`. For the pull requests in step 3
-it has to be on GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and
-logged in.
+repository to try things in. Here it's `~/code/my-project`.
 
 ## 1. Your first agent
 
@@ -42,13 +40,14 @@ tclaude agent spawn hello --name alice --worktree alice \
 > **“Make a group called hello for ~/code/my-project, and start an agent there called alice,
 > in a worktree of its own. Ask it to tell me in three sentences what the project does.”**
 
-alice's terminal opens in **Collab**. If it doesn't, open it with the **eye** on alice's row
-in **Groups**. **This is the real session:** type in it, as in any coding CLI. If it asks
-whether you trust the folder, answer it there.
-
-In a git repository alice gets a checkout and a branch of its own, so it doesn't touch your
-files. From the dialog, they begin at the newest state on the remote, without what you
-haven't pushed.
+- **The terminal in Collab is the real session.** Type in it, as in any coding CLI. If it asks
+  whether you trust the folder, answer it there.
+- **Your own files stay as they are.** In a git repository alice gets a checkout and a branch
+  of its own. From the dialog, they begin at the newest state on the remote, without what you
+  haven't pushed.
+- **alice's row in Groups** shows whether it works, waits for you, or is done. The **eye** opens
+  its terminal, the **dot** switches it off and wakes it again with its whole conversation, and
+  **⚙** has [everything else](../dashboard-groups.md#the-member-row).
 
 <details markdown="1">
 <summary>alice doesn't start?</summary>
@@ -59,12 +58,6 @@ haven't pushed.
   [Worktrees](parallel-worktrees.md) tells more.
 
 </details>
-
-In **Groups**, alice's row shows whether it works, waits for you, or is done. The **eye** opens
-its terminal, the **dot** switches it off and wakes it again with its whole conversation, and
-**⚙** has [everything else](../dashboard-groups.md#the-member-row).
-
-![The group hello lists alice, which is working, with its model below the buttons.](../assets/learn-dashboard-groups.png)
 
 ## 2. Meet your guide
 
@@ -88,14 +81,18 @@ Some more things to say to it:
 
 ## 3. A team
 
-There's more to do than one agent gets done. You could start two more agents yourself. Or
-you make alice the lead, and it takes on whom it needs. An owner of a group may start and
-retire agents in it.
+Make alice the lead, and it takes on whom it needs: an owner of a group may start and retire
+agents in it.
 
 > **You, to the Steward:**
 > **“Make alice an owner of hello.”**
 
-In the dashboard: in **Groups**, open alice's **⚙** menu and choose **make owner**.
+In the dashboard:
+
+1. In **Groups**, open alice's **⚙** menu.
+2. Choose **make owner**.
+
+![alice's menu in Groups is open, with make owner in it.](../assets/learn-make-owner.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -106,14 +103,18 @@ tclaude agent groups grant-owner hello alice
 
 </details>
 
-Then open **Chat**, click the channel `hello`, and write:
+Then tell it in the chat what there is to do. For the pull requests, the project has to be on
+GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and logged in.
 
-> **You, in #hello:**
-> **“@alice The README has typos, and the config loader has no tests. Take on two people,
-> each in a worktree of its own, have each open a pull request, and tell me here when I should
-> look.”**
+1. Open **Chat**, and click the channel `hello`.
+2. Write what you want done, and click **Send**:
 
-alice answers under your post, and the work goes on in that thread:
+    > **“@alice The README has typos, and the config loader has no tests. Take on two people,
+    > each in a worktree of its own, have each open a pull request, and tell me here when I
+    > should look.”**
+
+3. alice answers under your post, and the work goes on in that thread. When it asks you
+   something, pick an answer.
 
 ![The chat: in the channel hello you asked alice for two things. In the thread, alice says that bob and carol are on it, and later that both pull requests are up, and asks with two buttons whether to retire them once they're merged](../assets/learn-chat-team.png)
 

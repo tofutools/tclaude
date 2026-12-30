@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Everything one can do with alice is in its ⚙ menu. Open it.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose make owner.",
+   "at": [
+    103,
+    494,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "alice is an owner of hello now, and may take on others.",
+   "look": [
+    641,
+    317,
+    49,
+    18
+   ]
+  }
+ ]
+}

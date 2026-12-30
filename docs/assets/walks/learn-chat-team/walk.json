@@ -3,7 +3,35 @@
  "height": 640,
  "frames": [
   {
-   "say": "This is what you wrote, and alice has answered. Click your post.",
+   "say": "Now tell alice what there is to do. Open Chat.",
+   "at": [
+    108,
+    57,
+    62,
+    54
+   ]
+  },
+  {
+   "say": "hello has its own channel. Write there what you want done, to @alice.",
+   "at": [
+    292,
+    541,
+    423,
+    24
+   ],
+   "value": "@alice The README has typos, and the config loader has no tests. Take on two people, each in a worktree of its own, have each open a pull request, and tell me here when I should look."
+  },
+  {
+   "say": "Send it.",
+   "at": [
+    823,
+    540,
+    45,
+    22
+   ]
+  },
+  {
+   "say": "A while later: alice has answered and needs you. Open your post.",
    "at": [
     265,
     262,
