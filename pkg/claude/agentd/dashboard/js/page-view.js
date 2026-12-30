@@ -189,9 +189,11 @@ const baseName = (path) => String(path || '').split('/').filter(Boolean).pop() |
 // a sandbox without allow-same-origin, allow-popups, allow-top-navigation* or
 // allow-downloads; no permissions; no referrer; credentialless. They are the
 // same for a page in one piece (content.mode 'whole', page-whole.js), which
-// comes as srcdoc in place of an address. gone (usePageProbe) says that such a
-// page has left the frame: what happened is said in place of the browser's error.
-export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad = null, gone = false }) {
+// comes as srcdoc in place of an address. gone (usePageProbe) is the n of such a
+// page that no longer answers: what probably happened is said in place of the browser's error.
+// One can still look, since a page whose script wrote a new document is silent too.
+export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad = null, gone = null }) {
+  const [shown, setShown] = useState(null);
   const { mode, src } = content;
   if (!src) return html`<div class="ui-empty-block">This page has no address on this dashboard.</div>`;
   if (mode === 'wait') return html`<div class="page-blocked" role="status"><p>Loading the page…</p></div>`;
@@ -203,10 +205,11 @@ export function PageFrame({ content, label, reloadKey, frameRef = null, onLoad =
     </div>`;
   }
   const from = mode === 'whole' ? { srcdoc: content.html } : { src };
-  const left = mode === 'whole' && gone;
+  const left = mode === 'whole' && gone === content.n && shown !== content.n;
   return html`${left ? html`<div class="page-blocked" role="alert">
       <p><b>This page no longer answers. It probably sent itself on to another address, and that can’t load here.</b></p>
       <p>Something in front of the dashboard asks for a login, so a page’s script can’t open another page. Ask the agent to show the page that it leads to. Or open the dashboard on the machine itself, or over a VPN.</p>
+      <button type="button" onClick=${() => setShown(content.n)}>Show the frame anyway</button>
     </div>` : null}<iframe key=${mode === 'whole' ? `whole:${content.n}` : reloadKey} ref=${frameRef} onLoad=${onLoad} class="page-frame" hidden=${left} title=${`Live page: ${label}`}
     sandbox=${PAGE_FRAME_SANDBOX} allow="" referrerpolicy="no-referrer" credentialless=${true} loading="eager" ...${from}></iframe>`;
 }

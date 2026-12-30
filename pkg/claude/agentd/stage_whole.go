@@ -172,24 +172,30 @@ type wholeBuilder struct {
 }
 
 // buildWholePage puts the document at start together, or the one that it sends
-// the reader on to: the frame could not go there itself.
+// the reader on to: the frame could not go there itself. When that one can't be
+// shown, the document before it stays, and names it.
 func buildWholePage(ctx context.Context, up http.RoundTripper, start string) (*wholePage, error) {
-	hash := ""
-	for on := 0; ; on++ {
-		out, b, err := buildWholeDocument(ctx, up, start)
+	out, b, err := buildWholeDocument(ctx, up, start)
+	if err != nil {
+		return nil, err
+	}
+	for on := 0; b.on != "" && on < wholeMaxOn; on++ {
+		next, nb, err := buildWholeDocument(ctx, up, b.on)
+		var we *wholeError
+		if errors.As(err, &we) {
+			break
+		}
 		if err != nil {
 			return nil, err
 		}
-		if b.on == "" || on == wholeMaxOn {
-			if b.on != "" {
-				b.leave(b.on, "onward")
-				out.Left = b.left
-			}
-			out.Hash = hash
-			return out, nil
-		}
-		start, hash = b.on, b.hash
+		next.Hash = b.hash
+		out, b = next, nb
 	}
+	if b.on != "" {
+		b.leave(b.on, "onward")
+		out.Left = b.left
+	}
+	return out, nil
 }
 
 func buildWholeDocument(ctx context.Context, up http.RoundTripper, start string) (*wholePage, *wholeBuilder, error) {
@@ -495,7 +501,7 @@ func (b *wholeBuilder) document(doc []byte, at string) []byte {
 func wholeUnused(tag string) bool { return tag == "noscript" || tag == "template" }
 
 // wholeRefresh is a refresh's content: the seconds, and the address if it names one.
-var wholeRefresh = regexp.MustCompile(`(?is)^\s*(\d+)[\d.]*(?:\s*[;,]\s*|\s+)(?:url\s*=\s*)?(.+)$`)
+var wholeRefresh = regexp.MustCompile(`(?is)^\s*(\d+)[\d.]*(?:\s*[;,]\s*|\s+)(?:url\s*=\s*)?(.*)$`)
 
 // onward reads a refresh that leads to another address, and says whether it was
 // one. The frame cannot go there, so the tag stays out of the document: the

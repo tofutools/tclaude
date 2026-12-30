@@ -65,7 +65,7 @@ export const PAGE_DRAW_COLORS = Object.freeze(['#e03131', ...DRAWING_BOARD_COLOR
 export function usePageProbe(frameRef, { win = globalThis.window, onReload = null, contentRef = null } = {}) {
   const [scroll, setScroll] = useState(null);
   const [connected, setConnected] = useState(false);
-  const [gone, setGone] = useState(false);
+  const [gone, setGone] = useState(null);
   const onReloadRef = useRef(onReload);
   onReloadRef.current = onReload;
   const api = useRef(null);
@@ -158,7 +158,7 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
         const message = acceptProbeMessage(event, frameRef.current?.contentWindow, s.nonce);
         if (!message) return;
         clearTimeout(s.watch);
-        setGone(false);
+        setGone(null);
         switch (message.kind) {
           case 'ready': contentRef?.current?.fresh(); hello(); break;
           case 'hello': s.acked = true; setConnected(true); void sync(); break;
@@ -187,7 +187,8 @@ export function usePageProbe(frameRef, { win = globalThis.window, onReload = nul
         if (contentRef?.current?.mode !== 'whole') return;
         post(probeElementsAt(s.nonce, newProbeRequestId(), [])); // any answer will do
         clearTimeout(s.watch);
-        s.watch = setTimeout(() => setGone(true), PAGE_GONE_MS);
+        const { n } = contentRef.current;
+        s.watch = setTimeout(() => setGone(n), PAGE_GONE_MS);
       },
       elementsAt: (points) => request((nonce, id) => probeElementsAt(nonce, id, points))
         .then((m) => (Array.isArray(m.elements) ? m.elements : [])),

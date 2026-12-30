@@ -140,7 +140,26 @@ test('a page in one piece that has left its frame is told of in place of the bro
   assert.match(root.querySelector('.page-blocked[role=alert]').textContent, /no longer answers.*sent itself on to another address.*Ask the agent to show the page that it leads to/);
   assert.equal(root.querySelector('iframe'), frame, 'the same frame, behind it');
   assert.equal(frame.hidden || frame.hasAttribute('hidden'), true);
-  // It was only slow.
+  // One can look all the same.
+  await harness.act(() => root.querySelector('.page-blocked button').click());
+  assert.equal(root.querySelector('.page-blocked'), null);
+  assert.equal(frame.hidden || frame.hasAttribute('hidden'), false);
+});
+
+test('a page in one piece that was only slow comes back by itself', async (t) => {
+  const patience = [], real = globalThis.setTimeout;
+  globalThis.setTimeout = (fn, ms, ...rest) => (ms === 2000 ? (patience.push(fn), real(() => {}, 0)) : real(fn, ms, ...rest));
+  t.after(() => { globalThis.setTimeout = real; });
+  const { harness, root, until, say } = await setup(t, (url) => (url.startsWith('/p/') ? login : json(200, { html: '<p>x', path: '/', left: [] })));
+  const frame = await until('the frame', () => root.querySelector('iframe'));
+  const posted = [], own = { postMessage: (m) => posted.push(m) };
+  Object.defineProperty(frame, 'contentWindow', { configurable: true, value: own });
+  await say(own, { kind: 'ready' });
+  const { nonce } = posted.at(-1);
+  await say(own, { kind: 'hello', nonce });
+  await harness.act(() => { frame.dispatchEvent(new harness.window.Event('load')); });
+  await harness.act(() => { patience.at(-1)(); });
+  assert.ok(root.querySelector('.page-blocked'));
   await say(own, { kind: 'scroll', nonce, x: 0, y: 0, vw: 800, vh: 600, docW: 800, docH: 600 });
   assert.equal(root.querySelector('.page-blocked'), null);
   assert.equal(root.querySelector('iframe'), frame);

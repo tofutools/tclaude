@@ -202,10 +202,12 @@ func TestPageInOnePieceFollowsARefresh(t *testing.T) {
 		"later.html":    refresh("30; url=learn/start/"),
 		"away.html":     refresh("0; url=https://example.com/x"),
 		"again.html":    refresh("60"),
+		"itself.html":   refresh("0; url="),
 		"noscript.html": "<noscript>" + refresh("0; url=learn/start/") + "</noscript>",
 		"round.html":    refresh("0; url=trip.html"), "trip.html": refresh("0; url=round.html"),
-		"out.html":  refresh("0; url=../secret.html"),
-		"none.html": refresh("0; url=nowhere.html"),
+		"out.html":      refresh("0; url=../secret.html"),
+		"none.html":     refresh("0; url=nowhere.html"),
+		"download.html": refresh("0; url=report.pdf"), "report.pdf": "%PDF-1.4",
 	})
 	p, rec := e.show(t, a, site, "site", "")
 	require.Equal(t, http.StatusCreated, rec.Code, rec.Body.String())
@@ -220,23 +222,20 @@ func TestPageInOnePieceFollowsARefresh(t *testing.T) {
 		assert.Empty(t, out.Left, f)
 	}
 	// Anything else that leads away stays out, and is named.
-	for f, on := range map[string]string{"later.html": "/learn/start", "away.html": "https://example.com/x", "round.html": "/round.html"} {
+	for f, on := range map[string]string{"later.html": "/learn/start", "away.html": "https://example.com/x", "round.html": "/round.html",
+		"out.html": "/secret.html", "none.html": "/nowhere.html", "download.html": "/report.pdf"} { // the last three can't be shown
 		out := e.wholeOK(t, p.ID, "?path=/"+f)
 		assert.Contains(t, out.HTML, "START", f)
 		assert.NotContains(t, strings.ToLower(out.HTML), "refresh", f)
+		assert.NotContains(t, out.HTML, "SECRET", f)
 		require.Len(t, out.Left, 1, f)
 		assert.Equal(t, on, out.Left[0].Path, f)
 		assert.Equal(t, "onward", out.Left[0].Why, f)
 	}
-	for _, f := range []string{"again.html", "noscript.html"} { // leads nowhere, or is not in force
+	for _, f := range []string{"again.html", "itself.html", "noscript.html"} { // leads nowhere, or is not in force
 		out := e.wholeOK(t, p.ID, "?path=/"+f)
 		assert.Contains(t, out.HTML, "Refresh", f)
 		assert.Empty(t, out.Left, f)
-	}
-	for _, f := range []string{"out.html", "none.html"} {
-		rec := e.whole(t, p.ID, "?path=/"+f)
-		assert.Equal(t, http.StatusNotFound, rec.Code, f)
-		assert.NotContains(t, rec.Body.String(), "SECRET", f)
 	}
 }
 
