@@ -137,12 +137,31 @@ tclaude agent groups set-context prototype \
 When there's more to do than fits in your head, put it on the group's
 [task board](taskboard.md).
 
+In the dashboard:
+
+1. In **Groups**, under the team, click the blue plus of its **Task board**.
+2. Choose **Write it myself**, or **Ask an agent** to have it written.
+3. Give the task a title, and click **Add task**. It lands in **Ideas**, unless you choose
+   something else under **Starts in**.
+
+![webshop's task board: the newsletter is next, and ben has the address form in progress, with its pull request](assets/working-board.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent taskboard add webshop "Faster search"   # --next puts it in the queue
+tclaude agent taskboard ls webshop
+```
+
+</details>
+
+You see who has what, what's blocked and what's done. Drag a task to change the order. Or
+leave all of it to ada:
+
 > **You, in #webshop:**
 > **“@ada Put these on the board, in this order: the address form, faster search, the
 > newsletter. Start with the first, and give the second to ben.”**
-
-The board is in **Groups**, under the team. You see who has what, what's blocked and what's
-done. Drag a task to change the order, or add one yourself with **+ New task**.
 
 ## While you're away
 
@@ -154,28 +173,35 @@ The agents go on for as long as your machine runs. To answer from the sofa, open
 dashboard [on your phone](dashboard.md#on-a-phone). With [phone push](dashboard.md#phone-push)
 it tells you when somebody needs you.
 
+![Waiting for you on a phone: dora's question with its two options, and the one about the sale](assets/working-phone.png)
+
 ## What happens by itself
 
 > **You, in #webshop:**
 > **“@ada Every weekday at eight, look through the new issues and tell us here which ones
 > matter.”**
 
-An agent can put such a schedule on itself. You see and change all of them under
-**Automations**. There you can also let something start an agent, such as a check that fails
-on a pull request.
+ada puts that schedule on itself. You can see it, pause it and change it.
 
-[Automations](dashboard-automations.md) has the rest.
+In the dashboard:
+
+1. Open **Automations**. It has the schedules of all your agents.
+2. Pause one with **disable**, or change it with **edit**.
+
+![Automations: ada's schedule new-issues, every weekday at eight, with its buttons](assets/working-schedule.png)
 
 <details markdown="1">
 <summary>With commands</summary>
 
 ```bash
-tclaude agent taskboard add webshop "Faster search" --next
-tclaude agent taskboard ls webshop
 tclaude agent cron ls
+tclaude agent cron disable <id>
 ```
 
 </details>
+
+There you can also let something start an agent, such as a check that fails on a pull
+request: see [Automations](dashboard-automations.md).
 
 ## Where to go now
 

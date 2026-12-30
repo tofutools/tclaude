@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "ada has made itself a schedule. You find all of them under Automations.",
+   "at": [
+    309,
+    57,
+    117,
+    54
+   ]
+  },
+  {
+   "say": "Every weekday at eight. To pause it, click disable.",
+   "at": [
+    859,
+    260,
+    57,
+    22
+   ]
+  },
+  {
+   "say": "Paused, until you enable it again.",
+   "look": [
+    859,
+    260,
+    55,
+    22
+   ]
+  }
+ ]
+}

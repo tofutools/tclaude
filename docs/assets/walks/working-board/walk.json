@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Every team has a board. Add a task with the blue plus.",
+   "at": [
+    74,
+    382,
+    41,
+    18
+   ]
+  },
+  {
+   "say": "Write it yourself, or let an agent write it. This time, yourself.",
+   "at": [
+    79,
+    407,
+    250,
+    41
+   ]
+  },
+  {
+   "say": "One line is enough.",
+   "at": [
+    145,
+    130,
+    792,
+    32
+   ],
+   "value": "Faster search"
+  },
+  {
+   "say": "Add it.",
+   "at": [
+    858,
+    564,
+    79,
+    30
+   ]
+  },
+  {
+   "say": "There it is. ada and ben see the same board.",
+   "look": [
+    62,
+    252,
+    914,
+    388
+   ]
+  }
+ ]
+}
