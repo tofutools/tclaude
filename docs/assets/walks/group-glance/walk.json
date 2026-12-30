@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Two projects, and somebody waits for you: the ❓ at webshop. Click its name.",
+   "at": [
+    24,
+    216,
+    73,
+    19
+   ]
+  },
+  {
+   "say": "Nobody in webshop itself waits. Look into its subgroups.",
+   "at": [
+    62,
+    252,
+    97,
+    19
+   ]
+  },
+  {
+   "say": "The ❓ is at search now. Open it.",
+   "at": [
+    64,
+    319,
+    56,
+    19
+   ]
+  },
+  {
+   "say": "dora waits for your permission. The eye on its row opens its terminal.",
+   "look": [
+    62,
+    293,
+    914,
+    467
+   ]
+  }
+ ]
+}

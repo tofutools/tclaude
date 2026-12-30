@@ -4,6 +4,49 @@ A group is a team: the agents in it can write to each other, start in the same f
 [channel](chat.md) and a [task board](taskboard-guide.md). [Start](learn/start.md#3-a-team) makes the first
 one, and [Set up your team](learn/team-setup.md) gives it a context. This page is for the time after that.
 
+## See all your teams at a glance
+
+Folded, each team is one line. The robots at its name say how its agents are doing, those of the folded subgroups
+too, so you see from the outside where somebody waits.
+
+In the dashboard:
+
+1. In **Groups**, look for a robot with a red **❓**: somebody there waits for you. Click the group's name to
+   open it.
+2. Nobody in the group itself? Open its **Subgroups**, and follow the **❓**.
+3. The agent's row says that it waits. The eye on the row opens its terminal, and there you answer.
+
+![webshop, opened: its own three agents are at work or idle, and the question mark is at its subgroup search](assets/group-glance.png)
+
+> **You, to the Steward:**
+> **“How are my teams doing, and who needs me?”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent fleet          # what needs you, then who does what in each group
+tclaude agent groups ls
+```
+
+</details>
+
+| Robot | Says |
+|---|---|
+| ❓ | Waits for you in its terminal, for an answer or a permission |
+| 💥 | Stopped at an error |
+| with a green dot (it can dance too, if you set that) | At work |
+| without a sign | Idle |
+| 💀 | Ended unexpectedly |
+| 💤 | Switched off, shown only when that's so for the whole group |
+
+A number at a robot says how many.
+
+- **What the robots don't show:** a question in the chat or on a task board, and a request for more rights.
+  [What needs you?](working-with-agents.md#what-needs-you) has the place where those wait.
+- **Many teams?** **Filter groups & members** above the list leaves only those with a match: an agent's name,
+  role, description, folder or branch.
+
 ## Make a group inside another
 
 When a part of the work has become a subject of its own, give it a group of its own. Inside the first one, the
