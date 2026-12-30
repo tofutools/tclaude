@@ -1,0 +1,52 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "A button is cut off on your phone. Tell ada what is wrong.",
+   "at": [
+    292,
+    541,
+    423,
+    24
+   ],
+   "value": "@ada On my phone the button is cut off."
+  },
+  {
+   "say": "Now the screenshot: press ＋ and pick the file. Ctrl+V works too, when you have just taken it.",
+   "at": [
+    722,
+    542,
+    30,
+    22
+   ]
+  },
+  {
+   "say": "The picture is with your post. Send it.",
+   "at": [
+    823,
+    540,
+    45,
+    22
+   ]
+  },
+  {
+   "say": "ada is told, and can open the picture as you can. Click it to see it large.",
+   "at": [
+    327,
+    299,
+    152,
+    202
+   ]
+  },
+  {
+   "say": "There it is: the button goes over the edge. ada sees the same.",
+   "look": [
+    0,
+    0,
+    1000,
+    640
+   ]
+  }
+ ]
+}
