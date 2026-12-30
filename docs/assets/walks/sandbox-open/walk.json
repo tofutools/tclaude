@@ -1,0 +1,101 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "ben needs the price lists in Documents, which the team's profile closes. Under ⚙, sandbox profiles…, edit it.",
+   "at": [
+    718,
+    438,
+    49,
+    30
+   ]
+  },
+  {
+   "say": "Files and folders are under Filesystem.",
+   "at": [
+    74,
+    342,
+    852,
+    29
+   ]
+  },
+  {
+   "say": "Documents stays closed. Add a path.",
+   "at": [
+    81,
+    559,
+    97,
+    30
+   ]
+  },
+  {
+   "say": "Only the folder that ben needs, inside the closed one.",
+   "at": [
+    247,
+    559,
+    518,
+    32
+   ],
+   "label": 165,
+   "value": "~/Documents/prices"
+  },
+  {
+   "say": "It may read it, and not change anything: that's already chosen. Save the profile.",
+   "at": [
+    774,
+    806,
+    153,
+    30
+   ]
+  },
+  {
+   "say": "Only the new path is open. Save it.",
+   "at": [
+    686,
+    704,
+    153,
+    30
+   ],
+   "dialog": [
+    140,
+    147,
+    720,
+    606
+   ]
+  },
+  {
+   "say": "Documents is closed, prices can be read. ben doesn't know yet: close the list.",
+   "at": [
+    858,
+    552,
+    59,
+    30
+   ],
+   "dialog": [
+    60,
+    299,
+    880,
+    302
+   ]
+  },
+  {
+   "say": "An agent gets the new rules when it starts. Open ben's ⚙ menu.",
+   "at": [
+    150,
+    410,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose restart when ben is idle. It goes on in the same conversation.",
+   "look": [
+    103,
+    864,
+    150,
+    23
+   ]
+  }
+ ]
+}

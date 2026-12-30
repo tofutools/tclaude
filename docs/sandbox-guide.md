@@ -75,8 +75,62 @@ In **tclaude's own** sandbox, without a profile:
 - **A `tclaude` that you start in a terminal yourself** isn't covered by that choice. Add
   `--sandbox-impl tclaude-layer`.
 
+## Something is blocked: open just that path
+
+An agent that runs into the wall gets an ordinary error, and often doesn't know why. Open what it needs, and leave the
+rest closed.
+
+In the dashboard:
+
+1. In **Groups**, open the **⚙** menu beside **+ new group**, choose **🛡 sandbox profiles…**, and click **edit** at
+   the profile that applies to the agent.
+2. Under **Filesystem**, click **add path** and write the folder. **Read** is enough to look at it, **Write** lets the
+   agent change it too.
+3. Click **Save sandbox profile**, look at what will be written, and save it.
+4. Restart the agent when it's idle: **↻ restart** in its **⚙** menu. It goes on in the same conversation, with the new
+   rules.
+
+![The profile private-folders: Documents is closed, and the folder prices in it can be read](assets/sandbox-open.png)
+
+> **You, to the Steward:**
+> **“ben needs to read Documents/prices. Open just that folder in the profile private-folders.”**
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+cat > private-folders.json <<'EOF'
+{
+  "name": "private-folders",
+  "filesystem": [
+    {"path": "~/Documents", "access": "deny"},
+    {"path": "~/Documents/prices", "access": "read"}
+  ]
+}
+EOF
+tclaude agent sandbox-profiles edit private-folders --file private-folders.json     # replaces the whole profile
+tclaude agent stop ben
+tclaude agent resume ben
+```
+
+</details>
+
+| The agent says | It means, on Linux in tclaude's sandbox |
+|---|---|
+| `Read-only file system` | It may read there, but not change anything. It needs **Write**. |
+| `No such file or directory`, and you know that it's there | The folder is closed. It needs **Read** or **Write**. |
+
+On a Mac both are an ordinary refusal, such as `Operation not permitted`.
+
+- **The agent has no profile yet?** [Make one](how-much-they-may-do.md#what-may-it-touch) with just that path.
+- **Two profiles apply,** say one for all and one for the group? If both name the same folder, the closed one wins.
+- **Nothing opens** tclaude's own data.
+- **⚠ restart without sandbox** in the same menu takes the whole wall away until you restore it. It's quicker, and
+  opens everything, so keep it for finding out whether the sandbox is to blame.
+
+[More signs, and what they mean](sandboxing.md#symptom-cause)
+
 ## Look something up
 
-[Sandboxing](sandboxing.md) has every setting, and [what to do when something is
-blocked](sandboxing.md#symptom-cause). [Network filtering](network-filtering.md) limits where an agent can connect to,
+[Sandboxing](sandboxing.md) has every setting. [Network filtering](network-filtering.md) limits where an agent can connect to,
 and with [credential proxies](proxies.md) it works with GitHub without having your login.
