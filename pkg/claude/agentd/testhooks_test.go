@@ -1886,7 +1886,14 @@ func RunAwayLifecycleObserversForTest(conv string) bool {
 
 // SweepPendingMorphsForTest runs one synchronous pass of the pending-morph
 // idle watcher.
-func SweepPendingMorphsForTest() { sweepPendingMorphs(true) }
+//
+// It waits for background deliveries first: the request for a handoff goes to the simulated
+// agent that way, which writes it to its history, and a morph that reads a half-written line
+// fails.
+func SweepPendingMorphsForTest() {
+	WaitForBackgroundForTest()
+	sweepPendingMorphs(true)
+}
 
 // SetFederationReconnectBackoffForTest must be called before starting federation,
 // and restored after stopping it. It preserves all production callbacks.
