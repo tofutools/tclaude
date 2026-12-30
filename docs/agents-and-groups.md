@@ -7,7 +7,8 @@
 An **agent** is a conversation registered with the `agentd` daemon: it has a
 stable identity, belongs to groups, and can exchange mail with its peers and
 the operator. This page covers the daemon in brief, how identity works, what
-groups are, and how messaging behaves. Spawning new agents and managing their
+groups are, and how messaging behaves. It is for looking things up; the
+[guide to groups](groups-guide.md) shows how to work with them. Spawning new agents and managing their
 lifecycle is on [Spawning and lifecycle](spawning-and-lifecycle.md); the
 permission model those features gate on is on
 [Permissions and audit](permissions-and-audit.md).
