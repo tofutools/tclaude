@@ -575,7 +575,7 @@ func validateSteward(c *Config) []string {
 		errs = append(errs, fmt.Sprintf("steward.name: must be at most %d characters: letters and digits, with single spaces, - or _ between them", MaxStewardNameLen))
 	}
 	if c.Steward != nil {
-		if _, ok := ExpandStewardDir(c.Steward.Dir); !ok {
+		if _, ok := expandStewardDir(c.Steward.Dir); !ok {
 			errs = append(errs, fmt.Sprintf("steward.dir %q: must be an absolute path or start with ~/", c.Steward.Dir))
 		} else if strings.ContainsFunc(c.Steward.Dir, unicode.IsControl) {
 			errs = append(errs, "steward.dir: must not contain control characters")

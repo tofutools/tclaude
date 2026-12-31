@@ -692,8 +692,8 @@ func configuredStewardDir() (string, *spawnFailure) {
 // resolveStewardDir validates an operator-owned directory without creating it.
 // The harness sees the resolved cwd, so sandbox checks key on it too.
 func resolveStewardDir(raw string) (string, error) {
-	dir, ok := config.ExpandStewardDir(raw)
-	if !ok || dir == "" || strings.ContainsFunc(raw, unicode.IsControl) {
+	dir := chosenFolder(strings.TrimSpace(raw))
+	if !filepath.IsAbs(dir) || strings.ContainsFunc(raw, unicode.IsControl) {
 		return "", errors.New("choose an absolute directory or a path starting with ~/")
 	}
 	resolved, err := filepath.EvalSymlinks(dir)
