@@ -3,13 +3,7 @@
 !!! tip "New to tclaude?"
     Start with the [Learn path](learn/index.md).
 
-
-`tclaude ask` puts a one-shot question to a coding harness without creating
-a tmux session or taking over your terminal. It prints the answer, exits
-with the harness's status, and keeps a resumable thread for the next
-question from the same terminal and directory. All six agent harnesses —
-Claude Code, Codex CLI, OpenCode, Copilot CLI, Gemini CLI, and pi — have an
-ask surface.
+Pipe a diff into `tclaude ask` and follow up in the same terminal and directory. You get the answer on stdout and the harness’s exit status. Check [capture safety](#capture-safety) before scripting a run.
 
 ![Piped input and a follow-up on the same per-terminal thread](assets/term-ask.png)
 
@@ -85,6 +79,11 @@ under another harness; explicit ask values are still validated.
 
 ## Sandbox policy
 
+Check **Config → Ask & scribe → Ask — profile** before sending a prompt. The selected harness must support the requested controls. If launch fails, use the [matrix](harnesses.md#capability-matrix) to choose a supported harness or start a tracked worker.
+
+<details markdown="1">
+<summary>Policy settings and per-harness limits</summary>
+
 `ask.sandbox` controls sandbox-profile resolution for both captured asks and
 `-i` foreground TUIs. Configure it beside **Ask — profile** in the
 dashboard's **Config › Ask & scribe**, or in the config file:
@@ -148,6 +147,8 @@ gateway with an active policy is refused. Named-proxy access is disclosed as
 unavailable when a confined ask would otherwise inherit it. Use a tracked
 interactive worker when either is needed.
 
+</details>
+
 ## Piped input
 
 Piped stdin is appended to the typed question as context. Question and
@@ -198,6 +199,9 @@ output is never smoothed).
 
 ## Flags
 
+<details markdown="1">
+<summary>Look up a flag and its default</summary>
+
 | Flag | Purpose |
 |---|---|
 | `-p`, `--print` | Print the answer and exit (default) |
@@ -208,3 +212,5 @@ output is never smoothed).
 | `-w`, `--where` | Print the current ask bucket and exit |
 | `-v`, `--verbose` | Keep the harness's capture transcript on stderr |
 | `--no-smoothing` | Disable the paced Claude terminal render |
+
+</details>

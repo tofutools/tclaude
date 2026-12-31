@@ -1,8 +1,6 @@
 # Profiling agentd
 
-When `tclaude agentd` uses more CPU than it should, you can capture profiles of
-the running daemon and see where the time goes. There are two ways to start a
-capture, and both save to the same store, `~/.tclaude/data/profiles/`.
+Start a CPU capture while the slowdown is happening. Keep the daemon running and repeat the action that feels slow. Both methods save to `~/.tclaude/data/profiles/`.
 
 ## From the dashboard
 

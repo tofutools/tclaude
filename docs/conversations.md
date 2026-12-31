@@ -3,27 +3,13 @@
 !!! tip "Using the dashboard?"
     To search and reopen an agent in the dashboard, see [Find yesterday’s work](learn/find-work.md).
 
-A conversation is the durable transcript behind a session, plus tclaude's
-index entry for it. Sessions are live tmux processes; conversations persist
-in each harness's own store and outlive the session that produced them. A
-session row can exit while its conversation stays listed, searchable, and
-resumable.
+Remember what you fixed but forgot the branch? Search by a phrase from the prompt. Resume by ID to reopen the project with its original harness.
 
-`tclaude conv` is one merged index across all six agent harnesses: listings load
-Claude Code's cwd-indexed `.jsonl` store and merge in conversations from
-every other registered harness — Codex, OpenCode, Copilot, Gemini, and pi —
-read-only,
-each entry tagged with its harness. Resume and watch-mode launch use the
-recorded harness automatically.
+```bash
+tclaude conv search "authentication"
+```
 
-Listing, search, resume, and archive are harness-agnostic. The physical
-transcript operations — `delete`, `prune-empty`, `cp`, `mv` — and the
-semantic index operate on Claude Code's store only; those sections say so.
-
-The conversation record is independent of tmux process history: pruning an
-exited row from `session ls` does not touch the conversation, its recorded
-harness, or its resume provenance. Listing, search, archive, and resume also
-work for conversations that were never enrolled as agents.
+For a live pane, [attach to its session](sessions.md#listing-attaching-and-status). For a finished thread, use [resume](#resuming).
 
 ## Listing
 
@@ -73,25 +59,9 @@ tclaude conv resume -d <conv-id>   # detached
 
 The argument can also be the name or agent ID from `tclaude agent ls`.
 
-`conv resume` finds the conversation in any harness's store, changes to its
-project directory, and relaunches it through its **recorded harness** in a
-new tmux session — you never tell it which CLI to use. The relaunch also
-carries the conversation's recorded launch posture; see
-[Sessions](sessions.md#a-resume-keeps-its-recorded-posture).
+Check [saved launch settings](sessions.md#a-resume-keeps-its-recorded-posture) before continuing. For a managed worker, review any warnings about reusing the last sandbox. If agentd refused the new policy, fix the reported conflict before retrying. If it is offline or too old to check the policy, resume may reuse the last saved sandbox. Restart agentd to pick up current restrictions.
 
-For an agent's conversation, `conv resume` and watch mode first ask agentd to
-prepare the agent's sandbox the way an ordinary resume does. That means the
-sandbox profiles are re-read, the group's current environment and
-remote-control policy apply, and the relaunch policy is followed. Only the operator can ask for this. If agentd
-cannot prepare the sandbox, the conversation still resumes, under the sandbox
-policy stored at its last launch, with a one-line warning saying what to do.
-That happens when agentd is not running, when it cannot confirm the terminal
-as the operator (export `TCLAUDE_HUMAN_TOKEN`), or when it is older than this
-build (restart it). A refusal from agentd, such as a sandbox profile that can
-no longer be applied, stops the resume, as it stops an ordinary resume.
-
-The lower-level equivalent is `tclaude session new --resume <id>`, which
-needs `--harness` for non-Claude conversations.
+Prefer `conv resume` when you only have an ID. The lower-level `session new --resume` needs `--harness` for non-Claude conversations.
 
 One gate: a conversation whose live agent is driven through Copilot's API
 drive is refused a plain relaunch; pass `-s/--send-keys` to explicitly
@@ -189,15 +159,10 @@ transcript store is untouched.
 
 ## Semantic search
 
-Semantic search ranks conversations by meaning rather than exact text, using
-**local Ollama embeddings**. The default model is `qwen3-embedding:0.6b`
-(`nomic-embed-text` also works); override with `--model` /
-`TCLAUDE_EMBED_MODEL` and `--url` / `TCLAUDE_OLLAMA_URL` (default
-`http://localhost:11434`).
+Try semantic search if you remember the topic and keyword search draws a blank. It uses a local Ollama model and indexes Claude Code transcripts only.
 
-!!! note "Claude Code transcripts only"
-    The semantic index reads Claude Code's transcript store. Codex,
-    OpenCode, Copilot, Gemini, and pi conversations are not indexed.
+<details markdown="1">
+<summary>Set up Ollama and search by meaning</summary>
 
 Requirements: a running Ollama with the embedding model pulled:
 
@@ -224,6 +189,8 @@ text, `-j` emits JSON, `-g` searches globally.
 In watch mode, `s` enters semantic search — offering to index unindexed
 conversations first — and adds a SCORE column; `Esc` returns to the normal
 listing.
+
+</details>
 
 ## Conversation IDs and time filters
 

@@ -3,12 +3,7 @@
 !!! tip "Using the dashboard?"
     To work with a dashboard agent, [open its terminal in Collab](dashboard-terminals.md#opening-a-terminal).
 
-A session is a live tmux instance running a coding harness (or a plain
-shell). tclaude launches the harness inside its own tmux server (`-L
-tclaude`), tracks the session's status through harness hooks, and lets you
-detach, reattach, watch, and kill sessions from anywhere. The durable
-transcript behind a session is a [conversation](conversations.md) — it
-outlives the tmux process and stays resumable after the session exits.
+To leave the pane running, press **Ctrl+B**, then **D**. Later, run `tclaude session ls` and attach to the same pane. If the process has exited, [resume the conversation](conversations.md#resuming).
 
 ## Launching a session
 
@@ -30,20 +25,7 @@ tclaude session new -C /path/to/project --label review
 tclaude -d
 ```
 
-`--harness` accepts `claude`, `codex`, `opencode`, `copilot`, `gemini`, `pi`,
-`vibe`, and `shell`.
-When unset, the harness (and model/effort) come from the global default spawn
-profile (dashboard, or `tclaude agent profiles default set`); explicit
-`--harness`, `--model`, or `--effort` flags win per field. When the profile
-targets the launch's harness, its launch posture applies too: sandbox mode,
-sandbox implementation, approval, AskUserQuestion timeout, auto-compact
-window, context-window cap, auto-review, trust-dir, remote control, auto
-memory, peer messaging, context features and fast mode. Every field yields to
-an explicit flag. The Copilot API and Codex app-server drives exist only under
-agentd and are not taken from the profile. Without a global
-profile, tclaude picks an installed harness from `PATH`, preferring Claude
-Code. Per-harness knobs — models, effort, sandbox and approval flags — are
-covered in [Harnesses](harnesses.md).
+Explicit flags override the global spawn profile. See [harnesses](harnesses.md) for choices and [group auto-join](#group-auto-join-on-launch) if your project already has a team.
 
 Sessions attach immediately by default; detach with `Ctrl+B D`. Useful launch
 flags beyond the basics:
@@ -134,6 +116,13 @@ dashboard spawn dialog's initial message; pass only one of the two.
 
 ## A resume keeps its recorded posture
 
+Read the launch settings printed on stderr before continuing. An explicit flag overrides the conversation’s saved choice, even when you pass a default value. The global profile fills unknown fields. The harness remembers the model and effort.
+
+**Watch for weaker confinement.** If the harness cannot honor a saved sandbox or approval choice, tclaude warns on stderr. Check [relaunch settings](launch-resolution.md) before sending more work.
+
+<details markdown="1">
+<summary>Which flags carry over?</summary>
+
 `tclaude session new --resume <id>` (and `tclaude conv resume`, watch-mode
 resume, and the daemon's resume/clone/reincarnate paths) relaunch a conversation
 the way it was recorded, not the way a fresh session would start. Every recorded
@@ -153,29 +142,9 @@ Resuming with this conversation's recorded launch posture (--sandbox
 --auto-compact-window). Pass a flag explicitly to override it.
 ```
 
-A recorded value the relaunch cannot honour — a Claude-only posture on a Codex
-resume, for example — is dropped rather than failing the resume. When the drop
-leaves the launch *less* confined than the record (`--sandbox`,
-`--sandbox-impl`, `--ask-for-approval`), it is warned about on stderr rather
-than only logged.
+</details>
 
-A posture field the conversation never recorded (a conversation started
-outside tclaude, or before that field was recorded) falls back to the global
-default spawn profile, as on a fresh launch — explicit flag, then recorded
-posture, then profile. A field recorded as "nothing pinned" is still the
-conversation's own decision and is not refilled; very old conversations whose
-posture lives only in the legacy session row cannot tell "nothing pinned" from
-unknown, so their blank fields take the profile. Sandbox mode, sandbox
-implementation and `--permission-profile` count as one decision: if any of
-them is passed or recorded, the profile supplies none of them. The profile's
-harness, model and effort never apply to a resume.
-
-Model and effort are not on the carried list: the harness itself remembers
-which model a conversation runs on.
-
-`session new --resume` needs `--harness` for non-Claude conversations;
-`tclaude conv resume <id>` looks the harness up from the conversation index
-and is usually what you want. See [Conversations](conversations.md).
+Use `tclaude conv resume` to discover the harness automatically.
 
 ## Shell sessions
 
@@ -267,6 +236,9 @@ the session's first prompt. An explicit rename always wins.
 
 ## Claude Code session machinery
 
+<details markdown="1">
+<summary>Compaction, naming and status hooks</summary>
+
 Three Claude-Code-specific behaviors ride along with sessions:
 
 - **Pre-compact guard** — the `pre_compact_guard` config block installs a
@@ -286,6 +258,8 @@ Three Claude-Code-specific behaviors ride along with sessions:
   resumable longer; tclaude syncs the value into `~/.claude/settings.json`
   on session start.
 
+</details>
+
 ## Direct tmux access
 
 Everything runs in a dedicated tmux server, so plain tmux works too:
@@ -301,28 +275,7 @@ tclaude hides it everywhere it lists sessions. Don't attach to it.
 
 ### Control mode
 
-agentd sends its tmux queries and commands (session liveness, pane state,
-options, hooks, kills, keystrokes) over one long-lived `tmux -C` control-mode
-connection instead of starting a tmux process for each one. Some commands still
-start a tmux process:
-
-- A command with no explicit target, because over control mode it would act on
-  the control client's own session.
-- `new-session`, because it takes the caller's environment and directory.
-- `kill-server` and key bindings.
-- A query whose answer contains text a program in a pane can set (screen
-  captures, the pane title, the current directory). A reply in control mode is
-  framed only by marker lines, so text like that could be made to look like the
-  end of the reply. Terminals you attach are ordinary tmux clients,
-as before, and short-lived `tclaude` commands still run tmux directly. The connection
-attaches to the hidden `__tclaude-control` session. It never starts a tmux
-server: it connects only after a tclaude session exists, and it leaves once its
-own session is the last one, so the server still exits when empty. A
-`kill-server` ends it, and it does not bring the server back. When the
-connection is down or a reply can't be read, a query falls back to its own
-tmux process, as before. A command that changes something (a kill, keystrokes)
-is not repeated if the connection drops after it was sent, because it may
-already have run; the caller sees the error instead.
+An extra `__tclaude-control` client lets agentd query tmux. If a connection drops during a command, check the pane before repeating it. The command may already have run.
 
 **Diagnostics › Doctor** shows which path is in use (`tmux control mode is
 connected`, idle, or can't connect, with the reason). State changes are logged

@@ -1,5 +1,7 @@
 # Host resource status
 
+Check this host when [spawns queue up](spawning-and-lifecycle.md#capacity-limits-and-the-spawn-queue). Compare free RAM and disk space with your launch limits. Use `--no-cache` to sample again after freeing space.
+
 ```bash
 tclaude host status
 tclaude host status --json
@@ -47,10 +49,7 @@ The snapshot contains:
   tclaude wrapper sessions count as sessions, not as managed agents; other
   tmux sessions are ignored.
 
-These are OS observations, not per-agent sandbox/cgroup limits or reservations.
-A partial snapshot can be current while one individual metric is unavailable.
-The implementation uses Linux `/proc`, macOS `sysctl`/`vm_stat`, and native
-filesystem statistics, without cgo or additional dependencies.
+These readings cover the machine. An individual worker may hit its own resource limit sooner.
 
 ## Warning thresholds
 
