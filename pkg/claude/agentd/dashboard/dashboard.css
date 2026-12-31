@@ -20498,8 +20498,29 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 }
 .jobs-tree-tools .ui-input { min-width: 0; width: 100%; }
 .jobs-groups label { display: flex; align-items: center; gap: 5px; margin: 9px 0; font-size: 12px; }
+.jobs-group-active {
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  border-left: 2px solid #58a6ff;
+  color: #a4d0ff;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 .jobs-group-choices { max-height: min(45vh, 480px); overflow: auto; }
+.jobs-group-row { display: flex; align-items: stretch; }
+.jobs-group-fold {
+  flex: 0 0 26px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+}
+.jobs-group-fold:hover { background: #283849; }
+.jobs-group-fold:focus-visible { outline: 2px solid #58a6ff; outline-offset: -2px; }
 .jobs-group-choice {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -20538,6 +20559,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   .jobs-filters > * { flex: 1 1 42%; min-width: 0; }
   .jobs-picker summary.ui-btn { max-width: 100%; }
   .jobs-group-choice { padding-block: 11px; }
+  .jobs-group-fold { flex-basis: 40px; }
 }
 
 

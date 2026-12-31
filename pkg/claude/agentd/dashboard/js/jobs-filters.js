@@ -12,11 +12,16 @@ const html = htm.bind(h);
 
 const PIN_KEY = 'tclaude.dash.jobs.tree';
 
-function groupOptions(groups, search) {
+function groupOptions(groups, search, folded) {
   const needle = search.trim().toLowerCase();
   const result = [];
   function visit({ group, children }, depth) {
-    if (group.name.toLowerCase().includes(needle)) result.push({ name: group.name, depth, branch: children.length > 0 });
+    // A search lists matching groups regardless of folded ancestors.
+    // Clearing it restores the tree exactly as the user left it.
+    if (!needle || group.name.toLowerCase().includes(needle)) {
+      result.push({ name: group.name, depth: needle ? 0 : depth, branch: !needle && children.length > 0 });
+    }
+    if (!needle && folded.has(group.name)) return;
     for (const child of children) visit(child, depth + 1);
   }
   for (const node of buildGroupTree(groups, () => true)) visit(node, 0);
@@ -25,6 +30,15 @@ function groupOptions(groups, search) {
 
 function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall, onOpen }) {
   const [search, setSearch] = useState('');
+  const [folded, setFolded] = useState(() => new Set());
+  const toggleBranch = (name) => {
+    setFolded(previous => {
+      const next = new Set(previous);
+      if (next.has(name)) next.delete(name);
+      else next.add(name);
+      return next;
+    });
+  };
   const popup = useRef(null);
   const [open, setOpen] = useState(false);
   useDismissablePopover(popup, open && !pinned, reason => {
@@ -32,7 +46,8 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
     popup.current.open = false;
     if (reason === 'escape') popup.current.firstElementChild.focus();
   });
-  const items = groupOptions(groups, search);
+  const items = groupOptions(groups, search, folded);
+  const hiddenTarget = pinned && value.group && !items.some(item => item.name === value.group);
   const select = (name) => {
     update({ group: name, direct: name ? value.direct : '' });
     if (popup.current) {
@@ -41,11 +56,19 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
     }
     setSearch('');
   };
-  const button = (name, depth, branch) => html`<button data-ui-exempt key=${name} class="jobs-group-choice"
-    aria-pressed=${(value.group || '') === name} title=${name || 'All groups'}
-    style=${{ paddingLeft: 8 + Math.min(depth, 8) * 13 + 'px' }}
-    onClick=${() => select(name)}><span>${branch ? '▾ ' : ''}${name || 'All groups'}</span>
-      ${counts && html`<small>${name ? (Object.hasOwn(counts, name) ? counts[name] : 0) : overall}</small>`}</button>`;
+  const groupRow = (name, depth, branch) => {
+    const expanded = !folded.has(name);
+    return html`<div key=${name} class="jobs-group-row" style=${{ paddingLeft: Math.min(depth, 8) * 13 + 'px' }}>
+      ${branch && html`<button type="button" class="jobs-group-fold" data-ui-exempt
+        aria-label=${(expanded ? 'Collapse ' : 'Expand ') + name} aria-expanded=${expanded}
+        onClick=${() => toggleBranch(name)}>${expanded ? '▾' : '▸'}</button>`}
+      <button type="button" data-ui-exempt class="jobs-group-choice"
+        aria-pressed=${(value.group || '') === name} title=${name || 'All groups'}
+        onClick=${() => select(name)}><span>${name || 'All groups'}</span>
+        ${counts && html`<small>${name ? (Object.hasOwn(counts, name) ? counts[name] : 0) : overall}</small>`}
+      </button>
+    </div>`;
+  };
   const content = html`<div class="jobs-groups">
     <div class="jobs-tree-tools">
       <${Input} name="jobs-group-search" type="search" size="sm" placeholder="Find group…" aria-label="Find group"
@@ -54,9 +77,10 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
     </div>
     <label><input name="jobs-include-subgroups" type="checkbox" aria-label="Include subgroups" checked=${!value.direct}
       onChange=${(e) => update({ direct: e.currentTarget.checked ? '' : '1' })} /> Include subgroups</label>
+    ${hiddenTarget && html`<div class="jobs-group-active" role="status">Target: <strong>${value.group}</strong></div>`}
     <div class="jobs-group-choices">
-      ${button('', 0, false)}
-      ${items.map(({ name, depth, branch }) => button(name, depth, branch))}
+      ${groupRow('', 0, false)}
+      ${items.map(({ name, depth, branch }) => groupRow(name, depth, branch))}
       ${!items.length && html`<div class="muted">No matching groups</div>`}
     </div>
   </div>`;
