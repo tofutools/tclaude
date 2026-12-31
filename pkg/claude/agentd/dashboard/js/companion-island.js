@@ -568,17 +568,17 @@ export function CompanionApp({
     }
     setBusy(true);
     try {
-      const result = await requestStewardSummon(fetchImpl);
+      const result = await requestStewardSummon(fetchImpl, returning?.agentId);
       if (!isAgentId(result.agent_id)) throw new Error('the summon returned no agent id');
       setShutDown(null);
-      notify(`${result.reused ? 'Reopened' : 'Summoned'} ${stewardLabel}.`);
+      notify(`${result.reused ? 'Reopened' : 'Summoned'} ${result.name || stewardLabel}.`);
       showAgent(result.agent_id, { starting: true });
     } catch (error) {
       notify(`Could not summon ${stewardLabel}: ${error?.message || error}`, true);
     } finally {
       setBusy(false);
     }
-  }, [steward, shutDown, stewardLabel, fetchImpl, notify, showAgent]);
+  }, [steward, shutDown, stewardLabel, returning?.agentId, fetchImpl, notify, showAgent]);
 
   const chatOf = (target) => chatAgentOf(target, snapshot.peek());
 

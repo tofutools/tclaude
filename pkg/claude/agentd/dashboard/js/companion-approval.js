@@ -94,10 +94,10 @@ async function clearAgentContext(fetchImpl, agent) {
 }
 
 // requestStewardSummon asks for a Steward, from any page. The caller shows it.
-export async function requestStewardSummon(fetchImpl) {
+export async function requestStewardSummon(fetchImpl, sourceAgentId) {
   const response = await fetchImpl('/api/scribe', {
     method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(stewardSummonBody()),
+    body: JSON.stringify(stewardSummonBody(sourceAgentId)),
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || result.error || `${response.status} ${response.statusText}`);

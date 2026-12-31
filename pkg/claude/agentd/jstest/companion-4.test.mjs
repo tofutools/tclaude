@@ -585,3 +585,21 @@ test('a minimized shell of the Steward keeps its pill', async (t) => {
   });
   assert.match(dock.container.querySelector('.overlay-dock-pill').textContent, /shell/);
 });
+
+test('Start fresh pins the stopped current Steward even with a different default name and first roster entry', async (t) => {
+  const snapshot = offlineSteward();
+  snapshot.steward_active = S;
+  snapshot.steward_name = 'Stewie';
+  snapshot.steward_roster[0].name = 'Astra';
+  snapshot.steward_roster.unshift({ agent_id: A, name: 'Stewie', seat: 'standby', online: false });
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    if (url === '/api/scribe') requests.push(JSON.parse(init.body));
+    return { ok: true, json: async () => ({ agent_id: B, name: 'Astra-12345678' }) };
+  };
+  const { view, harness, controller } = await setup(t, { snapshot, fetchImpl });
+  await harness.act(() => controller().open(S));
+  assert.match(view.container.textContent, /Astra’s settings/);
+  await harness.act(async () => { view.container.querySelector('.companion-fresh-steward').click(); await flush(); });
+  assert.deepEqual(requests, [{ name: 'steward', scope: { kind: 'steward' }, background: true, source_agent_id: S }]);
+});
