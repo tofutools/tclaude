@@ -323,6 +323,32 @@ func TestStewardStopKeepsSeat(t *testing.T) {
 	require.False(t, s.RosterRows()[0].Online)
 }
 
+func TestStewardDirectoryThenStart(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	old := testutil.CanonicalTempDir(t)
+	dir := testutil.CanonicalTempDir(t)
+	const conv = "00000000-0000-4000-8000-000000000075"
+	s.F.HaveAliveCodexSession(conv, "cx-standby", "cx-standby-pane", old)
+	id, _, err := db.EnsureAgentForConv(conv, "test")
+	require.NoError(t, err)
+	body := map[string]string{"agent_id": id}
+	saved := s.Post("/api/steward/alternatives", body)
+	require.Equal(t, 201, saved.Code, saved.Body.String())
+	stop := s.Post("/api/steward/stop", body)
+	require.Equal(t, 200, stop.Code, stop.Body.String())
+	edited := s.Post("/api/steward/directory", map[string]string{"agent_id": id, "dir": dir})
+	require.Equal(t, 200, edited.Code, edited.Body.String())
+	observer := installObservingResumeSpawner(t, nil)
+	start := s.Post("/api/steward/start", body)
+	require.Equal(t, 200, start.Code, start.Body.String())
+	observer.mu.Lock()
+	args := observer.args
+	observer.mu.Unlock()
+	require.Equal(t, dir, args.Cwd)
+	require.Equal(t, conv, args.ConvID)
+	require.Equal(t, id, s.AgentID(conv))
+}
+
 func TestStewardDirectory(t *testing.T) {
 	s := newStewardHandoverFlow(t)
 	s.MustHandover(handoverWorker, "keep")
