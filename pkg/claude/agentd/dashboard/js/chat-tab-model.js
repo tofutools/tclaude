@@ -342,7 +342,8 @@ export function withOpen(posts, open, { older = false, newer = false } = {}) {
 // posts, and runs of automatic notices folded into one line. A notice that
 // names somebody or has a thread is not folded away. The day of `since` gets no
 // line at the top.
-export function timeline(posts, { now = Date.now(), since = '', fresh = null } = {}) {
+// Only replies and direct messages share an author line. Each channel post starts its own thread.
+export function timeline(posts, { now = Date.now(), since = '', fresh = null, groupByAuthor = true } = {}) {
   const first = firstNew(posts, fresh);
   const items = [];
   let day = since ? dayOf(since) : null;
@@ -369,7 +370,7 @@ export function timeline(posts, { now = Date.now(), since = '', fresh = null } =
       && new Date(writerOf(post).created_at) - new Date(writerOf(above).created_at) < FOLLOWS_MS;
     // What the thread says stands on the line with the name.
     items.push({ kind: 'post', key: post.id, post, follows: follows && !isThread(post.state) });
-    above = post;
+    above = groupByAuthor ? post : null;
   }
   return items;
 }

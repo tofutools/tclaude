@@ -50,6 +50,26 @@ async function setup(t, { actions = noActions, channel = {}, search = null, firs
   return { harness, listed, state, said, snapshot, ChatBadge, settle, root: mounted.container, mounted };
 }
 
+test('each channel post starts a topic, but nearby replies from one author share a header', async (t) => {
+  const replies = [4, 5].map((id) => post(id, { thread: 'po_2', created_at: at(23) }));
+  const { harness, root, settle, state } = await setup(t, { first: { state: null, created_at: at(11) }, replies });
+  const second = root.querySelector('.chat-channel-pane [data-post="po_2"]');
+  assert.ok(second.querySelector('.chat-avatar'));
+  assert.equal(second.querySelector('.chat-post-head .chat-author').textContent, 'ann');
+
+  await harness.act(() => state.show({ channel: 'ch_1', thread: 'po_2' }));
+  await settle();
+  assert.ok(root.querySelector('.chat-thread-pane [data-post="po_4"] .chat-post-head'));
+  assert.ok(root.querySelector('.chat-thread-pane .chat-post-follows[data-post="po_5"]'));
+});
+
+test('direct messages still group nearby posts by one author', async (t) => {
+  const { root, state, harness, settle } = await setup(t, { channel: { kind: 'direct', address: 'dm:agt_a' }, first: { state: null, created_at: at(11) } });
+  await harness.act(() => state.show({ channel: 'ch_1' }));
+  await settle();
+  assert.ok(root.querySelector('.chat-channel-pane .chat-post-follows[data-post="po_2"]'));
+});
+
 test('the list, the channel and a thread beside it', async (t) => {
   const { harness, said, settle, root, mounted } = await setup(t);
   const links = [...root.querySelectorAll('.chat-group .chat-channel')];
