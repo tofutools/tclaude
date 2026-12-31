@@ -12,24 +12,6 @@ For other ways to install, see [All the options](#all-the-options).
 logged in: Claude Code, Codex CLI, OpenCode, Copilot CLI, or, in beta, Gemini CLI, pi and Mistral
 Vibe.
 
-## Linux prerequisites
-
-tclaude’s Linux sandbox needs `bubblewrap` (`bwrap`) and working user namespaces.
-On Ubuntu 26.04, install it with:
-
-```bash
-sudo apt install bubblewrap
-```
-
-For Claude Code’s own sandbox, also install `socat` (`sudo apt install socat`).
-
-**Using [packet filtering](network-filtering.md#the-packet-engine)?** Add
-`pasta` (from `passt`), `nft` (from `nftables`) and `nsenter` (from `util-linux`):
-
-```bash
-sudo apt install passt nftables util-linux
-```
-
 ## 1. Install tclaude
 
 Choose one installation method.
@@ -83,6 +65,33 @@ A number on **Diagnostics** means that tclaude has a question or found a problem
 `bubblewrap`, stops agents from starting.
 
 **On Linux**, run `tclaude setup --check` to check for `bwrap` and `socat`.
+For tclaude’s built-in sandbox, see [Optional Linux sandbox setup](#optional-linux-sandbox-setup).
+
+When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
+login…**
+
+**Next:** [Start: one agent, then a team](learn/start.md).
+
+<a id="linux-prerequisites"></a>
+
+## Optional Linux sandbox setup
+
+If you want to use tclaude’s built-in sandbox on Linux, you need `bubblewrap` (`bwrap`) and working user namespaces.
+On Ubuntu 26.04, install it with:
+
+```bash
+sudo apt install bubblewrap
+```
+
+For Claude Code’s own sandbox, also install `socat` (`sudo apt install socat`).
+
+**Using [packet filtering](network-filtering.md#the-packet-engine)?** Add
+`pasta` (from `passt`), `nft` (from `nftables`) and `nsenter` (from `util-linux`):
+
+```bash
+sudo apt install passt nftables util-linux
+```
+
 If you use packet filtering, open **Groups** after the agent starts. Select the
 agent’s lock or warning icon to read the launch warnings. On a phone, choose
 **Sandbox details** from the agent’s menu.
@@ -91,11 +100,6 @@ A missing helper or an older `pasta` can leave the agent with unrestricted netwo
 **On Ubuntu 24.04** you get a red one also with `bubblewrap` installed, as Ubuntu blocks it.
 Doctor shows the command that solves it, and
 [Ubuntu blocks `bwrap`](sandboxing.md#ubuntu-blocks-bwrap) explains it.
-
-When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
-login…**
-
-**Next:** [Start: one agent, then a team](learn/start.md).
 
 ## All the options
 
