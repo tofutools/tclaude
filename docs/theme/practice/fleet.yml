@@ -1,0 +1,111 @@
+Join a hub without guessing who is there:
+  pages: [federation.md, federation-peers.md, federation-hub.md]
+  start: Alice has a private invitation and wants to confirm the hub before joining.
+  steps:
+    - ["tclaude federation join --code-stdin --name alice --preview", "Invitation preview", "Paste the code on standard input and compare the hub details with the sender. The node has not joined."]
+    - ["tclaude federation join --code-stdin --name alice", "Alice joined", "Supply the verified invitation again. Joining lets the machines discover each other."]
+    - ["tclaude federation peers", "Bob found", "Compare fingerprints over a trusted channel before granting access."]
+Let Alice message one group for a week:
+  pages: [federation.md, federation-peers.md, federation-work.md]
+  start: Bob trusts Alice. She needs to contact builders during a release.
+  steps:
+    - ["tclaude federation grant alice message.direct --scope group=builders --for 7d", "Grant added on Bob’s machine", "Alice can send direct messages to builders. Other groups remain private."]
+    - ["tclaude federation grants alice", "builders · 7 days", "Check the group and expiry. Sharing the roster would need another grant."]
+Investigate a missing status:
+  pages: [federation-reference.md, federation-peers.md, federation.md]
+  start: Bob’s agents appear on Alice’s dashboard with blank status fields.
+  steps:
+    - ["GET /api/federation/status", "Hub connected", "Alice’s local dashboard can reach the hub. Check the peer response next."]
+    - ["GET /api/peer/inst_bob/snapshot", "Roster included", "The example peer returned a snapshot. Look for an explanation in peer_view.omitted."]
+    - ["Inspect peer_view.omitted", "Missing agents.status.read", "Bob can choose to share status for builders. A blank status does not mean an idle worker."]
+Trace a disconnected fleet card:
+  pages: [federation-reference.md, federation-admin.md]
+  start: The laptop’s card still shows yesterday’s agent count.
+  steps:
+    - ["GET /api/federation/status", "Disconnected", "Treat the old count as stale. Check the local machine’s connection to the hub."]
+    - ["Reconnect and check status again", "Laptop available", "Use the laptop’s instance ID in the local dashboard proxy."]
+    - ["GET /api/peer/inst_laptop/node-summary", "3 visible agents", "Refresh the card from the new summary. Only visible agents count here."]
+Check a hub after an update:
+  pages: [federation-hub.md, federation-admin.md]
+  start: A hub administrator is ready to update during a maintenance window.
+  steps:
+    - ["tclaude federation hub update check", "Release available", "Check that the hub has a working update method before applying."]
+    - ["tclaude federation hub update apply", "Update applied", "Wait for the hub to reconnect before checking its health."]
+    - ["tclaude federation hub health", "Healthy", "Keep this version. If the check failed, investigate before deciding whether to roll back."]
+Find a waiting reviewer:
+  pages: [federation-work.md, federation-reference.md]
+  start: Alice needs to see which remote session is waiting on Bob’s machine.
+  steps:
+    - ["Bob · tclaude federation grant alice sessions.read --scope group=builders", "Session list shared", "Alice can inspect sessions belonging to builders."]
+    - ["Alice · tclaude federation sessions bob", "Reviewer waiting", "The list shows the waiting session. Reading it does not grant permission to answer."]
+    - ["Alice · tclaude federation sessions bob --notify", "Watching for changes", "New waits trigger a notification. Press Ctrl+C to stop watching."]
+Limit a week of model access:
+  pages: [federation-models.md, federation-admin.md]
+  start: The gateway operator has a configured proxy called team-key.
+  steps:
+    - ["tclaude federation grant alice models.proxy --scope http_proxy=team-key --max-usd 20 --for 7d", "Alice · $20 limit", "The grant applies to this proxy for seven days."]
+    - ["tclaude federation grants alice", "Cap and expiry listed", "Verify both limits before Alice starts work."]
+    - ["tclaude federation models usage", "Usage recorded on the gateway", "After the first request, check the paying machine to see the usage."]
+Pause one gateway consumer:
+  pages: [federation-models.md]
+  start: The laptop is spending faster than expected on the anthropic proxy.
+  steps:
+    - ["tclaude federation models usage", "High usage on laptop", "Check which consumer is making the requests."]
+    - ["tclaude federation models disable --name anthropic --peer laptop", "Laptop paused", "Other consumers can still use this proxy."]
+    - ["tclaude federation models enable --name anthropic --peer laptop", "Laptop enabled", "Resume after checking the cause of the unexpected usage."]
+Publish a review skill:
+  pages: [federation-boards.md, federation-work.md]
+  start: Two projects need the same review checklist.
+  steps:
+    - ["tclaude federation boards create --name tools", "Board created", "Use the board ID in place of ID below."]
+    - ["tclaude federation boards publish --board ID --name review --only skills/review", "Review skill published", "Only the selected skill is in this example."]
+    - ["tclaude federation boards invite --board ID --role reader --ttl 1h", "One-use invitation ready", "Send it privately. It unlocks the board key and expires in an hour."]
+Remove a departing board member:
+  pages: [federation-boards.md]
+  start: A contractor has finished the project. You own the board.
+  steps:
+    - ["tclaude federation boards members --board ID", "Member located", "Match the contractor’s instance ID before removing access."]
+    - ["tclaude federation boards remove-member --board ID --instance INSTANCE_ID", "Membership removed", "Files they already downloaded remain on their machine."]
+    - ["tclaude federation boards rotate-key --board ID", "New key for future posts", "Old invitations stop working. Issue fresh ones where needed."]
+Copy a reviewer to Bob:
+  pages: [federation-moving.md, learn/move-team.md]
+  start: Bob accepts agent offers into reviewers. Alice wants to keep her original.
+  steps:
+    - ["Alice · tclaude federation share-agent reviewer bob --group reviewers", "Offer sent", "This copy omits conversation history."]
+    - ["Bob · tclaude federation offers", "Offer found", "Use its ID and choose a working directory on Bob’s machine."]
+    - ["Bob · tclaude federation offers import OFFER_ID --cwd .", "Import preview", "Review the proposed setup. Alice’s original stays in place and Bob can still decline."]
+Move a worker and verify the handoff:
+  pages: [federation-moving.md, learn/move-team.md]
+  start: The worker has native history. The receiving peer has approved the destination.
+  steps:
+    - ["tclaude federation move-agent worker peer-name --group receiving-group", "Move offered", "On the receiver, preview the import and choose a local working folder."]
+    - ["Receiver · tclaude federation offers import OFFER_ID --cwd /local/project --apply", "Destination starts the worker", "The original retires when the new launch is confirmed running."]
+    - ["Source · tclaude federation moves show OFFER_ID", "Move confirmed", "If the connection drops, verify both ends before abandoning or retrying."]
+Verify a backup before replacing a disk:
+  pages: [backup.md, learn/move-team.md]
+  start: Backups are configured. The old machine is still running.
+  steps:
+    - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
+    - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
+    - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
+Schedule backups on a second disk:
+  pages: [backup.md]
+  start: The local operator has installed restic and saved a second copy of the password.
+  steps:
+    - ["Config › Backups", "Schedule off", "Choose a repository on another disk and enter the path to the private password file."]
+    - ["Turn on Back up on schedule and save", "First run due", "Wait about a minute for the initial run."]
+    - ["tclaude backup status", "Last run succeeded", "Look for a recent successful run before relying on the schedule."]
+Inspect a portable agent before import:
+  pages: [paf.md, federation-moving.md]
+  start: Someone sent you reviewer.paf. You want to see what would land.
+  steps:
+    - ["tclaude paf validate reviewer.paf", "Archive valid", "Validation checks the format. Verify the sender and inspect the contents separately."]
+    - ["tclaude paf inspect reviewer.paf", "History included", "Treat the file as private. It may contain conversation text."]
+    - ["tclaude paf import --file reviewer.paf --cwd . --group team", "Preview only", "Check the destination group and working folder. No agent starts without applying the plan."]
+Copy a group under a new name:
+  pages: [paf.md, backup.md]
+  start: A second project needs the same team setup alongside the original.
+  steps:
+    - ["tclaude agent groups export team --out team.paf", "Group archive ready", "Take the archive to the destination and choose a project directory."]
+    - ["tclaude agent groups import team.paf --dry-run --into .", "Import plan", "Check how the paths and names map on the destination."]
+    - ["tclaude agent groups import team.paf --into . --as team-copy", "team-copy created", "The original team remains independent."]
