@@ -56,6 +56,8 @@ const scribeGroupDescr = db.ScribeGroupDescr
 
 // scribeSummonRequest is the wire body of POST /api/scribe and its /v1 twin.
 type scribeSummonRequest struct {
+	// SourceAgentID guards a fresh start against an intervening Steward switch.
+	SourceAgentID string `json:"source_agent_id,omitempty"`
 	// Name is the base display name and the name of the scribe-kind group. Each
 	// spawned agent receives a random suffix.
 	Name string `json:"name"`
@@ -204,6 +206,10 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 	isSteward := body.Scope != nil && strings.TrimSpace(body.Scope.Kind) == stewardScopeKind
 	// The group holds Stewards and nothing else: a summon that lands there
 	// without being one would prune them without demoting them.
+	if !isSteward && body.SourceAgentID != "" {
+		writeError(w, http.StatusBadRequest, "source_agent_id", "only a Steward summon accepts a source")
+		return
+	}
 	if !isSteward && strings.TrimSpace(body.Name) == stewardGroupName {
 		writeError(w, http.StatusBadRequest, "name", "the name "+stewardGroupName+" is the Steward's")
 		return
@@ -334,16 +340,19 @@ func summonScribeHTTP(w http.ResponseWriter, r *http.Request, defaultFocus scrib
 		return
 	}
 	defer spawnUse.release()
-	out, reused, fail := summonScribe(name, titleBase, overrides, brief, body.Exclusive, focus, scopeKey, taskURL, taskLabel, granter, spawnerConvID)
+	// Keep seat selection, birth and adoption atomic with respect to switches.
+	scribeSummonMu.Lock()
+	out, reused, fail := summonScribe(name, titleBase, body.SourceAgentID, overrides, brief, body.Exclusive, focus, scopeKey, taskURL, taskLabel, granter, spawnerConvID)
+	if isSteward && fail == nil {
+		adoptSummonedSteward(out.ConvID)
+	}
+	scribeSummonMu.Unlock()
 	if fail != nil {
 		writeSpawnFailure(w, fail)
 		return
 	}
 	if !reused {
 		spawnUse.keep()
-	}
-	if isSteward {
-		adoptSummonedSteward(out.ConvID)
 	}
 
 	resp := map[string]any{
@@ -424,9 +433,15 @@ var scribeSummonMu sync.Mutex
 // exact compatible structured scope when requested, or spawn a fresh uniquely
 // named agent in the shared pre-trusted workdir with birth-time grants. focus
 // says how the scribe's terminal surfaces.
-func summonScribe(name, titleBase string, overrides map[string]db.PermissionOverride, brief string, exclusive bool, focus scribeFocus, scopeKey, taskURL, taskLabel, granter, spawnerConvID string) (*scribeOutcome, bool, *spawnFailure) {
-	scribeSummonMu.Lock()
-	defer scribeSummonMu.Unlock()
+func summonScribe(name, titleBase, sourceID string, overrides map[string]db.PermissionOverride, brief string, exclusive bool, focus scribeFocus, scopeKey, taskURL, taskLabel, granter, spawnerConvID string) (*scribeOutcome, bool, *spawnFailure) {
+	var current *selectedStewardLaunch
+	if name == stewardGroupName {
+		var err error
+		current, err = selectedSteward(sourceID)
+		if err != nil {
+			return nil, false, &spawnFailure{Status: http.StatusConflict, Kind: "steward_source", Msg: err.Error()}
+		}
+	}
 
 	g, fail := ensureScribeGroup(name)
 	if fail != nil {
@@ -440,20 +455,24 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	if g.Name != stewardGroupName {
 		pruneDeadScribes(g)
 	}
-	if scopeKey != "" {
-		if reused, reuseFail := reuseScopedScribe(g, scopeKey, overrides, brief, taskURL, taskLabel, focus); reused != nil || reuseFail != nil {
+	if scopeKey != "" && (current == nil || current.onlineConv != "") {
+		onlyConv := ""
+		if current != nil {
+			onlyConv = current.onlineConv
+		}
+		if reused, reuseFail := reuseScopedScribe(g, scopeKey, onlyConv, overrides, brief, taskURL, taskLabel, focus); reused != nil || reuseFail != nil {
 			return reused, reused != nil, reuseFail
+		}
+		if current != nil {
+			return nil, false, &spawnFailure{Status: http.StatusConflict, Kind: "steward_source", Msg: "The current Steward is running and cannot be reused. Stop it before starting fresh."}
 		}
 	}
 
-	// Adopt the operator's configured scribe launch profile (JOH-371) BEFORE we
-	// resolve the trust-seed harness and spawn. Both the trust seed
-	// (scribeSpawnHarness) and the launch shape (executeSpawn →
-	// applyDefaultProfile) read the group's default profile, so stamping it here
-	// makes them agree by construction — a codex-profile scribe gets codex trust
-	// seeding, never CC's. Every summon is fresh, so every new scribe observes
-	// the profile currently configured by the operator.
-	stampScribeProfileFromConfig(g)
+	if current == nil {
+		stampScribeProfileFromConfig(g)
+	} else {
+		titleBase = current.name
+	}
 
 	// The shared scribe workdir is fixed: a scribe always runs there. It is
 	// created only once the launch has resolved, so a refused summon leaves
@@ -466,7 +485,9 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	// the operator's own directory, so it must already exist: the daemon
 	// creates only its own scribe workdir.
 	stewardDir := ""
-	if g.Name == stewardGroupName {
+	if current != nil {
+		stewardDir, cwd = current.dir, current.dir
+	} else if g.Name == stewardGroupName {
 		if dir, fail := configuredStewardDir(); fail != nil {
 			return nil, false, fail
 		} else if dir != "" {
@@ -503,6 +524,9 @@ func summonScribe(name, titleBase string, overrides map[string]db.PermissionOver
 	// Containing it now would refuse summons from every agent that launched
 	// with no snapshot or with profiles omitted (a Steward started before any
 	// profile was configured) as soon as a workspace profile is added.
+	if current != nil {
+		current.apply(&p)
+	}
 	if fail := resolveManagedLaunch(g, &p, "", true); fail != nil {
 		return nil, false, fail
 	}
@@ -593,13 +617,16 @@ func storedMemberDescr(g *db.AgentGroup, descr string) string {
 // reuseScopedScribe returns the one alive, active, permission-compatible
 // scribe for scopeKey. The caller holds scribeSummonMu, making lookup plus
 // potential spawn idempotent across concurrent clicks.
-func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]db.PermissionOverride, brief, taskURL, taskLabel string, focus scribeFocus) (*scribeOutcome, *spawnFailure) {
+func reuseScopedScribe(g *db.AgentGroup, scopeKey, onlyConv string, overrides map[string]db.PermissionOverride, brief, taskURL, taskLabel string, focus scribeFocus) (*scribeOutcome, *spawnFailure) {
 	members, err := db.ListAgentGroupMembers(g.ID)
 	if err != nil {
 		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "list reusable scribes: " + err.Error()}
 	}
 	wantDescr := scribeScopeDescr(scopeKey)
 	for _, member := range members {
+		if onlyConv != "" && member.ConvID != onlyConv {
+			continue
+		}
 		if member.Descr != wantDescr || pickAliveSession(member.ConvID) == nil {
 			continue
 		}
