@@ -1,0 +1,42 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "You have joined Team tools. Open Boards to check a shared skill.",
+   "at": [
+    271,
+    226,
+    71,
+    30
+   ]
+  },
+  {
+   "say": "In Browse content, select Review. Check the publisher and board before installing anything.",
+   "at": [
+    25,
+    437,
+    712,
+    28
+   ]
+  },
+  {
+   "say": "Open SKILL.md to see what the skill asks an agent to do.",
+   "at": [
+    751,
+    576,
+    411,
+    25
+   ]
+  },
+  {
+   "say": "Read the instructions. Leave the skill uninstalled if you do not trust the publisher.",
+   "look": [
+    759,
+    601,
+    395,
+    46
+   ]
+  }
+ ]
+}

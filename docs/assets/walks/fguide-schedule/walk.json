@@ -1,0 +1,33 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Open Updates. The next screen shows a sample Release download selection.",
+   "at": [
+    283,
+    389,
+    171,
+    22
+   ]
+  },
+  {
+   "say": "Review the method and test it before scheduling. This demo skips the download. Turn on the startup option in the draft.",
+   "at": [
+    1129,
+    391,
+    32,
+    18
+   ]
+  },
+  {
+   "say": "For scheduled updates, choose a frequency instead. Review the changes before saving.",
+   "look": [
+    1084,
+    313,
+    77,
+    29
+   ]
+  }
+ ]
+}

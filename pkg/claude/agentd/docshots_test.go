@@ -179,7 +179,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
 	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep", "learn-power", "learn-find",
-		"learn-backups", "learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared":
+		"learn-backups", "learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared", "learn-link-admin":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},

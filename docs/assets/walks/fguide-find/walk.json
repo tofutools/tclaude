@@ -1,0 +1,43 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Find alice by name in Groups.",
+   "at": [
+    24,
+    115,
+    240,
+    32
+   ],
+   "value": "alice"
+  },
+  {
+   "say": "Check the branch and folder, then open the gear on the row for alice.",
+   "at": [
+    150,
+    303,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose terminals \u0026 windows to see the ways to reopen this session.",
+   "at": [
+    103,
+    385,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Open session in browser would take you back to this agent.",
+   "look": [
+    355,
+    327,
+    490,
+    77
+   ]
+  }
+ ]
+}

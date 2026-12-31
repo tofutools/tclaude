@@ -1,0 +1,33 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "On the selected node, choose Show details under Updates.",
+   "at": [
+    462,
+    622,
+    86,
+    22
+   ]
+  },
+  {
+   "say": "Check how this binary was installed. If no method is selected, decide how to update it before proceeding.",
+   "look": [
+    706,
+    385,
+    455,
+    29
+   ]
+  },
+  {
+   "say": "Update now uses the saved method. Check for local changes before replacing a development build.",
+   "look": [
+    457,
+    389,
+    92,
+    22
+   ]
+  }
+ ]
+}

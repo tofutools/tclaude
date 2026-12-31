@@ -1,0 +1,33 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "The laptop pays for a model gateway. Open Usage sharing.",
+   "at": [
+    871,
+    194,
+    116,
+    30
+   ]
+  },
+  {
+   "say": "Check the peer, the $25 cap and the expiry. Select Revoke to review the change.",
+   "at": [
+    1102,
+    460,
+    66,
+    22
+   ]
+  },
+  {
+   "say": "Check which grant would be removed. Cancel to keep sharing with desktop.",
+   "look": [
+    671,
+    427,
+    66,
+    30
+   ]
+  }
+ ]
+}
