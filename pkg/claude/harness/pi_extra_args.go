@@ -33,11 +33,12 @@ var piOwnedFlags = map[string]string{
 	"name":     "the conversation name; use --name",
 	// Credentials never belong on a recorded command line.
 	"api-key": "a credential, which must not be recorded in the launch command; use pi's /login or the provider's environment variable",
-	// Permission: the tool set is the approval axis, and project trust is --trust-dir.
-	"tools":            "the approval posture; use --ask-for-approval",
-	"exclude-tools":    "the approval posture; use --ask-for-approval",
-	"no-tools":         "the approval posture; use --ask-for-approval",
-	"no-builtin-tools": "the approval posture; use --ask-for-approval",
+	// Permission: approval and tool governance jointly choose the tool set, and project trust is --trust-dir.
+	"tclaude-tools":    "the tool governance policy; use --tools on tclaude",
+	"tools":            "the tool set; use --tools or --ask-for-approval",
+	"exclude-tools":    "the tool set; use --tools or --ask-for-approval",
+	"no-tools":         "the tool set; use --tools or --ask-for-approval",
+	"no-builtin-tools": "the tool set; use --tools or --ask-for-approval",
 	"approve":          "the project-trust decision; use --trust-dir",
 	"no-approve":       "the project-trust decision",
 }

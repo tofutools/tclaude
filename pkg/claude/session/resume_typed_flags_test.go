@@ -117,3 +117,16 @@ func TestTypedFlagsOnAnOldGenerationLeaveTheAgentAlone(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, layers.Explicit)
 }
+
+func TestPiTypedToolsResume(t *testing.T) {
+	carryoverTestHome(t)
+	id := typedResumeAgent(t, carryoverConvID, db.AgentRelaunchProfile{ToolGovernance: ptr("ask")})
+	pi := harness.MustGet(harness.PiName)
+	typedResume(t, pi, carryoverConvID, NewParams{ToolGovernance: "deny"}, "", "", "tools")
+	stored, err := db.AgentRelaunchProfileForConv(carryoverConvID)
+	require.NoError(t, err)
+	require.Equal(t, "deny", *stored.ToolGovernance)
+	layers, err := db.AgentLaunchLayersFor(id)
+	require.NoError(t, err)
+	assert.JSONEq(t, `"deny"`, string(layers.Explicit["tools"].Fields["ToolGovernance"]))
+}

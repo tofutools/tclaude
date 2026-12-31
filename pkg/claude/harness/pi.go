@@ -61,7 +61,8 @@ func init() {
 		// pi never asks before a tool call. The catalog names that posture
 		// (`auto`), tclaude's human-gated permission extension (`ask`) and a
 		// read-only tool set. See pi_approval.go.
-		Approval: piApproval{},
+		Approval:       piApproval{},
+		ToolGovernance: piToolGovernance{},
 
 		// A working directory with project-local pi resources (.pi/settings.json,
 		// .pi/extensions, .agents/skills, …) parks an interactive launch on a

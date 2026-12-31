@@ -102,17 +102,7 @@ func (piSpawner) BuildCommand(spec SpawnSpec) string {
 	if spec.Effort != "" {
 		args = append(args, "--thinking", spec.Effort)
 	}
-	args = append(args, piApprovalArgs(spec.ApprovalPolicy)...)
-	if strings.TrimSpace(spec.ApprovalPolicy) == PiApprovalAsk {
-		// ask is the permission extension beside the status extension. A
-		// launch without one cannot ask, so it gets the read-only tool set
-		// instead: never more than the human would have approved.
-		if spec.StatusExtensionPath != "" {
-			args = append(args, "--extension", PiPermissionExtensionPath(spec.StatusExtensionPath))
-		} else {
-			args = append(args, "--tools", strings.Join(piReadOnlyTools, ","))
-		}
-	}
+	args = append(args, piToolArgs(spec)...)
 	args = append(args, managedArgs...)
 	args = append(args, spec.ExtraArgs...)
 	if spec.InitialPrompt != "" {

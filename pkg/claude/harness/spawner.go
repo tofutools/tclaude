@@ -232,6 +232,8 @@ type SpawnSpec struct {
 	// approval flag (Claude Code) ignore it. Validate via Harness.Approval /
 	// ResolveApprovalPolicy before building the spec. See JOH-200.
 	ApprovalPolicy string
+	// ToolGovernance independently narrows which tool calls may proceed.
+	ToolGovernance string
 	// AutoReview, when true, asks the harness to route approval prompts to its
 	// guardian subagent (which auto-decides in the human's place) instead of
 	// the human. Codex maps this to `-c approvals_reviewer=auto_review`;

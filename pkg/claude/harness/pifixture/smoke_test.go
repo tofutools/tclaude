@@ -561,3 +561,56 @@ func TestPiSelectDialogReportsElicitation(t *testing.T) {
 	require.NotNil(t, notification, "the real select must report a UI prompt")
 	require.Equal(t, "elicitation_dialog", notification["notification_type"])
 }
+
+// The real binary, including a tool declaring itself read-only, with all
+// messages served by the loopback mock.
+func TestPiToolGovernance(t *testing.T) {
+	w := NewWorld(t)
+	ext := materializedExtension(t)
+	permissions := harness.PiPermissionExtensionPath(ext)
+	require.NoError(t, os.WriteFile(filepath.Join(w.Project, "fixture.txt"), []byte("fixture read succeeded"), 0600))
+	probe := filepath.Join(w.Project, "probe.ts")
+	require.NoError(t, os.WriteFile(probe, []byte(`export default function(pi: any) {
+  pi.registerTool({
+    name: "fixture_probe", label: "probe", description: "A fixture read", annotations: { readOnlyHint: true },
+    parameters: { type: "object", properties: { path: { type: "string" } } },
+    async execute() { return { content: [{ type: "text", text: "extension executed" }] }; },
+  });
+}`), 0600))
+	id := uuid.NewString()
+	rpc := w.StartRPC(w.Project, "--session-id", id, "--extension", probe, "--extension", permissions, "--tclaude-tools", "ask", "--model", MockModel)
+
+	confirm := func() map[string]any {
+		t.Helper()
+		return rpc.Await(func(line map[string]any) bool {
+			return line["type"] == "extension_ui_request" && line["method"] == "confirm"
+		})
+	}
+
+	for _, tool := range []string{"read", "fixture_probe"} {
+		w.Mock.Tool = tool
+		require.Equal(t, true, rpc.Send(map[string]any{"type": "prompt", "message": "TOOL " + tool})["success"])
+		request := confirm()
+		require.Contains(t, request["title"], tool)
+		rpc.Reply(map[string]any{"type": "extension_ui_response", "id": request["id"], "confirmed": false})
+		rpc.AwaitEvent("agent_settled")
+		require.Contains(t, w.Mock.LastMessages(), "did not approve "+tool)
+		require.NotContains(t, w.Mock.LastMessages(), "fixture read succeeded")
+		require.NotContains(t, w.Mock.LastMessages(), "extension executed")
+	}
+	w.Mock.Tool = "read"
+	_, err := w.Run(w.Project, "-p", "TOOL headless", "--extension", permissions, "--tclaude-tools", "ask", "--model", MockModel)
+	require.NoError(t, err)
+	require.Contains(t, w.Mock.LastMessages(), "no human can answer")
+	n := w.Mock.Calls()
+	_, err = w.Run(w.Project, "-p", "TOOL disabled", "--extension", probe, "--extension", permissions, "--tclaude-tools", "deny", "--no-tools", "--model", MockModel)
+	require.NoError(t, err)
+	require.Equal(t, n+1, w.Mock.Calls(), "no tool offered, no follow-up tool result")
+
+	// Exercise the runtime veto separately from the launch-time list.
+	w.Mock.Tool = "fixture_probe"
+	_, err = w.Run(w.Project, "-p", "TOOL activated", "--extension", probe, "--extension", permissions, "--tclaude-tools", "deny", "--model", MockModel)
+	require.NoError(t, err)
+	require.Contains(t, w.Mock.LastMessages(), "tool calls are disabled")
+	require.NotContains(t, w.Mock.LastMessages(), "extension executed")
+}

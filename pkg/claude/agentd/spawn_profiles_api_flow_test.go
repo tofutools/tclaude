@@ -182,6 +182,24 @@ func TestSpawnProfiles_OpenCodeSandboxRoundTripAndResolve(t *testing.T) {
 	assert.Equal(t, "off", resolved)
 }
 
+func TestSpawnProfiles_PiToolGovernanceRoundTrip(t *testing.T) {
+	f := newFlow(t)
+	for i, tools := range []string{"", "allow", "ask", "deny"} {
+		name := fmt.Sprintf("pi-tools-%d", i)
+		rec := profileReq(t, f, http.MethodPost, "/v1/spawn-profiles", map[string]any{
+			"name": name, "harness": "pi", "tools": tools,
+		})
+		require.Equalf(t, http.StatusCreated, rec.Code, "create %q body=%s", tools, rec.Body.String())
+
+		rec = profileReq(t, f, http.MethodGet, "/v1/spawn-profiles/"+name, nil)
+		require.Equal(t, http.StatusOK, rec.Code)
+		var got wireProfile
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+		assert.Equal(t, tools, got.Tools)
+	}
+
+}
+
 func TestSpawnProfiles_OpenCodeToolGovernanceRoundTrip(t *testing.T) {
 	f := newFlow(t)
 	for i, tools := range []string{"", "allow", "ask", "deny"} {

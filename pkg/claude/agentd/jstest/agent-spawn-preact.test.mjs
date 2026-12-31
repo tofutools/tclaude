@@ -2627,6 +2627,40 @@ test('a field the operator holds keeps every key its handler marks', async (t) =
   assert.deepEqual(kept('name', ['sandbox']), [], 'a field holds only its own');
 });
 
+test('pi asks about every tool independently of approval and has no OpenCode overrides', async (t) => {
+  const pi = {
+    ...harnesses.find((entry) => entry.name === 'opencode'),
+    name: 'pi', display_name: 'pi',
+    can_approval: true, approval_modes: ['auto', 'ask', 'read-only'], default_approval: 'auto',
+    tools_modes: ['allow', 'ask', 'deny'],
+  };
+  let sent;
+  const mounted = await mountSpawn(t, { spawn: async (request) => { sent = request.body; return { conv_id: 'abcdef1234' }; } }, { harnesses: [...harnesses, pi] });
+  const { harness, host, state } = mounted;
+  try {
+    state.open({ groupName: 'alpha' });
+    await flush(harness);
+    await settleWorktrees(harness);
+    const select = host.querySelector('#agent-spawn-harness');
+    setValue(select, 'pi');
+    await harness.act(() => harness.fireEvent(select, 'change'));
+    const tools = host.querySelector('#agent-spawn-tools');
+    assert.deepEqual([...tools.options].map((option) => option.value), ['allow', 'ask', 'deny']);
+    assert.equal(selectedValue(tools), 'allow');
+    setValue(tools, 'ask');
+    await harness.act(() => harness.fireEvent(tools, 'change'));
+    assertAbsent(host.querySelector('#agent-spawn-tools-entries'));
+    const name = host.querySelector('#agent-spawn-name');
+    setValue(name, 'worker');
+    await harness.act(() => harness.fireEvent(name, 'input'));
+    await harness.act(() => host.querySelector('#agent-spawn-submit').click());
+    await flush(harness);
+    assert.equal(sent?.tools, 'ask');
+  } finally {
+    mounted.cleanup();
+  }
+});
+
 test('OpenCode --tools all shows per-tool choices that compose the spawn value', async (t) => {
   let sent = null;
   const mounted = await mountSpawn(t, { spawn: async (request) => { sent = request.body; return { conv_id: 'abcdef1234' }; } });

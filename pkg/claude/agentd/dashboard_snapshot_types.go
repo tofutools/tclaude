@@ -530,8 +530,7 @@ type dashboardHarness struct {
 	// whether it is safe for a detached agent). {} (not null) when the harness
 	// surfaces no approval modes, so the JS lookup is always safe.
 	ApprovalModeHelp map[string]string `json:"approval_mode_help"`
-	// ToolsModes is the OpenCode-only uniform action for the built-in tool
-	// baseline. Empty on harnesses without a ToolGovernance catalog.
+	// ToolsModes lists independent tool policies for a harness that offers them.
 	ToolsModes    []string          `json:"tools_modes"`
 	DefaultTools  string            `json:"default_tools"`
 	ToolsModeHelp map[string]string `json:"tools_mode_help"`
