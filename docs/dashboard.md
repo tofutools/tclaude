@@ -86,8 +86,10 @@ Try opening a shell for the group `hello`.
 In the dashboard:
 
 1. Press **Ctrl K** (**⌘ K** on a Mac) or click 🔍.
-2. Type `terminal hello` and pick the matching action.
-3. Check the directory in the new shell before you run anything.
+2. Type `terminal hello` and check the folder under **Open terminal in group: hello**.
+3. Pick that action. In the new shell, run `pwd` to confirm your location.
+
+![Open the hello group’s shell from the command palette](assets/find-terminal.png)
 
 > **You, to the Steward:**
 > **“Open a shell in the hello group's default directory.”**

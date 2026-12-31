@@ -10,10 +10,13 @@ Try a small site or a server the agent already started.
 
 In the dashboard:
 
-1. Ask the agent to show the checkout page in Collab.
-2. Click **Open** on the notification. Check the agent, worktree and source
-   above the page.
-3. Try the form, then [mark the change you want](#drawing-on-top).
+1. Ask the agent to show the checkout page. Click **Open** on the notification
+   or find the shared page in **Collab**.
+2. Check the agent, worktree and source above the page. Use sample data
+   for the form.
+3. Choose **Interact** to use the page and **Draw** to [mark the change](#drawing-on-top).
+
+![Find the checkout preview and switch from interacting to drawing](assets/read-preview.png)
 
 > **You, to the Steward:**
 > **“Ask the agent working on checkout to show me a private preview named

@@ -1,0 +1,84 @@
+{
+ "width": 1160,
+ "height": 860,
+ "frames": [
+  {
+   "say": "A checkout change needs a second opinion. Open the group menu for webshop.",
+   "at": [
+    178,
+    272,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose message to start a draft for this group.",
+   "at": [
+    183,
+    423,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Online members start selected. Clear the list so you can pick one reviewer.",
+   "at": [
+    413,
+    236,
+    57,
+    30
+   ]
+  },
+  {
+   "say": "Select cold-reviewer. Check the name beside the tick.",
+   "at": [
+    380,
+    302,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Limit delivery to selected members with the reviewer role.",
+   "at": [
+    365,
+    567,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "reviewer"
+  },
+  {
+   "say": "Give the checkout change a searchable subject.",
+   "at": [
+    365,
+    609,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "Checkout: empty cart"
+  },
+  {
+   "say": "Paste the small diff. Ask whether it can ship and which test to add.",
+   "at": [
+    365,
+    651,
+    512,
+    80
+   ],
+   "label": 82,
+   "value": "Can this ship? Which test would you add?\n- return total / count\n+ return count ? total / count : 0"
+  },
+  {
+   "say": "One recipient is selected. Check the role, subject and question before you send. This practice draft stops here.",
+   "look": [
+    821,
+    768,
+    57,
+    30
+   ]
+  }
+ ]
+}
