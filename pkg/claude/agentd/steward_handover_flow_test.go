@@ -2,13 +2,16 @@ package agentd_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -482,4 +485,99 @@ func TestSteward_StandbyJobsStayOutOfGroupRetireAndResume(t *testing.T) {
 	on, reason = state()
 	assert.False(t, on, "reseating does not fire at an empty group")
 	assert.Equal(t, db.CronDisabledReasonGroupRetired, reason, "it waits for its group again")
+}
+
+func TestStewardAlternativeRepliesThroughInboxBeforeAnyRoleChange(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	id := s.AgentID(handoverWorker)
+	body := map[string]any{"agent_id": id}
+	saved := s.Post("/api/steward/alternatives", body)
+	require.Equal(t, 201, saved.Code, saved.Body.String())
+	check := func() int64 {
+		w := s.Post("/api/steward/check", body)
+		require.Equal(t, 200, w.Code, w.Body.String())
+		require.Contains(t, w.Body.String(), "waiting")
+		require.NotContains(t, w.Body.String(), "ready ")
+		msgs, err := db.ListAgentMessagesForConv(handoverWorker, 1)
+		require.NoError(t, err)
+		require.NotEmpty(t, msgs)
+		return msgs[0].ID
+	}
+	mid := check()
+	require.Equal(t, mid, check(), "retry the pending check without spending twice")
+	msg, err := db.GetAgentMessage(mid)
+	require.NoError(t, err)
+	_, reply, ok := strings.Cut(msg.Body, "exact text: ")
+	require.True(t, ok)
+	answer := func(sender, text string) int {
+		req := testharness.JSONRequest(t, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", mid), map[string]string{"body": text})
+		return testharness.Serve(s.F.Mux, agentd.AsAgentPeer(req, sender)).Code
+	}
+	require.Equal(t, 403, answer(handoverOther, reply))
+	require.Equal(t, 409, answer(handoverWorker, "ready"))
+	require.Equal(t, 200, answer(handoverWorker, reply))
+	w := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodGet, "/api/steward/alternatives", nil))
+	require.Equal(t, 200, w.Code, w.Body.String())
+	require.Contains(t, w.Body.String(), `"state":"ready"`)
+	require.Empty(t, s.Roster(), "responding conveys neither the seat nor a standby position")
+	require.False(t, db.IsExternalStewardConv(handoverWorker))
+}
+
+func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	old := s.Summon()
+	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "simulated", Harness: harness.DefaultName})
+	require.NoError(t, err)
+	rec := s.Post("/api/steward/alternatives", map[string]string{"name": "astra", "profile": "simulated"})
+	require.Equal(t, 201, rec.Code, rec.Body.String())
+	var choice struct {
+		ID  string `json:"id"`
+		Dir string `json:"dir"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &choice))
+	require.NotEmpty(t, choice.ID)
+	require.True(t, strings.HasPrefix(choice.Dir, s.F.World.HomeDir+"/"))
+	start := func() string {
+		rec := s.Post("/api/steward/start", map[string]string{"id": choice.ID})
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		var row struct {
+			AgentID string `json:"agent_id"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &row))
+		return row.AgentID
+	}
+	aid := start()
+	require.NotEmpty(t, aid)
+	conv, err := db.CurrentConvForAgent(aid)
+	require.NoError(t, err)
+	require.NotEmpty(t, conv)
+	require.False(t, db.IsExternalStewardConv(conv))
+	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
+	require.NotContains(t, s.Roster(), aid)
+	require.Equal(t, aid, start(), "retrying a start reuses the saved agent")
+	s.F.MarkOffline(rowForStewardTest(t, conv))
+	require.Equal(t, aid, start(), "resuming follows the same stable identity")
+	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
+}
+
+func rowForStewardTest(t *testing.T, conv string) string {
+	t.Helper()
+	row, err := db.FindSessionByConvID(conv)
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	return row.TmuxSession
+}
+
+func TestStewardAlternativesRespectOptOut(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	setStewardsDisabled(t, true)
+	body := map[string]string{"agent_id": s.AgentID(handoverWorker)}
+	for _, path := range []string{"alternatives", "start", "check"} {
+		rec := s.Post("/api/steward/"+path, body)
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+		require.Contains(t, rec.Body.String(), "stewards_disabled")
+	}
+	rows, err := db.ListAgentMessagesForConv(handoverWorker, 1)
+	require.NoError(t, err)
+	require.Empty(t, rows)
 }
