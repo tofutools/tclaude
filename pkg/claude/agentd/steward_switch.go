@@ -24,6 +24,7 @@ type stewardRetained struct {
 }
 
 type stewardSwitchReview struct {
+	Manual  bool `json:"manual,omitempty"`
 	Offline bool `json:"offline,omitempty"`
 	*stewardHandoverPreview
 	Alias         string            `json:"alias"`
@@ -51,6 +52,7 @@ type stewardSwitchOutcome struct {
 }
 
 type stewardSwitchRequest struct {
+	Manual      bool   `json:"manual,omitempty"`
 	Offline     bool   `json:"offline,omitempty"`
 	Agent       string `json:"agent"`
 	ActiveAgent string `json:"active_agent"`
@@ -84,6 +86,21 @@ func stewardSwitchRoster(active string, groupID int64) ([]stewardRetained, error
 		retained = append(retained, stewardRetained{state: state, AgentID: id, Name: stewardAgentName(conv), stewardDemotion: *demotion, Jobs: state.Jobs})
 	}
 	return retained, nil
+}
+
+// A human may deliberately select a running roster member without asking
+// the provider to answer first. Bind that decision to this exact launch.
+// Ordinary checked switches still require the matching reply.
+func runningStewardStamp(conv, id string) (string, string) {
+	current, err := stewardLifecycleTarget(id)
+	if err != nil {
+		return "", err.Error()
+	}
+	session := stewardSession(conv)
+	if current != conv || session == "" {
+		return "", "The running session changed. Refresh the roster."
+	}
+	return "running:" + session, ""
 }
 
 // Offline assignment is an explicit choice of a saved identity. Never treat a
@@ -126,7 +143,7 @@ func stoppedStewardStamp(conv, id string, online bool) (string, string) {
 
 // reviewStewardSwitch is read-only. Rebuild the same plan under the role lock
 // at confirmation; the client supplies neither privileges nor job identifiers.
-func reviewStewardSwitch(cfg *config.Config, res *agentwire.Resolved, offline bool) (*stewardSwitchReview, error) {
+func reviewStewardSwitch(cfg *config.Config, res *agentwire.Resolved, offline, manual bool) (*stewardSwitchReview, error) {
 	active, err := db.ActiveStewardAgent()
 	if err != nil {
 		return nil, err
@@ -173,11 +190,16 @@ func reviewStewardSwitch(cfg *config.Config, res *agentwire.Resolved, offline bo
 		view.BlockedReason = "The active Steward could not be verified."
 	case preview.Refused != "":
 		view.BlockedReason = preview.Refused
+	case manual && offline:
+		view.BlockedReason = "Choose either a running or a stopped agent."
 	case offline:
 		view.Offline = true
 		view.stamp, view.BlockedReason = stoppedStewardStamp(res.ConvID, res.AgentID, preview.Online)
 	case !preview.Online:
 		view.BlockedReason = "Start or resume this agent and check its reply before switching."
+	case manual:
+		view.Manual = true
+		view.stamp, view.BlockedReason = runningStewardStamp(res.ConvID, res.AgentID)
 	case view.stamp == "":
 		view.BlockedReason = "Check this agent’s reply before switching."
 	}
@@ -231,7 +253,7 @@ func runStewardSwitch(w http.ResponseWriter, r *http.Request, cleanup bool) {
 		return
 	}
 	if input.Agent == "" || input.ReviewToken == "" || utf8.RuneCountInString(input.Note) > 800 || strings.ContainsRune(input.Note, 0) ||
-		cleanup && (input.ActiveAgent == "" || input.Note != "" || input.Offline) || !cleanup && input.ActiveAgent != "" {
+		input.Manual && (input.Offline || cleanup) || cleanup && (input.ActiveAgent == "" || input.Note != "" || input.Offline) || !cleanup && input.ActiveAgent != "" {
 		writeError(w, 400, "review", "Choose an agent, review the switch and limit the note to 800 characters.")
 		return
 	}
@@ -261,8 +283,8 @@ func runStewardSwitch(w http.ResponseWriter, r *http.Request, cleanup bool) {
 		stale()
 		return
 	}
-	// Do not let a resume overlap a reviewed transfer to a stopped agent.
-	if input.Offline {
+	// Do not let a resume overlap a reviewed transfer to a specific session.
+	if input.Offline || input.Manual {
 		lock := resumeLaunchLock(conv)
 		if !lock.TryLock() {
 			writeError(w, 409, "busy", "The agent is changing state. Refresh the roster and review again.")
@@ -270,7 +292,7 @@ func runStewardSwitch(w http.ResponseWriter, r *http.Request, cleanup bool) {
 		}
 		defer lock.Unlock()
 	}
-	review, err := reviewStewardSwitch(cfg, &agentwire.Resolved{AgentID: target, ConvID: conv}, input.Offline)
+	review, err := reviewStewardSwitch(cfg, &agentwire.Resolved{AgentID: target, ConvID: conv}, input.Offline, input.Manual)
 	if err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
@@ -337,6 +359,8 @@ func applyReviewedSteward(cfg *config.Config, review *stewardSwitchReview, input
 		stamp := ""
 		if review.Offline {
 			stamp, _ = stoppedStewardStamp(m.Group.ConvID, m.To, false)
+		} else if review.Manual {
+			stamp, _ = runningStewardStamp(m.Group.ConvID, m.To)
 		} else {
 			stamp = stewardReadinessStamp(m.Group.ConvID, m.To)
 		}

@@ -21,8 +21,8 @@ export function stewardPost(fetchImpl, path, body) {
   return stewardCall(fetchImpl, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
-export function loadStewardHandover(fetchImpl, agentId, offline = false) {
-  return stewardCall(fetchImpl, `/api/steward/handover?agent=${encodeURIComponent(agentId)}${offline ? "&offline=true" : ""}`);
+export function loadStewardHandover(fetchImpl, agentId, offline = false, manual = false) {
+  return stewardCall(fetchImpl, `/api/steward/handover?agent=${encodeURIComponent(agentId)}${offline ? '&offline=true' : manual ? '&manual=true' : ''}`);
 }
 
 export function handOverSteward(fetchImpl, agentId, then) {

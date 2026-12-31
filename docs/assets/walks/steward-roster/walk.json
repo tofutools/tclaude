@@ -6,7 +6,7 @@
    "say": "Both agents are stopped. Choose astra to take the role without starting a session.",
    "at": [
     298,
-    612,
+    650,
     90,
     22
    ]
@@ -30,7 +30,7 @@
    "say": "Now pilot is on standby. Remove that entry if you no longer want it here.",
    "at": [
     495,
-    612,
+    650,
     126,
     22
    ]
@@ -56,7 +56,7 @@
     283,
     332,
     798,
-    153
+    172
    ]
   }
  ]
