@@ -217,12 +217,11 @@ const MEMBER_ACCESSORS = {
 const JOBS_COLS = [
   { label: '' },
   { label: 'Kind', col: 'kind' },
-  { label: 'ID', col: 'id' },
   { label: 'Name', col: 'name' },
-  { label: 'Agent', col: 'agent' },
+  { label: 'Target', col: 'agent' },
   { label: 'Status', col: 'status' },
-  { label: 'When', col: 'when' },
-  { label: 'Info', col: 'info' },
+  { label: 'Last activity', col: 'when' },
+  { label: 'Schedule / info', col: 'info' },
   { label: '' },
 ];
 const JOBS_ACCESSORS = {

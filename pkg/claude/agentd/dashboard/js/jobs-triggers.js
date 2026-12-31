@@ -1,3 +1,4 @@
+import { useRulePage } from './jobs-filters.js';
 import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { usePageMark } from './page-marks.js';
@@ -313,11 +314,14 @@ export function TriggerWorkspace({ state, actions }) {
     return rules.filter((rule) => [rule.name, rule.source, rule.group, scopeSummary(rule),
       ...(rule.actions || []).map(actionSummary)].some((value) => String(value || '').toLowerCase().includes(needle)));
   }, [rules, query]);
+  const { controls, total, page } = useRulePage(shown, (state.view?.value.dashboard?.groups || []).filter(g => !g.virtual),
+    query, rule => rule.scope === 'group' ? rule.group : '');
   return html`<div class="triggers-workspace">
+    ${controls}
     <div class="filter-bar trigger-filter-bar">
       <${Input} type="search" aria-label="Filter triggers" placeholder="Filter triggers (name + source + scope + action)"
         value=${query} onInput=${(event) => setQuery(event.currentTarget.value)} />
-      <span class="filter-count">${shown.length}${query ? ` / ${rules.length}` : ` trigger${rules.length === 1 ? '' : 's'}`}</span>
+      <span class="filter-count">${total}${query || total !== rules.length ? ` / ${rules.length}` : ` trigger${rules.length === 1 ? '' : 's'}`}</span>
       <button data-ui-exempt class="clear-filter" title="Clear trigger filter" onClick=${() => setQuery('')}>×</button>
       <span class="spacer"></span>
       <${Button} id="trigger-create-open" variant="primary" onClick=${() => state.openTriggerCreate()}>+ new trigger<//>
@@ -325,9 +329,9 @@ export function TriggerWorkspace({ state, actions }) {
     ${error && html`<div class="jobs-error ui-error-box" role="alert">${error}<${Button} size="sm" onClick=${() => void load()}>retry<//></div>`}
     ${tableState({
       loading: loading && 'Loading triggers…',
-      empty: shown.length === 0 && (rules.length ? 'No triggers match this filter.' : 'No triggers yet. Create an event rule to automate a bounded response.'),
+      empty: total === 0 && (rules.length ? 'No triggers match this filter.' : 'No triggers yet. Create an event rule to automate a bounded response.'),
     }) || html`<table class="triggers-table"><thead><tr><th></th><th>Trigger</th><th>When</th><th>Where</th><th>Then</th><th>Last fired</th><th>State</th><th>Enabled</th><th></th></tr></thead>
-          <tbody>${shown.map((rule) => html`<${TriggerRow} key=${rule.id} rule=${rule} selected=${selected === rule.id}
+          <tbody>${page.map((rule) => html`<${TriggerRow} key=${rule.id} rule=${rule} selected=${selected === rule.id}
             actions=${actions} onSelect=${(id) => setSelected(selected === id ? null : id)}
             onEdit=${() => state.openTriggerEdit(rule)} onChanged=${() => void load()} />`)}</tbody></table>`}
   </div>`;

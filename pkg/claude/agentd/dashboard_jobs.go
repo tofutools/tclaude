@@ -18,10 +18,8 @@ import (
 // dashboard tracks — per-agent export jobs (export.go) and recurring cron
 // schedules — discriminated by a `kind` field, newest-activity-first. It
 // shares the offset/limit/q contract and response envelope of the /api/retired
-// family (dashboard_lists.go): pagination and the text filter are SERVER-side
-// (the filter searches the whole set, not the loaded page); column sorting
-// stays CLIENT-side over the served window, like every other dashboard table
-// (sort.js). Cookie-authed (dashboard-only).
+// family (dashboard_lists.go). Filter and sort before taking the requested page.
+// Cookie-authed (dashboard-only).
 //
 // Both sources are merged in Go rather than SQL: they live in different
 // tables with disjoint shapes, both are small (cron jobs are hand-made;
@@ -65,6 +63,7 @@ func handleDashboardJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	options := r.URL.Query()
 	rows := collectJobRows()
 	if kind != "" {
 		filtered := rows[:0]
@@ -76,15 +75,37 @@ func handleDashboardJobs(w http.ResponseWriter, r *http.Request) {
 		rows = filtered
 	}
 	totalUnfiltered := len(rows)
-	if q != "" {
-		filtered := rows[:0]
-		for _, row := range rows {
-			if jobRowMatches(row, q) {
-				filtered = append(filtered, row)
+	// Group counts reflect all other filters, before the selected group
+	// narrows the page. Other API clients pay no roster lookup cost.
+	group := options.Get("group")
+	var index jobGroups
+	var counts map[string]int
+	if group != "" || options.Get("counts") == "1" {
+		var err error
+		index, err = loadJobGroups(options.Get("direct") == "1")
+		if err != nil {
+			http.Error(w, "could not load automation groups", http.StatusInternalServerError)
+			return
+		}
+		counts = make(map[string]int)
+	}
+	filtered := rows[:0]
+	for _, row := range rows {
+		if (q == "" || jobRowMatches(row, q)) && jobMatchesFilters(row, options) {
+			filtered = append(filtered, row)
+		}
+	}
+	matching := len(filtered)
+	rows = filtered
+	if counts != nil {
+		rows = rows[:0]
+		for _, row := range filtered {
+			if index.countTargets(row, counts, group) {
+				rows = append(rows, row)
 			}
 		}
-		rows = filtered
 	}
+	sortJobRows(rows, options.Get("sort"), options.Get("dir") == "desc")
 	total := len(rows)
 
 	served := clampListOffset(offset, limit, total)
@@ -92,7 +113,12 @@ func handleDashboardJobs(w http.ResponseWriter, r *http.Request) {
 	if limit > 0 && len(window) > limit {
 		window = window[:limit]
 	}
-	writeListPage(w, window, served, limit, total, totalUnfiltered)
+	page := listPageBody(window, served, limit, total, totalUnfiltered)
+	if counts != nil {
+		page["group_counts"] = counts
+		page["all_groups"] = matching
+	}
+	writeJSON(w, http.StatusOK, page)
 }
 
 // collectJobRows builds the full unified list, newest-activity-first — the
@@ -274,6 +300,9 @@ func jobRowID(r dashboardJobRow) int64 {
 // cron filter matched, plus the export fields).
 func jobRowMatches(r dashboardJobRow, q string) bool {
 	needle := strings.ToLower(q)
+	if strings.Contains(strconv.FormatInt(jobRowID(r), 10), needle) {
+		return true
+	}
 	var hay []string
 	switch {
 	case r.Export != nil:
@@ -283,7 +312,7 @@ func jobRowMatches(r dashboardJobRow, q string) bool {
 	case r.Cron != nil:
 		c := r.Cron
 		hay = []string{jobKindCron, c.Name, c.Subject, c.Body,
-			c.OwnerLabel, c.OwnerAgent, c.OwnerConv,
+			c.DisabledReason, c.OwnerLabel, c.OwnerAgent, c.OwnerConv,
 			c.TargetLabel, c.TargetAgent, c.TargetConv,
 			c.GroupName, c.LastRunStatus, c.ActionKind, c.SpawnProfile,
 			strings.Join(c.SpawnRoleRefs, " "), c.SpawnNameTemplate,

@@ -30,7 +30,7 @@ test('Jobs state explicitly owns query, paging, sort, requests, and derived rows
   assert.equal(state.kind.value, 'cron');
   assert.deepEqual(state.location.value, { tab: 'jobs', subtab: 'cron-jobs' });
   assert.equal(state.limit.value, 25);
-  assert.equal(state.params.value, 'offset=0&limit=25&kind=cron&q=agent+one');
+  assert.equal(state.params.value, 'offset=0&limit=25&kind=cron&q=agent+one&sort=name&dir=desc');
 
   assert.equal(state.setKind('standing-order'), true);
   assert.equal(state.kind.value, 'standing-order');
@@ -78,7 +78,12 @@ test('Jobs state explicitly owns query, paging, sort, requests, and derived rows
   };
   assert.equal(state.commitRequest(2), true);
   assert.equal(state.view.value.activeExports, 2);
-  assert.deepEqual(state.view.value.rows.map((row) => row.kind), ['cron', 'export']);
+  assert.deepEqual(state.view.value.rows.map((row) => row.kind), ['export', 'cron'], 'preserve the server page order');
+  state.page('next', 250);
+  state.setFilters({ group: 'one & two', state: 'enabled', result: 'failed' });
+  assert.equal(state.offset.value, 0);
+  assert.match(state.params.value, /group=one\+%26\+two&state=enabled&result=failed/);
+  state.setFilters({});
 
   state.upsertCron({ id: 1, name: 'Updated' });
   assert.equal(state.view.value.rows.find((row) => row.kind === 'cron').cron.name, 'Updated');

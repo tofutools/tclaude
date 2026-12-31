@@ -153,6 +153,7 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   await harness.act(() => harness.fireEvent(kindHeader, 'keydown', { key: 'Enter' }));
   assert.equal(kindHeader.getAttribute('aria-sort'), 'ascending');
 
+  assert.equal(state.offset.value, 0, 'sorting starts at the first page');
   await harness.input(filter, 'cron');
   assert.equal(state.query.value, 'cron');
   await pass(275);

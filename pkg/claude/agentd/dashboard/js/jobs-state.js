@@ -2,7 +2,7 @@ import { batch, computed, signal } from '@preact/signals';
 import { dashboardState } from './snapshot-store.js';
 import { dashPrefs } from './prefs.js';
 import {
-  applySortState, JOBS_ACCESSORS, nextSort, persistedTableSort, persistTableSort,
+  JOBS_ACCESSORS, nextSort, persistedTableSort, persistTableSort,
 } from './sort.js';
 import { cronJobToPrefill, standingOrderToPrefill } from './jobs-dialog-model.js';
 
@@ -40,6 +40,8 @@ function errorMessage(error) {
 export function createJobsState({ snapshot = dashboardState.snapshot, prefs = dashPrefs } = {}) {
   const query = signal('');
   const kind = signal('all');
+  const filters = signal({});
+  const showGroupCounts = signal(false);
   const offset = signal(0);
   const limit = signal(DEFAULT_PAGE_SIZE);
   const sort = signal(null);
@@ -70,6 +72,16 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     if (kind.value !== 'all' && !own) search.set('kind', kind.value);
     const value = query.value.trim();
     if (value && !own) search.set('q', value);
+    if (!own) {
+      if (showGroupCounts.value) search.set('counts', '1');
+      for (const [key, filter] of Object.entries(filters.value)) {
+        if (filter) search.set(key, filter);
+      }
+      if (sort.value) {
+        search.set('sort', sort.value.col);
+        search.set('dir', sort.value.dir);
+      }
+    }
     return search.toString();
   });
   const location = computed(() => jobsLocation(kind.value));
@@ -84,7 +96,10 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
       total_unfiltered: rows.length,
     };
     return {
-      rows: applySortState(rows, JOBS_ACCESSORS, sort.value),
+      // The server orders the complete match set. Reordering the returned
+      // window would break its tie breaks and missing-value placement.
+      rows,
+      filters: filters.value,
       paging,
       activeExports: value?.export_jobs_active || 0,
       query: query.value,
@@ -113,7 +128,7 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
           try { return JSON.parse(prefs.getItem(SORT_KEY) || '{}')?.jobs; }
           catch { return null; }
         })();
-    if (savedSort && JOBS_ACCESSORS[savedSort.col] &&
+    if (savedSort && (savedSort.col === 'next' || JOBS_ACCESSORS[savedSort.col]) &&
         (savedSort.dir === 'asc' || savedSort.dir === 'desc')) {
       sort.value = savedSort;
     }
@@ -136,6 +151,10 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     if (kind.value === next) return false;
     batch(() => {
       kind.value = next;
+      if (next === 'export' || next === 'trigger' || next === 'wheel') {
+        filters.value = {};
+        showGroupCounts.value = false;
+      }
       offset.value = 0;
     });
     if (next === 'all') prefs.removeItem(KIND_KEY);
@@ -148,9 +167,24 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return setKind(jobsKindForLocation(loc));
   }
 
+  function setFilters(next) {
+    batch(() => {
+      filters.value = next;
+      offset.value = 0;
+      invalidateRequest();
+    });
+  }
+
   function cycleSort(col) {
-    const next = nextSort(sort.value, col);
-    sort.value = next;
+    setSort(nextSort(sort.value, col));
+  }
+
+  function setSort(next) {
+    batch(() => {
+      sort.value = next;
+      offset.value = 0;
+      invalidateRequest();
+    });
     if (prefs === dashPrefs) persistTableSort('jobs', next);
     else {
       let all = {};
@@ -361,8 +395,8 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   }
 
   return Object.freeze({
-    query, kind, offset, limit, sort, request, dialog, orderDialog, triggerDialog, triggerRevision, wheelDialog, wheelRevision, params, view, location,
-    initialize, setQuery, setKind, applyLocation, cycleSort, page, setPageSize, syncServedOffset,
+    query, kind, offset, limit, sort, filters, setFilters, showGroupCounts, request, dialog, orderDialog, triggerDialog, triggerRevision, wheelDialog, wheelRevision, params, view, location,
+    initialize, setQuery, setKind, applyLocation, cycleSort, setSort, page, setPageSize, syncServedOffset,
     beginRequest, acceptsRequest, invalidateRequest,
     commitRequest, failRequest, discardRequest, upsertCron,
     openCronCreate, openCronEdit, openCronDuplicate, closeCronDialog,

@@ -1,3 +1,4 @@
+import { JobFilters } from './jobs-filters.js';
 import { Fragment, h, render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
@@ -50,12 +51,12 @@ function CronTarget({ job }) {
   if (job.target_kind === 'group') {
     return html`<span class="tag">${groupScopeLabel(job.group_name, job.group_id)}</span>`;
   }
-  if (job.target_conv) {
+  if (job.target_conv || job.target_agent) {
     return html`<${Fragment}>
       <span class="rowname" title=${idTooltip(job.target_agent, job.target_conv)}>
-        ${shortAgentId(job.target_agent, job.target_conv)}
+        ${job.target_label || shortAgentId(job.target_agent, job.target_conv)}
       </span>
-      ${job.target_label && html`<div class="muted">${job.target_label}</div>`}
+
     </${Fragment}>`;
   }
   return html`<span class="muted">(no target)</span>`;
@@ -179,9 +180,9 @@ function CronRow({ job, actions, triggersEnabled }) {
       ? html`<span class="online" title="enabled">●</span>`
       : html`<span class="offline" title="disabled">○</span>`}</td>
     <td><span class="tag">⏰ cron</span></td>
-    <td class="id">${job.id}</td>
+
     <td title=${bodySummary}>
-      <div class="rowname">${job.name}</div>
+      <div class="rowname">${job.name} <small class="muted">#${job.id}</small></div>
       ${job.subject && html`<div class="muted">${job.subject}</div>`}
       <${CronActionSummary} job=${job} />
       <${MadeBy} item=${job} />
@@ -195,7 +196,9 @@ function CronRow({ job, actions, triggersEnabled }) {
     </td>
     <td><${CronStatus} status=${job.last_run_status} /></td>
     <td><span class="last-hook">${relTime(job.last_run_at) || '—'}</span></td>
-    <td><${CronSchedule} job=${job} /></td>
+    <td><${CronSchedule} job=${job} />
+      ${job.enabled && job.next_due_at && html`<div class="jobs-next" title="Next scheduled run (local time)">Next ${localStamp(job.next_due_at)}</div>`}
+    </td>
     <td><div class="row-actions">
       <${Button} size="sm" onClick=${() => actions.runCron(job)} title="Fire this job immediately (also stamps last_run_at)">run now<//>
       <${Button} size="sm" onClick=${toggleRuns} aria-expanded=${expanded ? 'true' : 'false'} aria-controls=${`cron-run-inspector-${job.id}`}
@@ -289,9 +292,9 @@ function StandingOrderRow({ order, actions }) {
       ? html`<span class="online" title="enabled">●</span>`
       : html`<span class="offline" title=${order.disabled_reason || 'disabled'}>○</span>`}</td>
     <td><span class="tag">📌 order</span></td>
-    <td class="id">${order.id}</td>
+
     <td title=${summary}>
-      <div class="rowname">${order.name}</div>
+      <div class="rowname">${order.name} <small class="muted">#${order.id}</small></div>
       <div class="muted">${summary}</div>
       <div class="muted">revision ${order.revision || 1} · ${order.cadence || 'always'}
         ${Number(order.cooldown_seconds) > 0 ? ` · ${order.cooldown_seconds}s minimum interval` : ''}
@@ -357,8 +360,8 @@ function ExportRow({ job, actions }) {
         ? html`<span class="online" title="ready">●</span>`
         : html`<span class="offline" title="failed">○</span>`}</td>
     <td><span class="tag">📋 export</span></td>
-    <td class="id">${job.id}</td>
-    <td><${ExportName} job=${job} /></td>
+
+    <td><${ExportName} job=${job} /><small class="muted">#${job.id}</small></td>
     <td><span class="rowname" title=${job.conv_id || ''}>${job.conv_label || '(unknown)'}</span></td>
     <td><${ExportStatus} job=${job} /></td>
     <td><span class="last-hook">${relTime(job.created_at) || '—'}</span></td>
@@ -480,7 +483,8 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
   const totalAll = paging.total_unfiltered || 0;
   // Triggers and wheels have views of their own, with their own filter.
   const ownView = displayKind === 'trigger' || displayKind === 'wheel';
-  const count = ownView ? '' : current.query
+  const filtered = current.query || Object.values(current.filters).some(Boolean);
+  const count = ownView ? '' : filtered
     ? `${total} / ${totalAll}`
     : `${totalAll} ${displayKind === 'all'
       ? `item${totalAll === 1 ? '' : 's'}`
@@ -499,9 +503,12 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
 
   return html`<div class="jobs-island">
     <${AutomationsSubnav} entries=${subnavEntries} active=${displayKind} onSelect=${selectEntry} />
+    <div class="jobs-browser">
+    ${!ownView && html`<${JobFilters} state=${state} refresh=${actions.refresh} />`}
+    <div class="jobs-results">
     ${!ownView && html`<div class="filter-bar">
       <${Input} domRef=${inputRef} id="filter-jobs" aria-label="Filter automations"
-        placeholder="Filter this view (name + agent/owner/target + subject + body + status)"
+        placeholder="Search name, agent, message, status or ID…"
         autocomplete="off" spellcheck=${false} value=${current.query}
         onInput=${(event) => onQuery(event.currentTarget.value)} />
       <span class="filter-count" id="filter-jobs-count" aria-live="polite">${count}</span>
@@ -528,14 +535,17 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
       : html`<div class="empty">Loading triggers…</div>`) : html`<${Fragment}>
     <${AsyncLoadState} label="Automations" request=${current.request}
       retry=${() => void actions.refresh()} errorClass="jobs-error ui-error-box" />
+    ${current.request.hasLoaded && (total > 0 || state.offset.value > 0) && html`<${JobsPager} state=${state} paging=${paging} refresh=${actions.refresh}
+      disabled=${(paging.offset || 0) !== state.offset.value} />`}
     <div id="jobs-list" aria-busy=${current.request.phase === 'loading' ? 'true' : 'false'}>
       ${!current.request.hasLoaded
         ? null
         : current.rows.length === 0 && !fusedPeers
-          ? html`<${EmptyJobs} kind=${displayKind} />`
+          ? filtered ? html`<div class="empty">No matching automations. Try a different search or reset the filters.</div>`
+            : html`<${EmptyJobs} kind=${displayKind} />`
           : html`<${Fragment}>
             <table>
-              <${SortHead} active=${current.sort} onSort=${(col) => state.cycleSort(col)} />
+              <${SortHead} active=${current.sort} onSort=${(col) => { state.cycleSort(col); void actions.refresh(); }} />
               <tbody>${current.rows.map((row) => row.kind === 'cron'
                 ? html`<${CronRow} key=${`cron-${row.cron?.id}`} job=${row.cron || {}} actions=${actions}
                     triggersEnabled=${triggersEnabled} />`
@@ -547,10 +557,10 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
               <${FusedPeerJobs} state=${state} fleet=${fleet} active=${activeTab.value === 'jobs'} triggersEnabled=${triggersEnabled}
                 confirm=${confirm} notify=${notify} fetchFor=${fetchFor} />
             </table>
-            <${JobsPager} state=${state} paging=${paging} refresh=${actions.refresh}
-              disabled=${(paging.offset || 0) !== state.offset.value} />
+
           </${Fragment}>`}
     </div></${Fragment}>`}
+    </div></div>
   </div>`;
 }
 
