@@ -145,7 +145,7 @@
 'learn/team-setup.md#2-save-a-spawn-profile':
   reply: "I saved worker with Claude Code and high effort."
   steps:
-    - ["echo '{\"name\": \"worker\", \"harness\": \"claude\", \"effort\": \"high\"}' > worker.json", "", "Save the settings in a file first."]
+    - ["echo '{\"name\": \"worker\", \"harness\": \"claude\", \"effort\": \"high\"}' > worker.json", "worker.json", "Save the settings in a file first."]
     - ["tclaude agent profiles create --file worker.json", "worker created", "The saved name is available at launch."]
     - ["tclaude agent profiles ls", "worker   claude   high", "Check the harness and effort."]
 'learn/team-setup.md#3-start-an-agent-from-the-profile':
