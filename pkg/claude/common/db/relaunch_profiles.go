@@ -707,6 +707,36 @@ func assignAgentSandboxImplementation(
 	return tx.Commit()
 }
 
+// EditResumeDirectory changes only start-folder facts. Reject a concurrent
+// projection or a conversation switch instead of replacing newer launch intent.
+func EditResumeDirectory(agentID, convID string, expected ConversationResumeProfile, dir, provenance string) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	raw, err := encodeRelaunchProfile(expected)
+	if err != nil {
+		return err
+	}
+	result, err := d.Exec(`UPDATE conversation_resume_profiles SET
+ profile_json=json_set(profile_json, '$.cwd', ?, '$.resume_provenance', ?, '$.explicit_resume_dir', json('true')),
+ updated_at=?
+ WHERE conv_id=? AND profile_json=? AND EXISTS (
+ SELECT 1 FROM agents WHERE agent_id=? AND current_conv_id=?
+ )`, dir, provenance, dbTime(time.Now().UTC()), convID, raw, agentID, convID)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("resume settings changed; refresh the roster and try again")
+	}
+	return nil
+}
+
 func SetConversationResumeProfile(convID string, profile ConversationResumeProfile) error {
 	d, err := Open()
 	if err != nil {

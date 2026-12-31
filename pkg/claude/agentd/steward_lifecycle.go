@@ -168,6 +168,5 @@ func editStewardDirectory(conv, id, raw string) error {
 	if err != nil {
 		return err
 	}
-	profile.Cwd, profile.ResumeProvenance, profile.ExplicitResumeDir = prov.Cwd.Path, encoded, true
-	return db.SetConversationResumeProfile(conv, *profile)
+	return db.EditResumeDirectory(id, conv, *profile, prov.Cwd.Path, encoded)
 }
