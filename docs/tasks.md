@@ -1,25 +1,17 @@
 # Task runner
 
-For team assignments in **Groups**, see [Task boards](taskboard-guide.md).
-For a reusable workflow, see [Processes](automations.md#processes).
+The task runner gives Claude Code a fresh context for each item in `TODO.md` and records the result in `DONE.md`. Start in a clean checkout so you can review each commit separately.
 
-`tclaude task` (alias `tasks`) runs a list of tasks sequentially with Claude
-Code: each task gets a fresh context, its changes are committed with the task
-title as the commit message, and the list advances automatically — with
-optional verify and review loops between tasks.
+```bash
+tclaude task add "Fix login" "Handle an empty username and add a regression test."
+tclaude task list
+```
 
-!!! note "Claude Code only"
-    The task runner drives Claude Code's interactive plan-mode, hook, skill,
-    and `/exit` contracts directly; it is not on the shared harness seam and
-    does not run tasks through the other harnesses. For mixed-harness team
-    execution, see [Agents and groups](agents-and-groups.md); for structured,
-    repeatable workflows, see [Processes](processes.md).
+Check the list before running `tclaude task run`. It processes **all pending tasks** and can commit **all changes in the checkout**, including unrelated edits. For a shared backlog, use the [task board](taskboard-guide.md).
 
 ## The model
 
-Tasks live in a `TODO.md` at the root of your project (or a directory chosen
-with `-C`). `tclaude task run` starts a tmux session and works through them
-one by one. After each task:
+Use `-C` to select the project. After each task in tmux, the runner takes these steps.
 
 1. If no files changed (and the agent made no commits), the runner notifies
    you and waits for manual intervention.
@@ -66,6 +58,9 @@ message.
 
 ## Commands
 
+<details markdown="1">
+<summary>Command variants, planning and watch mode</summary>
+
 ```bash
 # Add a task (title + prompt, or prompt only — Claude derives the title)
 tclaude task add "Fix login bug" "Fix the NPE in the login handler"
@@ -85,6 +80,8 @@ tclaude task run -w          # watch mode: wait for new tasks instead of exiting
 tclaude task run -C ~/proj   # -C works on add/list/run and the parent command
 tclaude task run -- --dangerously-skip-permissions   # extra Claude Code flags
 ```
+
+</details>
 
 Attach and detach freely with `tclaude session attach <session-id>` and
 `Ctrl+B D`; the runner continues in the background. Type `/exit` in the pane
@@ -130,6 +127,9 @@ exhausted, the runner notifies you and waits for manual intervention.
 
 ### Review
 
+<details markdown="1">
+<summary>Configure the review loop</summary>
+
 When `review_skill` is set, the runner invokes that skill as an automated
 review agent after verify passes, giving it the git diff of everything the
 task changed (committed and uncommitted; set `review_diff: false` for skills
@@ -157,6 +157,8 @@ anything.
 `disable-model-invocation: true` keeps the skill from triggering a model call
 when invoked interactively, where no diff exists; the task runner always
 invokes the model itself via `claude --print` with the diff.
+
+</details>
 
 ### Stuck-agent detection
 

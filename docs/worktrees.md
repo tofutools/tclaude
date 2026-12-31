@@ -1,10 +1,6 @@
 # Worktrees
 
-Git worktrees give each branch its own checkout directory, and `tclaude
-worktree` pairs that with sessions: one worktree per branch, one coding
-session per worktree, so parallel work never fights over a single checkout.
-Each worktree keeps its own conversation history, and switching tasks is a
-directory change rather than a stash.
+Keep your feature open while you fix a bug. Give the fix its own branch and directory. Commit anything the second session needs first. Uncommitted edits stay in the original checkout.
 
 ## Creating a worktree
 
@@ -52,6 +48,9 @@ submodules say so by themselves.
 
 ### Hooks and filters of the repository
 
+<details markdown="1">
+<summary>How checkout handles repository hooks and filters</summary>
+
 When tclaude itself runs git (a worktree for an agent, a pull or sync from the
 dashboard), that happens outside the sandbox, with your rights. A hook, or a
 filter, SSH command or LFS setting from the repository's own config, runs there
@@ -96,6 +95,8 @@ A filter gets a file's name (`%f`) only as an argument of its own: `tool %f`,
 
 A filter's `smudge` and `clean` lines go together: it runs only when both are
 allowed, since git compares the files that it has written with what is stored.
+
+</details>
 
 ## Restoring a worktree
 
@@ -182,6 +183,9 @@ without retiring or deleting agents.
 
 ## Switching between worktrees
 
+<details markdown="1">
+<summary>Switch a running session and check its directory</summary>
+
 `switch` (aliases `s`, `checkout`, `c`) prints the target worktree's path. A
 subprocess cannot change your shell's directory, so actually cd-ing needs a
 small shell wrapper — source the one for your shell from the repo's
@@ -219,6 +223,8 @@ invocation passes through untouched. Then:
 tclaude worktree switch feat/my-feature
 tclaude worktree s main
 ```
+
+</details>
 
 ## Worktrees and sessions
 

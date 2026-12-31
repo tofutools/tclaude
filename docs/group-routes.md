@@ -1,17 +1,11 @@
 # Group routes
 
-Sandboxed agents normally cannot open network paths to each other — that is
-the point of the sandbox. But some collaborations need a real byte stream: a
-backend agent serving an API that a frontend agent's tests hit, a database
-one agent hosts and another queries. **Group routes** are the sanctioned
-path: explicit, named, opaque TCP capabilities between members of one
-[group](agents-and-groups.md). A publisher names a loopback target; a
-current member of the same group opens the named route and receives a
-consumer-local endpoint. The route is an authority record `agentd` enforces,
-not a general network bridge.
+Suppose one agent serves an API and another runs the browser tests. Publish the API inside their [group](agents-and-groups.md). Point the tests at the address the second agent gets when it opens the route.
+
+**Choose the service carefully.** Group members can send arbitrary TCP data to that port. Keep the application’s own authentication enabled.
 
 ```bash
-# Publisher: expose the service listening on local port 43130
+# Publisher (backend): expose the service listening on local port 43130
 tclaude agent routes publish api -g dev-team -t tcp://127.0.0.1:43130
 
 # Consumer (same group): open it and get a local endpoint to connect to
@@ -124,9 +118,12 @@ all slots remain busy (including WebSockets and event streams). HTTP listeners a
 client connections; idle connections expire after 30 seconds. Host connections still count toward
 the route broker’s shared limit.
 
-Host listeners bind IPv4 loopback only and choose an ephemeral port. HTTP previews connect to the
-authorized TCP adapter in memory, without exposing an additional listener. The
-cookie-authenticated `POST /api/routes/<route-id>/host` API takes `{}` or
+Host listeners bind IPv4 loopback only and choose an ephemeral port. HTTP previews connect to the authorized TCP adapter in memory.
+
+<details markdown="1">
+<summary>Host API and lease details</summary>
+
+The cookie-authenticated `POST /api/routes/<route-id>/host` API takes `{}` or
 `{"port": 43100}` to request a specific loopback port; a busy port is refused. The API defaults to
 opaque TCP; pass `{"mode": "http"}` for an HTTP preview, optionally with `port`. Returned leases and
 dashboard snapshots include their `mode`.
@@ -149,6 +146,8 @@ host-wide localhost limitation in the platform table still applies. Host binds
 exclude ports claimed by sandbox route launches, including idle slots. Federated route mirrors
 are not eligible for host consumption.
 
+</details>
+
 ## What a route is not
 
 Targets are loopback-only. There is no UDP, no ambient mesh networking, no
@@ -159,12 +158,10 @@ carries exactly one thing: the named target's opaque TCP stream.
 
 ## Flow control
 
-Each route connection is flow-controlled: a sender may run only a fixed
-window ahead of what its reader has actually taken, so a slow reader slows
-the sender down instead of overflowing a buffer and resetting the
-connection. Bulk transfers to a reader that pauses work the way they do
-over plain TCP. The window is per connection and direction; tune it, or
-turn flow control off, in `~/.tclaude/data/config.json`:
+A slow reader slows its sender. Each direction has its own buffer limit. Check [troubleshooting](#troubleshooting) before changing it.
+
+<details markdown="1">
+<summary>Adjust the window per connection</summary>
 
 ```json
 { "routes": { "flow_control": true, "window_kib": 256 } }
@@ -176,6 +173,8 @@ for throughput over slow or distant links such as a
 afterwards. It works the same on Linux and macOS. Flow control is
 negotiated, so Linux helpers from an older release keep working without
 it.
+
+</details>
 
 ## Fail-closed by generation
 

@@ -1,15 +1,8 @@
 # Codex native permission registry setup
 
-Codex app-server launches that use Codex's built-in `tclaude-agent` sandbox
-need an administrator requirements file to keep the exact generated permission
-profile selected across TUI thread and turn reloads. tclaude manages that
-profile catalog in a private user-owned directory, but it never creates or
-replaces administrator policy under `/etc`.
+Use this procedure when the Codex app-server drive runs with `harness-builtin`. The administrator requirements file keeps the generated `tclaude-agent` profile selected when Codex reloads a turn or thread.
 
-This setup is required only for the Codex app-server drive with the
-`harness-builtin` sandbox implementation. The normal send-keys drive and
-app-server launches using a tclaude-level outer sandbox do not use this
-registry.
+If you use send-keys or an outer tclaude sandbox, skip this setup. tclaude maintains the private catalog. An administrator controls the policy under `/etc`.
 
 ## One-time setup
 

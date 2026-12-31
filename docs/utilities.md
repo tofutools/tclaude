@@ -1,8 +1,8 @@
 # Utilities
 
-Small tools that round out everyday use: the status line, activity and
-subscription reporting, Claude Code memory-file management, database
-inspection, and the Claude Code context knobs.
+To see where your tokens went, start with `tclaude stats -t` for Claude Code. To check several providers before a long run, use `tclaude usage`.
+
+Jump to [memory files](#tclaude-memory-files), [database commands](#tclaude-db), [startup instructions](#startup-context-trimming) or the [compaction threshold](#auto-compact-window).
 
 ## Status line
 
@@ -11,6 +11,9 @@ inspection, and the Claude Code context knobs.
 ![The Claude Code status line: model and context bar, five-hour and seven-day rate-limit windows, effort — with the branch and PR link line below](assets/term-status-line.png)
 
 *The Claude Code status line: model and context bar, five-hour and seven-day rate-limit windows, effort — with the branch and PR link line below*
+
+<details markdown="1">
+<summary>Install the status bar and read the meters</summary>
 
 `tclaude setup` offers to install tclaude's status bar as Claude Code's
 command-backed statusline (`statusLine: {type: command, command: "tclaude
@@ -25,6 +28,8 @@ indicator, 5-hour and 7-day rate-limit bars with reset timers, a 7-day Sonnet
 bar when it is above zero, and session cost on API plans. Line two shows the
 git branch and working directory plus a repo/compare/PR link. Git data is
 cached per repo with a short TTL, so the bar stays cheap.
+
+</details>
 
 ### Codex CLI: curated built-in items
 
@@ -111,21 +116,12 @@ Re-enable per launch with `--auto-memory`. See
 
 ## Claude Code peer messaging
 
-Claude Code has its own cross-session messaging mesh: each session binds an
-inbox socket, discovers your other sessions with the `ListAgents` tool, and
-delivers plain-text messages to them with `SendMessage`. Where the feature is
-present it is on with nothing to enable.
+Claude Code can contact peers directly through its own sockets. tclaude disables this by default because those messages bypass tclaude’s permission checks and audit log. Use [group chat](chat.md) for team discussions.
 
-**tclaude turns it off by default.** That mesh is a second, unmanaged
-coordination channel running alongside the one tclaude owns — none of the
-group membership, permission slugs, audit trail, or dashboard visibility that
-`tclaude agent send` provides applies to it, and two agents you deliberately
-put in different groups can still find each other and talk with nothing
-recording that it happened.
+<details markdown="1">
+<summary>Enable native peer messaging and check inherited settings</summary>
 
-Every Claude Code session tclaude launches therefore carries these three
-settings, delivered in the same per-session `--settings` payload as the
-sandbox block, so tclaude never edits your own `settings.json`:
+Each managed launch supplies these settings to Claude Code for that session.
 
 ```json
 {
@@ -175,6 +171,8 @@ is more careful than a blunt `accept`, so an operator opting back in gets it.
 Claude-Code-only; asking for it on any other harness is an error
 rather than a silent no-op. The posture is recorded per session, so a resume,
 clone, or reincarnation reproduces what the agent actually launched with.
+
+</details>
 
 ## tclaude db
 

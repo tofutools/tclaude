@@ -1,70 +1,23 @@
 # Adding a harness
 
-This page is for contributors who want to teach tclaude to drive another
-coding CLI (Aider, an in-house tool, …). The harness seam was
-built so this is a recipe, not a rewrite: you implement a handful of small,
-focused contracts and register a descriptor. Everything tclaude owns — tmux
-sessions, the conversation index, agent coordination, the
-[dashboard](dashboard.md) — then works for your harness unchanged. Seven
-coding harnesses are registered today: Claude Code, Codex CLI, OpenCode, Copilot
-CLI, Gemini CLI, pi and Mistral Vibe. Between them they cover every contract below at least
-once, so for each one there is a concrete implementation to copy.
-
-!!! note
-    `--harness shell` is a registered descriptor too (`harness/shell.go`), for a
-    plain, conversation-less shell. A standalone `session new` goes through
-    `session/shell.go` — see [Sessions](sessions.md). It is not a template for adding a real
-    coding-harness integration.
+Start by getting a new session into the spawn dialog. Then stop it and resume the same conversation. Compare your results with the [harness matrix](harnesses.md#capability-matrix).
 
 ## The shape of the seam
 
-The seam lives in `pkg/claude/harness`. It is deliberately not one monolithic
-`Harness` interface. The same user-facing feature is distributed differently
-across each harness's internals — a "rename" is one logical idea, but Claude
-Code implements it by injecting `/rename` (which writes a title turn into the
-conversation file) while Codex writes a row in its own title store. So the
-seam models focused, capability-segregated contracts and lets each harness
-satisfy each one however its storage and command model dictate.
+A descriptor in `pkg/claude/harness` tells callers how to run your CLI and which features to offer. Use the interface definitions in that package as your source of truth.
 
-A small `Harness` descriptor (`pkg/claude/harness/harness.go`) composes the
-contracts and exposes capability flags. A `nil` sub-contract means "this
-harness lacks that capability": the `Supports*` helpers fold nils into
-booleans, and callers gate behavior on them so a pane is never typed a command
-it can't parse. An unknown harness name fails closed everywhere.
-
-```go
-type Harness struct {
-    Name        string // persisted in the DB `harness` column; accepted by --harness
-    DisplayName string // human-facing label
-
-    Spawn          Spawner            // in-tmux launch + resume command       (REQUIRED)
-    Models         ModelCatalog       // validate/normalize model + effort     (REQUIRED)
-    Ask            Asker              // argv for a one-shot `tclaude ask` turn
-    Life           Lifecycle          // in-pane slash commands (or unsupported)
-    Convs          ConvStore          // conversation metadata from the harness's storage
-    Hooks          HookInstaller      // install/check/repair the tclaude callback (+ trust)
-    Sandbox        SandboxCatalog     // launch-time sandbox-mode catalog
-    TclaudeLayerMode string           // reviewed posture when tclaude-layer is the single OS wall
-    BuiltinOSSandbox bool             // true only for a real harness-owned OS sandbox
-    Approval       ApprovalCatalog    // launch-time approval policy / permission mode
-    AskTimeout     AskTimeoutCatalog  // launch-time AskUserQuestion idle-timeout override
-    ToolGovernance ToolGovernanceCatalog // uniform allow/ask/deny over a built-in tool group
-
-    // ...plus plain boolean capability flags (TmuxScrollback,
-    // LaunchEnrollment, SeedsFirstTurn, ServerAuthoritative,
-    // ApprovalsReviewer, BackgroundShells, …). These tune spawn/liveness
-    // behavior rather than adding a contract; each is documented on its
-    // field in harness.go.
-}
+```bash
+go doc ./pkg/claude/harness Harness
+go doc ./pkg/claude/harness Spawner
+go doc ./pkg/claude/harness ModelCatalog
 ```
 
 ## The minimum bar
 
-Only two fields are required. `ResolveSpawnable` — the resolver every spawn
-surface goes through (`agent spawn`, group and wave deploys, `--join-group`,
-the dashboard's spawn catalog) — rejects a harness that lacks either `Spawn`
-or `Models`; such a harness is silently absent from the spawn dialog.
-Everything else is nil-able, and callers degrade:
+Supply both `Spawn` and `Models`. If either is missing, `ResolveSpawnable` refuses the harness and the dashboard leaves it out.
+
+<details markdown="1">
+<summary>Check what depends on each optional field</summary>
 
 | Nil field        | What stops working / degrades |
 |------------------|-------------------------------|
@@ -79,25 +32,7 @@ Everything else is nil-able, and callers degrade:
 | `AskTimeout`     | No AskUserQuestion idle-timeout override; an explicit value is rejected and the dashboard hides the selector. |
 | `ToolGovernance` | No uniform built-in-tool allow/ask/deny axis. |
 
-So the smallest useful harness is `{Name, DisplayName, Spawn, Models}` — it
-can be launched and resumed, and nothing else. Copilot (`copilot.go`,
-`copilot_spawner.go`, `copilot_models.go`) is the worked example of starting
-at exactly that minimum, and of why you might deliberately stop there for a
-while: its first wave was written from published CLI documentation with no
-binary available to record fixtures, so it claimed only the contracts a
-documented flag list actually proves — `Spawn`, `Models`, `Life`, plus the
-`LaunchEnrollment` capability flag, because `copilot --session-id <uuid>`
-proves the conv-id is knowable before the pane starts.
-
-Resist the temptation to fill in the rest from plausible inference: a caller
-can detect an absent contract through the `Supports*` helpers and degrade,
-but it cannot detect one that is present and wrong. Ship the minimum bar,
-then add each further contract in its own fixture-backed slice — which is
-what happened here. `copilot.go` has since grown `Ask`, `Convs`, `Hooks`,
-`Sandbox`, `Approval`, `ModelTransport`, and `DirTrust`, plus
-`TclaudeLayerMode`, `BuiltinOSSandboxAbsenceReason`, and several capability
-flags, each added once it could be proved against a real binary. Read the
-first wave as the starting point; `copilot.go` itself is the current state.
+</details>
 
 ### Sandbox-related descriptor fields
 
@@ -110,71 +45,16 @@ launches under a real OS-enforced sandbox covering its complete action
 surface — its own file-editing tools included, not only the shell it spawns;
 otherwise an explicit `sandbox_implementation=harness-builtin` is rejected.
 
-When a harness ships something sandbox-shaped that misses that bar, set
-`BuiltinOSSandboxAbsenceReason` to the sentence the refusal should state. An
-operator who can see the feature in their own CLI reads a flat "has no
-built-in OS sandbox" as a gap in tclaude; the reason names the property
-actually missing. OpenCode's says its access control is a command filter;
-Copilot's says its built-in file edits are checked in-process rather than by
-the OS. Leave it empty for a harness with nothing of the kind.
-
-`TclaudeLayerMode` is the separate opt-in for the single-wall
-`sandbox_implementation=tclaude-layer` topology (see
-[Sandboxing](sandboxing.md)). Set it to the reviewed harness-native launch
-posture that must be recorded inside the outer wall (Claude Code uses `off`,
-Codex uses `danger-full-access`, OpenCode uses `tclaude-layer`); the value is
-validated through the harness's `Sandbox` catalog. Leave it empty to fail
-closed with a capability error and a named remedy rather than guessing how a
-new harness should launch.
-
 ### API-backed harnesses
 
-A harness can be API-backed and still own exactly one pane process. OpenCode
-runs a managed server supervised separately from the attached TUI, with its
-own lifecycle, handshake, and endpoint discovery. Copilot has the opposite
-topology: `copilot --ui-server` runs the interactive TUI and an embedded
-JSON-RPC server in one process, so there is no side process to supervise, and
-tclaude's existing "harness process under the pane" liveness anchoring,
-reaper, and stop-escalation ladder all keep working unchanged. The practical
-consequences for a new harness in that single-process shape:
-
-- **The `Spawner` contract is enough — but the launch's first turn leaves the
-  argv.** The server is just a flag on the same command line
-  (`copilot_spawner.go` renders `--ui-server --host 127.0.0.1 --port <n>`),
-  so nothing needs a launch-and-supervise seam. What is easy to miss is that
-  the spawner must then suppress `-i`: the drive opens its own session under
-  the conversation id after launch, so a prompt delivered on the command line
-  would run visibly in the pane and then be discarded. If your harness's API
-  opens the session, the launch prompt belongs to the API too.
-- **Whoever consumes the API must hold the endpoint before the process
-  exists.** agentd allocates the port and passes it down rather than
-  discovering it after the fact — Copilot publishes its chosen port only to a
-  log line.
-- **Connectedness is not a launch record.** "This launch chose the API" is
-  durable and decides routing; "a connection exists right now" is derived
-  from the live handle. Collapsing the two is how a channel that is merely
-  starting up gets treated as a channel that was never asked for.
-- **No silent keystroke fallback.** A harness driven over an API opted out of
-  the pane-injection sink. When the channel is down, hold and retry the
-  delivery; typing it in returns the agent to the sink at the worst possible
-  moment. Every API drive follows this rule.
-
-`SupportsCopilotAPI` and `SupportsCodexAppServer` are deliberately named for
-their harness rather than generalised into an "API-backed" capability: the
-drives (OpenCode's server, Copilot's API, Codex's app-server, pi's extension)
-have genuinely different process shapes. Note that a drive can be partial on
-purpose — Copilot's soft exit stays on keystrokes because its shutdown RPCs end
-a session without ending the process. See [Harnesses](harnesses.md) for the
-user-facing contract.
+Identify the process you must stop. OpenCode needs a supervised server plus an attached client. Copilot embeds its API in the terminal process. Test what happens when the terminal exits and when the daemon restarts.
 
 ## The contracts
 
-Implement as many as your harness needs; leave the rest `nil`. Claude Code
-(`claude.go`), Codex (`codex.go`, `codex_*.go`), OpenCode (`opencode.go`,
-`opencode_*.go`), and Copilot (`copilot*.go`) are the worked examples — read
-them alongside this list.
-
 ### `Spawner` — launch and resume *(required to spawn)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 Binary() string                      // executable name, e.g. "codex" (used by the process-tree walk)
@@ -191,7 +71,12 @@ sandbox setting — never a claim that the process is confined, since a
 `tclaude-layer` launch stands the inner sandbox down while tclaude's wall
 enforces (see [Sandboxing](sandboxing.md)).
 
+</details>
+
 ### `ModelCatalog` — model and effort *(required to spawn)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 ValidateModel(s string) (string, error)   // normalize or reject a model token
@@ -204,7 +89,12 @@ Reject another harness's slugs with a clear message (Codex rejects `claude-*`
 model names) so a mistyped `--harness` surfaces immediately instead of
 failing after the pane has launched.
 
+</details>
+
 ### `Asker` — the `tclaude ask` surface *(optional)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 BuildAskArgv(spec AskSpec) []string   // argv (binary + args) to exec for one ask turn
@@ -231,7 +121,12 @@ unless `--verbose` or the run fails. `opencode_asker.go` and
 `codex_asker.go` are the plain buffered implementations to copy; `claude.go`
 additionally implements the streaming refinements.
 
+</details>
+
 #### Optional streaming refinements
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 A buffered `Asker` is enough. Three optional interfaces let a human watching
 a TTY see the answer build up live (Claude Code and pi implement them):
@@ -253,7 +148,12 @@ a TTY see the answer build up live (Claude Code and pi implement them):
   `Flush` exactly once after the process exits, so the filter can surface a
   buffered final answer or error and end the line cleanly.
 
+</details>
+
 ### `Lifecycle` — in-pane control commands *(optional)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 RenameCommand() string         // e.g. "/rename"; "" = no in-pane rename
@@ -302,7 +202,12 @@ keystrokes for that harness even when the channel is up. A partial drive is a
 legitimate outcome; do not assume every token your harness names must move at
 once.
 
+</details>
+
 ### `ConvStore` — conversation metadata *(optional)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 ListConvs(cwd string) ([]convops.SessionEntry, error)        // "" cwd = all dirs
@@ -328,7 +233,12 @@ thread rather than nuking it on a transient error). `cwd` locates a
 cwd-scoped store (Claude Code's per-project `.jsonl`); a globally-indexed
 store (Codex) ignores it.
 
+</details>
+
 ### `HookInstaller` — status hooks *(optional)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 Install() error                                       // write the tclaude callback
@@ -345,7 +255,12 @@ hook callback payload is already harness-agnostic: tclaude's
 field-for-field, so if your harness's payload follows the same shape, live
 status and notifications work with no extra code.
 
+</details>
+
 #### `TrustedHookInstaller` — auto-trust *(optional refinement)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 TrustedHookInstaller interface {
@@ -371,7 +286,12 @@ discovery or trust failure so it cannot leave an invisible startup review
 gate. Leave it unimplemented and hooks still install; they just won't carry
 auto-trust.
 
+</details>
+
 #### `StatusExtension` — an extension as the hook bridge *(alternative to `Hooks`)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 ```go
 StatusExtension func() (string, error) // materialize the bridge, return its path
@@ -411,7 +331,12 @@ get live status without touching the user's configuration:
   exits 0. A callback that overruns the 10-second hook timeout is killed
   and shows as a hook warning in the pane.
 
+</details>
+
 ### The catalogs — launch-time safety *(optional)*
+
+<details markdown="1">
+<summary>Show the Go contract</summary>
 
 `SandboxCatalog`, `ApprovalCatalog`, and `AskTimeoutCatalog` share four methods
 (name a default, validate, list, describe), so the dashboard, CLI, and profile
@@ -468,6 +393,8 @@ and rejects an explicit value. See the capability matrix on
     "your sandbox is weaker than it looks" warning. Grep for
     `normalizeLineageHarness` to find them all.
 
+</details>
+
 ## Wiring it up
 
 1. Add a `mynewharness.go` (and `mynewharness_*.go`) under
@@ -503,31 +430,7 @@ and rejects an explicit value. See the capability matrix on
 
 ## What has no seam yet
 
-A few features are still wired to specific harnesses by hand and do not have
-a descriptor seam — a new harness inherits nothing for them, and adding
-support means editing those call sites directly (and ideally lifting them
-into a contract):
-
-- **Usage / cost.** There is no `Cost`/`Usage` field on `Harness`. Usage is
-  read by harness-specific code the daemon calls directly (Codex's
-  `codex_usage.go`, surfaced through `agentd/usage.go` and a Codex-specific
-  DB cache row). Cost works differently: `agentd/costs.go` is a generic
-  aggregator over the harness-agnostic `session_cost_daily` table, so each
-  harness must get its own numbers into that table — Codex folds its virtual
-  cost from appended rollout records in agentd's durable telemetry follower
-  (`codex_telemetry_follower.go`, using `codex_cost.go`). Either way, a new
-  harness's usage and cost won't appear until similar harness-specific code
-  exists.
-- **Statusline install.** `harness.go` names a future `StatuslineInstaller`
-  seam that isn't factored out yet. Claude Code installs a command-backed
-  renderer; Codex curates its native footer items
-  (`statusbar/codex_install.go`). A new harness needs its own install path
-  added there.
-- **MCP registration.** Registering tclaude's MCP/plugin surface lives in
-  `agentd/plugins.go`, not behind a harness contract.
-
-If your harness needs one of these, prefer promoting it to a real contract in
-a focused PR over bolting on another name-keyed branch.
+Check each feature you plan to advertise against a real binary. Exercise launch, resume and stop through the daemon. Verify that unsupported actions disappear from the dashboard or return a clear error.
 
 ## A note on naming
 

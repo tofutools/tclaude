@@ -1,7 +1,6 @@
 # Legacy features
 
-Use these pages if you already run standalone sessions from a shell or have
-scripts built around the original task runner.
+Choose the command that matches what you remember. A session ID takes you to a pane. A conversation ID reopens a thread after the process has exited. An agent ID follows the same teammate across sessions.
 
 | Existing workflow | Working with agents in the dashboard |
 |---|---|
@@ -11,8 +10,12 @@ scripts built around the original task runner.
 
 ## Using the current CLI
 
-You can also manage your dashboard agents from a shell. Run `tclaude agent ls`
-to find them or `tclaude agent --help` to see the available commands. For a
-walkthrough, open [Start an agent](learn/start.md#1-your-first-agent) and
-choose **Type it**. For a one-off question in a script, use
-[`tclaude ask`](ask.md).
+Run these from the project directory. The last line searches across projects.
+
+```bash
+tclaude agent ls
+tclaude session ls
+tclaude conv ls -g
+```
+
+To [start an agent](learn/start.md#1-your-first-agent), choose **Type it**. For one question in a script, use [ask](ask.md).
