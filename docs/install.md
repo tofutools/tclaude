@@ -10,16 +10,41 @@ For other ways to install, see [All the options](#all-the-options).
 
 **You need** Linux or macOS (WSL counts as Linux), and at least one coding CLI, installed and
 logged in: Claude Code, Codex CLI, OpenCode, Copilot CLI, or, in beta, Gemini CLI, pi and Mistral
-Vibe. On Linux you also need `bubblewrap`, for tclaude's sandbox.
+Vibe.
+
+## Linux prerequisites
+
+tclaude’s Linux sandbox needs `bubblewrap` (`bwrap`) and working user namespaces.
+On Ubuntu 26.04, install it with:
+
+```bash
+sudo apt install bubblewrap
+```
+
+For Claude Code’s own sandbox, also install `socat` (`sudo apt install socat`).
+
+**Using [packet filtering](network-filtering.md#the-packet-engine)?** Add
+`pasta` (from `passt`), `nft` (from `nftables`) and `nsenter` (from `util-linux`):
+
+```bash
+sudo apt install passt nftables util-linux
+```
 
 ## 1. Install tclaude
 
+Choose one installation method.
+
+**Homebrew** installs tmux for you.
+
 ```bash
-brew install tofutools/tap/tclaude                 # Homebrew, or:
-go install github.com/tofutools/tclaude@latest     # Go 1.27+
+brew install tofutools/tap/tclaude
 ```
 
-Homebrew also installs tmux. With `go install`, install tmux yourself.
+**Go 1.27 or later**. Install tmux separately before running setup.
+
+```bash
+go install github.com/tofutools/tclaude@latest
+```
 
 ## 2. Run setup
 
@@ -56,6 +81,10 @@ It opens in your browser, already signed in. Run the command again when you need
 A number on **Diagnostics** means that tclaude has a question or found a problem. Open
 **Diagnostics**, then **Doctor**, which tells you what to do. A red one, such as a missing
 `bubblewrap`, stops agents from starting.
+
+**On Linux**, run `tclaude setup --check` to check for `bwrap` and `socat`.
+If you use packet filtering, open **Groups** after the agent starts and hover over its sandbox badge.
+A missing helper or an older `pasta` can leave the agent with unrestricted network access.
 
 **On Ubuntu 24.04** you get a red one also with `bubblewrap` installed, as Ubuntu blocks it.
 Doctor shows the command that solves it, and
