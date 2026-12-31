@@ -1,0 +1,43 @@
+{
+ "width": 1100,
+ "height": 740,
+ "frames": [
+  {
+   "say": "The checkout changed yesterday. Open the webshop mailbox.",
+   "at": [
+    50,
+    398,
+    207,
+    31
+   ]
+  },
+  {
+   "say": "Filter the messages by topic. Type checkout.",
+   "at": [
+    274,
+    145,
+    239,
+    31
+   ],
+   "value": "checkout"
+  },
+  {
+   "say": "Open the reply about the redesign.",
+   "at": [
+    300,
+    229,
+    269,
+    47
+   ]
+  },
+  {
+   "say": "Read the reply here. Clear the filter to see the rest of the mailbox.",
+   "look": [
+    631,
+    302,
+    428,
+    98
+   ]
+  }
+ ]
+}

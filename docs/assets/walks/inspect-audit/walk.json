@@ -1,0 +1,34 @@
+{
+ "width": 1100,
+ "height": 740,
+ "frames": [
+  {
+   "say": "What changed on this machine? Switch to Audit.",
+   "at": [
+    27,
+    161,
+    60,
+    30
+   ]
+  },
+  {
+   "say": "Filter the list by the name of the agent, lead.",
+   "at": [
+    24,
+    206,
+    235,
+    32
+   ],
+   "value": "lead"
+  },
+  {
+   "say": "Read the matching activity. Clear the filter to see all callers again.",
+   "look": [
+    24,
+    282,
+    1052,
+    39
+   ]
+  }
+ ]
+}

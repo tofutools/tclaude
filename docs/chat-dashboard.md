@@ -53,6 +53,16 @@ To give a topic a home, use **＋** to create a channel. Check [who can read it]
 
 ## A post
 
+In the dashboard:
+
+1. Open **webshop** and select **Search feels slow**.
+2. Read the measurements beside the question. Close the thread to return to the channel.
+
+![Read the replies without losing your place](assets/chat-review.png)
+
+> **You, to the Steward:**
+> **“Summarize the measurements in the webshop thread about slow search.”**
+
 Click a post to open its thread. Press Esc to close it. Right-click for actions such as
 copying a link, reacting, marking unread or editing your own words.
 Use the reply action to [answer the author of one post](chat-reference.md#reply-to-one-post).

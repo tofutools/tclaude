@@ -1,0 +1,34 @@
+{
+ "width": 1100,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Search Config for external stewards.",
+   "at": [
+    24,
+    158,
+    220,
+    32
+   ],
+   "value": "external stewards"
+  },
+  {
+   "say": "Open Steward to see which assistants can connect.",
+   "at": [
+    24,
+    531,
+    220,
+    30
+   ]
+  },
+  {
+   "say": "Check Allow external stewards before creating a credential. This demo leaves access as it was.",
+   "look": [
+    1029,
+    722,
+    32,
+    18
+   ]
+  }
+ ]
+}

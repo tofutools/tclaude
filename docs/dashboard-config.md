@@ -12,9 +12,11 @@ In the dashboard:
 1. Type `notification` in **Search settings…**. Select a section with a hit.
 2. Open **More…** for details. Change a switch and look for the dot marking
    pending edits. Press Esc to clear the filter.
-3. Choose **Save changes…**. Read the diff, confirm it and check the badge
+3. Choose **Save changes…**. Read the diff. To apply it, confirm and check the badge
    on the setting. **Refresh**, **agentd restart** and **next launch** tell
    you when to expect the change.
+
+![Preview a notification change before applying it](assets/focus-config.png)
 
 > **You, to the Steward:**
 > **“I want an alert when someone asks me a question. Show me which notifications
@@ -62,6 +64,10 @@ Pick distinct wake phrases for the agent and the Steward. Check what
 phrase sends a draft before enabling [hands-free dictation](companion.md#voice-and-dictation).
 
 ## Notifications
+
+Search for `cooldown` and try 30 seconds. Read the old and new values in the preview, then cancel to leave the edit pending.
+
+![Review the notification cooldown before saving](assets/config-preview.png)
 
 Choose which messages, permission requests and PRs interrupt you.
 [Messages](dashboard-messages.md) keeps the mail even with alerts off.
@@ -112,6 +118,8 @@ Set defaults for [one-off questions](ask.md) and the scribes that
 summarize work.
 
 ## Steward
+
+![Find the switch that allows external assistants to connect](assets/steward-access.png)
 
 Check [what the Steward may do](companion.md#what-the-steward-may-do)
 before asking it to manage a team. Disabling it removes its dashboard button.

@@ -7,6 +7,8 @@ For a dashboard agent you can summon directly, see [the built-in Steward](compan
 
 ## Turning it on
 
+![Check external access before issuing a credential](assets/steward-access.png)
+
 On the daemon’s machine, open **Config › Steward**. Enable **Stewards**, then **Allow external stewards**.
 Only the local operator can issue credentials. Turning access off blocks all credentials.
 You can still revoke them while access is off.

@@ -1,0 +1,64 @@
+{
+ "width": 1100,
+ "height": 920,
+ "frames": [
+  {
+   "say": "Open a standing order for a review reminder.",
+   "at": [
+    801,
+    207,
+    156,
+    30
+   ]
+  },
+  {
+   "say": "Name the order so you can find it later.",
+   "at": [
+    335,
+    112,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "review-guide"
+  },
+  {
+   "say": "Write the instruction the reviewer should see.",
+   "at": [
+    335,
+    750,
+    512,
+    104
+   ],
+   "label": 82,
+   "value": "Read the review guide before your first review."
+  },
+  {
+   "say": "Limit the reminder to one group.",
+   "at": [
+    570,
+    138,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Choose a single group so the order reaches only that team.",
+   "at": [
+    570,
+    138,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Pick the reviewers’ group here. Leave the order as a draft until you have checked its scope.",
+   "look": [
+    335,
+    161,
+    512,
+    32
+   ]
+  }
+ ]
+}

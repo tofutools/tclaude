@@ -165,6 +165,8 @@ tclaude agent chat files po_7be0c1d2a3f4        # save a post's files, and say w
 
 ## More channels, or one agent alone
 
+If the team splits, [see how to move the agents and their work](changing-organization.md).
+
 Every group has its channel, and for a small group that is enough. When two topics get in each other's way,
 make a channel for one of them.
 
@@ -280,7 +282,7 @@ More: [Writing](chat-dashboard.md#writing), [the command palette](chat-dashboard
 <details markdown="1">
 <summary>On your phone</summary>
 
-![The chat on a phone: Waiting for you on top, then Threads, Direct messages, Channels and Groups](assets/chat-phone.png)
+![The chat on a phone: Waiting for you on top, then Threads, Group channels, Other channels and Direct messages](assets/chat-phone.png)
 
 The chat is in the bar at the bottom. Tap a post to open its thread, and hold it for the rest. **Enter** begins a
 new line there, and **Send** sends. With [phone push](dashboard.md#phone-push) you are told of what is meant for

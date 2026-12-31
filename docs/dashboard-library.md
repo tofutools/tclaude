@@ -1,3 +1,6 @@
+1. Open the spawn form for `hello`. Choose the effort you want workers to use.
+2. Save the settings as a profile named `worker`. Check the selected profile before spawning.
+
 # Library panel
 
 On the right of [Groups](dashboard-groups.md), save a setup you want to use
@@ -35,6 +38,17 @@ Processes also support [PWF](pwf.md).
 
 </details>
 
+In the dashboard:
+
+1. In **Library**, click **＋** beside **Saved prompts**.
+2. Name the prompt `cold-review`. Write the question you ask on every review.
+3. Save it. When starting an agent, select the prompt and add the branch name.
+
+![Save a reusable review request](assets/focus-brief.png)
+
+> **You, to the Steward:**
+> **“Write a short reusable review prompt that asks for a case where a user could lose work.”**
+
 ## Agent profiles
 
 In the dashboard:
@@ -43,11 +57,11 @@ In the dashboard:
 2. Choose the harness, model and sandbox. Save the profile.
 3. Drag it onto a group and check the settings before you spawn an agent.
 
+![Set up a profile called worker](assets/team-profile.png)
+
 > **You, to the Steward:**
 > **“Help me make a worker profile for small fixes. Show me which model
 > and sandbox the next agent in hello would get.”**
-
-![Set up a profile called worker](assets/team-profile.png)
 
 Use **Set as default** for all groups or 🧠 on one group for its own default.
 **On resume → Edit…** sets [relaunch rules](launch-resolution.md#per-agent-overrides)

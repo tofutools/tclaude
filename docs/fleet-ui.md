@@ -14,6 +14,24 @@ Open **nodes ▾** and tick the machines you want together. Try **Groups** to fi
 worker, **Terminals** to watch it and **Messages** to read its mail. Hiding a node keeps
 its terminals open.
 
+### Share a group
+
+On the sending machine:
+
+1. Open the peer’s sharing controls and choose the group.
+2. Check the direction of access before confirming **Share**.
+
+![Share a group with a trusted machine](assets/link-share.png)
+
+### Let the other group reply
+
+On the receiving machine:
+
+1. Select the shared group.
+2. Choose **Allow messaging**, check the target and confirm **Give access**.
+
+![Let the shared group contact an agent on the other node](assets/link-use.png)
+
 ## The map
 
 Choose **Fleet → Map** to see who's online. If Fleet takes you straight to setup, check

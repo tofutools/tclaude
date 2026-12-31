@@ -1,0 +1,52 @@
+{
+ "width": 1400,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Open the page the checkout agent shared.",
+   "at": [
+    6,
+    134,
+    181,
+    30
+   ]
+  },
+  {
+   "say": "Switch from interacting with the form to drawing on it.",
+   "at": [
+    1346,
+    170,
+    46,
+    22
+   ]
+  },
+  {
+   "say": "Choose the rectangle tool to mark the form.",
+   "at": [
+    78,
+    202,
+    30,
+    30
+   ]
+  },
+  {
+   "say": "The marked fields need a note. Type the change you want.",
+   "at": [
+    396,
+    205,
+    329,
+    25
+   ],
+   "value": "Move shipping above the total."
+  },
+  {
+   "say": "Check the marks and the note before sending them. This example stops before delivery.",
+   "look": [
+    728,
+    206,
+    93,
+    22
+   ]
+  }
+ ]
+}

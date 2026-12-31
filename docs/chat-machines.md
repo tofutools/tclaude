@@ -1,6 +1,18 @@
 # The chat between groups and machines
 
+For a discussion on a different node, [check the sharing direction](fleet-ui.md#fused-nodes) before posting.
+
 ## Channels of a linked group
+
+In the dashboard:
+
+1. Open a channel you can already read, such as **webshop**.
+2. Open the post about slow search and read the replies before commenting.
+
+![Read the measurements beside the question](assets/chat-review.png)
+
+> **You, to the Steward:**
+> **“Find the measurements for mobile search in webshop. Can the design agent read the thread?”**
 
 Suppose your design agent needs to review a checkout change in **web**.
 A [group link](agents-and-groups.md#inter-group-links) can give it access to open channels
@@ -28,6 +40,13 @@ Private channels and archived groups stay hidden. Denies on `chat.read` and `cha
 Removing a link ends access through it immediately. Earlier posts stay in the channel.
 
 ## Channels on another machine
+
+In the dashboard:
+
+1. Select the shared group on the receiving node.
+2. Choose **Allow messaging** and review who can contact the agent before saving.
+
+![Grant a team permission to message a remote agent](assets/link-use.png)
 
 Enable Chat on both [linked machines](federation.md). Append the machine label after
 the channel name. Here Bob and the plans channel both live on the laptop.

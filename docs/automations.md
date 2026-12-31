@@ -47,22 +47,37 @@ You can also [start a worker on a schedule](dashboard-automations.md#cron-jobs).
 
 When CI turns red, ask a reviewer to find out why.
 
-1. In **Automations › Triggers**, choose **+ new trigger** and select **CI failed**.
-2. Pick the project's group and send the reviewer a message:
+In the dashboard:
+
+1. In **Automations › Triggers**, choose **+ new trigger** and name it `review-webshop`.
+2. In **Where**, select **One group** and pick `webshop`.
+   Choose **CI failed** and message the reviewer:
    “Find the first failing check and report what changed. Leave the branch alone.”
 3. When a tracked PR's checks go from passing to failing, open the rule's
    [firing history](dashboard-automations.md#triggers). Check who got the message.
+
+![Check which group a trigger watches before enabling it](assets/trigger-scope.png)
+
+> **You, to the Steward:**
+> **“Prepare a CI failure trigger for webshop. Show me the group and recipient before saving.”**
 
 ## Standing orders
 
 A standing order gives instructions at a hook inside an agent's session.
 For example, remind a reviewer to read the team's guide each time it starts.
 
+In the dashboard:
+
 1. Open **Automations › Standing orders › + new standing order**.
-2. Choose the reviewer and **Session boundary**. Enter “Read the team's review
-   guide before reviewing the first change.”
+2. Name it `review-guide`. Enter “Read the review guide before your first review.”
+   Limit it to the reviewers’ group and choose **Session boundary**.
 3. Check [hook support](dashboard-automations.md#standing-orders) for the reviewer.
    After the next session starts, look at the order's latest result.
+
+![Draft a reminder and check its audience](assets/order-draft.png)
+
+> **You, to the Steward:**
+> **“Draft a reminder for webshop reviewers to read the review guide when a session begins. Show me who would receive it.”**
 
 ## Processes
 

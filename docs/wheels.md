@@ -4,10 +4,33 @@ A joke feature for the agent who has heard “please check the tests” a hundre
 times. Give a wheel three messages, such as “What would the rubber duck say?”,
 “Try the empty input” and “Read the bug report backwards.”
 
-Open **Automations › 🎡 Wheels**, choose **🎡 new wheel** and add the messages.
-Try **🎲 Preview 10 draws**. When you like the mix, select **🎡 From wheel**
-in a [cron job or trigger](automations.md). Check its history to see which
-message went to each agent.
+## Try two reminders
+
+In the dashboard:
+
+1. Open **Automations › 🎡 Wheels** and choose **🎡 new wheel**.
+2. Name it `review-break`. Add “Try the empty input.” and “Read the brief again.”
+3. Check that each has a 50% share. Save the wheel and try **🎲 Preview 10 draws**.
+
+![Give two reminders the same chance](assets/wheel-draft.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent wheels add review-break
+echo "Try the empty input." | tclaude agent wheels entry add review-break --stdin
+echo "Read the brief again." | tclaude agent wheels entry add review-break --stdin
+tclaude agent wheels draw review-break -n 10 --dry-run
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Draft a wheel called review-break with two equally likely reminders to test empty input and reread the brief. Leave it off the schedule.”**
+
+Select **🎡 From wheel** in a [cron job or trigger](automations.md).
+Check its history to see which message went to each agent.
 
 ## Drawing
 

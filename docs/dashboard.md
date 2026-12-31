@@ -29,6 +29,15 @@ for a tour.
 
 ![Start alice in a group from the dashboard](assets/learn-dashboard-spawn.png)
 
+### Keep a terminal beside Groups
+
+In the dashboard:
+
+1. Open **✦ Steward** and choose **＋**.
+2. Add ben, minimize the window and reopen it from the dock.
+
+![Follow an agent without leaving Groups](assets/focus-companion.png)
+
 ## The header
 
 Click an activity bot to see who needs help. **By activity** puts questions

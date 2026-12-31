@@ -1,0 +1,61 @@
+{
+ "width": 1100,
+ "height": 860,
+ "frames": [
+  {
+   "say": "Switch to Triggers to set up a rule for a single project.",
+   "at": [
+    364,
+    161,
+    78,
+    30
+   ]
+  },
+  {
+   "say": "Start a new rule.",
+   "at": [
+    968,
+    207,
+    108,
+    30
+   ]
+  },
+  {
+   "say": "Name the rule so its purpose is easy to spot.",
+   "at": [
+    211,
+    276,
+    776,
+    31
+   ],
+   "value": "review-webshop"
+  },
+  {
+   "say": "Open Where to check the scope.",
+   "at": [
+    114,
+    490,
+    872,
+    33
+   ]
+  },
+  {
+   "say": "Choose one group instead of the whole machine.",
+   "at": [
+    192,
+    453,
+    14,
+    14
+   ]
+  },
+  {
+   "say": "Pick the project here. Check the event and recipient before saving.",
+   "look": [
+    257,
+    456,
+    717,
+    27
+   ]
+  }
+ ]
+}

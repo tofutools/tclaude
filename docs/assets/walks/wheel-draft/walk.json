@@ -1,0 +1,64 @@
+{
+ "width": 1100,
+ "height": 870,
+ "frames": [
+  {
+   "say": "Open a new wheel for small review reminders.",
+   "at": [
+    965,
+    207,
+    111,
+    30
+   ]
+  },
+  {
+   "say": "Give it a name.",
+   "at": [
+    225,
+    122,
+    732,
+    32
+   ],
+   "label": 82,
+   "value": "review-break"
+  },
+  {
+   "say": "Write the first message.",
+   "at": [
+    173,
+    454,
+    474,
+    86
+   ],
+   "value": "Try the empty input."
+  },
+  {
+   "say": "Add a second message.",
+   "at": [
+    143,
+    563,
+    124,
+    30
+   ]
+  },
+  {
+   "say": "Give the reviewer a different suggestion.",
+   "at": [
+    173,
+    567,
+    474,
+    86
+   ],
+   "value": "Read the brief again."
+  },
+  {
+   "say": "Both messages have equal weight. Check that the second one has a 50% share before saving.",
+   "look": [
+    835,
+    532,
+    58,
+    126
+   ]
+  }
+ ]
+}
