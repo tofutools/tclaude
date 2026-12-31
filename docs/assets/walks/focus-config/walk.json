@@ -1,0 +1,42 @@
+{
+ "width": 1100,
+ "height": 780,
+ "frames": [
+  {
+   "say": "Turn on Desktop notifications to try a change.",
+   "at": [
+    1029,
+    271,
+    32,
+    18
+   ]
+  },
+  {
+   "say": "Save changes opens a preview of the file changes.",
+   "at": [
+    956,
+    708,
+    120,
+    31
+   ]
+  },
+  {
+   "say": "The preview lists every pending change. Cancel to leave the file alone.",
+   "at": [
+    211,
+    676,
+    66,
+    30
+   ]
+  },
+  {
+   "say": "The switch still shows the draft. Reload discards all unsaved edits.",
+   "look": [
+    1029,
+    271,
+    32,
+    18
+   ]
+  }
+ ]
+}

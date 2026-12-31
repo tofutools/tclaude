@@ -1,0 +1,72 @@
+Check which branches are still open:
+  pages: [learn/parallel-worktrees.md]
+  start: "Two agents have their own checkouts. You want to remove one safely."
+  steps:
+    - ["git worktree list", "/code/shop   d3afab1 [main]\\n/code/greeter   c70e381 [greeter]\\n/code/checker   c70e381 [checker]", "Find the folder that belongs to greeter."]
+    - ["git -C /code/greeter status --short", " M greeting.go", "The file has uncommitted changes. Ask greeter to commit before cleanup."]
+End a shift and reopen the project:
+  pages: [agents-and-groups.md]
+  start: "Both agents saved their work. Their group is hello."
+  steps:
+    - ["tclaude agent groups stop hello", "hello · 2 stopped", "Stopping the sessions interrupts active work."]
+    - ["tclaude agent groups resume hello", "hello · 2 resumed", "Check Groups for agents that need help starting."]
+Reuse a review team:
+  pages: [teams-at-scale.md]
+  start: "A release needs the same reviewers as last week."
+  steps:
+    - ["tclaude agent templates show review-team", "review-team   reviewer, tester", "Check the roster before launching anyone."]
+    - ["tclaude agent templates instantiate review-team --group reviews", "reviews   reviewer, tester", "The resulting group can take on a new brief."]
+Show when you will return:
+  pages: [about.md]
+  start: "You are leaving for lunch."
+  steps:
+    - ["tclaude agent about set --status \"🍽 back soon\" --until 14:00", "🍽 back soon   until 14:00", "Choose an expiry so the status clears itself."]
+    - ["tclaude agent about clear --status", "Status cleared", "Clear just the status if you return early."]
+Give a teammate a reason to contact you:
+  pages: [about.md]
+  start: "You own the checkout forms."
+  steps:
+    - ["tclaude agent about set --about \"Ask me about checkout.\"", "About updated", "Keep recurring responsibilities in the profile."]
+    - ["tclaude agent about show", "About   Ask me about checkout.", "Check the wording others will see."]
+Trace a stalled card:
+  pages: [taskboard.md]
+  start: "A task has been in progress since yesterday."
+  steps:
+    - ["tclaude agent taskboard show tk_4f0a", "Guest checkout   cleo   blocked", "Find the owner first."]
+    - ["tclaude agent taskboard activity tk_4f0a", "cleo   Waiting for a test account", "Send the account details privately and post a progress update on the card."]
+Investigate an expensive day:
+  pages: [usage-and-costs.md]
+  start: "The bill went up after a second team started."
+  steps:
+    - ["tclaude costs", "Today   $18.40", "Check the total for the period you are comparing."]
+    - ["tclaude costs --models --harnesses", "Claude Code   Sonnet   $14.10\\nCodex   GPT-5   $4.30", "Start with the model that accounts for most of the spend."]
+End temporary access early:
+  pages: [permissions-and-audit.md]
+  start: "A reviewer finished before the grant expired."
+  steps:
+    - ["tclaude agent sudo ls --all", "42   builder   agent.stop   3m left", "As operator, check the holder and permission before revoking."]
+    - ["tclaude agent sudo revoke 42", "42   revoked", "Check permanent grants separately."]
+Trace the network rules for ben:
+  pages: [sandboxing.md, network-filtering.md]
+  start: "A build cannot reach its package registry."
+  steps:
+    - ["tclaude agent sandbox show ben", "ben   private-folders", "Identify the profile in use."]
+    - ["tclaude agent sandbox-profiles plan --agent ben", "Network   allowlist   registry.npmjs.org", "Compare the requested hostname with the plan. A running session may still have the previous rules."]
+Check a shared profile before editing:
+  pages: [network-filtering.md]
+  start: "Another team also uses this profile."
+  steps:
+    - ["tclaude agent sandbox-profiles ls", "private-folders   review", "Find the exact name before opening its rules."]
+    - ["tclaude agent sandbox-profiles show private-folders", "network   allowlist", "Check which hosts an edit would expose to other users of the profile."]
+Check whether origin is readable:
+  pages: [proxies.md]
+  start: "An agent needs to fetch a branch."
+  steps:
+    - ["tclaude proxy git remotes", "origin   read allowed   push denied", "Look for the verdict on the remote the agent will use."]
+    - ["tclaude proxy git ls-remote --remote origin", "74965c4e7a31855bb4caae9f081c1000123aaffd   refs/heads/main", "Listing refs checks read access without changing the worktree."]
+Read a pull request before proposing a change:
+  pages: [proxies.md]
+  start: "The team uses the GitHub proxy."
+  steps:
+    - ["tclaude proxy github pr view 2277", "#2277   Fix the flake   OPEN", "Check whether a fix is already in progress."]
+    - ["tclaude proxy git remotes", "origin   read allowed   push denied", "Reading a pull request does not confer push access."]

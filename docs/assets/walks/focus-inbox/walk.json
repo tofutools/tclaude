@@ -1,0 +1,42 @@
+{
+ "width": 1070,
+ "height": 770,
+ "frames": [
+  {
+   "say": "An access request from ada is missing from your mail. Look in All agent messages.",
+   "at": [
+    50,
+    159,
+    207,
+    38
+   ]
+  },
+  {
+   "say": "The folder is empty. Choose Access requests to see permission decisions.",
+   "at": [
+    50,
+    232,
+    207,
+    32
+   ]
+  },
+  {
+   "say": "Open the request from ada.",
+   "at": [
+    281,
+    159,
+    304,
+    47
+   ]
+  },
+  {
+   "say": "Check the permission, target and outcome. This request concerned a new group.",
+   "look": [
+    281,
+    159,
+    304,
+    47
+   ]
+  }
+ ]
+}

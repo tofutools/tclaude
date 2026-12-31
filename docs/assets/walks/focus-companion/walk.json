@@ -1,0 +1,51 @@
+{
+ "width": 1160,
+ "height": 780,
+ "frames": [
+  {
+   "say": "You want to keep ben in reach while you check a different team. Open the companion.",
+   "at": [
+    1070,
+    754,
+    78,
+    23
+   ]
+  },
+  {
+   "say": "Open the list of live agents with the plus.",
+   "at": [
+    1009,
+    280,
+    26,
+    26
+   ]
+  },
+  {
+   "say": "Choose ben. You can ask a follow-up here without switching tabs.",
+   "at": [
+    512,
+    445,
+    326,
+    27
+   ]
+  },
+  {
+   "say": "Minimize the companion window. Both live sessions keep running.",
+   "at": [
+    555,
+    283,
+    20,
+    20
+   ]
+  },
+  {
+   "say": "The minimized window is in the dock. Open it again to carry on with the same agents.",
+   "look": [
+    936,
+    757,
+    45,
+    19
+   ]
+  }
+ ]
+}

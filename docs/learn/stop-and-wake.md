@@ -63,6 +63,25 @@ and whether its working folder still exists.
 
 ## Keep a job from starting again
 
+In the dashboard:
+
+1. Open **Automations → Cron jobs** and inspect the schedule.
+2. For a new job, clear **Enabled** while you prepare the reminder.
+
+![See how to leave an hourly job disabled](../assets/focus-cron.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent cron ls
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Which saved jobs could start agents in hello tonight? Leave them as they are.”**
+
 Shutdown leaves schedules enabled. In **Groups → hello → Automations**, switch
 off the job that would start another agent. Its switch now offers to enable it
 again. Switch it back on when you want future runs.

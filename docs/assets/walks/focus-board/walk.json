@@ -1,0 +1,79 @@
+{
+ "width": 1100,
+ "height": 820,
+ "frames": [
+  {
+   "say": "Open the side panel in Collab to make a plan you can draw together.",
+   "at": [
+    1078,
+    440,
+    22,
+    54
+   ]
+  },
+  {
+   "say": "From Collab, start a new resource.",
+   "at": [
+    1027,
+    150,
+    67,
+    25
+   ]
+  },
+  {
+   "say": "Choose Drawing board to make a shared sketch.",
+   "at": [
+    851,
+    264,
+    238,
+    41
+   ]
+  },
+  {
+   "say": "Search by title. A title the team has never used creates a new board.",
+   "at": [
+    857,
+    208,
+    165,
+    35
+   ],
+   "value": "Release plan"
+  },
+  {
+   "say": "Create Release plan. Check the name and group before sharing.",
+   "at": [
+    1030,
+    208,
+    53,
+    35
+   ]
+  },
+  {
+   "say": "Now invite a second pair of eyes. Open Share.",
+   "at": [
+    357,
+    184,
+    50,
+    23
+   ]
+  },
+  {
+   "say": "Choose Invite agent.",
+   "at": [
+    362,
+    266,
+    232,
+    23
+   ]
+  },
+  {
+   "say": "Cold-reviewer is online. Check the board’s permissions before inviting a reviewer.",
+   "look": [
+    362,
+    262,
+    150,
+    23
+   ]
+  }
+ ]
+}

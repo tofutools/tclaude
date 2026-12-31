@@ -67,6 +67,25 @@ Agents need `groups.link.add` on the sending group, even as owners. Owners can
 request approval with `--ask-human`. If you see `reverse_error`, the forward link
 worked. Check the same grant on the destination before retrying the reverse link.
 
+In the dashboard:
+
+1. Open the group settings and find its startup context.
+2. Save the common instructions and give each agent its own task separately.
+
+![Set the instructions new members receive](assets/team-brief.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups show hello
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Read the startup instructions for hello and flag any stale setup steps.”**
+
 ## Messaging
 
 ```bash

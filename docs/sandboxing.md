@@ -22,6 +22,32 @@ tclaude agent sandbox-profiles plan --agent ben
 
 </details>
 
+In the dashboard:
+
+1. In **Groups**, open the agent’s **⚙** menu.
+2. Check the active sandbox and where its profile came from.
+
+![Inspect the active sandbox](assets/sandbox-see.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent sandbox show ben
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Which sandbox is ben running under and where did he get it?”**
+
+In the dashboard:
+
+1. Open the profile and inspect the rule for Documents.
+2. Add read access to the prices folder and review the exception.
+
+![Allow reads from one folder](assets/sandbox-open.png)
+
 ## Who enforces: `--sandbox-impl`
 
 Choose in the spawn dialog or with `--sandbox-impl`. Resume uses the recorded choice.

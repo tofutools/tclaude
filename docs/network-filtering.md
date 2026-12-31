@@ -15,6 +15,25 @@ Use the [profile editor](#expressing-policy-in-a-profile) and check the launch w
 the host network open. [Copilot](#copilot) cannot enforce destination lists.
 On macOS only the [proxy engine](#macos) filters destinations, with limits.
 
+In the dashboard:
+
+1. In **Groups**, open the agent’s settings.
+2. Find its sandbox profile before checking the network rules below.
+
+![Identify the profile to inspect](assets/sandbox-see.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent sandbox-profiles plan --agent ben
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Check the planned network rules for ben. Is the package registry allowed?”**
+
 ## Expressing policy in a profile
 
 In a [sandbox profile](sandboxing.md#the-profile-model), choose a `network.baseline`.

@@ -12,6 +12,24 @@ Already running agents? [Check who needs you](who-needs-me.md) or
 2. [Start alice](start.md#1-your-first-agent) and ask which file to read first.
 3. [Give two agents separate branches](parallel-worktrees.md) and check their worktrees.
 
+### Meet alice
+
+In the dashboard:
+
+1. Open **Groups** and create `hello` with **+ new group** and select a project folder.
+2. Click the person with a plus beside **Agents**. Name the agent `alice`, give it a question and start it.
+
+![Start a first agent](../assets/learn-dashboard-spawn.png)
+
+### Answer a question
+
+In the dashboard:
+
+1. Open **Chat** and check **Waiting for you**.
+2. Open the question and read the thread before answering.
+
+![Find the question waiting for you](../assets/chat-waiting.png)
+
 ## When you need it
 
 - **Repeating instructions?** [Set up a shared brief and save a profile](team-setup.md).

@@ -30,6 +30,13 @@ check every permission and how long it will last before you agree.
 Look under **Messages → Access requests → Recently handled** to check the
 outcome. If the timer runs out, the request is declined.
 
+In the dashboard:
+
+1. Open **Messages → Access requests**.
+2. Select the request to check its outcome before changing any grants.
+
+![Check how an earlier request ended](../assets/focus-inbox.png)
+
 ## On your phone
 
 Open **Now** for pending approvals and decisions. For a decision, pick an
