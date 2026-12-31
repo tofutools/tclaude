@@ -1,0 +1,116 @@
+package agentd_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/testdata/testharness"
+)
+
+func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	previous := s.Summon()
+	checkReady := func(conv string) {
+		id := s.AgentID(conv)
+		body := map[string]any{"agent_id": id}
+		saved := s.Post("/api/steward/alternatives", body)
+		require.Equal(t, 201, saved.Code, saved.Body.String())
+		w := s.Post("/api/steward/check", body)
+		require.Equal(t, 200, w.Code, w.Body.String())
+		msgs, err := db.ListAgentMessagesForConv(conv, 1)
+		require.NoError(t, err)
+		require.NotEmpty(t, msgs)
+		msg := msgs[0]
+		_, reply, ok := strings.Cut(msg.Body, "exact text: ")
+		require.True(t, ok)
+		req := testharness.JSONRequest(t, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", msg.ID), map[string]string{"body": reply})
+		require.Equal(t, 200, testharness.Serve(s.F.Mux, agentd.AsAgentPeer(req, conv)).Code)
+	}
+	view := func(conv string) map[string]any {
+		t.Helper()
+		rec := testharness.Serve(s.Dash, testharness.JSONRequest(t, http.MethodGet, "/api/steward/handover?agent="+s.AgentID(conv), nil))
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		var out map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &out))
+		return out
+	}
+	token := func(conv string) map[string]any {
+		info := view(conv)
+		return map[string]any{"agent": s.AgentID(conv), "review_token": info["review_token"], "accept_extra": true}
+	}
+	send := func(body map[string]any, status int) string {
+		t.Helper()
+		rec := s.Post("/api/steward/switch", body)
+		require.Equal(t, status, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	refused := token(handoverWorker)
+	send(refused, 409)
+	checkReady(handoverWorker)
+	send(refused, 409)
+	input := token(handoverWorker)
+	require.NoError(t, db.SetAgentPermissionOverride(handoverWorker, agentd.PermAgentRename, db.PermEffectGrant, "dashboard"))
+	send(input, 409)
+	input = token(handoverWorker)
+	input["accept_extra"] = false
+	send(input, 409)
+	input["accept_extra"] = true
+	input["note"] = strings.Repeat("x", 801)
+	send(input, 400)
+	delete(input, "note")
+	require.Equal(t, s.AgentID(previous), activeOf(s.Roster()))
+	job := func(name, ownerConv string, enabled bool) int64 {
+		group, err := db.GetAgentGroupByName("team")
+		require.NoError(t, err)
+		id, err := db.InsertAgentCronJob(&db.AgentCronJob{
+			Name: name, OwnerConv: ownerConv, TargetKind: db.CronTargetGroup, GroupID: group.ID,
+			IntervalSeconds: 600, Body: "check in", ActionKind: db.CronActionMessage, Enabled: enabled,
+		})
+		require.NoError(t, err)
+		return id
+	}
+	running := job("running", previous, true)
+	manual := job("manual", previous, false)
+	send(input, 409)
+	input = token(handoverWorker)
+	require.Contains(t, fmt.Sprint(view(handoverWorker)["jobs"]), "running")
+	require.NotContains(t, fmt.Sprint(view(handoverWorker)["jobs"]), "manual")
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`CREATE TRIGGER reject_pause BEFORE UPDATE ON agent_cron_jobs BEGIN SELECT RAISE(ABORT,'pause failed'); END`)
+	require.NoError(t, err)
+	send(input, 500)
+	require.Equal(t, s.AgentID(previous), activeOf(s.Roster()))
+	require.Empty(t, stewardOverride(t, handoverWorker, agentd.PermFleetRead))
+	_, err = d.Exec("DROP TRIGGER reject_pause")
+	require.NoError(t, err)
+	input["note"] = "Only the approved handoff text."
+	body := send(input, 200)
+	require.Contains(t, body, `"note_sent":true`)
+	require.Contains(t, body, `"brief_sent":true`)
+	require.Equal(t, s.AgentID(handoverWorker), activeOf(s.Roster()))
+	require.Equal(t, "standby", s.Roster()[s.AgentID(previous)])
+	send(input, 409)
+	rows, err := db.ListAgentMessagesForConv(handoverWorker, 30)
+	require.NoError(t, err)
+	n := 0
+	for _, row := range rows {
+		if row.Body == input["note"] {
+			n++
+		}
+	}
+	require.Equal(t, 1, n)
+
+	row, err := db.GetAgentCronJob(running)
+	require.NoError(t, err)
+	require.Equal(t, db.CronDisabledReasonStewardStandby, row.DisabledReason)
+	row, err = db.GetAgentCronJob(manual)
+	require.NoError(t, err)
+	require.NotEqual(t, db.CronDisabledReasonStewardStandby, row.DisabledReason)
+}

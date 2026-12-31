@@ -372,6 +372,8 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"steward", "start"}, verb: "steward.start", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "check"}, verb: "steward.check", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "handover"}, verb: "steward.handover", describe: describeStewardHandover},
+	{method: http.MethodPost, segs: []string{"steward", "switch"}, verb: "steward.switch", describe: describeStewardHandover},
+	{method: http.MethodPost, segs: []string{"steward", "switch", "cleanup"}, verb: "steward.switch.cleanup", describe: describeStewardHandover},
 	{method: http.MethodPost, segs: []string{"steward", "step-down"}, verb: "steward.step-down", describe: describeStewardHandover},
 	{method: http.MethodPost, segs: []string{"steward", "roster", "remove"}, verb: "steward.roster-remove", describe: describeStewardHandover},
 	{method: http.MethodPut, segs: []string{"git-programs", "without-asking"}, verb: "git-program.without-asking"},

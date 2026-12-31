@@ -737,6 +737,13 @@ func ApplyAgentPermissionOverrides(convID string, overrides map[string]Permissio
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := applyPermissionOverridesTx(tx, agentID, overrides, grantedBy, clearGranterDenies, preserveSameEffectProvenance); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func applyPermissionOverridesTx(tx *sql.Tx, agentID string, overrides map[string]PermissionOverride, grantedBy string, clearGranterDenies, preserveSameEffectProvenance bool) error {
 	if clearGranterDenies {
 		if _, err := tx.Exec(`DELETE FROM agent_permissions
 			WHERE agent_id = ? AND granted_by = ? AND effect = ?`, agentID, grantedBy, PermEffectDeny); err != nil {
@@ -788,7 +795,7 @@ func ApplyAgentPermissionOverrides(convID string, overrides map[string]Permissio
 			return fmt.Errorf("ApplyAgentPermissionOverrides: agent %s is retired", agentID)
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // RevokeAllAgentPermissionsForConv drops every per-conv permission
