@@ -191,9 +191,7 @@ func adoptSummonedSteward(conv string) {
 		if err := db.SetStewardStandby(agentID, granterLabel("")); err != nil {
 			slog.Warn("steward: put offline Steward on the roster failed", "conv", short8(offline), "error", err)
 		}
-		if err := tellStoodDown(offline, agentwire.FreshTitle(conv), demotion, true, pauseStandbyJobs(agentID)); err != nil {
-			slog.Warn("steward: notify former Steward failed", "conv", short8(offline), "error", err)
-		}
+		_ = tellStoodDown(offline, agentwire.FreshTitle(conv), demotion, true, pauseStandbyJobs(agentID)) // Delivery failures are logged after the seat moves.
 	}
 	pruneDeadScribes(g, conv)
 	agentID, err := db.AgentIDForConv(conv)
@@ -610,9 +608,7 @@ func leaveStewardSeat(g *db.AgentGroup, conv, successor, then, by string) (strin
 	if then == stewardThenRoster {
 		paused = pauseStandbyJobs(agentID)
 	}
-	if err := tellStoodDown(conv, successor, demotion, then == stewardThenRoster, paused); err != nil {
-		slog.Warn("steward: notify former Steward failed", "conv", short8(conv), "error", err)
-	}
+	_ = tellStoodDown(conv, successor, demotion, then == stewardThenRoster, paused) // Delivery failures are logged after the seat moves.
 	return "", nil
 }
 
