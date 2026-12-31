@@ -64,7 +64,10 @@ func stewardReadinessStamp(conv, agentID string) string {
 }
 
 func answerStewardCheck(orig *db.AgentMessage, body string) bool {
-	session := stewardSession(orig.ToConv)
+	return recordStewardAnswer(orig, body, stewardSession(orig.ToConv))
+}
+
+func recordStewardAnswer(orig *db.AgentMessage, body, session string) bool {
 	stewardChecks.Lock()
 	defer stewardChecks.Unlock()
 	c, ok := stewardChecks.byAgent[orig.ToAgent]
