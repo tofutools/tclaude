@@ -22,7 +22,7 @@ function terminal(box, steps) {
       <div class="transcript" aria-hidden="true"><div class="typed"></div><div class="response"></div></div>
       <div class="controls">
         <button type="button" class="back" aria-label="Previous command" title="Previous command">←</button>
-        <button type="button" class="perform">Enter</button>
+        <button type="button" class="perform" aria-label="Next command" title="Next command">→</button>
       </div>
     </div>
     <div class="caption" role="status" aria-atomic="true"></div>`;
@@ -92,8 +92,9 @@ function terminal(box, steps) {
     if (commands.length) $('.demo-commands small', box).textContent = `${index + 1} of ${steps.length}`;
     back.disabled = index === 0;
     const target = steps[index + 1]?.shell;
-    next.textContent = last ? 'Replay' : target !== label ? `Switch to ${target}` : 'Enter';
-    next.title = last ? 'Replay demo' : 'Next command';
+    next.textContent = last ? 'Replay' : target !== label ? `Switch to ${target}` : '→';
+    next.title = last ? 'Replay demo' : target !== label ? next.textContent : 'Next command';
+    next.setAttribute('aria-label', next.title);
     typed.textContent = '';
     output.textContent = '';
     caption.textContent = intro;
@@ -137,7 +138,6 @@ function terminal(box, steps) {
       show(true);
     });
     back.disabled = true;
-    next.textContent = 'Next command';
     observer.observe(box);
   }
 }
