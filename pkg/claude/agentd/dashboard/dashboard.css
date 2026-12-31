@@ -6738,6 +6738,19 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
   position: absolute; left: 0; right: 0; top: 100%; z-index: 9; min-width: 220px;
   background: #0d1117; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
+/* Preserve the name and ID when a long group path needs to shrink. */
+.agent-reference {
+  display: inline-flex; min-width: 0; max-width: 100%; align-items: baseline;
+  white-space: nowrap; font-size: 13px;
+}
+.filter-combobox-option:has(.agent-reference) { min-height: 32px; box-sizing: border-box; align-items: center; }
+.agent-reference .groups-tag, .agent-reference .rowname, .agent-reference .id {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-reference .groups-tag { color: var(--ui-muted-text); font-size: inherit; flex: 0 1 auto; max-width: 46%; }
+.agent-reference .rowname { font-weight: bold; flex: 0 1 auto; }
+.agent-reference .id { color: var(--ui-muted-text); font: 12px var(--mono, monospace); margin-left: 10px; flex: 0 0 auto; }
+
 /* The agent picker (agent-picker.js): in its dialog the list fills the
    dialog, under a full-size box; in a form, the chosen agent sits above it. */
 .agent-picker { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }

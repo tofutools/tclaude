@@ -130,3 +130,24 @@ test('in a form, the agent box keeps a label\'s click off its ×, and Enter off 
   assert.equal(box.dataset.value, 'agt_a');
   assert.equal(submitted, 0);
 });
+
+test('agent references put the preferred group first and show the actual saved key', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { AgentReference } = await harness.importDashboardModule('js/agent-reference.js');
+  const agent = {
+    title: 'lead', agent_id: 'agt_1234567890abcdefeeee', conv_id: 'conv-0123456789abcdef',
+    memberships: [{ group: 'shop' }], groups: ['infra', 'shop'],
+  };
+  const mounted = await harness.mount(harness.html`<${AgentReference} agent=${agent} id=${agent.conv_id} group="infra" compact />`);
+  const ref = mounted.container.querySelector('.agent-reference');
+  assert.equal(ref.querySelector('.groups-tag').textContent, 'infra, shop/');
+  assert.equal(ref.querySelector('.rowname').textContent, 'lead');
+  assert.equal(ref.querySelector('.id').textContent, 'conv…cdef');
+  assert.equal(ref.querySelector('.id').title, agent.conv_id);
+  const { root, search } = await mountPicker(harness, { agents: [{ ...agent, online: true }], groups: [{ name: 'shop', members: [agent] }] });
+  await harness.input(search, agent.conv_id);
+  const row = root.querySelector('[role="option"]');
+  assert.equal(row.dataset.key, agent.agent_id);
+  assert.equal(row.querySelector('.id').title, agent.agent_id);
+  assert.equal(row.querySelector('.groups-tag').textContent, 'shop, infra/');
+});

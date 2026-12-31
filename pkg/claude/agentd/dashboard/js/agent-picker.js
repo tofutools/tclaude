@@ -21,7 +21,8 @@ import { GroupCombobox } from './group-picker.js';
 import { agentCandidates, groupMembers, groupsForPicker } from './message-access-dialog-model.js';
 import { peopleOrder } from './people-order.js';
 import { useSteady } from './use-steady.js';
-import { idTooltip, shortAgentId } from './helpers.js';
+import { idTooltip } from './helpers.js';
+import { AgentReference, agentReferenceGroups } from './agent-reference.js';
 import { wizWord } from './slop.js';
 
 const html = htm.bind(h);
@@ -50,21 +51,21 @@ const agentKey = (agent) => agent.agent_id || agent.key || agent.conv_id;
 // title, ids, groups, roles and descriptions. identity 'conv' keys it by its
 // conversation id, else by its agent id; sudo marks active sudo grants. bare leaves out the id
 // and the groups.
-export function agentPickerItem(agent, { identity = 'agent', sudo = null, group = '', bare = false } = {}) {
+export function agentPickerItem(agent, { identity = 'agent', sudo = null, group = '', bare = false, compact = false } = {}) {
   const memberships = agent.memberships || [];
-  const groups = [...new Set([...memberships.map((item) => item.group), ...(agent.groups || []), group].filter(Boolean))];
+  const groups = agentReferenceGroups(agent, group);
   const key = identity === 'conv' ? agent.conv_id : agentKey(agent);
   const grants = sudo?.get(agentKey(agent))?.length || 0;
   return {
     key,
     label: agent.title || '(unnamed)',
-    hint: bare ? '' : shortAgentId(agent.agent_id || agent.key, agent.conv_id),
+    reference: html`<${AgentReference} agent=${agent} id=${key} group=${group} bare=${bare} compact=${compact} />`,
+    title: idTooltip(agent.agent_id || agent.key, agent.conv_id),
     group: groups[0] || '',
     keywords: [agent.agent_id, agent.conv_id, ...groups, ...memberships.flatMap((item) => [item.role, item.descr])].filter(Boolean).join(' '),
     // A list that does not say who is online (an {id, label} choice) shows no dot.
     lead: agent.online === undefined ? null : html`<span class=${agent.online ? 'online' : 'offline'} title=${agent.online ? 'online' : 'offline'}>${agent.online ? '●' : '○'}</span>`,
-    tail: html`${agent.note ? html`<small class="muted">${agent.note}</small>` : null}${grants ? html`<span class="sudo-badge" title=${`${grants} active sudo grant(s)`}>🔓</span>` : null}${groups.length && !bare
-      ? html`<span class="groups-tag" title=${idTooltip(agent.agent_id || agent.key, agent.conv_id)}><span class="theme-copy-regular">in:</span><span class="theme-copy-wizard">parties:</span> ${groups.join(', ')}</span>` : null}`,
+    tail: html`${agent.note ? html`<small class="muted">${agent.note}</small>` : null}${grants ? html`<span class="sudo-badge" title=${`${grants} active sudo grant(s)`}>🔓</span>` : null}`,
   };
 }
 
@@ -89,7 +90,7 @@ export function agentPickerItems(snapshot, { includeOffline = false, identity = 
   const of = (agent) => ({ id: agentKey(agent), name: agent.title || '', online: !!agent.online, groups: agent.groups });
   const agents = agentCandidates(snapshot, { includeOffline }).sort((a, b) => order(of(a), of(b)));
   const bare = short ? unlike(agents) : () => false;
-  return agents.map((agent) => agentPickerItem(agent, { identity, sudo, bare: bare(agent) }));
+  return agents.map((agent) => agentPickerItem(agent, { identity, sudo, bare: bare(agent), compact: short }));
 }
 
 // AgentPickerDialog is the 🔍 dialog. onChoose gets the picked agent's id (its
@@ -137,7 +138,7 @@ export function AgentCombobox({
     const bare = short ? unlike(agents) : () => false;
     // Past the cap the groups are what one narrows by.
     const flat = short && agents.length <= CHOICE_CAP;
-    return agents.map((agent) => ({ ...agentPickerItem(agent, { group, bare: bare(agent) }), ...(flat ? { group: '' } : {}) }));
+    return agents.map((agent) => ({ ...agentPickerItem(agent, { group, bare: bare(agent), compact: short }), ...(flat ? { group: '' } : {}) }));
   }, [agents, group, short]);
   return html`<${ChoiceCombobox} ...${props} className="agent-combobox" clearable items=${items}
     placeholder=${placeholder} emptyHint=${emptyHint} ariaLabel=${ariaLabel} />`;
