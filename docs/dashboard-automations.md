@@ -5,8 +5,17 @@ to adjust a schedule, check a delivery or find a run.
 
 ## Automations
 
-Open **All** to filter across types, or choose a tab. For one group,
-open **Groups › Automations** to see what acts on it.
+Open **All** to search exports, cron jobs and standing orders together.
+To find a scheduled job that failed overnight, choose **Cron jobs**, set
+**Enabled** and **Failed**, then open **logs** on a row. A job can still be
+enabled after a failed run. **Next run ↑** puts the earliest scheduled job first,
+even if it was on another page.
+
+Use **All groups** to pick the target team. A group includes jobs aimed at
+its members and groups below it. Clear **Include subgroups** to narrow the
+list. Choose **Pin tree** on desktop to compare counts across teams. A job
+that reaches two subgroups counts once under their parent. **Owner** filters
+who set it up, which can be someone outside the target group.
 
 ### Exports
 

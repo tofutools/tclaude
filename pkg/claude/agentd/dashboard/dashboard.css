@@ -20491,7 +20491,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 }
 .jobs-picker .jobs-groups {
   position: absolute;
-  z-index: 20;
+  z-index: var(--z-popover);
   top: calc(100% + 4px);
   width: 278px;
   box-shadow: 0 10px 24px #0007;
@@ -20500,7 +20500,10 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .jobs-groups label { display: flex; align-items: center; gap: 5px; margin: 9px 0; font-size: 12px; }
 .jobs-group-choices { max-height: min(45vh, 480px); overflow: auto; }
 .jobs-group-choice {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   width: 100%;
   color: inherit;
   font: inherit;
@@ -20517,7 +20520,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .jobs-group-choice[aria-pressed=true] { background: #1b3657; color: #a4d0ff; }
 .jobs-results .filter-bar { flex-wrap: wrap; gap: 8px; }
 .jobs-results #filter-jobs { flex: 1; width: auto; min-width: min(260px,100%); }
-.jobs-next { margin-top: 4px; color: #96c8ff; font-size: 12px; }
+.jobs-next { margin-top: 4px; color: #96c8ff; font-size: 12px; font-variant-numeric: tabular-nums; }
 #jobs-list > table { width: 100%; }
 #jobs-list .rowname { overflow-wrap: anywhere; }
 #jobs-list > table > tbody > tr > td:last-child .row-actions { flex-wrap: wrap; }
@@ -20537,12 +20540,11 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   .jobs-group-choice { padding-block: 11px; }
 }
 
-.jobs-group-choice { display: flex; align-items: center; gap: 6px; justify-content: space-between; }
+
 .jobs-group-choice small { color: #97adc3; font-variant-numeric: tabular-nums; }
 .jobs-picker summary.ui-btn { list-style: none; }
 .jobs-picker summary::-webkit-details-marker { display: none; }
 .jobs-results .filter-bar { margin-block: 0 10px; }
-.jobs-results .jobs-next { white-space: normal; }
+
 #jobs-list > table > tbody > tr > td:nth-child(2) .tag { white-space: nowrap; }
 #jobs-list .row-actions { min-width: 154px; }
-.jobs-results .jobs-next { font-variant-numeric: tabular-nums; }

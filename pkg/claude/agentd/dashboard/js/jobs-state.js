@@ -2,7 +2,7 @@ import { batch, computed, signal } from '@preact/signals';
 import { dashboardState } from './snapshot-store.js';
 import { dashPrefs } from './prefs.js';
 import {
-  JOBS_ACCESSORS, nextSort, persistedTableSort, persistTableSort,
+  JOBS_COLS, nextSort, persistedTableSort, persistTableSort,
 } from './sort.js';
 import { cronJobToPrefill, standingOrderToPrefill } from './jobs-dialog-model.js';
 
@@ -128,7 +128,7 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
           try { return JSON.parse(prefs.getItem(SORT_KEY) || '{}')?.jobs; }
           catch { return null; }
         })();
-    if (savedSort && (savedSort.col === 'next' || JOBS_ACCESSORS[savedSort.col]) &&
+    if (savedSort && (savedSort.col === 'next' || JOBS_COLS.some(c => c.col === savedSort.col)) &&
         (savedSort.dir === 'asc' || savedSort.dir === 'desc')) {
       sort.value = savedSort;
     }
