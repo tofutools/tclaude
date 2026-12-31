@@ -11,7 +11,7 @@ import { agentsById } from './chat-tab-agents.js';
 import { channelItems, hasNews } from './chat-tab-manage.js';
 import { mailboxLine } from './chat-tab-mailboxes.js';
 import { adminItem, agentItems } from './chat-tab-members.js';
-import { cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
+import { calledHere, cardForChannel, chatLocation, directWith, GROUP_CARD, isAgent, isDirect, OPERATOR, shownChannels } from './chat-tab-model.js';
 import { ProfileHead } from './chat-tab-card-head.js';
 import { closeItems } from './chat-tab-direct.js';
 import { mutedBy, muteItems } from './chat-tab-mute.js';
@@ -149,6 +149,7 @@ export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, ma
     ['Mail', mailboxLine(boxes.by[id], boxes.limit)],
   ] : [];
   const rest = agent ? [
+    ['Agent ID', html`<code class="chat-card-id">${id}</code>`],
     ['Context', contextFigure(state)],
     ['Folder', shortCwd(agent.current_dir || state.cwd || agent.startup_dir || '')],
     ['Branch', agent.branch],
@@ -156,7 +157,7 @@ export function AgentDetails({ agent: { id, name }, snapshot, boxes, onGroup, ma
     ['Started by', starter],
   ] : [];
   const line = ([key, value]) => html`<dt key=${`${key}?`}>${key}</dt><dd key=${key} title=${typeof value === 'string' ? value : null}>${value || '–'}</dd>`;
-  return html`<${ProfileHead} id=${id} name=${agent?.title || name} title=${html`${agent?.title || name} <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>`} about=${agent && descriptionOf(snapshot, id)} under=${html`<p class="chat-card-groups">${groupsOf(snapshot, id).map((group) => html`<span key=${group.name}><button data-ui-exempt type="button" class="chat-card-link" title=${`Show it in ${group.name}`} onClick=${() => onGroup(group.name)}>${group.name}</button> <small>${group.as}</small></span>`)}
+  return html`<${ProfileHead} id=${id} name=${calledHere(id, agent?.title || name)} title=${html`${calledHere(id, agent?.title || name)} <${Signs} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>`} about=${agent && descriptionOf(snapshot, id)} under=${html`<p class="chat-card-groups">${groupsOf(snapshot, id).map((group) => html`<span key=${group.name}><button data-ui-exempt type="button" class="chat-card-link" title=${`Show it in ${group.name}`} onClick=${() => onGroup(group.name)}>${group.name}</button> <small>${group.as}</small></span>`)}
       ${agent && !groupsOf(snapshot, id).length && html`<small>in no group</small>`}</p>`} />
     ${agent ? html`<p class="chat-card-now"><${StatePill} state=${state} online=${agent.online} conv=${agent.conv_id} waking=${agent.waking} /><${ActivityBadges} state=${state} /><${ContextMeter} state=${state} /><span title="the last sign of life">${relTime(state.last_hook)}</span></p>
       ${main}

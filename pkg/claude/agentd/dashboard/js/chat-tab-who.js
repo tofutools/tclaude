@@ -4,6 +4,7 @@
 import { h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
+import { stewardName } from './chat-tab-model.js';
 import { StatusDot } from './chat-tab-agents.js';
 import { FilterCombobox } from './filter-combobox.js';
 import { byName, peopleOrder } from './people-order.js';
@@ -21,7 +22,7 @@ const FIRST = 20;
 // stewardNow is the agent that has the seat, or null: { id, name }.
 export function stewardNow(snapshot) {
   const id = snapshot?.steward_active;
-  return id ? { id, name: (snapshot.agents || []).find((agent) => agent.agent_id === id)?.title || id } : null;
+  return id ? { id, name: stewardName((snapshot.agents || []).find((agent) => agent.agent_id === id)?.title || id, id, snapshot) } : null;
 }
 
 // whoItems are all that can be let in, by the key they are chosen with.
@@ -29,7 +30,7 @@ export function whoItems(snapshot) {
   const order = peopleOrder();
   const steward = stewardNow(snapshot);
   const agents = (snapshot?.agents || []).filter((agent) => agent.agent_id)
-    .map((agent) => ({ key: agent.agent_id, label: agent.title || agent.agent_id, online: !!agent.online, lead: html`<${StatusDot} id=${agent.agent_id} />`, hint: (agent.groups || []).join(', ') || 'in no group', of: { id: agent.agent_id, name: agent.title || agent.agent_id, online: !!agent.online, groups: agent.groups || [] } }))
+    .map((agent) => ({ key: agent.agent_id, label: stewardName(agent.title || agent.agent_id, agent.agent_id, snapshot), online: !!agent.online, lead: html`<${StatusDot} id=${agent.agent_id} />`, hint: (agent.groups || []).join(', ') || 'in no group', of: { id: agent.agent_id, name: agent.title || agent.agent_id, online: !!agent.online, groups: agent.groups || [] } }))
     .sort((a, b) => order(a.of, b.of));
   const groups = (snapshot?.groups || []).filter((group) => !group.archived && !group.virtual)
     .map(({ name, members = [] }) => ({ key: GROUP + name, label: name, count: members.filter((member) => member.agent_id).length }))
