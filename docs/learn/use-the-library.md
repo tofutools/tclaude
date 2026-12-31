@@ -31,9 +31,16 @@ tclaude agent spawn hello --profile sol-codex --name oliver --initial-message "R
 
 ## Add a mixed team
 
+This example starts with alice alone again.
+
 Suppose you want Claude Code to write a regression test and Codex to review
 the patch. Check that both CLIs are installed and signed in on the machine
 where the team will run.
+
+To build **review-pair** yourself, [save a profile](team-setup.md#2-save-a-spawn-profile)
+for each CLI. Click **＋** beside **Group templates**. Use **+ add agent**
+for each member. Pick a **Launch profile** and give each a specific job,
+such as “Write the failing test” or “Review the diff without editing.” Save the template.
 
 In the dashboard:
 
