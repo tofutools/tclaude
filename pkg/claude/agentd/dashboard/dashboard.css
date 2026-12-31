@@ -20614,6 +20614,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   position: absolute; right: 1px; top: 1px; bottom: 1px; width: 30px;
   justify-content: flex-end; min-height: 0; padding: 0 2px 0 0; border: 0; background: transparent; color: var(--ui-text);
 }
+.agent-field .chevron-ico { stroke-width: 2.5; }
 .agent-field > button.ui-btn:hover { color: #58a6ff; }
 .selected-agent {
   position: absolute; inset: 1px 5px 1px 10px; display: flex; align-items: center;
