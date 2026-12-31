@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -552,7 +553,13 @@ func TestStewardAlternativeRepliesThroughInboxBeforeAnyRoleChange(t *testing.T) 
 func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
 	s := newStewardHandoverFlow(t)
 	old := s.Summon()
-	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "simulated", Harness: harness.DefaultName})
+	cwd, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.Steward = &config.StewardConfig{Dir: cwd}
+	require.NoError(t, config.Save(cfg))
+	_, err = db.CreateSpawnProfile(&db.SpawnProfile{Name: "simulated", Harness: harness.DefaultName})
 	require.NoError(t, err)
 	rec := s.Post("/api/steward/alternatives", map[string]string{"name": "astra", "profile": "simulated"})
 	require.Equal(t, 201, rec.Code, rec.Body.String())
@@ -562,7 +569,7 @@ func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &choice))
 	require.NotEmpty(t, choice.ID)
-	require.True(t, strings.HasPrefix(choice.Dir, s.F.World.HomeDir+"/"))
+	require.Equal(t, cwd, choice.Dir)
 	start := func() string {
 		rec := s.Post("/api/steward/start", map[string]string{"id": choice.ID})
 		require.Equal(t, 200, rec.Code, rec.Body.String())
@@ -579,6 +586,10 @@ func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
 	require.NotEmpty(t, conv)
 	name := agentwire.FreshTitle(conv)
 	require.Regexp(t, `^astra-[0-9a-f]{8}$`, name)
+	row, err := db.FindSessionByConvID(conv)
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	require.Equal(t, cwd, row.Cwd)
 	require.False(t, db.IsExternalStewardConv(conv))
 	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
 	require.NotContains(t, s.Roster(), aid)

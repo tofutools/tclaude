@@ -28,6 +28,9 @@ type stewardAlternative struct {
 	ProfileID int64  `json:"profile_id,omitempty"`
 	Harness   string `json:"harness,omitempty"`
 	Dir       string `json:"dir,omitempty"`
+	// Earlier versions wrote an automatic per-profile path in Dir. Only an
+	// explicit operator override should pin a new launch to that field.
+	CustomDir bool   `json:"custom_dir,omitempty"`
 	Alias     string `json:"alias,omitempty"`
 	Online    bool   `json:"online"`
 	Error     string `json:"error,omitempty"`
@@ -111,6 +114,44 @@ func stewardAgentInfo(id string) stewardAlternative {
 	return out
 }
 
+// Saved profiles follow changes to the node default up to their first
+// launch. A bound agent always resumes through its own conversation.
+func stewardChoiceDir(c stewardAlternative, launch bool) (string, error) {
+	if c.CustomDir {
+		return resolveStewardDir(c.Dir)
+	}
+	dir, fail := configuredStewardDir()
+	if fail != nil {
+		return "", errors.New(fail.Msg)
+	}
+	if dir != "" {
+		return dir, nil
+	}
+	if launch {
+		dir, fail := ensureScribeWorkdir()
+		if fail != nil {
+			return "", errors.New(fail.Msg)
+		}
+		return dir, nil
+	}
+	dir, ok := scribeWorkdir()
+	if !ok {
+		return "", errors.New("cannot find the default Steward workdir")
+	}
+	return dir, nil
+}
+
+func setStewardChoiceDir(c *stewardAlternative, raw string) error {
+	c.Dir = strings.TrimSpace(raw)
+	c.CustomDir = c.Dir != ""
+	dir, err := stewardChoiceDir(*c, false)
+	if err != nil {
+		return err
+	}
+	c.Dir = dir
+	return nil
+}
+
 func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[string]any {
 	agents := map[string]stewardAlternative{}
 	checks := map[string]stewardCheck{}
@@ -130,6 +171,7 @@ func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[str
 			active = &a
 		}
 	}
+	defaultDir, defaultErr := stewardChoiceDir(stewardAlternative{}, false)
 	for i, c := range choices {
 		if c.AgentID != "" {
 			a := add(c.AgentID)
@@ -141,8 +183,20 @@ func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[str
 				a.Profile = c.Profile
 			}
 			choices[i] = a
-		} else if _, err := checkedAlternativeProfile(c); err != nil {
-			choices[i].Error = err.Error()
+		} else {
+			dir, err := defaultDir, defaultErr
+			if c.CustomDir {
+				dir, err = resolveStewardDir(c.Dir)
+			}
+			if err == nil || !c.CustomDir {
+				choices[i].Dir = dir
+			}
+			if err == nil {
+				_, err = checkedAlternativeProfile(c)
+			}
+			if err != nil {
+				choices[i].Error = err.Error()
+			}
 		}
 	}
 	stewardChecks.Lock()
@@ -157,7 +211,7 @@ func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[str
 			checks[id] = currentStewardCheck(conv, id)
 		}
 	}
-	return map[string]any{"active": active, "agents": agents, "alternatives": choices, "checks": checks}
+	return map[string]any{"default_dir": defaultDir, "active": active, "agents": agents, "alternatives": choices, "checks": checks}
 }
 
 func checkedAlternativeProfile(c stewardAlternative) (*db.SpawnProfile, error) {
@@ -208,6 +262,36 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, stewardChoiceView(cfg, choices))
 		return
 	}
+	if r.Method == http.MethodPatch {
+		var edit struct {
+			Dir *string `json:"dir"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&edit); err != nil || edit.Dir == nil {
+			writeError(w, 400, "dir", "supply a directory or an empty string for the default")
+			return
+		}
+		for i, c := range choices {
+			if c.ID != r.PathValue("id") {
+				continue
+			}
+			if c.AgentID != "" {
+				writeError(w, 409, "bound", "edit the existing agent instead")
+				return
+			}
+			if err := setStewardChoiceDir(&choices[i], *edit.Dir); err != nil {
+				writeError(w, 422, "dir", err.Error())
+				return
+			}
+			if err := writeStewardChoices(path, choices); err != nil {
+				writeError(w, 500, "io", err.Error())
+				return
+			}
+			writeJSON(w, 200, choices[i])
+			return
+		}
+		writeError(w, 404, "alternative", "saved alternative not found")
+		return
+	}
 	if r.Method == http.MethodDelete {
 		for i, c := range choices {
 			if c.ID != r.PathValue("id") {
@@ -224,6 +308,7 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
+		Dir     string `json:"dir"`
 		Name    string `json:"name"`
 		Profile string `json:"profile"`
 		AgentID string `json:"agent_id"`
@@ -238,6 +323,10 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 	}
 	c := stewardAlternative{ID: rand.Text(), Name: strings.TrimSpace(in.Name), AgentID: in.AgentID}
 	if in.AgentID != "" {
+		if in.Dir != "" {
+			writeError(w, 400, "dir", "an existing agent keeps its own directory")
+			return
+		}
 		if _, ok := stewardCandidate(w, in.AgentID); !ok {
 			return
 		}
@@ -262,12 +351,10 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 400, "profile", err.Error())
 			return
 		}
-		home, err := os.UserHomeDir()
-		if err != nil || !filepath.IsAbs(home) {
-			writeError(w, 500, "home", "missing home directory")
+		if err := setStewardChoiceDir(&c, in.Dir); err != nil {
+			writeError(w, 422, "dir", err.Error())
 			return
 		}
-		c.Dir = filepath.Join(home, "steward", strings.ToLower(c.Name)+"-"+c.ID[:8])
 	}
 	for _, old := range choices {
 		if (c.AgentID != "" && c.AgentID == old.AgentID) || strings.EqualFold(old.Name, c.Name) {
@@ -385,26 +472,24 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	home, err := os.UserHomeDir()
-	if err != nil || home == "" || filepath.Dir(c.Dir) != filepath.Join(home, "steward") || !agentwire.IsValidSpawnName(c.Name) {
-		return "", errors.New("saved launch directory or agent name no longer valid")
+	if !agentwire.IsValidSpawnName(c.Name) {
+		return "", errors.New("invalid saved agent name")
 	}
-	if err := os.MkdirAll(filepath.Dir(c.Dir), 0700); err != nil {
+	cwd, err := stewardChoiceDir(c, true)
+	if err != nil {
 		return "", err
-	}
-	if err := os.Mkdir(c.Dir, 0700); err != nil {
-		return "", fmt.Errorf("cannot create a clean working directory: %w", err)
 	}
 	// Use the ordinary named profile and node defaults. An empty scope
 	// supplies only the workdir for planning. Never enroll in a group.
-	plan, kind, detail := planManagedSpawn(&db.AgentGroup{DefaultCwd: c.Dir}, profile.Name, nil, "", "steward-alternative", uniqueScribeName(c.Name), "", nil)
+	plan, kind, detail := planManagedSpawn(&db.AgentGroup{DefaultCwd: cwd}, profile.Name, nil, "", "steward-alternative", uniqueScribeName(c.Name), "", nil)
 	if plan == nil {
-		_ = os.Remove(c.Dir)
 		return "", fmt.Errorf("%s: %s", kind, detail)
 	}
 	if plan.params.managedProfile == nil || plan.params.managedProfile.ID != profile.ID || plan.params.Harness != profile.Harness {
-		_ = os.Remove(c.Dir)
 		return "", errors.New("spawn profile changed during launch")
+	}
+	if denial := fixedWorkdirDenial(plan.params.EffectiveSandbox, cwd); denial != "" {
+		return "", errors.New(denial)
 	}
 	plan.group = nil
 	plan.params.Async = false
@@ -426,8 +511,10 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 	}
 	stewardChoicesMu.Unlock()
 	if err != nil {
-		_ = os.Remove(c.Dir)
 		return "", err
+	}
+	if !trustsTooWide(cwd) {
+		seedScribeDirTrust(harnessOrDefault(plan.params.Harness), cwd)
 	}
 	out, fail := plan.launch()
 	if fail != nil {
@@ -446,7 +533,6 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 					}
 				}
 			}
-			_ = os.Remove(c.Dir)
 		}
 		return "", errors.New(fail.Msg)
 	}

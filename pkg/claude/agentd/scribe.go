@@ -3,6 +3,7 @@ package agentd
 import (
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -15,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
@@ -677,21 +679,32 @@ func configuredStewardDir() (string, *spawnFailure) {
 	if err != nil {
 		return "", &spawnFailure{Status: http.StatusInternalServerError, Kind: "config", Msg: err.Error()}
 	}
-	dir := cfg.StewardDir()
-	if dir == "" {
+	if cfg.Steward == nil || strings.TrimSpace(cfg.Steward.Dir) == "" {
 		return "", nil
 	}
-	info, err := os.Stat(dir)
-	if err != nil || !info.IsDir() {
-		return "", &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "steward_dir",
-			Msg: fmt.Sprintf("the Steward's start directory %s is not a directory on this machine: change it in Config > Steward", dir)}
-	}
-	// The harness sees the resolved cwd, so the trust seed and the sandbox
-	// check key on it too.
-	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = resolved
+	dir, err := resolveStewardDir(cfg.Steward.Dir)
+	if err != nil {
+		return "", &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "steward_dir", Msg: err.Error() + ": change it in Config > Steward"}
 	}
 	return dir, nil
+}
+
+// resolveStewardDir validates an operator-owned directory without creating it.
+// The harness sees the resolved cwd, so sandbox checks key on it too.
+func resolveStewardDir(raw string) (string, error) {
+	dir := chosenFolder(strings.TrimSpace(raw))
+	if !filepath.IsAbs(dir) || strings.ContainsFunc(raw, unicode.IsControl) {
+		return "", errors.New("choose an absolute directory or a path starting with ~/")
+	}
+	resolved, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return "", fmt.Errorf("cannot resolve Steward directory %s: %w", dir, err)
+	}
+	info, err := os.Stat(resolved)
+	if err != nil || !info.IsDir() {
+		return "", fmt.Errorf("the Steward's start directory %s is not a directory on this machine", dir)
+	}
+	return resolved, nil
 }
 
 // trustsTooWide reports a directory whose pre-trust would reach well past the
