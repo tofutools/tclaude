@@ -18,7 +18,9 @@ the line puts the two groups side by side.
 ## Move an agent
 
 If ben’s whole job is checkout now, drag **ben’s row** onto **checkout**.
-Review the permissions, sandbox and environment before you confirm. Reassign
+Review the permissions, sandbox and environment before you confirm.
+
+The move takes ben out of the group you dragged from. Other memberships stay in place. Reassign
 any open tasks left on the [old team’s board](groups-guide.md#move-an-agent-to-another-group).
 
 ![Move ben from webshop to checkout and check the new team](assets/group-move.png)
