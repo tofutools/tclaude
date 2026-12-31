@@ -8,6 +8,8 @@ new question is both, and counts once.
 
 ## The list on the left
 
+Below **Threads**, the list shows **Group channels**, **Other channels**, then **Direct messages**.
+
 - A channel's name is bright and bold when something is new there since you last had it
   open, also when it is an answer in a thread. The one that is open is marked by its
   background only. An amber number counts the new posts for you: those that name
@@ -20,8 +22,8 @@ new question is both, and counts once.
   searches what was written, on a page of its own with who, where and when to narrow it. Of archived channels it has the 50
   archived last, and of the conversations between agents the 10 newest: older ones are under
   **Archived channels** and **Reading along**, with **Show more**.
-- <a id="groups-in-the-list"></a>**Groups** stand in the list as in the Groups tab, in the
-  same order: a group's own channels under it, then its subgroups. The arrow folds and
+- <a id="groups-in-the-list"></a>Under **Group channels**, groups appear in the
+  same order as in the Groups tab: a group's own channels under it, then its subgroups. The arrow folds and
   unfolds one, and so do ← and → on the keyboard. A folded group is bold and has a number
   for what is new inside it, and the channel you have open stays in sight. Folding goes
   together with the Groups tab: what you fold here is folded there, and the other way
@@ -39,10 +41,10 @@ new question is both, and counts once.
   group; the Groups tab does not show them, so their order is always the list's own. **Move
   up** and **Move down** are in the menu of a right-click on a row, and on the phone in the
   sheet of a row that is held; both stay open for more steps.
-- **Channels** has those in no group. They are always private, and are dragged into the order
+- **Other channels** lists channels that belong to no group. They are always private, and are dragged into the order
   you like.
 - **＋** beside **Direct messages** starts one with an agent you pick, and **＋**
-  beside **Groups** or **Channels** makes a channel. **Where** is a group or **In no group**,
+  beside **Group channels** or **Other channels** makes a channel. **Where** is a group or **In no group**,
   and **Who is in it** takes agents and whole groups, found by typing. Of a group it adds those
   who are in it now. The Steward is there from the start, if there is one, until you take it
   off. When somebody cannot be added the channel is made all the same, and says who and why,
@@ -543,10 +545,11 @@ not bold and adds nothing to a folded group. The same menu has **Unmute** and th
 
 ## On a phone
 
-**Chat** in the bar at the bottom opens the list: a field that finds channels and
-agents, **Waiting for you**, **Threads**, your direct messages, and the groups with their
-channels and subgroups, the channels in no group and other machines. The arrow beside a group folds and unfolds it, together with
-the Groups tab as [on the desktop](#groups-in-the-list). **Reading along** and **Archived channels** are at the end. The **Now** page has up to five questions from the
+Tap **Chat** in the bottom bar. Below search, **Waiting for you** and **Threads**,
+the phone lists **Direct messages**, **Channels** for channels in no group,
+then **Groups** for each group's channels and subgroups. **On other machines**
+appears when you have linked machines. The arrow beside a group folds and unfolds it with
+the Groups tab as [on the desktop](#groups-in-the-list). The **Now** page has up to five questions from the
 chat too.
 
 A channel fills the screen, and a thread opens over it. **‹** goes back to the

@@ -3,10 +3,10 @@
  "height": 640,
  "frames": [
   {
-   "say": "The new checkout is a topic of its own. Press ＋ beside Groups.",
+   "say": "The new checkout is a topic of its own. Press ＋ beside Group channels.",
    "at": [
     225,
-    369,
+    254,
     30,
     22
    ]
@@ -46,7 +46,7 @@
    "say": "There it is, under webshop. Write in it as you did before.",
    "look": [
     61,
-    461,
+    350,
     195,
     29
    ]
