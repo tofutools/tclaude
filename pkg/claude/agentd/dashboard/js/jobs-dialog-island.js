@@ -5,7 +5,7 @@ import htm from 'htm';
 import { Button, Select } from './ui-components.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
 import { Dialog } from './ui-dialog.js';
-import { AgentPickerDialog, TargetPicker } from './agent-picker.js';
+import { AgentField, AgentPickerDialog, TargetPicker } from './agent-picker.js';
 import { wizWord } from './slop.js';
 import { nodeSnapshot } from './node-api.js';
 import {
@@ -173,11 +173,9 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
           onInput=${(event) => update({ name: event.currentTarget.value })} /></label>
       <label class="cron-create-row"><span class="cron-create-label"
         title="Blank = fires as you, the human operator (recipients see 'the human operator'); or attribute it to a sender agent">Owner</span><div class="cron-create-target"><div class="cron-target-input-row">
-        <input id="cron-create-owner" type="text" value=${draft.owner}
-          placeholder="blank = you (the operator) · or a sender: title / conv-id / 8+-char prefix" autocomplete="off" spellcheck=${false}
-          onInput=${(event) => update({ owner: event.currentTarget.value })} />
-        <${Button} id="cron-create-owner-pick" title="Pick from the agent / hero list"
-          onClick=${() => setPicker({ field: 'owner', title: 'Pick owner' })}>🔍<//>
+        <${AgentField} id="cron-create-owner" snapshot=${snapshot} value=${draft.owner}
+          placeholder="blank = you (the operator) · or a sender: title / conv-id / 8+-char prefix"
+          onChange=${(owner) => update({ owner })} onPick=${() => setPicker({ field: 'owner', title: 'Pick owner' })} />
       </div></div></label>
       <label class="cron-create-row"><span class="cron-create-label">Target</span>
         <${TargetPicker} prefix="cron-create" value=${draft.target} snapshot=${snapshot}

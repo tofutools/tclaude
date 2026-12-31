@@ -5,7 +5,7 @@ import htm from 'htm';
 import { Button, Select } from './ui-components.js';
 import { StoredRevokeChoice, SUDO_EXTEND } from './elevated-grants.js';
 import { FilterCombobox } from './filter-combobox.js';
-import { AgentPickerDialog, TargetPicker } from './agent-picker.js';
+import { AgentField, AgentPickerDialog, TargetPicker } from './agent-picker.js';
 import { TransferTray } from './transfer-card.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
 import { Dialog } from './ui-dialog.js';
@@ -339,9 +339,9 @@ function MessageDialog({ descriptor, state, actions, snapshot, confirmDiscard })
       plain=${scopedGroup ? `Delivers one immediate message to the members of “${scopedGroup}” ticked below. Leave From blank to send it as you, the operator.` : 'Delivers one immediate message to a single agent, or multicasts it to every member of a group. Leave From blank on a group send to multicast as you, the operator.'}
       wizard=${scopedGroup ? `Delivers one immediate missive to the heroes of “${scopedGroup}” ticked below. Leave the sender blank to send it as yourself.` : 'Delivers one immediate missive to a hero, or multicasts it to every hero in a party. Leave the sender blank on a party send to multicast as yourself.'}/></p>
     <label class="cron-create-row"><span class="cron-create-label" title="Leave blank to multicast as the human operator; a solo message needs a sender agent">From</span><div class="cron-create-target"><div class=${`cron-target-input-row${lock.from ? ' locked-field' : ''}`}>
-      <input id="message-create-from" type="text" value=${lock.from ? '' : from} placeholder=${lock.from ? 'you (the operator)' : 'blank = you (the operator) · or a sender: agt_ id / title / conv-id'}
-        disabled=${!!lock.from} autocomplete="off" spellcheck="false" onInput=${(event) => setFrom(event.currentTarget.value)} />
-      <${Button} id="message-create-from-pick" title="Pick from the agent / hero list" disabled=${!!lock.from} onClick=${chooseFrom}>🔍<//>
+      <${AgentField} id="message-create-from" snapshot=${snapshot} value=${lock.from ? '' : from}
+        placeholder=${lock.from ? 'you (the operator)' : 'blank = you (the operator) · or a sender: agt_ id / title / conv-id'}
+        disabled=${!!lock.from} onChange=${setFrom} onPick=${chooseFrom} />
     </div><${LockReason} id="message-create-from-lock" why=${lock.from}/></div></label>
     ${!scopedGroup ? html`<label class="cron-create-row" id="message-create-target-row"><span class="cron-create-label"><${Words} plain="Target" wizard="Recipient"/></span>
       <${TargetPicker} prefix="message-create" value=${target} onChange=${setTarget} snapshot=${snapshot} groupLocked=${lock.group || ''} LockReason=${LockReason}

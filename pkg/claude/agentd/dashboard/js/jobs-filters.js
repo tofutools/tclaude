@@ -58,15 +58,15 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
   };
   const groupRow = (name, depth, branch) => {
     const expanded = !folded.has(name);
+    const count = counts && (name ? (Object.hasOwn(counts, name) ? counts[name] : 0) : overall);
     return html`<div key=${name} class="jobs-group-row" style=${{ paddingLeft: Math.min(depth, 8) * 13 + 'px' }}>
+      <button type="button" data-ui-exempt class="jobs-group-choice"
+        aria-pressed=${(value.group || '') === name} aria-description=${count != null ? String(count) : undefined} title=${name || 'All groups'}
+        onClick=${() => select(name)}><span>${name || 'All groups'}</span></button>
       ${branch && html`<button type="button" class="jobs-group-fold" data-ui-exempt
         aria-label=${(expanded ? 'Collapse ' : 'Expand ') + name} aria-expanded=${expanded}
         onClick=${() => toggleBranch(name)}>${expanded ? '▾' : '▸'}</button>`}
-      <button type="button" data-ui-exempt class="jobs-group-choice"
-        aria-pressed=${(value.group || '') === name} title=${name || 'All groups'}
-        onClick=${() => select(name)}><span>${name || 'All groups'}</span>
-        ${counts && html`<small>${name ? (Object.hasOwn(counts, name) ? counts[name] : 0) : overall}</small>`}
-      </button>
+      ${count != null && html`<small aria-hidden="true">${count}</small>`}
     </div>`;
   };
   const content = html`<div class="jobs-groups">
@@ -91,7 +91,7 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
       if (e.currentTarget.open) onOpen?.();
     }}
     onFocusOut=${(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-    <summary class="ui-btn" title="Filter by target group" aria-label=${"Target group: " + (value.group || "All groups")}>${value.group || 'All groups'}${value.group && !value.direct ? ' + subgroups' : ''} ▾</summary>
+    <summary class="ui-btn" title="Filter by target group" aria-label=${"Target group: " + (value.group || "All groups")}>${value.group || 'All groups'}${value.group && !value.direct ? ' + subgroups' : ''}</summary>
     ${content}
   </details>`;
 }

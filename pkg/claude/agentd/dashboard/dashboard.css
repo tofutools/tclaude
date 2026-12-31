@@ -6738,6 +6738,19 @@ button.perm-scope-twisty[aria-expanded="true"] .perm-scope-chevron { transform: 
   position: absolute; left: 0; right: 0; top: 100%; z-index: 9; min-width: 220px;
   background: #0d1117; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
 }
+/* Preserve the name and ID when a long group path needs to shrink. */
+.agent-reference {
+  display: inline-flex; min-width: 0; max-width: 100%; align-items: baseline;
+  white-space: nowrap; font-size: 13px;
+}
+.filter-combobox-option:has(.agent-reference) { min-height: 32px; box-sizing: border-box; align-items: center; }
+.agent-reference .groups-tag, .agent-reference .rowname, .agent-reference .id {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis;
+}
+.agent-reference .groups-tag { color: var(--ui-muted-text); font-size: inherit; flex: 0 1 auto; max-width: 46%; }
+.agent-reference .rowname { font-weight: bold; flex: 0 1 auto; }
+.agent-reference .id { color: var(--ui-muted-text); font: 12px var(--mono, monospace); margin-left: 10px; flex: 0 0 auto; }
+
 /* The agent picker (agent-picker.js): in its dialog the list fills the
    dialog, under a full-size box; in a form, the chosen agent sits above it. */
 .agent-picker { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -20489,7 +20502,6 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 
 /* Automations share a target selector across the paged lists. The pinned
    picker becomes a rail only where the table still has room. */
-.jobs-browser { --jobs-line: #303946; --jobs-panel: #161b22; }
 .jobs-results { min-width: 0; flex: 1; }
 .jobs-results #jobs-list { overflow-x: auto; }
 .jobs-filters, .jobs-tree-tools { display: flex; align-items: center; gap: 8px; }
@@ -20501,8 +20513,8 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   width: 236px;
   max-width: calc(100vw - 42px);
   padding: 10px;
-  background: var(--jobs-panel);
-  border: 1px solid var(--jobs-line);
+  background: #161b22;
+  border: 1px solid #303946;
   border-radius: 7px;
 }
 .jobs-picker .jobs-groups {
@@ -20523,8 +20535,9 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   font-size: 12px;
 }
 .jobs-group-choices { max-height: min(45vh, 480px); overflow: auto; }
-.jobs-group-row { display: flex; align-items: stretch; }
+.jobs-group-row { position: relative; display: flex; align-items: stretch; }
 .jobs-group-fold {
+  position: relative;
   flex: 0 0 26px;
   padding: 0;
   background: transparent;
@@ -20533,15 +20546,10 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   color: inherit;
   cursor: pointer;
 }
-.jobs-group-fold:hover { background: #283849; }
+.jobs-group-fold:hover { color: #58a6ff; }
 .jobs-group-fold:focus-visible { outline: 2px solid #58a6ff; outline-offset: -2px; }
 .jobs-group-choice {
   min-width: 0;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  width: 100%;
   color: inherit;
   font: inherit;
   font-size: 13px;
@@ -20553,8 +20561,13 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.jobs-group-choice:hover { background: #212a35; }
-.jobs-group-choice[aria-pressed=true] { background: #1b3657; color: #a4d0ff; }
+/* The name still selects across the count and empty space. The sibling
+   disclosure button paints above the stretched hit area. */
+.jobs-group-choice::after { content: ''; position: absolute; inset: 0; border-radius: 4px; }
+.jobs-group-choice:hover::after { background: #212a35; }
+.jobs-group-choice[aria-pressed=true] { color: #a4d0ff; }
+.jobs-group-choice[aria-pressed=true]::after { background: #1b3657; }
+.jobs-group-choice span { position: relative; z-index: 1; pointer-events: none; }
 .jobs-results .filter-bar { flex-wrap: wrap; gap: 8px; }
 .jobs-results #filter-jobs { flex: 1; width: auto; min-width: min(260px,100%); }
 .jobs-next { margin-top: 4px; color: #96c8ff; font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -20585,7 +20598,11 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 }
 
 
-.jobs-group-choice small { color: #97adc3; font-variant-numeric: tabular-nums; }
+.jobs-group-row small {
+  position: relative; pointer-events: none;
+  margin-left: auto; align-self: center; padding: 0 7px;
+  color: #97adc3; font-size: 11px; font-variant-numeric: tabular-nums;
+}
 .jobs-picker summary.ui-btn { list-style: none; }
 .jobs-picker summary::-webkit-details-marker { display: none; }
 .jobs-results .filter-bar { margin-block: 0 10px; }
@@ -20593,36 +20610,24 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 #jobs-list > table > tbody > tr > td:nth-child(2) .tag { white-space: nowrap; }
 #jobs-list .row-actions { min-width: 154px; }
 
-/* Steward roster in Config and the operator's dock. */
-.st-switch, .st-switch-review {
-  display: grid; min-width: 0; gap: 12px; color: var(--ui-text); font-size: 13px;
-  line-height: 1.5; overflow-wrap: anywhere;
+.agent-field {
+  position: relative; flex: 1; min-width: 0; display: flex; align-items: center;
 }
-.st-switch { margin-block: 10px 16px; }
-.st-switch.compact { margin: 0; gap: 0; }
-.st-switch-person {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center;
-  border: 1px solid #303944; background: #10161d; border-radius: 7px; padding: 14px;
+.agent-field input[type=text] { width: 100%; box-sizing: border-box; padding-right: 32px; }
+.agent-field > button.ui-btn {
+  position: absolute; right: 1px; top: 1px; bottom: 1px; width: 30px;
+  min-height: 0; padding: 0; border: 0; background: transparent; color: var(--ui-muted-text);
 }
-.st-switch.compact .st-switch-person {
-  padding: 12px 14px; border: 0; border-top: 1px solid #303944; border-radius: 0; background: transparent;
+.agent-field > button.ui-btn:hover { color: var(--ui-text); }
+.selected-agent {
+  position: absolute; inset: 1px 5px 1px 10px; display: flex; align-items: center;
+  pointer-events: none; min-width: 0;
 }
-.st-switch-person > :nth-child(n+3) { grid-column: 1 / -1; }
-.st-switch-person small { display: block; color: var(--ui-muted-text); font: 11px var(--mono, monospace); margin-top: 4px; }
-.st-switch.compact .st-switch-person small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.st-switch-tag { font-size: 12px; color: var(--ui-muted-text); margin-left: 4px; }
-.st-switch-status { color: #a4c7f3; font-size: 12px; }
-.st-switch-person:first-child .st-switch-status { color: #66d197; }
-.st-switch p, .st-switch-review p { color: var(--ui-muted-text); margin: 3px 0; font-size: 12px; }
-.st-switch .st-switch-warn, .st-switch-review .st-switch-warn { color: #e3b341; }
-.st-switch-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 5px; }
-.st-switch.compact .st-switch-actions > button { width: 100%; }
-.st-switch > .ui-btn { justify-self: start; }
-.st-switch-route { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.st-switch-review section { display: block; border-top: 1px solid #303944; padding-top: 10px; }
-.st-switch-review summary { cursor: pointer; }
-.st-switch-review label { display: block; }
-.st-switch-review textarea, .st-switch-review select, .st-switch-review input[type=text] {
-  display: block; width: 100%; min-width: 0; margin-top: 5px; background: #0d1117; color: inherit;
-  font: inherit; border: 1px solid #303944; padding: 6px 8px; border-radius: 5px;
+.agent-field .selected-agent { right: 32px; }
+input:focus + .selected-agent { display: none; }
+input:has(+ .selected-agent):not(:focus) { -webkit-text-fill-color: transparent; color: transparent; }
+.selected-agent .agent-copy {
+  pointer-events: auto; display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 24px; height: 100%; padding: 0; border: 0; color: var(--ui-muted-text); background: transparent; cursor: pointer;
 }
+.selected-agent .agent-copy:hover { color: #58a6ff; }

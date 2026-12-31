@@ -296,5 +296,8 @@ test('cron explainer rejects stale responses while stacked pickers and live snap
   const option = mounted.container.querySelector('#cron-pick-target-list-option-1');
   await harness.act(() => harness.fireEvent(option, 'mousedown'));
   assert.equal(mounted.container.querySelector('#cron-create-owner').value, 'agt_two');
+  const field = mounted.container.querySelector('#cron-create-owner').parentElement;
+  assert.equal(field.querySelector('.agent-reference').textContent.trim(), 'alpha/Twoagt_two');
+  assert.equal(field.querySelector('.agent-copy').title, 'Copy agt_two');
   await mounted.unmount();
 });
