@@ -17,7 +17,9 @@ machine? Check what you can recover before you switch.
 
 [Set up encrypted backups](../backup.md#set-it-up) on another disk or server.
 Store the password somewhere you can reach if this machine fails.
-Save unpushed work separately or [include the working folders](../backup.md#what-is-in-it).
+By default, tclaude records where agents work and leaves the files there.
+Push the branches you need and save local changes separately.
+[Check what the snapshot includes](../backup.md#what-is-in-it).
 
 > **You, to the Steward:**
 > **“What else should I save before replacing the old machine?”**
@@ -50,8 +52,9 @@ while you still have the original.
 have verified your work on the new machine.
 
 [Preview the restore](../backup.md#restore-on-a-new-machine) on an empty
-installation **before logging in or running setup**. Restore the listed
-working folders and check conversations and schedules in **Groups**.
+installation **before logging in or running setup**. Bring back the main checkout
+before any linked worktrees. Check the branch, unpushed commits and local
+edits against your separate copy. Check conversations and schedules in **Groups**.
 
 **Keep the restored machine on hold until the original is gone for good.**
 Both copies have the same federation identity and would run the same jobs.

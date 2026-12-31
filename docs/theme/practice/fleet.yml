@@ -59,3 +59,10 @@ Copy a group under a new name:
     - ["tclaude agent groups export team --out team.paf", "Group archive ready", "Take the archive to the destination and choose a project directory."]
     - ["tclaude agent groups import team.paf --dry-run --into . --as team-copy", "Import plan", "Check how the paths and names map on the destination."]
     - ["tclaude agent groups import team.paf --into . --as team-copy", "team-copy created", "The original team remains independent."]
+Try a restore on a clean machine:
+  pages: ["backup.md", "learn/move-team.md"]
+  start: "Your backup disk is mounted on a new laptop. The old machine still runs. You have the repository password and a separate copy of the shop project."
+  steps:
+    - ["tclaude backup restore --repository /mnt/backup-disk/tclaude --preview", "Would restore 3 agents and 1 group", "Check the destination and the missing shop folder. The preview leaves the laptop unchanged."]
+    - ["tclaude backup restore --repository /mnt/backup-disk/tclaude", "Restored · machine held", "Agents and schedules stay stopped. Bring back ~/shop from your project backup, including local changes."]
+    - ["git -C ~/shop status --short --branch", "## main · M checkout.go", "The local edit is back. Compare it with the original and check the restored conversations. Leave the laptop on hold while the old machine can still run."]

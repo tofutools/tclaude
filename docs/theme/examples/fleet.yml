@@ -49,14 +49,14 @@ backup.md#use-it:
     - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
     - ["tclaude backup status", "Last run succeeded", "Check the last run before looking for today’s snapshot."]
     - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
-    - ["tclaude backup check", "Repository check passed", "Next, test a restore on a clean machine. Keep it on hold and compare the files with your originals."]
-  reply: "Check the repository, then restore yesterday’s snapshot on a clean machine. Keep it on hold and compare a recent conversation and file with the originals."
+    - ["tclaude backup check", "Repository check passed", "Next, test a restore on a clean machine. Leave it on hold. Recover working folders separately."]
+  reply: "Check the repository, then restore yesterday’s snapshot on a clean machine. Keep it on hold and check a recent conversation. Compare project files against your separate backup."
 learn/move-team.md#back-up-the-team:
   steps:
     - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
     - ["tclaude backup status", "Last run succeeded", "Check the last run before looking for today’s snapshot."]
     - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
-    - ["tclaude backup check", "Repository check passed", "Next, test a restore on a clean machine. Keep it on hold and compare the files with your originals."]
+    - ["tclaude backup check", "Repository check passed", "Next, test a restore on a clean machine. Leave it on hold. Recover working folders separately."]
   reply: "Keep an independent backup, including unpushed changes. Save the password off the old machine and test recovery before retiring it."
 paf.md#exporting-and-importing-an-agent:
   steps:
