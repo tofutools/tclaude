@@ -6,10 +6,17 @@ to adjust a schedule, check a delivery or find a run.
 ## Automations
 
 Open **All** to search exports, cron jobs and standing orders together.
-To find a scheduled job that failed overnight, choose **Cron jobs**, set
-**Enabled** and **Failed**, then open **logs** on a row. A job can still be
-enabled after a failed run. **Next run ↑** puts the earliest scheduled job first,
-even if it was on another page.
+
+### Find an enabled job that failed
+
+1. Open **Automations › Cron jobs** and choose **Enabled** under **Any state**.
+2. Choose **Failed** under **Any result**. An enabled job can still fail.
+3. Open **logs** on a row. Check the time, the recipient and the error before retrying.
+
+![Find the enabled job that failed and read the delivery error](assets/check-automation.png)
+
+Sort by **Next run ↑** to see which job is due first. Before choosing **run now**,
+check whether the next scheduled run is close enough to wait for.
 
 Use **All groups** to pick the target team. A group includes jobs aimed at
 its members and groups below it. Clear **Include subgroups** to narrow the

@@ -1,0 +1,42 @@
+{
+ "width": 1100,
+ "height": 805,
+ "frames": [
+  {
+   "say": "Choose Enabled. A schedule can keep running after a delivery fails.",
+   "at": [
+    140,
+    181,
+    91,
+    27
+   ]
+  },
+  {
+   "say": "Choose Failed to find the enabled jobs whose most recent run went wrong.",
+   "at": [
+    239,
+    181,
+    99,
+    27
+   ]
+  },
+  {
+   "say": "The standup reminder failed. Open its logs to see why.",
+   "at": [
+    869,
+    308,
+    41,
+    22
+   ]
+  },
+  {
+   "say": "The database was locked when the reminder tried to reach the team. Check the queue before sending it again.",
+   "look": [
+    24,
+    377,
+    1052,
+    93
+   ]
+  }
+ ]
+}
