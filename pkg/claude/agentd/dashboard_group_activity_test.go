@@ -38,7 +38,7 @@ func TestDashboardAssets_GroupActivityWired(t *testing.T) {
 		// shell-model.js derives the global view from the accepted snapshot.
 		"export function globalActivityView(snapshot, wizard = false, visibility = {})",
 		"const groups = snapshot.groups || []",
-		"scribeGroupVisible(group, showOfflineScribes)",
+		"scribeGroupVisible(group, visibility)",
 		"const modes = activityModeViews(summary, snapshot.activity_bots)",
 		"const details = activityDetailView(lists",
 		"export function activityMemberTitle(member)",

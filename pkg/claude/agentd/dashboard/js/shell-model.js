@@ -772,11 +772,10 @@ export function activityPopoverView(details) {
 export function globalActivityView(snapshot, wizard = false, visibility = {}) {
   if (!snapshot) return { modes: [], title: '', details: { total: 0, groups: [], suppressedOffline: 0 } };
   const groups = snapshot.groups || [];
-  const showOfflineScribes = visibility.scribe ?? false;
   const showUngrouped = visibility.ungrouped ?? true;
   const lists = groups.map((group) => activityMembersForVisibility(
     group.members,
-    scribeGroupVisible(group, showOfflineScribes),
+    scribeGroupVisible(group, visibility),
   ));
   lists.push(activityMembersForVisibility(snapshot.ungrouped, showUngrouped));
   const summary = aggregateActivity(lists);

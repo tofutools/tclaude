@@ -78,7 +78,6 @@ import { openGroupCreateModal } from './group-create-controller.js';
 import { toggleSlop, isSlopActive, toggleWizard, isWizardActive } from './slop.js';
 import { recordGroupInteraction, spawnDefaultGroup } from './last-group.js';
 import { setDockOpen } from './dock.js';
-import { scribeVisible } from './virtual-groups.js';
 import { scribeGroupVisible } from './scribe-groups.js';
 import { closeTerminalsForConvs, closeTerminalsForWindowOp, openGroupWebTermPane, openWebWindowPane } from './terminals-tab.js';
 import { createPaletteWindowOperator, webWindowTargets } from './palette-window-ops.js';
@@ -208,14 +207,11 @@ export function buildCommands(snapshot) {
   const snap = snapshot || {};
   const preferWebTerminal = snap.default_terminal === 'web';
   const allWebWindowTargets = webWindowTargets(snap.agents);
-  // Mirror the Groups tab's scribe treatment: live scribe groups and their
-  // commands are always visible; dormant/offline ones follow the view toggle.
-  // Per-AGENT commands (§7/§7b, sourced from snap.agents) are unaffected: the
-  // scribe agent still shows in the Agents tab, so it stays focusable/stoppable
-  // by name.
-  const showOfflineScribes = scribeVisible();
+  // The same roster policy as Groups, even before its controls mount.
+  // Individual agent commands continue to follow the Agents tab.
+  const visibility = groupsState.visibility.value;
   const groups = (snap.groups || [])
-    .filter(g => scribeGroupVisible(g, showOfflineScribes));
+    .filter(g => scribeGroupVisible(g, visibility));
   const cmds = [];
 
   // 1) Global window ops — "hide all windows" (and its inverse), plus
@@ -304,7 +300,7 @@ export function buildCommands(snapshot) {
     });
   }
 
-  for (const g of (snap.groups || [])) {
+  for (const g of groups) {
     for (const mode of ['pull', 'sync']) {
       const verb = mode === 'pull' ? 'Pull' : 'Sync';
       cmds.push({
@@ -782,7 +778,7 @@ export function buildCommands(snapshot) {
     run: () => setAllGroupsOpen(true),
   });
   // The fused view lists every node's groups, by their merged names.
-  for (const g of fused ? (fused.groups || []).filter((x) => scribeGroupVisible(x, showOfflineScribes)) : groups) {
+  for (const g of fused ? (fused.groups || []).filter((x) => scribeGroupVisible(x, visibility)) : groups) {
     cmds.push({
       groupTarget: g.name,
       peerView: 'view', icon: wiz('⊟', '📕'), label: wiz(`Collapse group: ${g.name}`, `Furl party: ${g.name}`),
@@ -995,8 +991,7 @@ export function buildCommands(snapshot) {
     }
 
     for (const g of groups) {
-      const group = (snap.groups || []).find(candidate => candidate.name === g.name);
-      const n = new Set((group?.members || [])
+      const n = new Set((g.members || [])
         .filter(member => status === 'offline'
           ? !member.online && !member.external_steward
           : member.online && member.state?.status === status)

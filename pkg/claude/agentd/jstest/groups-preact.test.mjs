@@ -334,6 +334,40 @@ test('Groups hover state follows semantic keys across polls and clears on disapp
   host.remove();
 });
 
+test('Groups saves the offline Steward choice independently and the palette uses it', async (t) => {
+  const harness = await createPreactHarness(t);
+  await harness.replaceDashboardModule('js/dashboard.js', `
+    export let lastSnapshot = null;
+    export function setLastSnapshot(value) { lastSnapshot = value; }
+    export function webTerminalDefault() { return false; }
+  `);
+  const { groupsState, createGroupsState } = await harness.importDashboardModule('js/groups-state.js');
+  const { buildCommands } = await harness.importDashboardModule('js/palette.js');
+  const roster = snapshot([
+    { name: 'steward', scribe: true, online: 0, members: [] },
+    { name: 'process-scribe', scribe: true, online: 0, members: [] },
+  ]);
+  const prefs = memoryPrefs({ 'tclaude.dash.scribe.groups': '1' });
+  const state = createGroupsState({ prefs, ...stateDependencies() });
+  state.initialize();
+  state.publish(roster);
+  const visible = () => state.view.value.groups.filter(group => !group.virtual).map(group => group.name);
+  const commands = () => {
+    groupsState.visibility.value = state.visibility.value;
+    return [...new Set(buildCommands(roster).map(cmd => cmd.groupTarget).filter(Boolean))];
+  };
+  assert.deepEqual(visible(), ['process-scribe']);
+  assert.deepEqual(commands(), visible());
+  state.setVisible('steward', true);
+  state.setVisible('scribe', false);
+  assert.deepEqual(visible(), ['steward']);
+  assert.deepEqual(commands(), visible());
+  const restored = createGroupsState({ prefs, ...stateDependencies() });
+  restored.initialize();
+  assert.equal(restored.visibility.value.steward, true);
+  assert.equal(restored.visibility.value.scribe, false);
+});
+
 test('Groups controls own query, visibility, columns, badge and dropdown behavior', async (t) => {
   holdClock(t);
   const harness = await createPreactHarness(t);

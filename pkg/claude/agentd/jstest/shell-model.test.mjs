@@ -573,6 +573,11 @@ test('global activity omits offline agents only when their group view is hidden'
   );
   assert.match(hiddenAllOffline.title, /1 offline/,
     'the collapsed but visible group remains in the count');
+  const withSteward = { groups: [
+    ...cleanGroups, { name: 'steward', scribe: true, online: 0, members: [offline('butler'), offline('backup')] },
+  ] };
+  assert.match(globalActivityView(withSteward, false, { scribe: true }).title, /2 offline/);
+  assert.match(globalActivityView(withSteward, false, { steward: true }).title, /3 offline/);
   assert.match(allOffline.title, /3 offline/);
   assert.match(visible.title, /1 working/);
 });

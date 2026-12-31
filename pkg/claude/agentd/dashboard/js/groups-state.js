@@ -69,6 +69,13 @@ export const GROUP_VIEW_OPTIONS = Object.freeze([
     title: 'Live scribe groups and their independently named agents are always shown. Enable this to also show dormant system groups left by offline scribes.',
     wizardTitle: 'Live scribe parties and their heroes are always shown. Enable this to also show dormant circles left by slumbering scribes.',
   },
+  {
+    key: 'steward', defaultValue: false, pref: 'tclaude.dash.steward.groups',
+    label: 'show offline stewards',
+    wizardLabel: 'show slumbering stewards',
+    title: 'Show the Steward group even when all its members are offline.',
+    wizardTitle: 'Show the Steward party even when all its heroes are slumbering.',
+  },
 ]);
 
 function pendingRowMatches(row, needle) {
@@ -172,7 +179,7 @@ function nodeVirtualGroup(group, node) {
 export function buildGroupsView(snapshot, options, query, reorder = sortGroupsByPref, held = null) {
   if (!snapshot) return { groups: [], total: 0, shownReal: 0, query: query || '' };
   const realGroups = (snapshot.groups || [])
-    .filter((group) => scribeGroupVisible(group, options.scribe) || isHeld(group, held));
+    .filter((group) => scribeGroupVisible(group, options) || isHeld(group, held));
   const distributed = distributePendingToGroups(realGroups, snapshot.pending || []);
   const list = reorder(distributed.groups.slice());
   if (distributed.fallback.length) list.unshift(virtualPendingGroup(distributed.fallback));
