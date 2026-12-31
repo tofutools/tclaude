@@ -91,7 +91,7 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
       if (e.currentTarget.open) onOpen?.();
     }}
     onFocusOut=${(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open = false; }}>
-    <summary class="ui-btn" title="Filter by target group" aria-label=${"Target group: " + (value.group || "All groups")}>${value.group || 'All groups'}${value.group && !value.direct ? ' + subgroups' : ''} ▾</summary>
+    <summary class="ui-btn" title="Filter by target group" aria-label=${"Target group: " + (value.group || "All groups")}>${value.group || 'All groups'}${value.group && !value.direct ? ' + subgroups' : ''}</summary>
     ${content}
   </details>`;
 }
