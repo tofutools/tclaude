@@ -156,7 +156,7 @@ export function ChatTab({ state, snapshot, actions, prefs = dashPrefs }) {
   const [managing, setManaging] = useState(null);
   const manage = (what, channel = opened) => setManaging({ what, channel });
   const known = state.list.value.channels;
-  useChatCommands({ state, snapshot, finder, lately, opened, first: thread ? threadView?.first : null, writing, actions, folding: { short, feed, threadFeed }, notify: actions.notify, members: () => showMembers(true),
+  useChatCommands({ state, snapshot, finder, lately, opened, participants: { channel: inChannel, thread: inThread }, first: thread ? threadView?.first : null, writing, actions, folding: { short, feed, threadFeed }, notify: actions.notify, members: () => showMembers(true),
     make: (group) => setMaking(group === NO_GROUP ? 'free' : { group }), manage: (what, channel, how = '', thread = '') => setManaging(thread ? { what, thread } : { what, channel, how }) });
   // The card that is open: whose, where, and of what element.
   const cards = useHoverCard(AGENT_CARD_MS);
