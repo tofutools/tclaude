@@ -155,7 +155,7 @@ export function AgentField({ id, snapshot, value, onChange, placeholder, disable
   const reference = agent && html`<${AgentReference} agent=${agent} id=${value}/>`;
   return html`<div class="agent-field">
     <${FilterCombobox} inputId=${id} items=${items} value=${value} disabled=${disabled}
-      selectedLabel=${value || ''} selectedReference=${reference} overlay multi=${false} editable
+      selectedLabel=${value || ''} selectedReference=${reference} overlay multi=${false} editable markFirst=${false}
       placeholder=${placeholder} ariaLabel=${id.split('-').pop()} onChange=${onChange} cap=${PICKER_CAP}
       emptyHint="No matches. You can also enter an exact ID."
       listHeader=${html`<${Button} size="sm" variant="ghost" pressed=${includeOffline}

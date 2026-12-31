@@ -185,7 +185,7 @@ export function FilterCombobox({
   // that order, not the ranking's: ↓ always goes to the row below.
   const visible = summarize ? [] : comboSections(matches.slice(0, cap)).flatMap((section) => section.rows.map((row) => row.item));
   const choosable = (item) => item && !item.disabled;
-  const bounded = highlightKey === null ? (visible.length && (markFirst || query.trim()) ? 0 : -1) : visible.findIndex((item) => item.key === highlightKey);
+  const bounded = highlightKey === null ? (visible.length && (markFirst || (!editable && query.trim())) ? 0 : -1) : visible.findIndex((item) => item.key === highlightKey);
   const activeID = open && bounded >= 0 ? `${listID}-option-${bounded}` : undefined;
   // The highlighted row went away: nothing is highlighted, and a later list
   // that has it again does not bring the highlight back unasked.
@@ -270,6 +270,7 @@ export function FilterCombobox({
       else if (typed && freeText && literal?.(typed)) { event.preventDefault(); commitFree(); }
       else if (open && bounded >= 0) { event.preventDefault(); add(visible[bounded]); }
       else if (typed && freeText) { event.preventDefault(); commitFree(); }
+      else if (editable && open) { event.preventDefault(); setQuery(''); setOpen(false); }
     } else if (event.key === 'Tab' && !editable && open && query.trim() && bounded >= 0) {
       // Tab completes the typed text to the highlighted row's label, the way
       // a shell completes; a second Tab moves focus on as usual.

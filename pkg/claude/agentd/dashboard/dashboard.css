@@ -20618,6 +20618,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .agent-field input[aria-expanded=true] { border-color: #58a6ff; }
 .agent-field .filter-combobox-list { container-type: inline-size; max-height: min(280px, 38dvh); }
 .agent-field .filter-combobox-input:has(+ .selected-agent) { -webkit-text-fill-color: transparent; color: transparent; cursor: pointer; }
+.agent-field .filter-combobox-input:has(+ .selected-agent)::selection { color: transparent; background: transparent; }
 .agent-field .filter-combobox-input:focus + .selected-agent { display: flex; }
 .agent-field .filter-combobox-group { display: none; }
 @container (max-width: 325px) {

@@ -293,8 +293,11 @@ test('cron explainer rejects stale responses while inline pickers and live snaps
   assert.equal(owner.getAttribute('aria-expanded'), 'false');
   assert.ok(mounted.container.querySelector('#cron-create-modal'));
   await harness.input(owner, 'agt_12345678');
-  await harness.act(() => harness.fireEvent(owner, 'keydown', { key: 'Escape' }));
+  await harness.act(() => harness.fireEvent(owner, 'keydown', { key: 'Enter' }));
   assert.equal(owner.value, 'agt_12345678');
+  await harness.act(() => owner.click());
+  await harness.act(() => harness.fireEvent(owner, 'keydown', { key: 'Enter' }));
+  assert.equal(owner.value, 'agt_12345678', 'opening and pressing Enter must not select the first agent');
   await harness.act(() => owner.click());
   const option = mounted.container.querySelectorAll('.agent-field .filter-combobox-option')[1];
   await harness.act(() => harness.fireEvent(option, 'mousedown'));
