@@ -1,0 +1,14 @@
+Install on a Mac with Homebrew:
+  pages: [install.md]
+  start: A Mac has Homebrew and a signed-in coding CLI.
+  steps:
+    - ["brew install tofutools/tap/tclaude", "tclaude and tmux installed", "Homebrew includes the terminal multiplexer that hosts agent sessions."]
+    - ["tclaude setup --install-agent-skills --install-default-agent-permissions", "Setup prompts open", "Review the permissions and the question about how long Claude Code waits for an answer."]
+    - ["Finish setup", "Ready to start the daemon", "The setup choices are saved. Next, open the dashboard."]
+Open the dashboard and check for problems:
+  pages: [install.md, dashboard-diagnostics.md]
+  start: Setup is complete. The daemon is stopped.
+  steps:
+    - ["tclaude agentd serve --persist-operator-token", "Daemon running", "Leave this terminal open. Run the next command in a second terminal."]
+    - ["tclaude agent dashboard", "Dashboard open", "The browser signs you in. In this example Diagnostics shows one issue."]
+    - ["Diagnostics › Doctor", "Linux sandbox blocked", "This example machine lacks bubblewrap. Install it and check Doctor again before starting an agent."]

@@ -7,6 +7,7 @@ import './pictures.js';
 if ($('.ways')) import('./ways.js');
 if ($('.scene')) import('./beside.js');
 if ($('.walk')) import('./walk.js');
+if ($('.practice')) import('./practice.js');
 
 const root = document.documentElement;
 
