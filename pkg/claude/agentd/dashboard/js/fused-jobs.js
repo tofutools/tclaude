@@ -50,7 +50,7 @@ export function createPeerJobsActions(node, { confirm, notify, reload, open = op
   };
   const onNode = () => open(node);
   const state = { upsertCron() {}, openCronEdit: onNode, openCronDuplicate: onNode, openStandingOrderEdit: onNode };
-  const actions = createJobsActions({ state, requestMutation, refresh: reload, confirm, notify, download: onNode });
+  const actions = createJobsActions({ nodeName: node.name, state, requestMutation, refresh: reload, confirm, notify, download: onNode });
   return Object.freeze({ ...actions, openCronEdit: onNode, openCronDuplicate: onNode, openStandingOrderEdit: onNode, openOnNode: onNode });
 }
 

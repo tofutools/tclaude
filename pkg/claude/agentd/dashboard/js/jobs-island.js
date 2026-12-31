@@ -191,6 +191,14 @@ function CronRunInspector({ id, runs, loading, error, onRefresh, wheel = null, d
   </div>`;
 }
 
+function AutomationLight({ item, kind, onToggle, reason }) {
+  const name = item.name || '#' + item.id;
+  const action = `${item.enabled ? 'Disable' : 'Enable'} ${kind} ${name}`;
+  const status = item.enabled ? 'Enabled' : reason || 'Disabled';
+  return html`<button data-ui-exempt type="button" class=${item.enabled ? 'status-dot status-dot-online' : 'status-dot status-dot-offline'}
+    title=${`${status} · ${action}`} aria-label=${action} onClick=${onToggle}>${item.enabled ? '●' : '○'}</button>`;
+}
+
 function CronRow({ job, actions, triggersEnabled, peer = '' }) {
   const [expanded, setExpanded] = useState(false);
   const [runs, setRuns] = useState(null);
@@ -226,12 +234,11 @@ function CronRow({ job, actions, triggersEnabled, peer = '' }) {
     setExpanded(next);
     if (next && !loading) void loadRuns();
   };
+  const toggle = () => actions.toggleCron(job);
   const removeRow = () => actions.deleteCron(job);
   return html`<${Fragment}>
   <${AutomationRow} remove=${removeRow} data-key=${`cron-${job.id}`} class=${expanded ? 'cron-row expanded' : 'cron-row'}>
-    <td>${job.enabled
-      ? html`<span class="online" title="enabled">●</span>`
-      : html`<span class="offline" title="disabled">○</span>`}</td>
+    <td><${AutomationLight} item=${job} kind="cron job" onToggle=${toggle} /></td>
     <td><${Button} variant="link" class="cron-link" ...${edit} aria-label=${`Edit cron job ${job.name || '#' + job.id}`}>
       <span class="tag">⏰ cron</span><//></td>
 
@@ -263,7 +270,7 @@ function CronRow({ job, actions, triggersEnabled, peer = '' }) {
       <${Button} size="sm" ...${edit}>edit<//>
       <${Button} size="sm" disabled=${editBlocked} onClick=${() => actions.openCronDuplicate(job)}
         title=${editBlocked ? 'This node has Triggers off, so its spawn jobs cannot be duplicated' : 'Duplicate this cron job'}>duplicate<//>
-      <${Button} size="sm" class=${job.enabled ? 'warn' : ''} onClick=${() => actions.toggleCron(job)}
+      <${Button} size="sm" class=${job.enabled ? 'warn' : ''} onClick=${toggle}
         title=${job.enabled ? 'Pause this cron job' : 'Re-enable this cron job'}>
         ${job.enabled ? 'disable' : 'enable'}
       <//>
@@ -343,11 +350,10 @@ function StandingOrderCapability({ capability }) {
 
 function StandingOrderRow({ order, actions }) {
   const summary = (order.summary || '').replace(/\s+/g, ' ').trim();
+  const toggle = () => actions.toggleStandingOrder(order);
   const removeRow = () => actions.deleteStandingOrder(order);
   return html`<${AutomationRow} remove=${removeRow} data-key=${`standing-order-${order.id}`}>
-    <td>${order.enabled
-      ? html`<span class="online" title="enabled">●</span>`
-      : html`<span class="offline" title=${order.disabled_reason || 'disabled'}>○</span>`}</td>
+    <td><${AutomationLight} item=${order} kind="standing order" onToggle=${toggle} reason=${order.disabled_reason} /></td>
     <td><span class="tag">📌 order</span></td>
 
     <td title=${summary}>
@@ -374,7 +380,7 @@ function StandingOrderRow({ order, actions }) {
     <td><div class="row-actions">
       <${Button} size="sm" onClick=${() => actions.openStandingOrderEdit(order)}
         title="Edit this standing order">edit<//>
-      <${Button} size="sm" class=${order.enabled ? 'warn' : ''} onClick=${() => actions.toggleStandingOrder(order)}
+      <${Button} size="sm" class=${order.enabled ? 'warn' : ''} onClick=${toggle}
         title=${order.enabled
           ? 'Disable this standing order'
           : order.disabled_reason && !pausedWithTrust(order)

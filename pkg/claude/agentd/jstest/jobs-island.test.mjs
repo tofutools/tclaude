@@ -194,6 +194,12 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   assert.equal(state.kind.value, 'all');
   const cronRow = mounted.container.querySelector('tr[data-key="cron-1"]');
   const orderRow = mounted.container.querySelector('tr[data-key="standing-order-3"]');
+  const cronLight = getByRole(cronRow, 'button', { name: 'Disable cron job Daily summary' });
+  assert.equal(cronLight.textContent, '●');
+  await harness.act(() => cronLight.click());
+  await harness.act(() => getByRole(orderRow, 'button', { name: 'Disable standing order pr-early' }).click());
+  assert.deepEqual(calls.splice(-2), ['toggle', 'order-toggle']);
+  assert.equal(mounted.container.querySelector('[data-key="export-2"] .status-dot'), null);
   assert.match(orderRow.textContent, /pr-early/);
   assert.match(orderRow.textContent, /not-evaluated-trimmed/);
   assert.ok(orderRow.querySelector('.state-error'), 'trimmed evaluation is visually distinct');
@@ -853,8 +859,9 @@ test('a fused view lists the other nodes\' automations under their node pills an
     return { ok: true, status: 200, text: async () => '{}' };
   };
   const actions = { refresh: async () => {} };
+  const questions = [];
   const mounted = await harness.mount(harness.html`<${JobsApp} state=${state} actions=${actions} fleet=${fleet}
-    activeTab=${harness.signals.signal('jobs')} confirm=${async () => true} notify=${() => {}} fetchFor=${fetchFor} />`);
+    activeTab=${harness.signals.signal('jobs')} confirm=${async question => { questions.push(question); return true; }} notify=${() => {}} fetchFor=${fetchFor} />`);
   await harness.act(() => new Promise((r) => setTimeout(r, 0)));
   const c = mounted.container;
   const heads = [...c.querySelectorAll('.fused-jobs-head')].map((h) => h.textContent.replace(/\s+/g, ' ').trim());
@@ -863,10 +870,11 @@ test('a fused view lists the other nodes\' automations under their node pills an
   assert.ok(calls.some(([id, , path]) => id === 'inst_forge' && path === `/api/jobs?${state.params.value}`), 'the same filter and page as this node');
   const forgeRow = c.querySelector('.fused-jobs-node tr:not(.fused-jobs-head)');
   assert.match(getByRole(forgeRow, 'button', { name: 'runner' }).title, /Show in Groups/);
-  const disable = [...forgeRow.querySelectorAll('button')].find((b) => b.textContent.trim() === 'disable');
+  const disable = getByRole(forgeRow, 'button', { name: 'Disable cron job ci-sweep' });
   calls.length = 0;
   await harness.act(() => disable.click());
   await harness.act(() => new Promise((r) => setTimeout(r, 0)));
+  assert.equal(questions[0].meta, 'ci-sweep · forge');
   assert.deepEqual(calls.slice(0, 2).map(([id, method, path]) => `${id} ${method} ${path.split('?')[0]}`),
     ['inst_forge POST /api/cron/7/disable', 'inst_forge GET /api/jobs'], "it runs on forge's routes, then re-reads forge's list");
   await mounted.unmount(); fleet.dispose();
