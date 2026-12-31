@@ -256,7 +256,11 @@ for Claude to answer. [Save an alternative](dashboard-config.md#steward) first.
 
 The check sends a real request and can use tokens. A usage reading may belong to a
 different account. If the check times out, the current Steward keeps the role.
-Check the first agent again to switch back.
+You can keep several agents on standby. Check any one of them to switch again.
+
+The tab and footer show the agent’s own name. In the example, `pilot` is the
+address you set in Config. After the switch, messages you send to `pilot` or
+`steward` reach `astra`. A direct message to the previous agent stays with it.
 
 Each agent keeps its own conversation, pending questions and separate grants.
 The new Steward gets the role brief and your optional note. It can read earlier
@@ -296,13 +300,13 @@ group's re-injection setting narrows that.
 
 ### Other Steward settings
 
-- **Spawn profile**: what a new Steward launches with. Unset, it uses the global
-  default profile.
-- **Name**: what you call it, up to 32 characters. The companion shows it, and agents
-  can message it by that name as well as by `steward`. A running Steward gets a message
-  when you change it here.
-- **Startup prompt**: your own instructions, up to 10,000 bytes, added to what every
-  new Steward is told.
+- **Spawn profile** sets the default for a summon. A saved alternative uses its own profile.
+- **Start directory** sets the working folder for new agents. Choose an existing folder.
+  Changing this default leaves existing agents in their own folders.
+- **Name** gives the role a second address of up to 32 characters. A fresh summon
+  uses it as the base for a unique name such as `pilot-3f8ac612`. When you change
+  the address, the active Steward gets a message and keeps its name.
+- **Startup prompt** adds your instructions to each new Steward’s brief (up to 10,000 bytes).
 
 These settings can only change on this node's Config tab. Agents and linked instances
 can't read or write them, and config bundles don't carry them.
@@ -314,8 +318,9 @@ unless an [external steward](external-steward.md#mail) can take the message. You
 name never falls back that way. An agent can answer a message from the Steward with `tclaude agent reply <id>`,
 whatever its groups and permissions. Writing to it first, with `tclaude agent message
 steward`, needs `message.direct` or a shared group, like any other agent.
-`steward` and your chosen name always mean the Steward, even if another agent has
-that name.
+For your own messages, both addresses always mean the Steward. If an agent
+shares a group with a namesake while the Steward is running, it should use the
+recipient’s agent ID to avoid ambiguity.
 
 ## Commands behind this
 

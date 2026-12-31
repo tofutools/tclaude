@@ -122,12 +122,31 @@ summarize work.
 If your Steward uses Claude, keep a Codex profile ready for when you hit a limit.
 
 1. Choose **Add alternative**. Under **Saved profile**, give the agent a name and select its profile. Or choose **Running local agent** to use an existing session.
-2. Choose **Save alternative**. This saves immediately. A saved profile starts no session and leaves the current Steward in place.
+2. For a saved profile, enter a **Start directory** or use **Browse**. Leave it blank to follow the Steward default until the first start.
+3. Choose **Save alternative**. This saves immediately. A saved profile starts no session and leaves the current Steward in place.
 
 ![Save a Codex profile for the Steward](assets/steward-alternative.png)
 
+A new agent gets a short suffix, for example `astra-7f28bc40`. An agent you pick
+from the local list keeps its name, conversation and working folder.
+
 When you need it, [check the agent and switch](companion.md#one-active-steward-and-the-roster).
 Switching leaves the default profile for future summons alone.
+
+### Change a start directory
+
+Use **Edit** beside a saved profile to change where it will start. For a Codex agent
+using the terminal driver, check that work can pause, choose **Stop**, then **Edit**. Choose
+an existing folder and **Save directory**. **Start** resumes the same conversation.
+Files stay where they are.
+
+![Stop an agent and change its start directory](assets/steward-edit.png)
+
+Stopping the active Steward leaves it in charge but unable to answer. Switch to
+another agent first if you need continuous coverage. When a harness cannot
+resume in another folder, use **Add alternative** to set up a separate conversation.
+
+### External access
 
 ![Find the switch that allows external assistants to connect](assets/steward-access.png)
 

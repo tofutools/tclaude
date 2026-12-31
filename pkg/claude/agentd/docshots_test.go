@@ -164,7 +164,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		prs  map[string]docPR
 	)
 	switch fixture {
-	case "fleet", "collab", "steward", "steward-alternative", "steward-switch", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
+	case "fleet", "collab", "steward", "steward-alternative", "steward-switch", "steward-edit", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-redesign": {1482, "open", docChecks(14, 0)},
@@ -250,8 +250,14 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	t.Cleanup(remoteaccess.SetMachineNamesForTest("devbox", "192.168.1.20"))
 	enableDocFeatures(t) // after the teams, which write a config of their own
 	switch fixture {
-	case "steward-alternative", "steward-switch":
-		summonDocSteward(t, f, "stewie")
+	case "steward-alternative", "steward-switch", "steward-edit":
+		// Keep the role address distinct from both agents in the walkthrough.
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		require.NoError(t, os.MkdirAll(filepath.Join(f.World.HomeDir, "git", "webshop"), 0700))
+		cfg.Steward = &config.StewardConfig{Name: "pilot", Dir: "~/git"}
+		require.NoError(t, config.Save(cfg))
+		summonDocSteward(t, f, "pilot-3f8ac612")
 	case "steward":
 		seedDocSteward(t, f)
 	case "page":
@@ -402,7 +408,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = linkLaptop(t, mux, stage)
 	}
 	switch fixture {
-	case "steward-switch":
+	case "steward-switch", "steward-edit":
 		mux = docStewardSwitch(t, f, mux)
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
@@ -623,13 +629,20 @@ func docStewardSwitch(t *testing.T, f *testharness.Flow, dash http.Handler) http
 	t.Helper()
 	const conv = "d0c00000-0000-4000-8000-0000000000a5"
 	team := f.HaveGroup("helpers")
+	folder := filepath.Join(f.World.HomeDir, "git", "webshop")
 	seedDocAgent(t, f, team.ID, "helpers", docAgent{
-		conv: conv, title: "astra", role: "assistant", harness: "codex",
+		conv: conv, title: "astra", role: "assistant", harness: harness.CodexName, dir: folder,
 		model: "gpt-6.1-sol", status: "idle", online: true, startBranch: "main",
 		age: time.Hour, last: time.Minute,
 	})
+	require.NoError(t, db.SetConversationResumeProfile(conv, db.ConversationResumeProfile{
+		Version: db.RelaunchProfileVersion, Harness: harness.CodexName, Cwd: folder,
+	}))
 	id, err := db.AgentIDForConv(conv)
 	require.NoError(t, err)
+	require.NoError(t, db.SetAgentRelaunchProfile(id, db.AgentRelaunchProfile{
+		Version: db.RelaunchProfileVersion, CodexAppServer: new(false),
+	}))
 	seed := &sandboxSeeder{t: t, f: f, dash: dash}
 	seed.dashAPI(http.MethodPost, "/api/steward/alternatives", map[string]string{"agent_id": id}, nil)
 	return afterPost(dash, "/steward/check", func(_ []byte) {
