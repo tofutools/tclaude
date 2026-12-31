@@ -503,8 +503,16 @@ func TestStewardAlternativeRepliesThroughInboxBeforeAnyRoleChange(t *testing.T) 
 		require.NotEmpty(t, msgs)
 		return msgs[0].ID
 	}
+	// Spawn initially records the pane wrapper. SessionStart then reports
+	// the harness PID for the same launch while the question is in flight.
+	row, err := db.FindSessionByConvID(handoverWorker)
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	require.NoError(t, db.SetSessionExitLaunchGeneration(row.ID, strings.Repeat("a", 32)))
 	mid := check()
-	require.Equal(t, mid, check(), "retry the pending check without spending twice")
+	row.PID++
+	require.NoError(t, db.SaveSession(row))
+	require.Equal(t, mid, check(), "a corrected PID must not spend another check")
 	msg, err := db.GetAgentMessage(mid)
 	require.NoError(t, err)
 	_, reply, ok := strings.Cut(msg.Body, "exact text: ")
@@ -519,6 +527,11 @@ func TestStewardAlternativeRepliesThroughInboxBeforeAnyRoleChange(t *testing.T) 
 	w := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodGet, "/api/steward/alternatives", nil))
 	require.Equal(t, 200, w.Code, w.Body.String())
 	require.Contains(t, w.Body.String(), `"state":"ready"`)
+	// Even reusing the label, conversation, timestamp and PID must not
+	// transfer proof to a different launch.
+	require.NoError(t, db.SetSessionExitLaunchGeneration(row.ID, strings.Repeat("b", 32)))
+	require.Equal(t, 409, answer(handoverWorker, reply))
+	require.NotEqual(t, mid, check())
 	require.Empty(t, s.Roster(), "responding conveys neither the seat nor a standby position")
 	require.False(t, db.IsExternalStewardConv(handoverWorker))
 }
