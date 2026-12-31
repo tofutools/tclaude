@@ -27,6 +27,9 @@ import { SelectedAgent } from './agent-reference.js';
 //   literal      opt-in: (text) → bool — typed text of this shape (a whole
 //                kind:id, say) is meant as typed, so Enter commits it through
 //                freeText instead of the fuzzy-highlighted row
+//   editable     single free-form recipient. Enter or Tab accepts the draft;
+//                leaving the list or pressing Escape restores the saved label.
+//   listHeader   (query, commit) → controls above the results
 //   commitOnBlur opt-in, with freeText: leaving the box with text in it adds
 //                the row that text names exactly, else the text as typed when
 //                it is literal-shaped or matches no row, so a typed value is
@@ -245,6 +248,14 @@ export function FilterCombobox({
   // element it removes); that must not commit into a list that is going away.
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
+  const commitEntry = (key) => {
+    onChange(key);
+    setQuery(''); resetHighlight(); setOpen(false);
+  };
+  const acceptEntry = () => {
+    if (query.trim()) commitEntry(query.trim());
+    else setOpen(false);
+  };
   const onKeyDown = (event) => {
     if (event.isComposing || event.keyCode === 229) return;
     // That is a dialog's own key: it sends, and chooses nothing.
@@ -260,6 +271,14 @@ export function FilterCombobox({
       // literal-shaped entry is taken as typed, and otherwise the highlighted
       // row is the one added. Taking a value away is the ✓ row's or the
       // chip's, never Enter's: a stray Enter must not empty a dimension.
+      // An editable recipient accepts an exact value, including prefixes
+      // outside the list. Only navigation or a row click selects a match.
+      if (editable && open && bounded < 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        acceptEntry();
+        return;
+      }
       const typed = query.trim();
       // A label two rows share (two agents both titled "reviewer") names
       // neither: the highlighted row is the one meant.
@@ -270,7 +289,8 @@ export function FilterCombobox({
       else if (typed && freeText && literal?.(typed)) { event.preventDefault(); commitFree(); }
       else if (open && bounded >= 0) { event.preventDefault(); add(visible[bounded]); }
       else if (typed && freeText) { event.preventDefault(); commitFree(); }
-      else if (editable && open) { event.preventDefault(); setQuery(''); setOpen(false); }
+    } else if (event.key === 'Tab' && editable && open) {
+      acceptEntry();
     } else if (event.key === 'Tab' && !editable && open && query.trim() && bounded >= 0) {
       // Tab completes the typed text to the highlighted row's label, the way
       // a shell completes; a second Tab moves focus on as usual.
@@ -291,37 +311,33 @@ export function FilterCombobox({
   // A click in the box must not reach a <label> around it: the label would
   // hand it to its first control (a form row's radio), taking the focus.
   const standIn = selectedLabel !== null;
-  // Free-form recipients are real draft values, even when no option matches.
-  // Keep the search separate so opening a saved value shows the whole list.
+  // Keep the saved label as a placeholder during search. The text being
+  // edited belongs to the dropdown until explicitly accepted.
   const showSelected = standIn && !openState && !query;
-  const shownText = editable ? value : showSelected ? selectedLabel : query;
+  const shownText = showSelected ? selectedLabel : query;
   const onLeave = useAfterPress(open && !overlay, inputRef, () => {
     setOpen(false);
     if (commitOnBlur && freeText) { if (mountedRef.current) commitTyped(); } else if (standIn && query) setQuery('');
   });
   return html`<div class=${`filter-combobox${overlay ? ' filter-combobox-floating' : ''}`} onClick=${(event) => event.preventDefault()}>
     <input ...${inputAttrs} ref=${inputRef} id=${inputId} disabled=${disabled} type="text" class="add-member-search filter-combobox-input" value=${shownText}
-      placeholder=${standIn && openState && selectedLabel ? selectedLabel : placeholder} autocomplete="off" spellcheck=${false}
+      placeholder=${!editable && standIn && openState && selectedLabel ? selectedLabel : placeholder} autocomplete="off" spellcheck=${false}
       role="combobox" aria-label=${ariaLabel} aria-controls=${listID} aria-expanded=${open ? 'true' : 'false'}
       aria-autocomplete="list" aria-activedescendant=${activeID}
-      onFocus=${() => { if (!standIn) setOpen(true); }} onClick=${(event) => {
-        if (editable && (!openState || !query)) event.currentTarget.select?.();
-        setOpen(true);
-      }} onBlur=${onLeave}
+      onFocus=${() => { if (!standIn) setOpen(true); }} onClick=${() => setOpen(true)} onBlur=${onLeave}
       onInput=${(event) => {
         // A stand-in box shows the chosen label while closed: what is typed
         // into it then is the start of a search, not more of that label.
         const text = event.currentTarget.value;
-        const typed = !editable && standIn && !openState && selectedLabel && text.startsWith(selectedLabel) ? text.slice(selectedLabel.length) : text;
-        if (editable) onChange(typed);
+        const typed = standIn && !openState && selectedLabel && text.startsWith(selectedLabel) ? text.slice(selectedLabel.length) : text;
         setQuery(typed); resetHighlight(); setOpen(true);
       }}
       onKeyDown=${onKeyDown} />
-    ${selectedReference && (showSelected || (editable && !query)) && html`<${SelectedAgent} reference=${selectedReference} id=${value} />`}
+    ${selectedReference && showSelected && html`<${SelectedAgent} reference=${selectedReference} id=${value} />`}
     ${open && html`<div ref=${listRef} class="add-member-list filter-combobox-list" id=${listID} role="listbox" aria-busy=${busy ? 'true' : 'false'}
       aria-multiselectable=${multi ? 'true' : 'false'}
       onMouseDown=${(event) => event.preventDefault()}>
-      ${listHeader}
+      ${listHeader?.(query, commitEntry)}
       ${summarize ? html`<div class="filter-combobox-tip">Type to search ${items.length} by name, id or group.</div>
         <div class="ui-eyebrow filter-combobox-kind">Groups</div>
         ${shownGroups.map(({ group, count }) => html`<div key=${group} class="add-member-row filter-combobox-group-sum"

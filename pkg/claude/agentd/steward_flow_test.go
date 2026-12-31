@@ -187,7 +187,8 @@ func TestSteward_AccessFromConfigAndAddress(t *testing.T) {
 	rows, err = db.ListAgentMessagesForConv(resp.ConvID, 10)
 	require.NoError(t, err)
 	require.NotEmpty(t, rows)
-	assert.Contains(t, rows[0].Body, "The operator calls you Jeeves.")
+	assert.Contains(t, rows[0].Body, "Keep using your own agent name.")
+	assert.NotContains(t, rows[0].Body, "calls you Jeeves")
 	assert.Less(t, send("jeeves"), 300)
 	assert.Less(t, send("steward"), 300)
 }
@@ -865,9 +866,8 @@ func TestSteward_StoredSudoReachesOnlyTheOperatorsSummon(t *testing.T) {
 	assert.Equalf(t, http.StatusForbidden, byAgent.Code, "an agent summons no Steward, whatever it holds: body=%s", byAgent.Body.String())
 }
 
-// The name reaches a Steward in its brief, and the companion does not summon
-// one that is live, so a save has to tell it.
-func TestSteward_RunningStewardHearsANewName(t *testing.T) {
+// Changing the role address preserves the current agent's identity.
+func TestSteward_RunningStewardHearsANewAlias(t *testing.T) {
 	c := newStewardCarryFlow(t)
 	conv := c.Summon()
 	saveName := func(name string) {
@@ -885,7 +885,7 @@ func TestSteward_RunningStewardHearsANewName(t *testing.T) {
 		require.NoError(t, err)
 		var bodies []string
 		for _, m := range msgs {
-			if m.Subject == "Your name changed" {
+			if m.Subject == "Steward address changed" {
 				bodies = append(bodies, m.Body)
 			}
 		}
@@ -894,7 +894,7 @@ func TestSteward_RunningStewardHearsANewName(t *testing.T) {
 
 	saveName("Ada")
 	require.Len(t, nameMail(), 1)
-	assert.Contains(t, nameMail()[0], "calls you Ada")
+	assert.Contains(t, nameMail()[0], "Messages to Ada now reach the active Steward")
 
 	saveName("Ada")
 	assert.Len(t, nameMail(), 1, "a save that keeps the name says nothing")

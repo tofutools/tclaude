@@ -464,9 +464,9 @@ func stewardBrief(brief string, cfg *config.Config) string {
 		brief += stewardCaptureGuide + "\n\n"
 	}
 	brief += stewardKnowledgeGuide
-	if name := cfg.StewardName(); name != "" {
-		brief += "\n\nThe operator calls you " + name + ". Use that name."
-	}
+	// A summon can reuse an existing session. The alias follows the role,
+	// while the actual name follows the agent across every handover.
+	brief += "\n\nSteward is your role. Keep using your own agent name."
 	if prompt := cfg.StewardStartupPrompt(); prompt != "" {
 		brief += "\n\nStanding instructions from the operator:\n" + prompt
 	}
@@ -489,24 +489,22 @@ func stewardsEnabled() bool {
 	return err == nil && cfg.StewardsEnabled()
 }
 
-// tellStewardsNewName passes a changed steward.name to the active Steward, the
-// one that name means: the summon's brief is the only other place one hears it, and the companion
-// does not summon a Steward that is already live.
+// tellStewardsNewName reports changes to the address of the active seat.
 func tellStewardsNewName(before, after *config.Config) {
 	name := after.StewardName()
 	if name == before.StewardName() {
 		return
 	}
-	body := "The operator now calls you " + name + ". Use that name."
+	body := "Messages to " + name + " now reach the active Steward. Keep using your own agent name."
 	if name == "" {
-		body = "The operator no longer has a name of their own for you. Go by Steward."
+		body = "The Steward alias was removed. Messages to steward still reach the active Steward. Keep using your own agent name."
 	}
 	conv := activeStewardConv()
 	if conv == "" {
 		return
 	}
-	if _, err := queueAgentMessage(&db.AgentMessage{ToConv: conv, Subject: "Your name changed", Body: body}); err != nil {
-		slog.Warn("steward: name change message failed", "conv", conv, "error", err)
+	if _, err := queueAgentMessage(&db.AgentMessage{ToConv: conv, Subject: "Steward address changed", Body: body}); err != nil {
+		slog.Warn("steward: address change message failed", "conv", conv, "error", err)
 	}
 }
 

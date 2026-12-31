@@ -42,7 +42,7 @@ type PendingSpawn struct {
 	// or confirmed termination; missing session rows alone do not release it.
 	CapacityReserved bool
 	Launching        bool
-	GroupID          int64
+	GroupID          int64 // zero for a reserved ungrouped launch
 	Role             string
 	Descr            string
 	Name             string
