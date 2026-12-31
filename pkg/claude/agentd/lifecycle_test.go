@@ -10,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/paneinput"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -684,4 +685,76 @@ func TestBuildSpawnSeedPrompt(t *testing.T) {
 		assert.NotContains(t, got, "xxxxx", "the long brief is NOT inlined into the seed")
 		assert.NotContains(t, got, "[tclaude]", "the old inert placeholder is gone")
 	})
+}
+
+func TestUngroupedReservationSurvivesHookFirst(t *testing.T) {
+	setupTestDB(t)
+	t.Cleanup(SetWaitTimingsForTest(0, 0))
+	t.Cleanup(WaitForBackgroundForTest)
+	const label = "spwn-alternative"
+	const conv = "codex-unknown-until-start"
+	p := spawnParams{AgentID: db.NewAgentID(), Name: "astra", retainStartedIdentity: true, Harness: harness.CodexName}
+	reserved, held, fail := reserveLaunch(nil, &p, label, "", "", false)
+	require.Nil(t, fail)
+	require.True(t, reserved && held)
+	pending, err := db.GetPendingSpawn(label)
+	require.NoError(t, err)
+	require.NotNil(t, pending)
+	require.Equal(t, p.AgentID, pending.AgentID)
+	require.Zero(t, pending.GroupID)
+	// The synchronous poll can time out before the operator clears the
+	// startup gate. A later click still names the first attempt.
+	fail = &spawnFailure{Kind: "timeout"}
+	settleFailedReservation(label, p.retainStartedIdentity, fail)
+	require.Equal(t, core.SpawnUnconfirmedKind, fail.Kind)
+	path, err := stewardChoicesPath()
+	require.NoError(t, err)
+	require.NoError(t, writeStewardChoices(path, []stewardAlternative{{ID: "saved", Name: p.Name, AgentID: p.AgentID}}))
+	_, err = startStewardChoice("saved", "")
+	require.ErrorContains(t, err, label)
+	choices, err := readStewardChoices(path)
+	require.NoError(t, err)
+	require.Equal(t, p.AgentID, choices[0].AgentID)
+
+	require.NoError(t, db.SaveSession(&db.SessionRow{
+		ID: label, ConvID: conv, Status: session.StatusIdle, Harness: harness.CodexName, CreatedAt: time.Now(),
+	}))
+	id, _, err := db.EnsureAgentForConv(conv, "session-start")
+	require.NoError(t, err)
+	require.Equal(t, p.AgentID, id)
+	// The reaper can win the claim too, including after daemon restart.
+	sweepOnePendingSpawn(pending)
+	got, err := db.GetPendingSpawn(label)
+	require.NoError(t, err)
+	require.Nil(t, got)
+	who, err := db.GetAgentByConv(conv)
+	require.NoError(t, err)
+	require.NotNil(t, who)
+	require.Equal(t, "astra", who.PendingName)
+	require.Equal(t, p.AgentID, who.AgentID)
+}
+
+func TestLateIdentityReservationScope(t *testing.T) {
+	setupTestDB(t)
+	regular := spawnParams{}
+	held, _, fail := reserveLaunch(nil, &regular, "normal", "", "", false)
+	require.Nil(t, fail)
+	require.False(t, held, "ordinary ungrouped synchronous spawns defer ID allocation")
+	pre := spawnParams{AgentID: db.NewAgentID()}
+	held, _, fail = reserveLaunch(nil, &pre, "preset", "existing-conv", "", true)
+	require.Nil(t, fail)
+	require.False(t, held, "pre-enrollment already bound the stable id")
+	async := spawnParams{AgentID: db.NewAgentID(), Async: true}
+	_, _, fail = reserveLaunch(nil, &async, "async", "", "", false)
+	require.NotNil(t, fail, "ungrouped async is still unsupported")
+
+	held, _, fail = reserveLaunch(nil, &pre, "failed-before-fork", "", "", false)
+	require.Nil(t, fail)
+	require.True(t, held)
+	failed := &spawnFailure{Kind: "spawn"}
+	settleFailedReservation("failed-before-fork", false, failed)
+	require.Equal(t, "spawn", failed.Kind)
+	stored, err := db.GetPendingSpawn("failed-before-fork")
+	require.NoError(t, err)
+	require.Nil(t, stored)
 }

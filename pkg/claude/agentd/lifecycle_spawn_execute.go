@@ -417,10 +417,8 @@ func executeSpawn(g *db.AgentGroup, p spawnParams) (outcome *core.SpawnOutcome, 
 
 	if reservedPending && !p.Async {
 		defer func() {
-			// A synchronous caller reports failure, so a reservation must not
-			// later enroll a worker that its template/process may already retry.
 			if failure != nil {
-				deletePendingSpawnRow(label)
+				settleFailedReservation(label, p.retainStartedIdentity && managedStarted, failure)
 			}
 		}()
 	}
@@ -1011,6 +1009,17 @@ func pollSpawnedSession(w spawnPoll) spawnPollResult {
 	return spawnPollResult{convID: convID, tmuxSession: tmuxSession}
 }
 
+// A saved alternative retries by id. Once forked, keep its booking for
+// late enrollment. Confirmed wrapper failure clears managedStarted. Ordinary
+// templates and processes may retry a failed worker, so release theirs.
+func settleFailedReservation(label string, retain bool, failure *spawnFailure) {
+	if retain {
+		failure.Kind = core.SpawnUnconfirmedKind
+		return
+	}
+	deletePendingSpawnRow(label)
+}
+
 // reserveLaunch reserves the launch's pending row when it may answer before
 // its pane or conv-id exists: capacity-limited launches and async harnesses
 // without launch enrollment can return before either materialises. Reserve
@@ -1031,11 +1040,15 @@ func pollSpawnedSession(w spawnPoll) spawnPollResult {
 // for the label exists.
 func reserveLaunch(g *db.AgentGroup, p *spawnParams, label, preConvID, routeHelperGeneration string,
 	launchEnroll bool) (reservedPending, pendingHeld bool, fail *spawnFailure) {
-	reservedPending = (p.Async && !launchEnroll || p.nodeCapacityReserved ||
+	// A synchronous launch may have a durable id too. The first hook can
+	// enroll the conversation before the daemon's poll sees it. Publish the
+	// reservation under the session label before forking so both see one id.
+	lateID := !launchEnroll && preConvID == "" && p.AgentID != ""
+	reservedPending = (lateID || p.Async && !launchEnroll || p.nodeCapacityReserved ||
 		g != nil && preConvID == "" && routeHelperGeneration != "") && p.pendingSpawnLabel == ""
 	pendingHeld = reservedPending || p.pendingSpawnLabel != ""
 	if reservedPending {
-		if g == nil {
+		if g == nil && (p.Async || p.nodeCapacityReserved) {
 			return false, false, &spawnFailure{Status: http.StatusInternalServerError, Kind: "spawn", Msg: "ungrouped asynchronous spawn is not supported"}
 		}
 		if p.AgentID == "" {
@@ -1534,7 +1547,7 @@ func executeServerSpawnDeferred(g *db.AgentGroup, p spawnParams, syncProofCleanu
 	responded = true
 	mu.Unlock()
 	slog.Info("spawn: OpenCode launch continues in background; recorded pending spawn",
-		"label", label, "group", g.Name)
+		"label", label, "group", spawnGroupName(g))
 	// A deferred OpenCode launch has no pane yet, so the continuation cannot
 	// deliver its eventual browser-focus outcome back through this already-
 	// returned request. Hand the dashboard the label-keyed websocket now; the
@@ -1580,12 +1593,16 @@ func spawnGroupName(g *db.AgentGroup) string {
 }
 
 func pendingSpawnFromParams(g *db.AgentGroup, p spawnParams, label string) *db.PendingSpawn {
+	var groupID int64
+	if g != nil {
+		groupID = g.ID
+	}
 	pending := &db.PendingSpawn{
 		Label:               label,
 		AgentID:             p.AgentID,
 		Launching:           true,
 		CapacityReserved:    p.nodeCapacityReserved,
-		GroupID:             g.ID,
+		GroupID:             groupID,
 		Role:                p.Role,
 		Descr:               p.Descr,
 		Name:                p.Name,
