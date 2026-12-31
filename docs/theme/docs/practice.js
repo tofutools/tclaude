@@ -18,7 +18,7 @@ function terminal(box, steps) {
   const intro = $('.starting', box).textContent;
   box.innerHTML = `
     <div class="console">
-      <div class="console-title"><b></b><small></small></div>
+      <div class="console-title"><b></b><small>Sample output</small></div>
       <div class="transcript" aria-hidden="true"><div class="typed"></div><div class="response"></div></div>
       <div class="controls">
         <button type="button" class="back" aria-label="Previous command" title="Previous command">←</button>
@@ -41,7 +41,7 @@ function terminal(box, steps) {
   const commands = [];
   if (steps.length > 1) {
     const list = document.createElement('div');
-    list.innerHTML = '<div>Steps</div>';
+    list.innerHTML = '<div class="console-title"><b>Steps</b><small></small></div>';
     list.className = 'demo-commands';
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', 'Replay a command');
@@ -79,7 +79,7 @@ function terminal(box, steps) {
     const last = index === steps.length - 1;
     const label = step.shell;
     $('b', box).textContent = label;
-    $('small', box).textContent = `Sample output · ${index + 1} / ${steps.length}`;
+    if (commands.length) $('.demo-commands small', box).textContent = `${index + 1} of ${steps.length}`;
     back.disabled = index === 0;
     const target = steps[index + 1]?.shell;
     next.textContent = last ? 'Replay' : target !== label ? `Switch to ${target}` : 'Enter';

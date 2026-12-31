@@ -308,7 +308,13 @@ article .practice:first-child { margin-top: 0; }
   background: #070c20;
   border-radius: 12px;
 }
-.demo-commands > div { color: #a4b1d5; padding: 5px 10px; font-size: 13px; font-weight: 600; }
+.demo-commands .console-title {
+  color: #d7ddf1;
+  margin: -5px -5px 5px;
+  min-height: 44px;
+  border-radius: 12px 12px 0 0;
+}
+.demo-commands .console-title b::before { display: none; }
 .practice .demo-commands button {
   display: flex;
   gap: 10px;
