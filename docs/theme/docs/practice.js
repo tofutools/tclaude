@@ -80,14 +80,16 @@ function terminal(box, steps) {
     if (back.disabled) next.focus();
   };
   if (details?.open) show(true);
-  if (!details) {
+  if (!details && still) show(false);
+  else if (!details) {
     // Don't start typing in a hidden Type it panel or below the fold.
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry.isIntersecting) return;
       observer.disconnect();
       show(true);
     });
+    back.disabled = true;
+    next.textContent = 'Next command';
     observer.observe(box);
-    show(false);
   }
 }
