@@ -61,6 +61,13 @@ and whether its working folder still exists.
 
 [Stop or wake a single agent](keep-agents-going.md#3-stop-and-wake)
 
+In the dashboard:
+
+1. Open **Automations → Cron jobs** and inspect the schedule.
+2. For a new job, clear **Enabled** while you prepare the reminder.
+
+![See how to leave an hourly job disabled](../assets/focus-cron.png)
+
 ## Keep a job from starting again
 
 Shutdown leaves schedules enabled. In **Groups → hello → Automations**, switch

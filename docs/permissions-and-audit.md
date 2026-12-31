@@ -29,6 +29,20 @@ tclaude agent permissions slugs
 **If a denied command still works**, check for a second permission that authorizes it.
 Spawning accepts either `agent.spawn` or `groups.members.spawn`. Check [both paths](#how-a-request-is-decided).
 
+In the dashboard:
+
+1. Open **Access → Slug registry**.
+2. Search for `groups.resources.read` and check what membership already provides.
+
+![Look up a permission before granting it](assets/focus-slug.png)
+
+In the dashboard:
+
+1. Open **Diagnostics → Audit** and search for `notifications`.
+2. Compare the actor and outcome with the change you expected.
+
+![Find the actor behind a settings change](assets/focus-audit.png)
+
 ## The slug model
 
 Each action has a name, or **slug**, such as `groups.members.spawn`. The daemon checks

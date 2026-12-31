@@ -67,6 +67,13 @@ Agents need `groups.link.add` on the sending group, even as owners. Owners can
 request approval with `--ask-human`. If you see `reverse_error`, the forward link
 worked. Check the same grant on the destination before retrying the reverse link.
 
+In the dashboard:
+
+1. Open the group settings and find its startup context.
+2. Save the common instructions and give each agent its own task separately.
+
+![Set the instructions new members receive](assets/team-brief.png)
+
 ## Messaging
 
 ```bash

@@ -1,0 +1,34 @@
+{
+ "width": 1000,
+ "height": 800,
+ "frames": [
+  {
+   "say": "An agent needs to see a group’s drawing boards. Open the Slug registry.",
+   "at": [
+    131,
+    184,
+    105,
+    30
+   ]
+  },
+  {
+   "say": "Search for the group reading permission.",
+   "at": [
+    24,
+    277,
+    360,
+    32
+   ],
+   "value": "groups.resources.read"
+  },
+  {
+   "say": "Check the description. Active members can read the group’s resources. You can look up a permission here without granting it.",
+   "look": [
+    36,
+    401,
+    152,
+    14
+   ]
+  }
+ ]
+}

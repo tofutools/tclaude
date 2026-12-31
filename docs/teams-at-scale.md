@@ -60,6 +60,13 @@ a group target, `--spawn-profile` and `--instruction`. Use `--concurrency Forbid
 to skip overlapping runs, `Replace` to retire the previous worker, or `Allow`
 with `--max-live-workers` to share the load. Bound each run with `--worker-deadline`.
 
+In the dashboard:
+
+1. Open **Automations → Cron jobs** and start a job.
+2. Select **1h**, then clear **Enabled** until the team and message are ready.
+
+![Draft an hourly check-in](assets/focus-cron.png)
+
 ## Triggers and standing orders
 
 For work that depends on an event, create a trigger in [Automations](dashboard-automations.md).

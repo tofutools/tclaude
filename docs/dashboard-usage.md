@@ -57,6 +57,13 @@ elsewhere in the dashboard too.
 
 </details>
 
+In the dashboard:
+
+1. In **Groups**, click the money bag beside the agent.
+2. Read the spend and allowance before deciding whether to extend it.
+
+![Inspect an individual overrun in Groups](assets/budget-more.png)
+
 ## Costs
 
 Pick a period and filter by provider or model. Use **Breakdown** to see

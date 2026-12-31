@@ -1,0 +1,34 @@
+{
+ "width": 1050,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Someone changed a setting. Open Diagnostics to find the audit trail.",
+   "at": [
+    589,
+    57,
+    108,
+    41
+   ]
+  },
+  {
+   "say": "Search Audit for the part of Config that changed.",
+   "at": [
+    24,
+    163,
+    232,
+    32
+   ],
+   "value": "notifications"
+  },
+  {
+   "say": "The matching row names the operator and the action. Check the outcome before you investigate the logs.",
+   "look": [
+    24,
+    163,
+    232,
+    32
+   ]
+  }
+ ]
+}

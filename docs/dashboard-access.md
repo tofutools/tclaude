@@ -49,6 +49,25 @@ an agent has. See [Permissions and audit](permissions-and-audit.md).
 Search by name or description here when you know the action but need its
 permission name. The registry is read-only.
 
+In the dashboard:
+
+1. Open **Access → Slug registry** and search for `groups.resources.read`.
+2. Read what the permission covers before granting access to a drawing board.
+
+![Find the permission for reading group resources](assets/focus-slug.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent permissions slugs
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Find the permission for reading group resources. Who already has it in hello?”**
+
 ## Sudo
 
 For a short task, choose **+ Grant sudo**, select the permissions, narrow

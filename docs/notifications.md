@@ -4,6 +4,17 @@ Want to know when an agent needs permission? Open **🔔 › All notifications**
 turn on notifications. Untick **Goes idle / finishes** to skip routine updates.
 [Phone push](#push-to-your-phone-web-push) has its own choices for each alert type.
 
+In the dashboard:
+
+1. Open the **🔔** and check **All notifications**.
+2. Clear **Goes idle / finishes** and select **Presents a pull request**.
+3. Check **Deliver via** to see where the next review alert will appear.
+
+![Choose which events deserve a banner](assets/focus-alerts.png)
+
+> **You, to the Steward:**
+> **“Tell me which alerts are enabled for pull requests and idle agents.”**
+
 ## What setup configures
 
 Desktop alerts start off. `tclaude setup` asks once and remembers your choice.
@@ -64,6 +75,13 @@ show the PR in **Groups**.
 Open the dashboard over HTTPS. On iPhone, add it to the Home Screen and
 open it there. Follow [phone setup](phone-guide.md#let-it-tell-you) to
 subscribe and send a test.
+
+In the dashboard:
+
+1. Open **More › Phone push** and enable **This device**.
+2. Allow notifications, tap **Send test** and check the lock screen.
+
+![Subscribe this phone and test delivery](assets/phone-push.png)
 
 Push shares the master switch and agent and group mutes with desktop alerts.
 Subscribe separately on each machine whose alerts you want.

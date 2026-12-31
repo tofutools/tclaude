@@ -12,9 +12,13 @@ In the dashboard:
 1. Type `notification` in **Search settings…**. Select a section with a hit.
 2. Open **More…** for details. Change a switch and look for the dot marking
    pending edits. Press Esc to clear the filter.
-3. Choose **Save changes…**. Read the diff, confirm it and check the badge
+3. Choose **Save changes…**. Read the diff. To apply it, confirm and check the badge
    on the setting. **Refresh**, **agentd restart** and **next launch** tell
    you when to expect the change.
+
+Try **Cancel** in the preview to leave the change pending.
+
+![Preview a notification change before applying it](assets/focus-config.png)
 
 > **You, to the Steward:**
 > **“I want an alert when someone asks me a question. Show me which notifications

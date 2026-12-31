@@ -1,0 +1,62 @@
+{
+ "width": 1050,
+ "height": 850,
+ "frames": [
+  {
+   "say": "You want a reminder every hour. Find Cron jobs.",
+   "at": [
+    148,
+    118,
+    86,
+    30
+   ]
+  },
+  {
+   "say": "Start a new job.",
+   "at": [
+    911,
+    164,
+    115,
+    30
+   ]
+  },
+  {
+   "say": "Give it a name that will make sense in the logs.",
+   "at": [
+    310,
+    140,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "review-hour"
+  },
+  {
+   "say": "Pick the one-hour interval.",
+   "at": [
+    397,
+    362,
+    31,
+    21
+   ]
+  },
+  {
+   "say": "Switch off Enabled while you finish the draft.",
+   "at": [
+    228,
+    603,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "The interval is one hour. Pick an owner and recipient and write the message before you create the job.",
+   "look": [
+    310,
+    389,
+    512,
+    32
+   ]
+  }
+ ]
+}

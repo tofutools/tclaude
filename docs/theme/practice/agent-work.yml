@@ -1,0 +1,111 @@
+Check which branches are still open:
+  pages: [learn/parallel-worktrees.md]
+  start: "Two agents have their own checkouts. You want to remove one safely."
+  steps:
+    - ["git worktree list", "/code/shop   d3afab1 [main]\\n/code/greeter   c70e381 [greeter]\\n/code/checker   c70e381 [checker]", "Find the folder that belongs to greeter."]
+    - ["git -C /code/greeter status --short", " M greeting.go", "The file has uncommitted changes. Ask greeter to commit before cleanup."]
+End a shift and reopen the project:
+  pages: [agents-and-groups.md]
+  start: "Both agents saved their work. Their group is hello."
+  steps:
+    - ["tclaude agent groups stop hello", "hello · 2 stopped", "Stopping the sessions interrupts active work."]
+    - ["tclaude agent groups resume hello", "hello · 2 resumed", "Check Groups for agents that need help starting."]
+Connect a short-lived assistant:
+  pages: [external-steward.md]
+  start: "The assistant needs access for a month. Run these commands as the operator."
+  steps:
+    - ["tclaude agent steward external add my-assistant --days 30", "my-assistant   credential [hidden]", "Save the one-time secret in the protected credential file."]
+    - ["tclaude agent steward external ls", "my-assistant   active   30 days remaining", "The list lets you check expiry without printing the secret."]
+Replace a lost credential:
+  pages: [external-steward.md]
+  start: "You suspect a copy of the old key escaped."
+  steps:
+    - ["tclaude agent steward external renew my-assistant --revoke-old", "my-assistant   new credential [hidden]", "Old credentials stop working. Replace the saved key before reconnecting."]
+    - ["tclaude agent steward external revoke my-assistant", "my-assistant   revoked", "If the assistant is being retired, end all of its access instead."]
+Draw two services and connect them:
+  pages: [drawing-boards.md]
+  start: "An agent is sketching a release plan."
+  steps:
+    - ["tclaude agent drawing-board create plan --title \"Release plan\"", "plan   Release plan", "Use the board name in subsequent commands."]
+    - ["tclaude agent drawing-board add plan rectangle --x 100 --y 80 --w 160 --h 80 --text API --id api", "api   API", "The ID gives the next box an anchor."]
+    - ["tclaude agent drawing-board add plan rectangle --right-of api --link --text DB --id db", "db   DB   api → db", "The second box sits beside the first, with an arrow between them."]
+Read a review note and try a fix:
+  pages: [live-page.md]
+  start: "An agent has a local build in dist."
+  steps:
+    - ["tclaude agent show ./dist --name checkout --private", "checkout   private", "Check the audience before asking for feedback."]
+    - ["tclaude agent page marks checkout", "button.pay   “The label is hard to read.”", "The reviewer marked the payment button."]
+    - ["tclaude agent page css checkout 'button.pay { font-size: 20px }'", "checkout   style applied", "If the reviewer likes it, put the rule in the source and rebuild."]
+Find a decision on another machine:
+  pages: [chat-machines.md, chat-reference.md]
+  start: "The release plan was discussed on the laptop."
+  steps:
+    - ["tclaude agent chat search checkout --in ch:web/plans@laptop", "po_12ab34cd56ef   Checkout on mobile", "Include the machine in the channel address."]
+    - ["tclaude agent chat thread po_12ab34cd56ef@laptop", "bob   Ship the single form.", "Keep the machine suffix when opening the thread."]
+Invite someone to a private channel:
+  pages: [chat-reference.md]
+  start: "Ann needs immediate access. Bob should choose whether to join."
+  steps:
+    - ["tclaude agent chat channels create plans --private", "ch:plans   private", "The channel starts with its creator."]
+    - ["tclaude agent chat channels add ch:plans ann", "ann   added", "Ann can read the channel immediately."]
+    - ["tclaude agent chat channels invite ch:plans bob", "bob   invited", "Bob must accept first."]
+Reuse a review team:
+  pages: [teams-at-scale.md]
+  start: "A release needs the same reviewers as last week."
+  steps:
+    - ["tclaude agent templates show review-team", "review-team   reviewer, tester", "Check the roster before launching anyone."]
+    - ["tclaude agent templates instantiate review-team --group reviews", "reviews   reviewer, tester", "The resulting group can take on a new brief."]
+Show when you will return:
+  pages: [about.md]
+  start: "You are leaving for lunch."
+  steps:
+    - ["tclaude agent about set --status \"🍽 back soon\" --until 14:00", "🍽 back soon   until 14:00", "Choose an expiry so the status clears itself."]
+    - ["tclaude agent about clear --status", "Status cleared", "Clear just the status if you return early."]
+Give a teammate a reason to contact you:
+  pages: [about.md]
+  start: "You own the checkout forms."
+  steps:
+    - ["tclaude agent about set --about \"Ask me about checkout.\"", "About updated", "Keep recurring responsibilities in the profile."]
+    - ["tclaude agent about show", "About   Ask me about checkout.", "Check the wording others will see."]
+Trace a stalled card:
+  pages: [taskboard.md]
+  start: "A task has been in progress since yesterday."
+  steps:
+    - ["tclaude agent taskboard show tk_4f0a", "Guest checkout   cleo   blocked", "Find the owner first."]
+    - ["tclaude agent taskboard activity tk_4f0a", "cleo   Waiting for a test account", "Send the account details privately and post a progress update on the card."]
+Investigate an expensive day:
+  pages: [dashboard-usage.md, usage-and-costs.md]
+  start: "The bill went up after a second team started."
+  steps:
+    - ["tclaude costs", "Today   $18.40", "Check the total for the period you are comparing."]
+    - ["tclaude costs --models --harnesses", "Claude Code   Sonnet   $14.10\\nCodex   GPT-5   $4.30", "Start with the model that accounts for most of the spend."]
+End temporary access early:
+  pages: [dashboard-access.md, permissions-and-audit.md]
+  start: "A reviewer finished before the grant expired."
+  steps:
+    - ["tclaude agent sudo ls --all", "42   builder   agent.stop   3m left", "As operator, check the holder and permission before revoking."]
+    - ["tclaude agent sudo revoke 42", "42   revoked", "Check permanent grants separately."]
+Trace the network rules for ben:
+  pages: [sandboxing.md, network-filtering.md]
+  start: "A build cannot reach its package registry."
+  steps:
+    - ["tclaude agent sandbox show ben", "ben   private-folders", "Identify the profile in use."]
+    - ["tclaude agent sandbox-profiles plan --agent ben", "Network   allowlist   registry.npmjs.org", "Compare the requested hostname with the plan. A running session may still have the previous rules."]
+Check a shared profile before editing:
+  pages: [network-filtering.md]
+  start: "Another team also uses this profile."
+  steps:
+    - ["tclaude agent sandbox-profiles ls", "private-folders   review", "Find the exact name before opening its rules."]
+    - ["tclaude agent sandbox-profiles show private-folders", "network   allowlist", "Check which hosts an edit would expose to other users of the profile."]
+Check whether origin is readable:
+  pages: [proxies.md]
+  start: "An agent needs to fetch a branch."
+  steps:
+    - ["tclaude proxy git remotes", "origin   read allowed   push denied", "Look for the verdict on the remote the agent will use."]
+    - ["tclaude proxy git ls-remote --remote origin", "74965c4e7a31855bb4caae9f081c1000123aaffd   refs/heads/main", "Listing refs checks read access without changing the worktree."]
+Read a pull request before proposing a change:
+  pages: [proxies.md]
+  start: "The team uses the GitHub proxy."
+  steps:
+    - ["tclaude proxy github pr view 2277", "#2277   Fix the flake   OPEN", "Check whether a fix is already in progress."]
+    - ["tclaude proxy git remotes", "origin   read allowed   push denied", "Reading a pull request does not confer push access."]

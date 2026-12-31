@@ -38,6 +38,13 @@ In the dashboard:
 For a separate shell, use the group's **⚙ → open web terminal** or search for
 `shell hello` in the [command palette](dashboard.md#command-palette).
 
+In the dashboard:
+
+1. Open the agent’s terminal from **Groups** on your phone.
+2. Read the pending prompt before using the keys under the pane.
+
+![Open a terminal from a phone](assets/phone-terminal.png)
+
 ## Working with tabs
 
 Drag tabs to reorder them or drop one on another to group them.

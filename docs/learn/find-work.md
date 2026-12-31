@@ -13,6 +13,13 @@ discussion with the team?
    (○) to wake it. On its row choose **⚙ → terminals & windows… → Open session
    in browser** to read the conversation and continue where you left off.
 
+In the dashboard:
+
+1. In **Groups**, open the view menu and include retired agents.
+2. Find the old agent and restore it to its group if you need to continue.
+
+![Find a retired agent](../assets/keep-back.png)
+
 ## If you remember a phrase
 
 Try finding a timeout from just one line of the error.
@@ -34,6 +41,13 @@ Results are limited. Try a more specific phrase or use the
 [conversation commands](../conversations.md) to narrow the time range.
 See [Bring back earlier work](keep-agents-going.md#7-bring-back-earlier-work)
 for the steps after you find a match.
+
+In the dashboard:
+
+1. Open **Chat** and search for a distinctive phrase.
+2. Open a matching post to see the discussion around it.
+
+![Look for a phrase in Chat](../assets/chat-find.png)
 
 ## If it was a team discussion
 

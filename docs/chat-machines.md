@@ -1,5 +1,12 @@
 # The chat between groups and machines
 
+In the dashboard:
+
+1. Select the shared group on the receiving node.
+2. Choose **Allow messaging** and review who can contact the agent before saving.
+
+![Grant a team permission to message a remote agent](assets/link-use.png)
+
 ## Channels of a linked group
 
 Suppose your design agent needs to review a checkout change in **web**.

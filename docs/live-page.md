@@ -175,6 +175,16 @@ dynamic imports and nested frames fail in this view. Read the line under
 the page for skipped assets. For a dev server use the daemon's own machine
 or a VPN.
 
+In the dashboard:
+
+1. Open the preview in **Collab**. Click the pencil beside its title.
+2. Check that agents have read access during review. Click again to restore normal editing permissions.
+
+![Switch a preview to read-only and back](assets/focus-lock.png)
+
+> **You, to the Steward:**
+> **“Check who can still edit the checkout preview during review.”**
+
 ## Page sources
 
 The agent can serve static files from its worktree or point to its own

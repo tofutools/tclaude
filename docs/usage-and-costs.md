@@ -30,6 +30,13 @@ used to predict the reset.
 
 </details>
 
+In the dashboard:
+
+1. Open **Usage → Overview** and check the first quota due to run out.
+2. Compare the largest contributors with the total.
+
+![Compare account and agent usage](assets/usage-see.png)
+
 ## Costs
 
 Start with month-to-date spend. Break it down by model and harness, or ask
@@ -58,6 +65,13 @@ An agent needs `costs.read` for costs and `usage.read` for quota. Use `--self`
 inside the agent's session to follow its stable ID.
 
 </details>
+
+In the dashboard:
+
+1. In **Groups**, locate the money bag beside a team.
+2. Check the usage profile before adjusting its allowance.
+
+![See which budget a group uses](assets/budget-each.png)
 
 ## Usage limits and budgets
 

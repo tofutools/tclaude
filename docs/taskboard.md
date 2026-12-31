@@ -27,6 +27,13 @@ If the task is missing, try
 Share `http://127.0.0.1:<port>/groups?card=<task-id>:<group>` with someone using the same
 local dashboard. The board focuses the card. Press **Enter** to open it.
 
+In the dashboard:
+
+1. Open the group’s taskboard and find the card with a comment.
+2. Open it to read the latest update before assigning work.
+
+![Read the conversation on a task](assets/taskboard-see.png)
+
 ## Stages and statuses
 
 **Stage** tells you where to look. **Status** tells you whether work can continue.
@@ -106,6 +113,13 @@ Use `--block` when work depends on the answer.
 tclaude agent taskboard ask-operator tk_4f0a "Which layout?" --attach a.png --attach b.png --option A --option B
 tclaude agent taskboard answer tk_4f0a --pick B
 ```
+
+In the dashboard:
+
+1. Open the task and choose an assignee.
+2. Check the new owner on the board.
+
+![Assign a task to a teammate](assets/taskboard-assign.png)
 
 ## Bring the brief together
 

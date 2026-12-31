@@ -1,0 +1,33 @@
+{
+ "width": 1090,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Before a review, keep group members from editing this preview. Click the pencil badge by its title.",
+   "at": [
+    475,
+    185,
+    103,
+    18
+   ]
+  },
+  {
+   "say": "Agents can read the page. Unlock it when the review is over.",
+   "at": [
+    475,
+    185,
+    118,
+    18
+   ]
+  },
+  {
+   "say": "The label says agents can edit again. Their usual permissions still apply.",
+   "look": [
+    475,
+    185,
+    103,
+    18
+   ]
+  }
+ ]
+}

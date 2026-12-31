@@ -1,0 +1,55 @@
+{
+ "width": 1000,
+ "height": 940,
+ "frames": [
+  {
+   "say": "You often ask for a second opinion. Click the plus by Saved prompts.",
+   "at": [
+    896,
+    663,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Give the prompt a short name you will recognize.",
+   "at": [
+    285,
+    432,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "cold-review"
+  },
+  {
+   "say": "Write the part you want to reuse. Leave the branch name for the task.",
+   "at": [
+    285,
+    474,
+    512,
+    134
+   ],
+   "label": 82,
+   "value": "Read the diff. Find one case where a user would lose work."
+  },
+  {
+   "say": "Save the prompt so it appears in the library.",
+   "at": [
+    693,
+    645,
+    104,
+    30
+   ]
+  },
+  {
+   "say": "The prompt is ready. At the next spawn, select it under Saved prompts and add the branch in Initial msg.",
+   "look": [
+    896,
+    663,
+    31,
+    19
+   ]
+  }
+ ]
+}

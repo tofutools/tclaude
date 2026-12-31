@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 720,
+ "frames": [
+  {
+   "say": "Ben needs reviews for his changes. Check which alerts are enabled under the bell.",
+   "at": [
+    511,
+    24,
+    23,
+    16
+   ]
+  },
+  {
+   "say": "Turn off idle and finish alerts so completed jobs stay quiet.",
+   "at": [
+    270,
+    120,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Turn on pull request alerts.",
+   "at": [
+    270,
+    320,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Check that All notifications is on. Deliver via chooses where alerts appear.",
+   "look": [
+    339,
+    356,
+    180,
+    27
+   ]
+  }
+ ]
+}

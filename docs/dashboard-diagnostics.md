@@ -44,6 +44,16 @@ Suppose an agent appeared overnight. Search for its name, find the spawn
 row and check **Actor**. Open **?** to compare the original request with
 the settings used. The ⊞ symbol marks dashboard actions.
 
+In the dashboard:
+
+1. Open **Diagnostics → Audit**. Search for `notifications`.
+2. Read the matching rows to see who changed delivery settings and when.
+
+![Trace changes to notification settings](assets/focus-audit.png)
+
+> **You, to the Steward:**
+> **“Who last changed notification delivery? Check the audit trail.”**
+
 Filter by outcome to see denied attempts too. The default history covers
 30 days. See [Permissions and audit](permissions-and-audit.md).
 

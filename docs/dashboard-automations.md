@@ -77,6 +77,26 @@ to move between changes, A to accept and R to reject.
 [Start a run](processes.md#in-the-dashboard) and follow its progress in
 [Groups](dashboard-groups.md#agents-and-processes).
 
+In the dashboard:
+
+1. In **Automations → Cron jobs**, start a job named `review-hour`.
+2. Set the interval to **1h** and clear **Enabled**.
+3. Pick an owner and recipient and write the reminder before saving.
+
+![Prepare an hourly reminder](assets/focus-cron.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent cron ls
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Check whether review-hour is enabled. Leave the schedule alone.”**
+
 ## Plugins
 
 A plugin runs shell commands on your machine. Read the commands before
