@@ -5,6 +5,10 @@
     disk or server. Include unpushed changes. Restore a few files from that
     copy and compare them with the originals.
 
+An encrypted snapshot saves the tclaude team on **one machine** and selected
+harness data. **Working folders stay separate by default.** To recover the
+whole server, use a server snapshot that includes the disks where projects live.
+
 Backups are off by default. You can schedule hourly encrypted snapshots.
 [Check a snapshot and test recovery](#use-it) while you still have the original.
 
@@ -91,6 +95,10 @@ tclaude backup check
 
 </details>
 
+Read the warnings in `tclaude backup status` even after a successful run.
+If tclaude can’t copy its own database, the run fails. If it can’t copy a
+harness database, the snapshot can succeed without it.
+
 Look for today’s snapshot and a clean check. To read back a sample of the
 data, run `tclaude backup check --read-data 10%`.
 
@@ -108,16 +116,47 @@ backup (two intervals for schedules over 12 hours). In either case,
 
 ## What is in it
 
+Suppose an agent edits `~/shop/checkout.go` and describes the fix in chat.
+You can recover the conversation and still lose the edit. For active agents
+and groups, tclaude records working paths and, when available, the Git remote,
+branch, commit ID and main checkout. A commit ID helps you find a revision.
+You need a copy of the commit to check it out.
+
 | Saved | Bring separately |
 | --- | --- |
-| Agents, groups, permissions, schedules, chat, boards and federation keys | Your working trees, including unpushed changes, unless you add them to `extra_folders` |
+| Agents, groups, permissions, schedules, chat, boards and federation keys | Repositories and worktrees, including unpushed commits, uncommitted edits and untracked files |
 | Harness settings and conversations, including offline agents | Harness logins and the macOS keychain |
 | Consistent copies of tclaude and harness databases | A live database in an extra folder needs its own consistent backup |
 
-Check `tclaude backup status` for directories behind symlinks. Add the targets
-you need to `extra_folders`. Include Copilot's sandbox-only `COPILOT_HOME` and
-pi's relative `sessionDir` there if you use them. Save any files fetched
-from another machine in chat separately.
+Push the branches you need and back up local changes separately. To include a
+specific folder such as `~/notes`, add it to **Config › Backups › Extra folders**.
+It must resolve inside your home folder and can’t overlap `~/.tclaude` or a
+managed harness directory. Check for secrets before including a folder.
+
+<details markdown="1">
+<summary>Which harness files are covered?</summary>
+
+tclaude looks for existing stores even if the harness isn’t running. It uses
+the paths visible to the process running the backup.
+
+| Harness | What the encrypted snapshot looks for |
+| --- | --- |
+| Claude Code, Codex, Copilot, Gemini and Vibe | Selected conversation, settings and customization files. Codex includes archived sessions. Gemini also includes sandbox sessions under `~/.cache/.gemini`. |
+| OpenCode | Data and config under the XDG directories, including private agent stores under `~/.local/share/tclaude/opencode-agents` by default |
+| Pi | The agent directory and a configured absolute session directory |
+| Shell | No separate harness store |
+
+In managed stores, tclaude excludes known harness login files. Messages and settings can still
+contain secrets. Keep the snapshot private.
+
+</details>
+
+A link inside a saved folder can point outside the snapshot. Check
+`tclaude backup status` for warnings about linked directories. Add the targets
+you need to `extra_folders`. **Extra folders don’t get the harness login
+exclusions.** If you use a sandbox-only `COPILOT_HOME` or a relative Pi
+`sessionDir`, check for credentials before adding those folders. Save any
+files fetched from another machine in chat separately.
 
 If you store the repository password under your home folder, keep the backup
 disk and the off-machine copy of the password in separate places.
@@ -173,8 +212,11 @@ system: a Linux backup restores on macOS.
 
     It asks for the password. `tclaude backup restore <id>` takes an older
     backup, and `--host` chooses the machine when the repository holds several.
-3. Bring back the working folders it lists. Where one came from Git, it prints
-   the command.
+3. Review the missing working folders. Restore the main checkout before its
+   linked worktrees. Where possible, tclaude prints suggested `git clone` and
+   `git worktree add` commands for you to run. Check the branch and commit in
+   each checkout. Recover any unpushed commits, edits and untracked files from
+   your separate copy. An existing folder can still be missing changes.
 4. Log in to your harnesses, run `tclaude setup`, and start tclaude. It is
    **held**: you can look at everything, but it launches no agents, runs no
    schedules, does not connect to federation and refuses changes. A restart or
