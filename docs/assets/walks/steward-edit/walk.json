@@ -15,15 +15,15 @@
    "say": "Confirm that the session can stop. Files and the conversation stay in place.",
    "at": [
     755,
-    474,
+    475,
     102,
     30
    ],
    "dialog": [
     240,
-    277,
+    276,
     640,
-    246
+    249
    ]
   },
   {

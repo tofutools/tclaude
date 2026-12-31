@@ -135,16 +135,18 @@ Switching leaves the default profile for future summons alone.
 
 ### Change a start directory
 
-Use **Edit** beside a saved profile to change where it will start. For a Codex agent
-using the terminal driver, check that work can pause, choose **Stop**, then **Edit**. Choose
-an existing folder and **Save directory**. **Start** resumes the same conversation.
-Files stay where they are.
+Choose **Edit** to see whether the agent can change folders. A saved profile
+can change folders before its first start. For an existing Codex terminal session,
+wait for a good time to interrupt work, then choose **Stop** and **Edit**.
+Select an existing folder and **Save directory**. **Start** resumes the same
+conversation. Files stay where they are.
 
 ![Stop an agent and change its start directory](assets/steward-edit.png)
 
 Stopping the active Steward leaves it in charge but unable to answer. Switch to
-another agent first if you need continuous coverage. When a harness cannot
-resume in another folder, use **Add alternative** to set up a separate conversation.
+another agent first if you need continuous coverage. For the Codex app server
+and other setups without a verified way to resume elsewhere, **Add alternative**
+lets you set up a separate conversation.
 
 ### External access
 

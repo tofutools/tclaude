@@ -259,8 +259,9 @@ different account. If the check times out, the current Steward keeps the role.
 You can keep several agents on standby. Check any one of them to switch again.
 
 The tab and footer show the agent’s own name. In the example, `pilot` is the
-address you set in Config. After the switch, messages you send to `pilot` or
-`steward` reach `astra`. A direct message to the previous agent stays with it.
+address you set in Config. After the switch, use either `pilot` or `steward`
+as the target of `tclaude agent message` to reach `astra`. A Chat conversation
+with the previous agent stays with it.
 
 Each agent keeps its own conversation, pending questions and separate grants.
 The new Steward gets the role brief and your optional note. It can read earlier
@@ -280,7 +281,7 @@ the window and **✦ Steward** offer two ways on:
 
 | Action | What it does |
 |---|---|
-| **Resume** | Brings back the same agent on the same conversation, and says how long ago it last ran. It catches up with its levels as any Steward does when it resumes. |
+| **Resume** | Picks up the active Steward’s conversation. Check the name on the button and when that agent last ran. |
 | **Start fresh** | Summons a new Steward, with no memory of the old one. The old one goes on the roster without Steward access, and its conversation stays in history. It keeps what you gave it separately, as anything leaving the role does, and the window lists that first. |
 
 With no earlier Steward, the window offers only the summon. A detached Steward window
