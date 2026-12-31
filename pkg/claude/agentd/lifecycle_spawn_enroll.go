@@ -163,13 +163,18 @@ func completePendingSpawnBackfill(g *db.AgentGroup, p spawnParams, label, convID
 		return
 	}
 	slog.Info("spawn: pending inline back-fill enrolled spawn",
-		"label", label, "conv", convID, "group", g.Name)
+		"label", label, "conv", convID, "group", spawnGroupName(g))
 }
 
 // pendingSpawnEnrolled reports whether the agent is in the group, and whether an earlier attempt
 // enrolled it to the end. One that failed in between has not delivered the briefing, so the
 // enrollment is done again, whole (spawnParams.wasMember).
 func pendingSpawnEnrolled(g *db.AgentGroup, ps *db.PendingSpawn, convID string) (member, enrolled bool, err error) {
+	// Without a group there is no membership marker. Replay the normal
+	// ungrouped enrollment against the already bound actor after a restart.
+	if g == nil {
+		return false, false, nil
+	}
 	m, err := db.FindMemberInGroup(g.ID, convID)
 	if err != nil || m == nil {
 		return false, false, err

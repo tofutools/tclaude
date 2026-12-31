@@ -153,13 +153,18 @@ export function AgentField({ id, snapshot, value, onChange, placeholder, disable
   const agent = useMemo(() => value && agentCandidates(snapshot, { includeOffline: true })
     .find((row) => row.agent_id === value || row.conv_id === value), [snapshot, value]);
   const reference = agent && html`<${AgentReference} agent=${agent} id=${value}/>`;
+  const current = agent ? [...agentReferenceGroups(agent), agent.title || value].join('/') : value;
   return html`<div class="agent-field">
     <${FilterCombobox} inputId=${id} items=${items} value=${value} disabled=${disabled}
       selectedLabel=${value || ''} selectedReference=${reference} overlay multi=${false} editable markFirst=${false}
-      placeholder=${placeholder} ariaLabel=${id.split('-').pop()} onChange=${onChange} cap=${PICKER_CAP}
-      emptyHint="No matches. You can also enter an exact ID."
-      listHeader=${html`<${Button} size="sm" variant="ghost" pressed=${includeOffline}
-        onClick=${() => setIncludeOffline(!includeOffline)}>${includeOffline ? '✓ ' : ''}Include offline / archived<//>`} />
+      placeholder=${current || placeholder} ariaLabel=${id.split('-').pop()} onChange=${onChange} cap=${PICKER_CAP}
+      emptyHint="No matches. Press Enter to use the exact text."
+      listHeader=${(query, commit) => html`<div class="agent-field-tools">
+        <${Button} size="sm" variant="ghost" pressed=${includeOffline}
+          onClick=${() => setIncludeOffline(!includeOffline)}>${includeOffline ? '✓ ' : ''}Include offline / archived<//>
+        ${(query.trim() || value) && html`<${Button} size="sm" variant="ghost" onClick=${() => commit(query.trim())}>
+          ${query.trim() ? 'Use as typed' : 'Clear field'}<//>`}
+      </div>`} />
     <${Chevron} dir="down" size=${12} />
   </div>`;
 }

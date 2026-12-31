@@ -156,16 +156,15 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 		return
 	}
 
-	// Conv-id materialised. Resolve the target group.
+	// Group 0 is an intentional ungrouped reservation. A missing
+	// nonzero group still means the operator deleted the target.
 	g, err := db.GetAgentGroupByID(ps.GroupID)
 	if err != nil {
 		slog.Warn("pending-spawn sweeper: load group failed",
 			"label", ps.Label, "group_id", ps.GroupID, "error", err)
 		return // transient — retry
 	}
-	if g == nil {
-		// The group was deleted while the spawn waited — nothing to enroll
-		// into. Drop the row.
+	if g == nil && ps.GroupID != 0 {
 		slog.Warn("pending-spawn sweeper: group gone; dropping pending spawn",
 			"label", ps.Label, "group_id", ps.GroupID)
 		revokePendingRouteHelperCredentials(ps.AgentID, ps.Label)
@@ -297,7 +296,7 @@ func sweepOnePendingSpawn(ps *db.PendingSpawn) {
 	}
 	bindPendingWorktree(convID, ps, sess.Cwd)
 	slog.Info("pending-spawn sweeper: enrolled pending spawn",
-		"label", ps.Label, "conv", convID, "group", g.Name)
+		"label", ps.Label, "conv", convID, "group", spawnGroupName(g))
 }
 
 // bindPendingWorktree is bindWorktreeMade for a spawn that was enrolled later: its

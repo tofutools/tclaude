@@ -20620,16 +20620,16 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   color: var(--ui-text); stroke-width: 2.5; pointer-events: none;
 }
 .agent-field input[aria-expanded=true] { border-color: #58a6ff; }
+/* A closed field can still have focus after Escape or choosing a row. */
+.agent-field input[aria-expanded=false]:focus + .selected-agent { display: flex; }
+.agent-field input[aria-expanded=false]:has(+ .selected-agent) { -webkit-text-fill-color: transparent; color: transparent; }
 .agent-field .filter-combobox-list { container-type: inline-size; max-height: min(280px, 38dvh); }
-.agent-field .filter-combobox-input:has(+ .selected-agent) { -webkit-text-fill-color: transparent; color: transparent; cursor: pointer; }
-.agent-field .filter-combobox-input:has(+ .selected-agent)::selection { color: transparent; background: transparent; }
-.agent-field .filter-combobox-input:focus + .selected-agent { display: flex; }
 .agent-field .filter-combobox-group { display: none; }
 @container (max-width: 325px) {
   .agent-field .filter-combobox-option .agent-reference .id { display: none; }
 }
 
-.agent-field .filter-combobox-list > button.ui-btn { display: flex; margin: 2px 6px; }
+.agent-field-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 2px 6px; }
 .selected-agent {
   position: absolute; inset: 1px 5px 1px 10px; display: flex; align-items: center;
   pointer-events: none; min-width: 0;
