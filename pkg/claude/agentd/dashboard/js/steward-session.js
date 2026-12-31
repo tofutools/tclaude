@@ -72,9 +72,9 @@ export function SessionDialog({ model, agent, action, close, setup }) {
       ${stop ? html`<div>
           <p>Stopping interrupts the current terminal. The agent keeps its ID, files and conversation.</p>
           <p>${active ? 'It stays the active Steward and cannot reply until restarted. Switch first if you need continuous coverage.' : 'The active Steward stays the same.'}</p>
-          ${refused && html`<p class="st-switch-warn">${refused}</p>`}
+          ${refused && html`<p class="ui-hint">${refused}</p>`}
         </div>`
-        : refused ? html`<p class="st-switch-warn">${refused} You can keep ${agent.name} and add a separate agent with a new conversation.</p>`
+        : refused ? html`<p class="ui-hint">${refused} You can keep ${agent.name} and add a separate agent with a new conversation.</p>`
         : agent.online ? html`<p>Stop this session before changing its start directory. The agent will keep its ID and conversation.</p>`
         : html`<${StartDirectory} value=${dir} setValue=${setDir} fallback=${model.defaultDir} busy=${busy}
           setBusy=${setBusy} setError=${setError} required=${bound}/>

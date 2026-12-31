@@ -36,7 +36,6 @@ function SessionActions({ agent, model, busy, run, manage }) {
   }, 'Starting…');
   return html`
     ${blocked && html`<span class="st-switch-warn">${blocked}</span>`}
-    ${!blocked && agent.online && agent.directory_error && html`<span class="st-switch-warn">${agent.directory_error}</span>`}
     <${Button} size="sm" disabled=${!!busy || !!blocked} title=${blocked} onClick=${agent.online ? () => manage({ agent, action: 'stop' }) : start}>${agent.online ? 'Stop' : 'Start'}<//>
     <${Button} size="sm" disabled=${!!busy} onClick=${() => manage({ agent, action: 'edit' })}>Edit<//>
   `;
