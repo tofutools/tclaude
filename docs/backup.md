@@ -71,7 +71,7 @@ In the dashboard:
 2. Click it for details. On a phone, open **More › Backups**.
 
 > **You, to the Steward:**
-> **“What should I check before replacing the backup disk?”**
+> **“How do I check that yesterday’s backup is usable?”**
 
 <details markdown="1">
 <summary>With commands</summary>

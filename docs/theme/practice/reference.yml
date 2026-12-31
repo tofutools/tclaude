@@ -108,3 +108,9 @@ Test resume support:
   steps:
     - ["tclaude agent stop reviewer", "reviewer · offline", "Save work and record the conversation ID before stopping the test agent."]
     - ["tclaude agent resume reviewer", "reviewer · running", "Check that the conversation ID and first turn are still present."]
+Inspect a profile before relaunch:
+  pages: ["launch-resolution.md"]
+  start: An existing reviewer still uses the model it started with.
+  steps:
+    - ["tclaude agent profiles ls", "worker · enabled", "Find the profile originally selected for this reviewer."]
+    - ["tclaude agent profiles show worker", "worker · current profile settings", "Compare the current profile with the original launch. Editing the profile alone does not change an existing agent’s model."]
