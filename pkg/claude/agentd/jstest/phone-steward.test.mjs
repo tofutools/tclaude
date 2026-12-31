@@ -139,3 +139,17 @@ test('with none to resume, Summon asks for a Steward', async (t) => {
   assert.deepEqual(requests, [['/api/scribe', 'steward']]);
   assert.ok(calls.some(([kind, text]) => kind === 'notify' && /Summoning/.test(text)));
 });
+
+test('Start fresh on the phone pins the same current agent as Resume', async (t) => {
+  const requests = [];
+  const fetchImpl = async (url, init) => {
+    requests.push([url, JSON.parse(init.body).source_agent_id]);
+    return { ok: true, json: async () => ({ agent_id: OTHER }) };
+  };
+  const roster = [{ agent_id: STEWARD, name: 'Astra', seat: 'active', online: false }];
+  const { harness, mounted, button } = await mountFab(t, snapshotWith({ online: false, roster }), fetchImpl);
+  await harness.act(() => button().click());
+  await harness.act(async () => harness.getByRole(mounted.container, 'button', { name: 'Start fresh' }).click());
+  await until(harness, () => requests.length > 0, 'fresh request');
+  assert.deepEqual(requests, [['/api/scribe', STEWARD]]);
+});

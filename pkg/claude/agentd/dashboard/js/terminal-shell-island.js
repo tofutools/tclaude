@@ -596,7 +596,7 @@ function StewardDownNotice({ pane, actions }) {
     setBusy(true);
     setError('');
     try {
-      const result = await requestStewardSummon(fetchFromPage);
+      const result = await requestStewardSummon(fetchFromPage, pane.seed.agent);
       if (!result.agent_id) throw new Error('the summon returned no agent id');
       await actions.closePane(pane.key, { skipDetach: true });
       // The pane is gone, but its unload guard only lifts after the next paint.

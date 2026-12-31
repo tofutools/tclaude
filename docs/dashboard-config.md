@@ -131,7 +131,7 @@ A new agent gets a short suffix, for example `astra-7f28bc40`. An agent you pick
 from the local list keeps its name, conversation and working folder.
 
 When you need it, [check the agent and switch](companion.md#one-active-steward-and-the-roster).
-Switching leaves the default profile for future summons alone.
+The current Steward stays selected when stopped. **Resume** continues that conversation. **Start fresh** opens a new one with the same harness and working directory. The configured spawn profile applies when there is no current Steward.
 
 ### Change a start directory
 

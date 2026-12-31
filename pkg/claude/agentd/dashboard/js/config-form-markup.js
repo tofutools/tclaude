@@ -1552,7 +1552,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       </${Group}>
       <${Group} title="Defaults for new Stewards">
         <${Setting} title="Spawn profile" forId="cfg-steward-profile" k="steward.profile"
-          summary="The spawn profile a new Steward launches with. Unset, it uses the global default profile.">
+          summary="Used when there is no current Steward. Leave blank for the global profile. Start fresh follows the current Steward.">
           <${ConfigSelect} id="cfg-steward-profile" aria-label="Steward spawn profile" style="min-width:160px"></${ConfigSelect}>
         </${Setting}>
         <${Setting} title="Start directory" forId="cfg-steward-dir" wide k="steward.dir"

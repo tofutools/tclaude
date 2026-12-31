@@ -25,7 +25,7 @@ export function stewardReturnNote({ lastRan }) {
 // what the role gave, not what the operator gave this agent separately.
 export function stewardFreshNote({ name, keeps = [] }) {
   const kept = keeps.length ? ` It keeps what you gave it separately: ${keeps.join(', ')}.` : '';
-  return `A new Steward. ${name} goes on the roster.${kept}`;
+  return `A new conversation with ${name}’s settings. The previous agent stays on the roster.${kept}`;
 }
 
 function HomeWindow({ instance, overlay, strip, close, minimize, snapshot, label, children }) {

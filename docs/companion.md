@@ -282,7 +282,7 @@ the window and **✦ Steward** offer two ways on:
 | Action | What it does |
 |---|---|
 | **Resume** | Picks up the active Steward’s conversation. Check the name on the button and when that agent last ran. |
-| **Start fresh** | Summons a new Steward, with no memory of the old one. The old one goes on the roster without Steward access, and its conversation stays in history. It keeps what you gave it separately, as anything leaving the role does, and the window lists that first. |
+| **Start fresh** | Starts a new agent with the current Steward’s harness and working directory and an empty conversation. The old one goes on the roster without Steward access, and its conversation stays in history. It keeps what you gave it separately, as anything leaving the role does, and the window lists that first. |
 
 With no earlier Steward, the window offers only the summon. A detached Steward window
 has the same ⏻ in its header. Its **Resume** brings the agent back in that window, and
@@ -301,10 +301,10 @@ group's re-injection setting narrows that.
 
 ### Other Steward settings
 
-- **Spawn profile** sets the default for a summon. A saved alternative uses its own profile.
+- **Spawn profile** applies when there is no current Steward. A saved alternative uses its own profile.
 - **Start directory** sets the working folder for new agents. Choose an existing folder.
   Changing this default leaves existing agents in their own folders.
-- **Name** gives the role a second address of up to 32 characters. A fresh summon
+- **Name** gives the role a second address of up to 32 characters. The first summon
   uses it as the base for a unique name such as `pilot-3f8ac612`. When you change
   the address, the active Steward gets a message and keeps its name.
 - **Startup prompt** adds your instructions to each new Steward’s brief (up to 10,000 bytes).

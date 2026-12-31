@@ -93,9 +93,9 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
     setDialog(context);
   };
   return html`<div class=${'st-switch' + (compact ? ' compact' : '')}>
-    ${model.active ? html`<${Person} agent=${model.active} status=${model.active.online ? 'Active' : 'Active · offline'}>
+    ${model.active ? html`<${Person} agent=${model.active} status=${model.active.online ? 'Current' : 'Current · offline'}>
 
-      <p>Messages to <code>steward</code>${model.active.alias && html` and <code>${model.active.alias}</code>`} reach ${model.active.name}.</p>
+      <p>Messages to <code>steward</code>${model.active.alias && html` and <code>${model.active.alias}</code>`} reach ${model.active.name}. Start fresh uses this Steward’s settings.</p>
       ${!compact && html`<div class="st-switch-actions">
         <${SessionActions} agent=${model.active} model=${model} busy=${busy} run=${run} manage=${review} />
       </div>`}

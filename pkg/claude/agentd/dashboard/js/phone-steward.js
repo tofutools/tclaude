@@ -187,7 +187,7 @@ export function StewardFab({ snapshot, actions, fetchImpl = globalThis.fetch, do
         actions.notify?.(`Resuming ${fab.returning.name}…`);
         return;
       }
-      const result = await requestStewardSummon(fetchImpl);
+      const result = await requestStewardSummon(fetchImpl, fab.returning?.agentId);
       if (!isAgentId(result.agent_id)) throw new Error('the summon returned no agent id');
       setStarting(result.agent_id);
       actions.notify?.(`${result.reused ? 'Reopening' : 'Summoning'} ${fab.label}…`);

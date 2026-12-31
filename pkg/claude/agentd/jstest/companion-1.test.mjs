@@ -366,6 +366,7 @@ test('summoning the Steward posts a scoped scribe summon and attaches its termin
   const post = requests.find((r) => r.url === '/api/scribe');
   assert.ok(post, 'POST /api/scribe was sent');
   assert.equal(post.body.name, 'steward');
+  assert.equal(post.body.source_agent_id, undefined);
   assert.deepEqual(post.body.scope, { kind: 'steward' });
   assert.equal(post.body.background, true);
   assert.ok(!post.body.exclusive, 'the Steward keeps per-command --ask-human approvals available');

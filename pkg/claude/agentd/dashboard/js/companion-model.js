@@ -398,8 +398,11 @@ export function composeCompanionMessage(text, context = '') {
 }
 
 // The daemon writes a Steward's brief: a handover needs the same one.
-export function stewardSummonBody() {
+export function stewardSummonBody(sourceAgentId) {
+  // Pin a fresh start to the person shown in the confirmation. The daemon
+  // resolves their launch settings and rejects a stale choice.
   return {
+    ...(sourceAgentId ? { source_agent_id: sourceAgentId } : {}),
     name: STEWARD_NAME,
     scope: { ...STEWARD_SCOPE },
     background: true,
