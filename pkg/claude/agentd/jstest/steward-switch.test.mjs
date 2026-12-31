@@ -21,14 +21,15 @@ async function roster(t, fetchImpl, overrides = {}) {
   const harness = await createPreactHarness(t);
   const { StewardRosterPanel } = await harness.importDashboardModule('js/steward-switch.js');
   const model = { active, alternatives: [target], retained: [], checks, reload: async () => {}, fetchImpl, ...overrides };
-  const { container } = await harness.mount(harness.html`<${StewardRosterPanel} model=${model} />`);
+  const panel = (current) => harness.html`<${StewardRosterPanel} model=${current} />`;
+  const { container, rerender } = await harness.mount(panel(model));
   const click = async (label) => {
     const button = [...harness.document.querySelectorAll('button')].find((item) => item.textContent.includes(label));
     assert.ok(button, label + ': ' + container.textContent);
     await harness.act(async () => { button.click(); await new Promise(resolve => setImmediate(resolve)); });
     await harness.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
   };
-  return { harness, container, click };
+  return { harness, container, click, refresh: (agent) => rerender(panel({ ...model, active: agent })) };
 }
 
 test('saving a profile does not invent an agent ID and failed start never moves the role', async (t) => {
@@ -65,7 +66,7 @@ test('a switch reviews the actual work and requires confirmation with a fresh to
 
 test('retained permissions require acknowledgement before sending the reviewed switch', async (t) => {
   const posts = [];
-  const { click, harness } = await roster(t, async (url, init = {}) => {
+  const { click, harness, refresh } = await roster(t, async (url, init = {}) => {
     if (init.method === 'POST') {
       posts.push(JSON.parse(init.body));
       return Response.json({ name: target.name, agent_id: target.agent_id, warnings: ['Brief queued'] });
@@ -81,7 +82,10 @@ test('retained permissions require acknowledgement before sending the reviewed s
   await harness.act(() => { ack.checked = true; harness.fireEvent(ack, 'change'); });
   await click('Switch to Astra');
   assert.deepEqual(posts, [{ agent: target.agent_id, review_token: 'fresh', accept_extra: true }]);
+  await refresh(target);
   assert.match(harness.document.body.textContent, /Brief queued/);
+  await refresh(active);
+  assert.doesNotMatch(harness.document.body.textContent, /Brief queued/);
 });
 
 test('retained access cleanup uses the active review and identifies both sides', async (t) => {
