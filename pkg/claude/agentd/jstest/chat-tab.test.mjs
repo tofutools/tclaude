@@ -1296,7 +1296,7 @@ test('a right-click on a post opens its menu; links, files and Shift keep the br
   assert.equal(menu(), null);
   assert.equal(await right(text), true);
   const labels = items().map((one) => one.textContent);
-  const order = ['Reply', 'Open the thread', 'Answer in thread', 'React…', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Mark done', 'Reopen', 'I think it’s done', 'Rename…', 'Mute…', 'Link a task', 'Link a pull request', 'New task', 'Delete this post…'];
+  const order = ['React…', 'Reply', 'Open the thread', 'Answer in thread', 'Copy text', 'Copy link', 'Mark unread', 'Edit', 'Mark done', 'Reopen', 'I think it’s done', 'Rename…', 'Mute…', 'Link a task', 'Link a pull request', 'New task', 'Delete this post…'];
   assert.deepEqual(labels, order.filter((one) => labels.includes(one)), 'in their order');
   assert.deepEqual([...menu().querySelectorAll('.ui-menu-heading')].map((one) => one.textContent), ['This post', 'Its thread']);
   assert.equal(items().at(-1).parentElement.querySelectorAll('[role="menuitem"]').length, 1, 'Delete is by itself');
@@ -1310,6 +1310,18 @@ test('a right-click on a post opens its menu; links, files and Shift keep the br
   await key('Escape');
   assert.equal(menu(), null);
   await mounted.unmount();
+});
+
+test('React precedes Reply in post and thread action rows and menus', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { postEntries, menuParts } = await harness.importDashboardModule('js/chat-tab-post-menu.js');
+  const noop = () => {};
+  for (const onThread of [noop, null]) {
+    const entries = postEntries({ post: { id: 'po_1', body: 'hello' }, actions: {}, onThread, react: noop, reply: noop });
+    const pair = (items) => items.map(item => item.key).filter(key => key === 'reply' || key === 'react');
+    assert.deepEqual(pair(entries.flat().filter(item => item.bar)), ['react', 'reply']);
+    assert.deepEqual(pair(menuParts(entries)[0].items), ['react', 'reply']);
+  }
 });
 
 test('a long post in a list is copied and made a task with all of its text', async (t) => {
