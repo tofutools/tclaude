@@ -152,7 +152,9 @@ func (w *World) RecordedPayloads() []map[string]any {
 type Mock struct {
 	URL string
 	// Command is the command the tool call runs; "" is ToolCommand.
-	Command  string
+	Command string
+	// Tool selects a read or fixture extension instead of the default bash.
+	Tool     string
 	mu       sync.Mutex
 	calls    int
 	messages []string
@@ -243,10 +245,14 @@ func (m *Mock) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if last.Role == "user" && len(body.Tools) > 0 && strings.Contains(string(last.Content), "TOOL") {
+		name, input := "bash", map[string]string{"command": m.toolCommand()}
+		if m.Tool != "" {
+			name, input = m.Tool, map[string]string{"path": "fixture.txt"}
+		}
 		chunk(map[string]any{"role": "assistant", "content": "Running a command."}, nil)
 		chunk(map[string]any{"tool_calls": []map[string]any{{
 			"index": 0, "id": "call_1", "type": "function",
-			"function": map[string]any{"name": "bash", "arguments": mustJSON(map[string]string{"command": m.toolCommand()})},
+			"function": map[string]any{"name": name, "arguments": mustJSON(input)},
 		}}}, nil)
 		chunk(map[string]any{}, "tool_calls")
 	} else {

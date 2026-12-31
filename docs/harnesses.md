@@ -80,7 +80,7 @@ pass `--harness` there or use `conv resume`.)
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ |
 | Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | ❌ not yet; see [Mistral Vibe](#mistral-vibe) | — |
-| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ⚠️ approval posture picks the tool set | ❌ | ❌ |
+| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ allow, ask, deny | ❌ | ❌ |
 | Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — | — n/a |
 
@@ -142,6 +142,8 @@ Gemini supports search, resume and one-shot questions in beta. Save important in
 ## pi
 
 Use pi 1.1.0 or newer. Choose `--ask-for-approval ask` to confirm edits and shell commands in the pane. Choose `read-only` for inspection. **The default `auto` runs tools unattended.** Use `--sandbox-impl tclaude-layer` to confine it. Without that boundary a new auto launch requires explicit human acceptance of unenforced rules.
+
+Use `--tools ask` to confirm **every** model tool call, including reads and extension tools. A call without a human to confirm it is blocked. Use `--tools deny` for conversation only. The agent then cannot run `tclaude agent` commands. Omitting `--tools` or choosing `allow` keeps your approval settings, including `read-only`. These controls govern model calls. Extensions still run code in the Pi process.
 
 Review changes to `.pi/extensions` carefully. pi loads project extensions at startup, before tool approvals. Its extension supplies live status. Resume by conversation ID to skip the fork picker. Use `tclaude conv ls` to find previous conversations.
 

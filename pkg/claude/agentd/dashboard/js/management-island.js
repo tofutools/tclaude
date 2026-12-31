@@ -1293,13 +1293,13 @@ function HarnessFields({ draft, setDraft, catalog, actions, profile = false, san
       })}
       help=${approvalHelp} open=${helpOpen === approvalID} setOpen=${setHelpOpen}
       disabled=${!hEntry?.can_approval || !showApprovalControls} />
-    <${HelpField} id=${toolsID} label="Tool governance" title="Action for OpenCode's bash, glob, grep, lsp, and skill tools; all allows every OpenCode tool, sub-agents included."
+    <${HelpField} id=${toolsID} label="Tool governance" title=${draft.harness === 'pi' ? 'Pi applies this to every model tool call, including reads. Approval rules still apply.' : "Action for OpenCode's bash, glob, grep, lsp, and skill tools; all allows every OpenCode tool, sub-agents included."}
       value=${openCodeToolsBase(draft.tools)}
       options=${(hEntry?.tools_modes || []).map((value) => ({ value, label: value + (value === hEntry.default_tools ? ' (recommended)' : '') }))}
       onChange=${(event) => change(setDraft, 'tools', withOpenCodeToolsBase(draft.tools, event.currentTarget.value))}
       help=${toolsHelp} open=${helpOpen === toolsID} setOpen=${setHelpOpen}
       disabled=${!hEntry?.can_tools} />
-    ${hEntry?.can_tools && html`<${OpenCodeToolEntries} id=${`${toolsID}-entries`} value=${draft.tools}
+    ${hEntry?.can_tools && draft.harness === 'opencode' && html`<${OpenCodeToolEntries} id=${`${toolsID}-entries`} value=${draft.tools}
       onChange=${(next) => change(setDraft, 'tools', next)} />`}
     <div class=${`cron-create-row${sandboxInfo.length === 0 ? ' sandbox-info-pending' : ''}`}
       id=${`${profile ? 'profile' : 'role'}-editor-sandbox-info`}>

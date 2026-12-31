@@ -1759,12 +1759,12 @@ function AgentSpawnDialog({ current, state, actions: localActions, confirmDiscar
       help=${reviewerHelp} open=${helpOpen === 'agent-spawn-approval-reviewer'} setOpen=${setHelpOpen}
       disabled=${!view.showApprovalReviewer || !showApprovalControls} busy=${busy} />
     <${HelpField} id="agent-spawn-tools" label="Tool governance"
-      title="Action for OpenCode's bash, glob, grep, lsp, and skill tools; all allows every OpenCode tool, sub-agents included."
+      title=${draft.harness === 'pi' ? 'Pi applies this to every model tool call, including reads. Approval rules still apply.' : "Action for OpenCode's bash, glob, grep, lsp, and skill tools; all allows every OpenCode tool, sub-agents included."}
       value=${openCodeToolsBase(draft.tools)} options=${SettingOptions({ setting: view.tools })}
       onChange=${(event) => update('tools', withOpenCodeToolsBase(draft.tools, event.currentTarget.value))}
       help=${toolsHelp} open=${helpOpen === 'agent-spawn-tools'} setOpen=${setHelpOpen}
       disabled=${!view.tools.visible} busy=${busy} />
-    ${view.tools.visible && html`<${OpenCodeToolEntries} id="agent-spawn-tools-entries" value=${draft.tools}
+    ${view.tools.visible && draft.harness === 'opencode' && html`<${OpenCodeToolEntries} id="agent-spawn-tools-entries" value=${draft.tools}
       onChange=${(next) => update('tools', next)} disabled=${busy} />`}
     <${HelpField} id="agent-spawn-ask-timeout" label="Question timeout"
       title="AskUserQuestion idle-timeout for the new agent."

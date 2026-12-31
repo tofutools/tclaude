@@ -29,7 +29,7 @@ import (
 //go:embed piextension/tclaude-pi.ts
 var piExtensionSource []byte
 
-// The `ask` posture's permission extension (pi_approval.go) ships the same
+// The approval and tool permission extension (pi_approval.go) ships the same
 // way, in the same directory: its hash covers both files.
 //
 //go:embed piextension/tclaude-pi-permissions.ts

@@ -1,6 +1,7 @@
 package session
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 
@@ -65,4 +66,14 @@ func TestFinishHarnessSpawnSpec(t *testing.T) {
 	assert.Empty(t, paths, "without tclaude's sandbox nothing needs mounting")
 	assert.Empty(t, spec.HarnessStateDir)
 	assert.Equal(t, "/usr/bin/tclaude", spec.TclaudeExecutable)
+}
+
+func TestPiToolsRequireGate(t *testing.T) {
+	pi := *harness.MustGet(harness.PiName)
+	pi.StatusExtension = func() (string, error) { return "", errors.New("cannot materialize gate") }
+	for _, mode := range []string{"ask", "deny"} {
+		spec := harness.SpawnSpec{ToolGovernance: mode}
+		_, err := FinishHarnessSpawnSpec(&pi, &spec, "", false, sandboxpolicy.RootHostInherited, "", nil)
+		require.ErrorContains(t, err, "cannot materialize gate")
+	}
 }

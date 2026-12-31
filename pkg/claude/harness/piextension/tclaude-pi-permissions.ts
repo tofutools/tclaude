@@ -1,10 +1,10 @@
-// tclaude-pi-permissions: tclaude's human-gated `ask` approval posture for
+// tclaude-pi-permissions: approval prompts and the independent tool policy for
 // the pi coding agent.
 //
 // pi itself never asks before a tool call. Under `ask`, tclaude loads this
 // file next to its status extension, read-only and per launch with
 // `pi -e <path>`, and it asks the human before every tool call that is not
-// read-only. A call the human declines is blocked, and the model sees why.
+// read-only. An explicit --tools ask includes reads; deny blocks all calls.
 //
 // Rules this file keeps:
 //   - It fails closed. A call it cannot classify asks; with no human to ask
@@ -84,9 +84,14 @@ function ask(ctx: any, title: string, message: string): Promise<boolean> {
 }
 
 export default function tclaudePiPermissions(pi: any): void {
+	// Approval alone exempts reads. An explicit tool gate
+	// covers every model tool, even a dynamically activated extension tool.
+	pi.registerFlag("tclaude-tools", { type: "string", description: "Additional launch-time tool restrictions" });
 	pi.on("tool_call", async (event: any, ctx: any) => {
+		const mode = pi.getFlag("tclaude-tools");
 		const name = typeof event?.toolName === "string" ? event.toolName : "";
-		if (name !== "" && readOnly(pi, name)) return;
+		if (mode && mode !== "ask") return { block: true, reason: "tclaude: tool calls are disabled" };
+		if (!mode && name !== "" && readOnly(pi, name)) return;
 		const label = name ? visible(name) : "an unnamed tool";
 		if (!ctx?.hasUI) {
 			return { block: true, reason: `tclaude's ask posture: ${label} needs a human's approval, and no human can answer in this mode` };

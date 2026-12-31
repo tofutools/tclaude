@@ -194,8 +194,7 @@ type spawnParams struct {
 	// before building the params; it forwards to `tclaude session new
 	// --ask-for-approval <policy>`. See JOH-200.
 	ApprovalPolicy string
-	// ToolGovernance is OpenCode's resolved uniform action for the
-	// bash/glob/grep/lsp/skill block. It forwards as --tools.
+	// ToolGovernance is the independent harness policy passed as --tools.
 	ToolGovernance string
 	// AutoReview opts the spawn into the harness's guardian subagent (Codex's
 	// `-c approvals_reviewer=auto_review` — auto-decides approval prompts in

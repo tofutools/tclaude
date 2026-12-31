@@ -15,6 +15,7 @@ func TestRunsTclaude_EveryMode(t *testing.T) {
 		CodexName + " sandbox":   {SandboxWorkspaceWrite, SandboxReadOnly},
 		OpenCodeName + " tools":  {OpenCodeToolsDeny},
 		GeminiName + " approval": {GeminiApprovalPlan},
+		PiName + " tools":        {PiToolsDeny},
 		PiName + " approval":     {PiApprovalReadOnly},
 		ShellName + " sandbox":   {ShellSandboxOff},
 	}
@@ -35,7 +36,9 @@ func TestRunsTclaude_EveryMode(t *testing.T) {
 		}
 		if h.ToolGovernance != nil {
 			judge("tools", h.ToolGovernance.Modes(), h.ToolGovernance.RunsTclaude)
-			assert.True(t, h.ToolGovernance.RunsTclaude("all,env=allow"))
+			if name == OpenCodeName {
+				assert.True(t, h.ToolGovernance.RunsTclaude("all,env=allow"))
+			}
 		}
 		assert.Equal(t, name != ShellName, h.RunsTclaude("", "", "") == RunsYes, name)
 	}

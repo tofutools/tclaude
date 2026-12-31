@@ -47,7 +47,7 @@ func carryoverTestHome(t *testing.T) string {
 // fullClaudePosture is a conversation launched with a deliberately non-default
 // posture on every field `session new -r` carries — every value here differs
 // from what a flagless launch resolves to, which is what makes the carry
-// observable at all. ToolGovernance is an OpenCode-only axis and auto-review a
+// observable at all. ToolGovernance is an OpenCode and pi axis and auto-review a
 // Codex-only one, so a Claude relaunch drops those two — carryoverHarness picks
 // the harness that can actually honour each field.
 func fullClaudePosture() *db.AgentRelaunchProfile {
@@ -351,7 +351,7 @@ func TestLaunchCarryoverDropsValuesTheHarnessCannotHonour(t *testing.T) {
 	assert.Empty(t, params.AskUserQuestionTimeout)
 	assert.Empty(t, params.Sandbox, "Claude's sandbox modes are not Codex's")
 	assert.Empty(t, params.Approval, "Claude's permission modes are not Codex approval policies")
-	assert.Empty(t, params.ToolGovernance, "tool governance is an OpenCode knob")
+	assert.Empty(t, params.ToolGovernance, "Claude has no independent tool governance")
 }
 
 func TestLaunchCarryover_CopilotContextMaxCarries(t *testing.T) {
@@ -560,4 +560,16 @@ func TestApplyRecordedLaunchPosture_ApprovalOnAnUnrecordedResumeIsANewDecision(t
 	params = &NewParams{Resume: carryoverConvID, Dir: cwd, Approval: "auto"}
 	require.NoError(t, applyRecordedLaunchPosture(params, explicitLaunchFields{"ask-for-approval": true}))
 	assert.True(t, params.approvalChangedOnResume, "nothing recorded to replay")
+}
+
+func TestPiRecordedToolsResume(t *testing.T) {
+	recorded := &db.AgentRelaunchProfile{ToolGovernance: ptr("deny")}
+	pi := harness.MustGet(harness.PiName)
+	params := &NewParams{}
+	for _, field := range launchCarryoverFields {
+		if field.flag == "tools" {
+			assert.Equal(t, carryApplied, field.classify(field.carry(pi, recorded, params)))
+		}
+	}
+	require.Equal(t, "deny", params.ToolGovernance)
 }

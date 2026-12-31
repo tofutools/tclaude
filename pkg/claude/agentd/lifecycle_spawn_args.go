@@ -690,7 +690,7 @@ func appendApprovalFlag(args []string, policy string) []string {
 	return args
 }
 
-// appendToolGovernanceFlag carries OpenCode's resolved homogeneous tool action
+// appendToolGovernanceFlag carries the harness's resolved tool policy
 // through the internal session-new round trip. Empty omits the axis.
 func appendToolGovernanceFlag(args []string, policy string) []string {
 	if policy != "" {

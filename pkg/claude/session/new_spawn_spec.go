@@ -72,9 +72,9 @@ func FinishHarnessSpawnSpec(
 		// The extension is the harness's only status channel. Failing to
 		// write it costs live status, not the launch: say so plainly.
 		path, err := h.StatusExtension()
-		if err != nil && h.Name == harness.PiName && approvalPolicy == harness.PiApprovalAsk {
-			// ask's gate is the permission extension written beside it.
-			return nil, fmt.Errorf("pi's ask posture needs tclaude's permission extension: %w", err)
+		if err != nil && h.Name == harness.PiName && (approvalPolicy == harness.PiApprovalAsk || harness.PiToolsNeedGate(spec.ToolGovernance)) {
+			// The permission gate lives beside the status extension.
+			return nil, fmt.Errorf("pi needs tclaude's permission extension for this tool policy: %w", err)
 		}
 		if err != nil {
 			if warnings != nil {
