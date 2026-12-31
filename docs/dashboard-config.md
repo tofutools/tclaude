@@ -181,9 +181,11 @@ After a restart, check the installed version.
 
 ## Backups
 
-Check the time of the last successful [backup](backup.md) before changing
-machines. Anyone with read access to the Git repository can read that copy.
-Use the encrypted backup for confidential data. Edit these settings locally.
+**Built-in backups are in beta and still incomplete.** Keep an independent
+copy and [test recovery](backup.md#use-it) before switching machines.
+
+Edit these settings locally. Use [encrypted backups](backup.md) for confidential
+data. Anyone with access to the Git repository can read the Git copy.
 
 ## Logs & housekeeping
 

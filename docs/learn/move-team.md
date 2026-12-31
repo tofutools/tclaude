@@ -1,7 +1,11 @@
 # Move or back up a team
 
 Taking your reviewer to a laptop? Copy just that agent. Replacing the whole
-machine? Restore the team, including its conversations and schedules.
+machine? Check what you can recover before you switch.
+
+!!! warning "Built-in backups are in beta and still incomplete"
+    Keep an independent copy of your team data and working folders on another
+    disk or server. [Test recovery](../backup.md#use-it) before you retire the old machine.
 
 | I want to… | Take this route |
 | --- | --- |
@@ -37,9 +41,13 @@ tclaude backup check
 
 </details>
 
-[Check the backup](../backup.md#use-it) before you retire the machine.
+A clean repository check can still miss a working folder. [Test the restore](../backup.md#use-it)
+while you still have the original.
 
 ## Restore a team
+
+**Built-in backups are still in beta.** Keep your independent copy until you
+have verified your work on the new machine.
 
 [Preview the restore](../backup.md#restore-on-a-new-machine) on an empty
 installation **before logging in or running setup**. Restore the listed

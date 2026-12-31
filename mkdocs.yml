@@ -21,7 +21,7 @@ theme:
     Teams and costs: {colour: "#f0a08c", about: "Manage groups, task boards and budgets"}
     Access and sandbox: {colour: "#ffcf5c", about: "Control permissions, files and network access"}
     Federation: {colour: "#b9b5e6", about: "Connect machines and share agents"}
-    Moving and backup: {colour: "#73cad8", about: "Back up, restore or transfer work"}
+    Moving and backup: {colour: "#73cad8", about: "Transfer work or try backups (beta)"}
     Reference: {colour: "#c3ccdc", about: "Look up harnesses, commands and internals"}
     Running a server: {colour: "#e1a3c2", about: "Keep the daemon running on Linux or macOS"}
     Legacy features: {colour: "#a5adb8", about: "Standalone sessions, conversations and task runner"}
@@ -161,7 +161,7 @@ nav:
           - Reference: federation-reference.md
   - Moving and backup:
       - Move or back up a team: learn/move-team.md
-      - Backup: backup.md
+      - Backup (beta): backup.md
       - Portable Agent Format: paf.md
   - Reference:
       - Running agents:
