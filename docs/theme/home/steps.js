@@ -1,4 +1,4 @@
-// steps.js -- goes through the story step by step: two buttons, the arrow keys, and the list at
+// steps.js -- goes through the story step by step: two buttons, arrow and page keys, and the list at
 // the right. Each glides to where a step stands best. One can scroll at any time.
 
 import { $, $$, clamp, still } from '../house/base.js';
@@ -46,7 +46,7 @@ function go(direction) {
 const arrow = (id, name, keys, path) => `<button type="button" id="${id}" aria-label="${name}" title="${name} (${keys})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg></button>`;
 document.body.insertAdjacentHTML('beforeend', `
   <nav class="rail" aria-label="The story">${'<a><span></span><i></i></a>'.repeat(steps.length)}</nav>
-  <nav class="steps-nav" aria-label="Steps of the story">${arrow('back', 'Back', '← or ↑', 'M15 5l-7 7 7 7')}${arrow('next', 'Next', '→ or ↓', 'M9 5l7 7-7 7')}</nav>`);
+  <nav class="steps-nav" aria-label="Steps of the story">${arrow('back', 'Back', '←, ↑ or Page Up', 'M15 5l-7 7 7 7')}${arrow('next', 'Next', '→, ↓ or Page Down', 'M9 5l7 7-7 7')}</nav>`);
 
 $('#next').addEventListener('click', () => go(1));
 $('#back').addEventListener('click', () => go(-1));
@@ -67,7 +67,7 @@ atBeginning();
 
 for (const name of ['wheel', 'touchmove']) addEventListener(name, () => { glide = null; }, { passive: true });
 
-const KEYS = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+const KEYS = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 };
 addEventListener('keydown', (event) => {
   const direction = KEYS[event.key];
   if (!direction) {
