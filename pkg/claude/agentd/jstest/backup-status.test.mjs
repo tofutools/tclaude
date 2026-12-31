@@ -157,3 +157,15 @@ test('three recent runs open in place and the cursor fetches older results only 
   assert.equal(m.container.querySelector('.backup-history button'), null);
   assert.deepEqual(urls, ['/api/backups/history', '/api/backups/history?before=6']);
 });
+
+test('a rejected or skipped pass still has an outcome even before a journal entry exists', async t => {
+  const { harness, mod, signal } = await setup(t);
+  const snapshot = signal({ backup: { ...OK, run: { started: back(1), running: false,
+    encrypted: { phase: 'failed', error: 'Another backup is running.' }, git: { phase: 'skipped' },
+  } } });
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ runs: [] }) }));
+  const m = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${snapshot} open=${true} />`);
+  assert.match(m.container.textContent, /Last manual run/);
+  assert.match(m.container.textContent, /Another backup is running/);
+  assert.match(m.container.textContent, /Skipped/);
+});

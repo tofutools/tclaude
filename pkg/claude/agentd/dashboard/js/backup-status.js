@@ -132,6 +132,8 @@ export function BackupPart({ snapshot, local = true, dirtyPanels, open = false }
   const newer = pending?.started && (!backup.run || Date.parse(pending.started) > Date.parse(backup.run.started));
   const run = newer ? pending : backup.run;
   const busy = pending?.sending || run?.running || backup.encrypted?.started || backup.git?.started;
+  // A lock conflict or a skipped second form has no journal entry.
+  const interrupted = [run?.encrypted, run?.git].some(step => ['failed', 'skipped'].includes(step?.phase));
   const dirty = dirtyPanels?.value?.includes('backups');
   const forms = [];
   if (backup.manual_encrypted || backup.encrypted?.on) forms.push('encrypted backup');
@@ -152,8 +154,8 @@ export function BackupPart({ snapshot, local = true, dirtyPanels, open = false }
       disabled=${!!busy || dirty} onClick=${start}>${busy ? 'Backing up…' : 'Back up now'}<//>`}
     status=${html`<div>${backup.manual_encrypted && view.state === 'off' ? 'Encrypted backup schedule off' : view.line}</div>
       ${available && html`<p class="backup-hint">${dirty ? 'Save changes before backing up.' : 'Runs the ' + forms.join(' and ') + ' once using saved settings.'}</p>`}
-      ${local && run && (!open || run.running) && html`<div class="backup-run" role="status">
-        <strong>Backing up · ${at(run.started)}</strong>
+      ${local && run && (!open || run.running || interrupted) && html`<div class="backup-run" role="status">
+        <strong>${run.running ? 'Backing up' : 'Last manual run'} · ${at(run.started)}</strong>
         <${BackupStep} label="Encrypted backup" step=${run.encrypted} />
         <${BackupStep} label="Readable Git copy" step=${run.git} />
       </div>`}
