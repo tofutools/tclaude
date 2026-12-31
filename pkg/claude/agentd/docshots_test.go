@@ -212,13 +212,14 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		project := filepath.Join(f.World.HomeDir, "code/my-project")
 		haveLearnRepo(t, project)
 		seedLearnAlone(t, f, project)
-		if fixture == "learn-keep" {
+		switch fixture {
+		case "learn-keep":
 			seedLearnEarlier(t, f)
-		} else if fixture == "learn-power" {
+		case "learn-power":
 			const bob = "1ea40000-0000-4000-8000-0000000b0b01"
 			seedLearnSession(t, f, learnAgent{conv: bob, title: "bob", model: "Sonnet 5.5", status: "idle", dir: project, age: 10 * time.Minute, last: time.Minute})
 			f.HaveMemberWithRole("hello", bob, "developer")
-		} else if fixture == "learn-find" {
+		case "learn-find":
 			if err := f.World.CCs.GetByLabel("lbl-alice").WriteUserTurn("checkout.go: Checkout timed out after 30s. Check the payment retry loop."); err != nil {
 				t.Fatalf("checkout transcript: %v", err)
 			}

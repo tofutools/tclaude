@@ -167,6 +167,9 @@ func TestChatDefault_LinkedMachinesSeeNothing(t *testing.T) {
 	require.NotEmpty(t, links)
 	before := len(messagesAbout(t, ""))
 	sayChat(t, nil)
+	// Deliver the link decision from setup before taking the snapshot. Otherwise
+	// the outbox poller can change it from queued to sent during the comparison.
+	agentd.FlushFederationOutboxForTest()
 	stored := allStored(t)
 
 	require.NoError(t, chat.DecideChatForTest())
