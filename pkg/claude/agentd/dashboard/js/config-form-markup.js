@@ -1556,7 +1556,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           <${ConfigSelect} id="cfg-steward-profile" aria-label="Steward spawn profile" style="min-width:160px"></${ConfigSelect}>
         </${Setting}>
         <${Setting} title="Start directory" forId="cfg-steward-dir" wide k="steward.dir"
-          summary="The directory a new Steward starts in. Unset, it starts in the shared scribe directory, ~/.tclaude/scribe. A running Steward stays where it started."
+          summary="Default working directory for a new Steward or alternative without an override. Save Config to apply. Existing sessions keep their own directories."
           more="An absolute path or one under ~/, and it must exist when the Steward is summoned. Point it at a repository and the Steward's harness reads that repository's project instructions and memory, and the folder is pre-trusted for the Steward's harness, unless it is your home directory or above it. A sandbox profile that denies the directory refuses the summon.">
           <${StewardDirInput} />
         </${Setting}>
@@ -1575,7 +1575,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
       </${Group}>
       <${Group} title="Name and startup">
         <${Setting} title="Name" forId="cfg-steward-name" k="steward.name"
-          summary="What you call your Steward. Shown in the companion, and agents can address it by this name as well as by steward. A running Steward is told when it changes.">
+          summary="An additional address for the active Steward. Messages sent to it or to steward follow the role. The dock and tabs show each agent’s own name.">
           <${ConfigInput} type="text" id="cfg-steward-name" maxlength="32" spellcheck="false" aria-label="Steward name" placeholder="Steward" />
         </${Setting}>
         <${Setting} title="Startup prompt" forId="cfg-steward-startup-prompt" wide k="steward.startup_prompt"

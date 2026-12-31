@@ -21,7 +21,7 @@ export function stewardPeople(data, roster) {
     }
   }
   if (active) byId.delete(active.agent_id);
-  return { active, alternatives: [...byId.values()], retained, checks: data.checks || {} };
+  return { active, defaultDir: data.default_dir || '', alternatives: [...byId.values()], retained, checks: data.checks || {} };
 }
 
 export function useStewardRoster(open, fetchImpl = globalThis.fetch) {
