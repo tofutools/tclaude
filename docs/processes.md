@@ -58,7 +58,25 @@ Each choice makes a copy for your group. Edit it freely.
 the runs for that group. Open a run to see who's working, who's waiting and
 what each step produced.
 
-![A decision in the process editor leads to two different tasks](assets/process-run-graph.png)
+In the dashboard:
+
+1. Open **Automations › Processes** and edit `release-train`.
+2. Find **Checks pass?** and follow **no** to **Fix findings**. Check where the work goes next.
+
+![Trace the path after a failed check](assets/process-open.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent process-templates ls
+tclaude agent process-templates show TEMPLATE
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Read release-train and tell me what happens when checks fail. Leave the template as it is.”**
 
 ### Authoring templates
 

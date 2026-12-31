@@ -1,0 +1,53 @@
+{
+ "width": 1100,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Want fewer alerts in a row? Search for cooldown.",
+   "at": [
+    24,
+    158,
+    220,
+    32
+   ],
+   "value": "cooldown"
+  },
+  {
+   "say": "Choose Notifications from the matching sections.",
+   "at": [
+    24,
+    345,
+    220,
+    30
+   ]
+  },
+  {
+   "say": "Try a gap of 30 seconds.",
+   "at": [
+    794,
+    489,
+    84,
+    27
+   ],
+   "value": "30"
+  },
+  {
+   "say": "Open the preview to check what would change.",
+   "at": [
+    956,
+    668,
+    120,
+    31
+   ]
+  },
+  {
+   "say": "Review the old and new values. The change is still pending.",
+   "look": [
+    211,
+    94,
+    678,
+    17
+   ]
+  }
+ ]
+}

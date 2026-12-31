@@ -16,10 +16,9 @@ Figures marked **≈** show what the same work might cost at API rates.
 In the dashboard:
 
 1. Open **Usage → Overview**. Look for the next predicted shortage.
-2. Click a quota card to see when it resets, or **all costs ›** to see
-   which agents spent the most.
-3. Under **Limits**, choose **Set a limit…** to add a budget or
-   **limits & budgets ›** to adjust one.
+2. Choose **all costs ›** and check the models. Filter by `lead` to see that agent’s daily costs.
+
+![Find the cost of one agent after checking the forecast](assets/usage-see.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -31,7 +30,7 @@ tclaude costs --models
 
 </details>
 
-![Check the month's spend and the first quota likely to run out](assets/usage-see.png)
+Under **Limits**, choose **Set a limit…** for a new budget or **limits & budgets ›** to adjust one.
 
 The date range and filters you pick in **Costs** also affect Overview.
 For a first budget, follow [Cost and usage](usage-guide.md).
@@ -56,6 +55,13 @@ that reset. Click again to restore it. These choices affect forecasts
 elsewhere in the dashboard too.
 
 </details>
+
+In the dashboard:
+
+1. In **Groups**, click the money bag beside the agent.
+2. Read the spend and allowance before deciding whether to extend it.
+
+![Inspect an individual overrun in Groups](assets/budget-more.png)
 
 ## Costs
 

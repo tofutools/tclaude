@@ -18,6 +18,8 @@ In the dashboard:
 4. Open **Share → Invite agent**. Pick a running agent with permission to edit
    and ask it to add a cache between the boxes.
 
+![Create a board and open the agent picker](assets/focus-board.png)
+
 > **You, to the Steward:**
 > **“Create a drawing board called Release plan. Draw API and DB as two boxes
 > with an arrow from API to DB. Leave room below for notes.”**

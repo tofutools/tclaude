@@ -4,7 +4,7 @@ Find a team, see who's waiting and open the right terminal. If you're new,
 [start one agent](learn/start.md). If someone has disappeared, try the
 [view filters](#what-view-controls).
 
-![Find agent states, branches and costs in Groups](assets/dashboard-groups.png)
+![Follow the question mark through webshop to the agent waiting for you](assets/group-glance.png)
 
 ## The toolbar
 
@@ -255,6 +255,8 @@ In the dashboard:
    [profile and prompts](dashboard-library.md) the group supplied.
 3. Click **Spawn**, then find alice's row. Check the directory on the new row.
 
+![Start alice in hello](assets/learn-dashboard-spawn.png)
+
 <details markdown="1">
 <summary>With commands</summary>
 
@@ -264,8 +266,6 @@ tclaude agent spawn hello --name alice --worktree alice \
 ```
 
 </details>
-
-![Start alice in hello](assets/learn-dashboard-spawn.png)
 
 Choose **Add to queue** to save a draft for later.
 [Spawning and lifecycle](spawning-and-lifecycle.md) covers the other options.
@@ -307,6 +307,10 @@ Check a shell before ending it. Killing the session can discard unsaved work.
 See [background sessions](dashboard-terminals.md#background-sessions).
 
 ## Moving and saving agents
+
+For a split or a merger, [follow the webshop team through a reorganization](changing-organization.md).
+
+![Move ben to the checkout team and check the new roster](assets/group-move.png)
 
 To take work to another machine, export a file. To keep a recovery point
 on this machine, take a snapshot.

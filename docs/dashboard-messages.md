@@ -4,9 +4,17 @@ Looking for a decision from yesterday? Open **Messages → Human notifications**
 and search for a word from the request. For a conversation in a channel,
 [search Chat](learn/find-work.md) instead.
 
-![Pick a mailbox, select a message and read it on the right](assets/dashboard-messages.png)
-
 ## Finding a message
+
+In the dashboard:
+
+1. Open **Messages** and pick the `webshop` mailbox.
+2. Filter for `checkout`. Open **Re: Checkout redesign** and read the reply.
+
+![Find the checkout decision in group mail](assets/mail-review.png)
+
+> **You, to the Steward:**
+> **“Find the latest reply about the checkout redesign in webshop’s mailbox. What changed?”**
 
 | Folder | What's in it |
 |---|---|
@@ -56,6 +64,16 @@ image to switch between fitting the window and actual pixels. A
 changed or disappeared. Ask for a fresh copy if the download fails.
 
 ## Access requests
+
+In the dashboard:
+
+1. In **Messages**, switch from **All agent messages** to **Access requests**.
+2. Open the request and check who asked, what they needed and how it ended.
+
+![Find a request to create a group](assets/focus-inbox.png)
+
+> **You, to the Steward:**
+> **“Find the last access request from ada. What was the outcome?”**
 
 Click **Review** on the banner or open **Access requests**. Check the action
 and scope before you approve or decline. **+5m** buys time to investigate.

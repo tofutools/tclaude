@@ -20,11 +20,11 @@ In the dashboard:
 3. Review the resulting list before saving. To check a restriction, look for
    the crossed-out permission under the denied permissions.
 
+![See what an agent can do through its groups](assets/may-permission.png)
+
 > **You, to the Steward:**
 > **“Can alice change the team's drawing boards? Show me which grants apply
 > and where they come from. Leave the permissions as they are.”**
-
-![See what an agent can do through its groups](assets/may-permission.png)
 
 | What you want | What to choose |
 |---|---|
@@ -48,6 +48,25 @@ an agent has. See [Permissions and audit](permissions-and-audit.md).
 
 Search by name or description here when you know the action but need its
 permission name. The registry is read-only.
+
+In the dashboard:
+
+1. Open **Access → Slug registry** and search for `groups.resources.read`.
+2. Read what the permission covers before granting access to a drawing board.
+
+![Find the permission for reading group resources](assets/focus-slug.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent permissions slugs
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Find the permission for reading group resources. Who already has it in hello?”**
 
 ## Sudo
 

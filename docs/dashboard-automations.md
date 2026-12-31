@@ -16,6 +16,26 @@ counts active exports. Follow the progress bar and download the result.
 
 ### Cron jobs
 
+In the dashboard:
+
+1. In **Automations → Cron jobs**, look for `review-hour`. If it’s missing, start a new job with that name.
+2. Set the interval to **1h** and clear **Enabled**.
+3. Pick an owner and recipient and write the reminder before saving.
+
+![Prepare an hourly reminder](assets/focus-cron.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent cron ls
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Check whether review-hour is enabled. Leave the schedule alone.”**
+
 Choose an interval of at least 30 seconds or enter a cron expression.
 Choose **run now** to try the job and **logs** to see its recent runs.
 Running it now also sets its last run time.
@@ -28,6 +48,8 @@ Running it now also sets its last run time.
 
 ### Standing orders
 
+![Check the scope of a review reminder](assets/order-draft.png)
+
 Pick a session boundary, prompt or tool event. Add a condition to limit it to
 one folder, prompt, tool name or input. Check each target's support before
 enabling the order. A degraded hook can miss events.
@@ -37,6 +59,8 @@ If you get the same reminder too often, set a minimum interval. To wait for
 a burst of events to settle, use debounce.
 
 ### Triggers
+
+![Restrict a trigger to one group](assets/trigger-scope.png)
 
 Pick a PR or CI change, an agent going idle or waiting for input, or a
 [usage reset](#when-a-usage-limit-has-reset). Choose who gets a message or

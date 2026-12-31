@@ -92,6 +92,10 @@ tclaude agent process-templates inspect ship-feature.paf --workflow ship-feature
 Use the workflow import dialog for a PAF. Review the agent
 [separately](paf.md#importing-what-a-file-carries).
 
+Before you share a template, open it in the editor and follow both paths out of each decision.
+
+![Check the decision branches in the editor before sharing a template](assets/process-open.png)
+
 ### Refusing unsigned files
 
 By default, tclaude accepts unsigned workflows. Switch on **Refuse unsigned workflows** under [Config › Processes](dashboard-config.md#processes) if you

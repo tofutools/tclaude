@@ -1,0 +1,31 @@
+Connect a short-lived assistant:
+  pages: [external-steward.md]
+  start: "The assistant needs access for a month. Run these commands as the operator."
+  steps:
+    - ["tclaude agent steward external add my-assistant --days 30", "my-assistant   credential [hidden]", "Save the one-time secret in the protected credential file."]
+    - ["tclaude agent steward external ls", "my-assistant   active   30 days remaining", "The list lets you check expiry without printing the secret."]
+Replace a lost credential:
+  pages: [external-steward.md]
+  start: "You suspect a copy of the old key escaped."
+  steps:
+    - ["tclaude agent steward external renew my-assistant --revoke-old", "my-assistant   new credential [hidden]", "Old credentials stop working. Replace the saved key before reconnecting."]
+    - ["tclaude agent steward external revoke my-assistant", "my-assistant   revoked", "If the assistant is being retired, end all of its access instead."]
+Find a decision on another machine:
+  pages: [chat-machines.md, chat-reference.md]
+  start: "The release plan was discussed on the laptop."
+  steps:
+    - ["tclaude agent chat search checkout --in ch:web/plans@laptop", "po_12ab34cd56ef   Checkout on mobile", "Include the machine in the channel address."]
+    - ["tclaude agent chat thread po_12ab34cd56ef@laptop", "bob   Ship the single form.", "Keep the machine suffix when opening the thread."]
+Invite someone to a private channel:
+  pages: [chat-reference.md]
+  start: "Ann needs immediate access. Bob should choose whether to join."
+  steps:
+    - ["tclaude agent chat channels create plans --private", "ch:plans   private", "The channel starts with its creator."]
+    - ["tclaude agent chat channels add ch:plans ann", "ann   added", "Ann can read the channel immediately."]
+    - ["tclaude agent chat channels invite ch:plans bob", "bob   invited", "Bob must accept first."]
+Review a workflow before importing:
+  pages: [pwf.md]
+  start: "Another team sent ship-feature.pwf. Your reviewers use the qa role."
+  steps:
+    - ["tclaude agent process-templates inspect ship-feature.pwf", "ship-feature   reviewer", "Check the template name and the role it expects."]
+    - ["tclaude agent process-templates import ship-feature.pwf --map-role reviewer=qa", "Preview   reviewer → qa", "Review the mapping and any conflicts before confirming the import."]

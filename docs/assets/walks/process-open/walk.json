@@ -1,0 +1,24 @@
+{
+ "width": 1270,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Open the release-train template in the graph editor.",
+   "at": [
+    1038,
+    280,
+    46,
+    22
+   ]
+  },
+  {
+   "say": "Find Checks pass? in the graph. The no branch goes to Fix findings.",
+   "look": [
+    659,
+    411,
+    40,
+    40
+   ]
+  }
+ ]
+}

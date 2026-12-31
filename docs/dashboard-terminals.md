@@ -26,17 +26,21 @@ To see what an agent is doing, open its existing session.
 
 In the dashboard:
 
-1. In **Groups**, find the agent and open **⚙ → terminals & windows…**.
-2. Choose **Open session in browser**. Check the last few lines for a question
-   or command before typing.
-
-> **You, to the Steward:**
-> **“Open alice's running session in the browser so I can read the last test failure.”**
+1. In **Groups**, click the eye beside ben to open his running session.
+2. Read the last command and its output. Close the tab to leave ben working.
 
 ![See what the agent is working on in Collab](assets/working-terminal.png)
 
+> **You, to the Steward:**
+> **“Open ben's running session in the browser so I can read the last test failure.”**
+
 For a separate shell, use the group's **⚙ → open web terminal** or search for
 `shell hello` in the [command palette](dashboard.md#command-palette).
+
+On your phone, open the agent’s terminal from **Groups**. Read the prompt
+before using the keys below it.
+
+![Open a terminal from a phone](assets/phone-terminal.png)
 
 ## Working with tabs
 

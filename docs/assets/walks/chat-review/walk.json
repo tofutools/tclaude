@@ -1,0 +1,42 @@
+{
+ "width": 1250,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Find the conversation about slow search in webshop. Open the group channel.",
+   "at": [
+    47,
+    373,
+    209,
+    29
+   ]
+  },
+  {
+   "say": "Open the post about search on a phone.",
+   "at": [
+    265,
+    250,
+    960,
+    92
+   ]
+  },
+  {
+   "say": "Read the measurements beside the question. Close the thread to return to the channel.",
+   "at": [
+    1181,
+    182,
+    28,
+    22
+   ]
+  },
+  {
+   "say": "The replies stay with the original post. Open it again any time.",
+   "look": [
+    265,
+    247,
+    960,
+    92
+   ]
+  }
+ ]
+}

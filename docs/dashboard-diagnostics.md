@@ -10,11 +10,13 @@ For a failed start, check the affected machine before changing anything.
 
 In the dashboard:
 
-1. Open **Needs attention**. Start with red failures. A yellow warning can
+1. In **Diagnostics → Doctor**, choose **All checks**. Start with red failures. A yellow warning can
    explain why a feature is missing even though the agent runs.
 2. Read the suggested fix. Copy the command or use the button. In a batch
    preview, uncheck anything you want to leave alone before applying it.
 3. Click **Re-check** to see whether the problem has cleared.
+
+![Include all checks and locate Re-check in Doctor](assets/inspect-doctor.png)
 
 > **You, to the Steward:**
 > **“Find out why alice failed to start. Check Doctor and the recent logs.
@@ -44,8 +46,22 @@ Suppose an agent appeared overnight. Search for its name, find the spawn
 row and check **Actor**. Open **?** to compare the original request with
 the settings used. The ⊞ symbol marks dashboard actions.
 
+In the dashboard:
+
+1. Open **Diagnostics → Audit**. Search for `notifications`.
+2. Read the matching rows to see who changed delivery settings and when.
+
+![Trace changes to notification settings](assets/focus-audit.png)
+
+> **You, to the Steward:**
+> **“Who last changed notification delivery? Check the audit trail.”**
+
 Filter by outcome to see denied attempts too. The default history covers
 30 days. See [Permissions and audit](permissions-and-audit.md).
+
+To follow one agent across settings, clear the topic and filter by caller instead.
+
+![Filter the audit trail by the caller lead](assets/inspect-audit.png)
 
 ## Logs
 
