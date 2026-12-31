@@ -49,8 +49,11 @@ tclaude federation offers import OFFER_ID --cwd "$PWD" --name received-reviewer 
 
 In the dashboard:
 
-1. In **Groups**, open the worker’s **⚙ → move to…** and choose the receiving group.
-2. Preview the offer on the destination. Check the folder and confirm the worker is running before retrying a move.
+1. In **Groups**, drag a worker to the receiving group or use **⚙ → move to…**.
+2. Verify the destination. The demo cancels here and leaves alice on the laptop.
+3. When you do move a worker, preview the offer on the destination. Check the folder and confirm the worker is running before retrying a move.
+
+![Check the destination on the desktop and cancel the move](assets/move-peer-agent.png)
 
 A move needs native history. The source retires once the destination confirms the new
 launch is running. If the connection drops, check the move ID on the source and verify

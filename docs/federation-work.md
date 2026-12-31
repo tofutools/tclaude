@@ -10,8 +10,10 @@ These examples use Alice and Bob from [Connect and share](federation-peers.md).
 
 In the dashboard:
 
-1. Open **Groups** and find the connected machine.
-2. Check the shared group for a waiting reviewer. If a session is missing, verify what the peer shares.
+1. In the combined **Groups** view, expand **builders@desktop**.
+2. Filter for **dora** and check the status beside the name. If a worker is missing, check what the peer shares.
+
+![Find dora in a remote group and check the agent’s status](assets/find-peer-agent.png)
 
 > **You, to the Steward:**
 > **“How do I watch for waiting sessions in Bob’s builders group?”**

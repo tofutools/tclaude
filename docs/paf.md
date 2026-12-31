@@ -30,6 +30,8 @@ In the dashboard:
 4. Resume the copy and ask “Which files did we change, and what still needs
    review?” Compare the answer with the checkout.
 
+![Choose whether to include conversation history before downloading alice’s archive](assets/export-agent-file.png)
+
 <details markdown="1">
 <summary>With commands</summary>
 

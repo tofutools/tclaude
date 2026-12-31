@@ -70,6 +70,8 @@ In the dashboard:
 1. Check the age of the last successful backup in the dashboard footer.
 2. Click it for details. On a phone, open **More › Backups**.
 
+![Open the backup status from the footer and check the most recent run](assets/check-backup.png)
+
 > **You, to the Steward:**
 > **“How do I check that yesterday’s backup is usable?”**
 
