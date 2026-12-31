@@ -13,14 +13,13 @@ import (
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
-func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
+func TestStewardSwitch_Confirmation(t *testing.T) {
+	t.Run("review and cleanup", func(t *testing.T) { exerciseSwitch(t, false) })
+	t.Run("note failure after commit", func(t *testing.T) { exerciseSwitch(t, true) })
+}
+
+func exerciseSwitch(t *testing.T, failNote bool) {
 	s := newStewardHandoverFlow(t)
-	previous := s.Summon()
-	group, err := db.GetAgentGroupByName("steward")
-	require.NoError(t, err)
-	original, err := db.FindMemberInGroup(group.ID, previous)
-	require.NoError(t, err)
-	require.NotNil(t, original)
 	checkReady := func(conv string) {
 		id := s.AgentID(conv)
 		body := map[string]any{"agent_id": id}
@@ -55,6 +54,46 @@ func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
 		require.Equal(t, status, rec.Code, rec.Body.String())
 		return rec.Body.String()
 	}
+	job := func(name, ownerConv string, enabled bool) int64 {
+		group, err := db.GetAgentGroupByName("team")
+		require.NoError(t, err)
+		id, err := db.InsertAgentCronJob(&db.AgentCronJob{
+			Name: name, OwnerConv: ownerConv, TargetKind: db.CronTargetGroup, GroupID: group.ID,
+			IntervalSeconds: 600, Body: "check in", ActionKind: db.CronActionMessage, Enabled: enabled,
+		})
+		require.NoError(t, err)
+		return id
+	}
+
+	if failNote {
+		s.Summon()
+		s.MustHandover(handoverWorker, "keep")
+		id := job("returning", handoverWorker, true)
+		s.MustHandover(handoverOther, "roster")
+		checkReady(handoverWorker)
+		input := token(handoverWorker)
+		input["note"] = "simulate failed note"
+		d, err := db.Open()
+		require.NoError(t, err)
+		_, err = d.Exec(`CREATE TRIGGER reject_note BEFORE INSERT ON agent_messages WHEN NEW.body='simulate failed note' BEGIN SELECT RAISE(ABORT,'delivery failed'); END`)
+		require.NoError(t, err)
+		result := send(input, 200)
+		require.Contains(t, result, `"brief_sent":true`)
+		require.Contains(t, result, `"note_sent":false`)
+		require.Contains(t, result, "handoff note")
+		require.Equal(t, s.AgentID(handoverWorker), activeOf(s.Roster()))
+		row, err := db.GetAgentCronJob(id)
+		require.NoError(t, err)
+		require.True(t, row.Enabled)
+		send(input, 409)
+		return
+	}
+	previous := s.Summon()
+	group, err := db.GetAgentGroupByName("steward")
+	require.NoError(t, err)
+	original, err := db.FindMemberInGroup(group.ID, previous)
+	require.NoError(t, err)
+	require.NotNil(t, original)
 	refused := token(handoverWorker)
 	send(refused, 409)
 	checkReady(handoverWorker)
@@ -70,16 +109,6 @@ func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
 	send(input, 400)
 	delete(input, "note")
 	require.Equal(t, s.AgentID(previous), activeOf(s.Roster()))
-	job := func(name, ownerConv string, enabled bool) int64 {
-		group, err := db.GetAgentGroupByName("team")
-		require.NoError(t, err)
-		id, err := db.InsertAgentCronJob(&db.AgentCronJob{
-			Name: name, OwnerConv: ownerConv, TargetKind: db.CronTargetGroup, GroupID: group.ID,
-			IntervalSeconds: 600, Body: "check in", ActionKind: db.CronActionMessage, Enabled: enabled,
-		})
-		require.NoError(t, err)
-		return id
-	}
 	running := job("running", previous, true)
 	manual := job("manual", previous, false)
 	send(input, 409)
