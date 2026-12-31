@@ -14,6 +14,7 @@ import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
+import { Chevron } from './chevron-icon.js';
 import { Dialog } from './ui-dialog.js';
 import { FilterCombobox } from './filter-combobox.js';
 import { CHOICE_CAP, ChoiceCombobox } from './choice-combobox.js';
@@ -154,7 +155,7 @@ export function AgentField({ id, snapshot, value, onChange, onPick, placeholder,
       placeholder=${placeholder} autocomplete="off" spellcheck=${false}
       onInput=${(event) => onChange(event.currentTarget.value)} />
     ${agent && html`<${SelectedAgent} id=${value} reference=${html`<${AgentReference} agent=${agent} id=${value}/>`}/>`}
-    <${Button} id=${id + '-pick'} title="Pick from the agent / hero list" disabled=${disabled} onClick=${onPick}>⌄<//>
+    <${Button} id=${id + '-pick'} title="Pick from the agent / hero list" disabled=${disabled} onClick=${onPick}><${Chevron} dir="down" size=${12} /><//>
   </div>`;
 }
 

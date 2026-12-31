@@ -10,11 +10,12 @@ const html = htm.bind(h);
 const PATHS = {
   left: 'M10 3L5 8l5 5',
   right: 'M6 3l5 5-5 5',
+  down: 'M3 6l5 5 5-5',
   'double-left': 'M8 3L3 8l5 5M13 3L8 8l5 5',
   'double-right': 'M3 3l5 5-5 5M8 3l5 5-5 5',
 };
 
-// Chevron points left or right, doubled for a first/last step; size is its
+// Chevron points left, right or down, doubled horizontally for a first/last step; size is its
 // square in px. It is decorative: its button carries the label.
 export function Chevron({ dir = 'right', double = false, size = 14 }) {
   const d = PATHS[double ? `double-${dir}` : dir] || PATHS.right;
