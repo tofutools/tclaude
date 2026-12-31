@@ -1,0 +1,34 @@
+{
+ "width": 1000,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Groups shows both machines. Expand builders on desktop.",
+   "at": [
+    24,
+    216,
+    67,
+    19
+   ]
+  },
+  {
+   "say": "Find dora in the remote group. Type dora in the filter to narrow the list.",
+   "at": [
+    24,
+    128,
+    240,
+    32
+   ],
+   "value": "dora"
+  },
+  {
+   "say": "Read the suffix: builders is on desktop. The green dot shows dora is online there. Viewing the roster and opening a terminal require separate grants.",
+   "look": [
+    62,
+    307,
+    914,
+    41
+   ]
+  }
+ ]
+}

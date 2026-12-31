@@ -1,0 +1,63 @@
+{
+ "width": 1000,
+ "height": 740,
+ "frames": [
+  {
+   "say": "You want a copy of alice on another machine. Open the gear on alice’s row.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose export (PAF) to prepare a portable file.",
+   "at": [
+    103,
+    717,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Clear Conversation history to see what the smaller export leaves out.",
+   "at": [
+    207,
+    284,
+    13,
+    13
+   ],
+   "dialog": [
+    180,
+    183,
+    640,
+    374
+   ]
+  },
+  {
+   "say": "Turn history back on to continue the conversation elsewhere.",
+   "at": [
+    207,
+    284,
+    13,
+    13
+   ],
+   "dialog": [
+    180,
+    183,
+    640,
+    374
+   ]
+  },
+  {
+   "say": "Download .paf saves the selected history. Keep the file private. Importing it creates a new agent.",
+   "look": [
+    674,
+    508,
+    123,
+    30
+   ]
+  }
+ ]
+}

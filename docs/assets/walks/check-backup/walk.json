@@ -1,0 +1,24 @@
+{
+ "width": 1000,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Before retiring this machine, click the backup age in the footer.",
+   "at": [
+    302,
+    716,
+    112,
+    21
+   ]
+  },
+  {
+   "say": "Check the last successful run, how often it runs and where the encrypted copy went. Test the repository before relying on it.",
+   "look": [
+    283,
+    315,
+    678,
+    69
+   ]
+  }
+ ]
+}
