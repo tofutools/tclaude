@@ -81,11 +81,15 @@ tclaude usage rules
 <details markdown="1">
 <summary>Give each agent its own lifetime budget</summary>
 
+Check `tclaude usage rules` first. Choose an unused profile name and review
+the existing global assignment. The last command replaces that assignment,
+including any hard stops you relied on.
+
 ```bash
-tclaude usage profile set default --name budget --period lifetime --budget 20 \
+tclaude usage profile set review-demo --name budget --period lifetime --budget 20 \
   --step 50:notify:agent --step 80:notify:agent+operator \
   --step 100:wrap-up --step 120:hard-stop
-tclaude usage assign --scope global --profile default
+tclaude usage assign --scope global --profile review-demo
 ```
 
 This changes the global default. Each covered agent gets a wrap-up request

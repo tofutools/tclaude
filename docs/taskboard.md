@@ -8,6 +8,9 @@ Open **Groups → Task board** to see who has the next job. For a first handoff,
 
 ## Find a task
 
+Use your own group in place of `crew`. Start with the list, then use an ID
+from it in place of `tk_4f0a` to see the brief and activity.
+
 ```bash
 tclaude agent taskboard ls crew
 tclaude agent taskboard ls crew --mine
@@ -15,7 +18,7 @@ tclaude agent taskboard show tk_4f0a
 tclaude agent taskboard activity tk_4f0a
 ```
 
-Replace `tk_4f0a` throughout with the ID from your list. If the task is missing, try
+If the task is missing, try
 `ls crew --backlog` for deferred work or `ls crew --all` for closed work.
 [Archived tasks](#lifecycle-and-retention) disappear from both.
 
@@ -41,6 +44,8 @@ you take it off the board. Reopening restores its stage unless you pick another 
 <details markdown="1">
 <summary>Queue, park or reopen a task</summary>
 
+Pick the command that fits the task's current stage. Only a closed task can reopen.
+
 ```bash
 tclaude agent taskboard add crew "Check guest checkout" --next
 tclaude agent taskboard move tk_4f0a --top
@@ -62,8 +67,9 @@ a short notice and can start it when ready.
 
 ```bash
 tclaude agent taskboard assign tk_4f0a --to cleo --hold
-tclaude agent taskboard start tk_4f0a
 ```
+
+When Cleo is ready, she runs `tclaude agent taskboard start tk_4f0a`.
 
 An agent can also `take` an unassigned task. Only the current assignee can report.
 
@@ -127,6 +133,9 @@ options, custom columns and hidden or cordoned columns. Each new group starts wi
 an empty board.
 
 ## Permissions
+
+To assign someone else, an agent needs `taskboard.assign`. To edit another
+member's brief or reorder the queue it needs `taskboard.write`.
 
 Members can read their group's board (`taskboard.read`) and normally take tasks
 and track their own work (`taskboard.own`). Check the **writer list** if only some

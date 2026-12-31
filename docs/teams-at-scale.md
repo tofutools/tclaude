@@ -41,7 +41,7 @@ when the team has handed over its work.
 ## Cron scheduling
 
 Use **Automations** to send a recurring message. For example, ask the reviews group
-for a short status before the weekly release meeting.
+for a one-line update every ten minutes during a release. Disable the job when the release ends.
 
 ![Creating a recurring group message in Automations](assets/cron-job-create.png)
 

@@ -20,9 +20,13 @@ and merge their changes before retrying.
 
 ### Re-injection after compaction and /clear
 
-When a harness reports either event, look in the inbox for a fresh reminder of the
-startup instructions. Keep decisions made during the job in [task activity](taskboard.md)
-so a replacement can find them too.
+After compaction, check the inbox for your identity, startup context and a
+pointer to the original brief. Open that message to recover the full task.
+After `/clear`, the reminder contains only your identity.
+
+These reminders depend on the harness reporting the event. In group settings,
+**Re-inject after compact** can reduce reminders to identity alone or turn them
+off. Keep handoff decisions in [task activity](taskboard.md).
 
 ### Moving an agent between groups
 
@@ -58,6 +62,10 @@ To let reviewers send findings to builders, run
 `tclaude agent groups link add reviews builders --one-way`.
 Omit `--one-way` to let builders initiate conversations too. Check the reverse
 link checkbox in the dashboard, where both directions start selected.
+
+Agents need `groups.link.add` on the sending group, even as owners. Owners can
+request approval with `--ask-human`. If you see `reverse_error`, the forward link
+worked. Check the same grant on the destination before retrying the reverse link.
 
 ## Messaging
 
