@@ -36,7 +36,7 @@ func chatOutside(r *http.Request, by chatseam.Caller, c *db.ChatChannel, text st
 	if err != nil {
 		return nil, err
 	}
-	steward, err := chatStewardShort(text)
+	aliases, err := chatStewardAliases(text)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ func chatOutside(r *http.Request, by chatseam.Caller, c *db.ChatChannel, text st
 		}
 		name := core.ChatAgentName(conv)
 		folded := chatFold(name)
-		if (name == "" || !strings.Contains(text, "@"+folded)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
+		if (name == "" || !strings.Contains(text, "@"+folded)) && !strings.Contains(text, "@"+id) && aliases[id].ID == "" {
 			continue
 		}
 		if shown == nil {
@@ -69,7 +69,7 @@ func chatOutside(r *http.Request, by chatseam.Caller, c *db.ChatChannel, text st
 			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: id, Name: name}, folded})
 		}
 	}
-	n.addShort(steward)
+	n.addAliases(aliases)
 	// Anybody else is not to be found by id either.
 	n.only = true
 	return n, nil
@@ -123,11 +123,11 @@ func chatNamesIt(p *db.ChatPost, c *db.ChatChannel, id string) (who chatParticip
 		if name := core.ChatParticipantName(id); name != id {
 			n.roster = []chatRosterName{{chatParticipant{ID: id, Name: name}, chatFold(name)}}
 		}
-		steward, err := chatStewardShort(text)
+		aliases, err := chatStewardAliases(text)
 		if err != nil {
 			return nil, err
 		}
-		n.addShort(steward)
+		n.addAliases(aliases)
 		return n, nil
 	})
 	is := func(n chatParticipant) bool { return n.ID == id }

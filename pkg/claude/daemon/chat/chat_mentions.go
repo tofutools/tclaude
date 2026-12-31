@@ -2,6 +2,7 @@ package chat
 
 import (
 	"cmp"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
@@ -98,62 +99,88 @@ func newChatNames(text string, c *db.ChatChannel, before []db.ChatMention, linke
 			n.roster = append(n.roster, chatRosterName{chatParticipant{ID: id, Name: db.ChatSteward}, db.ChatSteward})
 		}
 	}
-	// So is the Steward's short name, for who can be named by the whole one.
-	steward, err := chatStewardShort(text)
+	aliases, err := chatStewardAliases(text)
 	if err != nil {
 		return nil, err
 	}
-	n.addShort(steward)
+	n.addAliases(aliases)
 	return n, nil
 }
 
-// addShort lets a name mean the Steward too, if its whole one can be used. A name that somebody
-// has, or that an edited post had for somebody, is theirs.
-func (n *chatNames) addShort(short chatRosterName) {
-	if short.ID != "" && slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.ID == short.ID }) &&
-		!slices.ContainsFunc(n.roster, func(k chatRosterName) bool { return k.folded == short.folded }) {
-		n.roster = append(n.roster, short)
+// An alias is a spelling for someone already in this scope. An old post's
+// stored spelling still means the same ID even after a rename or handover.
+func (n *chatNames) addAliases(aliases map[string]chatRosterName) {
+	for _, person := range n.roster {
+		alias, ok := aliases[person.ID]
+		if ok && !slices.ContainsFunc(n.roster, func(existing chatRosterName) bool { return existing.folded == alias.folded }) {
+			n.roster = append(n.roster, alias)
+		}
 	}
 }
 
-// chatStewardSuffix is what a Steward's agent has behind its name, which only tells it from the
-// Stewards before it (stewardName in dashboard/js/chat-tab-model.js).
+// A fresh Steward launch appends eight hex digits to the chosen base.
 var chatStewardSuffix = regexp.MustCompile(`(?i)-[0-9a-f]{8}$`)
 
-// chatStewardShort is the agent that has the Steward's seat now, by its name without that suffix,
-// if the text, which is folded, has that name behind an "@". It is without an id when it has not,
-// and when any agent is really called so, or by a name that begins with it: that one is meant.
-func chatStewardShort(text string) (chatRosterName, error) {
-	id, err := db.ActiveStewardAgent()
-	if err != nil || id == "" {
-		return chatRosterName{}, err
+// chatStewardAliases returns personal names keyed by stable ID, independent of
+// the seat. A real name takes precedence everywhere, even outside the channel.
+// Do not guess between two identical aliases: a later invitation must resolve
+// the same way as the original post, even when it checks just one candidate.
+func chatStewardAliases(text string) (map[string]chatRosterName, error) {
+	ids, err := db.StewardChatAgents()
+	if err != nil {
+		if ids == nil {
+			return nil, err
+		}
+		// An unreadable local choices file still leaves the roster usable.
+		slog.Warn("chat: saved Steward aliases unavailable", "error", err)
 	}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
-		return chatRosterName{}, err
-	}
-	whole := core.ChatAgentName(conv)
-	short := chatStewardSuffix.ReplaceAllString(whole, "")
-	if short == "" || short == whole || agentwire.PassesForOperator(short) {
-		return chatRosterName{}, nil
-	}
-	steward := chatRosterName{chatParticipant{ID: id, Name: short}, chatFold(short)}
-	if !steward.in(id, text) {
-		return chatRosterName{}, nil
+	if len(ids) == 0 {
+		return nil, nil
 	}
 	agents, err := db.ListActiveAgents()
 	if err != nil {
-		return chatRosterName{}, err
+		return nil, err
 	}
+	aliases := make(map[string]chatRosterName)
+	owners := map[string]string{}
 	for _, a := range agents {
-		if a.AgentID == id || a.CurrentConvID == "" {
+		if !ids[a.AgentID] || a.CurrentConvID == "" {
 			continue
 		}
-		if rest, is := strings.CutPrefix(chatFold(core.ChatAgentName(a.CurrentConvID)), steward.folded); is && agentwire.ChatNameEnds(rest) {
-			return chatRosterName{}, nil
+		whole := core.ChatAgentName(a.CurrentConvID)
+		short := chatStewardSuffix.ReplaceAllString(whole, "")
+		if short == "" || short == whole || agentwire.PassesForOperator(short) {
+			continue
+		}
+		folded := chatFold(short)
+		if !strings.Contains(text, "@"+folded) {
+			continue
+		}
+		if first, ok := owners[folded]; ok {
+			delete(aliases, first)
+			continue
+		}
+		owners[folded] = a.AgentID
+		aliases[a.AgentID] = chatRosterName{chatParticipant{ID: a.AgentID, Name: short}, folded}
+	}
+	if len(aliases) == 0 {
+		return nil, nil
+	}
+	for _, a := range agents {
+		if a.CurrentConvID == "" {
+			continue
+		}
+		name := chatFold(core.ChatAgentName(a.CurrentConvID))
+		for id, alias := range aliases {
+			if id == a.AgentID {
+				continue
+			}
+			if rest, ok := strings.CutPrefix(name, alias.folded); ok && agentwire.ChatNameEnds(rest) {
+				delete(aliases, id)
+			}
 		}
 	}
-	return steward, nil
+	return aliases, nil
 }
 
 func (n *chatNames) canRead(id string) bool {
@@ -256,7 +283,7 @@ func chatLinkedNames(by chatseam.Caller, c *db.ChatChannel, root, text string) (
 		}
 	}
 	text = chatFold(text)
-	steward, err := chatStewardShort(text)
+	aliases, err := chatStewardAliases(text)
 	if err != nil {
 		return nil, err
 	}
@@ -276,7 +303,7 @@ func chatLinkedNames(by chatseam.Caller, c *db.ChatChannel, root, text string) (
 				return nil, err
 			}
 			name := cmp.Or(core.ChatAgentName(conv), id)
-			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) && !steward.in(id, text) {
+			if id == "" || seen[id] || !strings.Contains(text, "@"+chatFold(name)) && !strings.Contains(text, "@"+id) && aliases[id].ID == "" {
 				continue
 			}
 			seen[id] = true
@@ -295,11 +322,6 @@ func chatLinkedNames(by chatseam.Caller, c *db.ChatChannel, root, text string) (
 		}
 	}
 	return out, nil
-}
-
-// in reports whether the text, which is folded, has this name of the agent behind an "@".
-func (p chatRosterName) in(id, text string) bool {
-	return id != "" && p.ID == id && strings.Contains(text, "@"+p.folded)
 }
 
 // chatGroupConvs lists the conversations of a group's members and owners.
