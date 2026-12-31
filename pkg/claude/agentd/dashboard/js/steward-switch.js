@@ -1,0 +1,100 @@
+import { h } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import htm from 'htm';
+import { Button } from './ui-components.js';
+import { stewardPost } from './steward-roster.js';
+import { useStewardRoster } from './steward-switch-model.js';
+import { stewardLimit } from './steward-limit.js';
+import { SwitchReview, SaveAlternative } from './steward-switch-dialogs.js';
+
+export { useStewardRoster };
+const html = htm.bind(h);
+
+function Person({ agent, status, children }) {
+  const limit = stewardLimit(agent);
+  return html`<div class="st-switch-person">
+    <div><strong>${agent.name}</strong> <span class="st-switch-tag">${agent.harness || agent.profile}</span>
+      <small>${[agent.profile !== agent.harness && agent.profile, agent.agent_id].filter(Boolean).join(' · ')}</small>
+    </div>
+    <span class="st-switch-status">${status}</span>
+    ${agent.dir && html`<small title=${agent.dir}>${agent.dir}</small>`}
+    ${limit && html`<p class="st-switch-warn">${limit.hint || limit.label}</p>`}
+    ${children}
+  </div>`;
+}
+
+function Alternative({ agent, model, busy, run, review, forget, compact }) {
+  const check = model.checks[agent.agent_id]?.state;
+  const verified = agent.online && check === 'ready';
+  const waiting = agent.online && check === 'waiting';
+  const start = () => run(async () => {
+    const started = await stewardPost(model.fetchImpl, '/api/steward/start', agent.id ? { id: agent.id } : { agent_id: agent.agent_id });
+    if (!started?.agent_id || !started.online) throw new Error(started?.error || 'Session is starting. Refresh and check readiness once it is online.');
+    await verify(started.agent_id);
+  });
+  const verify = (id) => stewardPost(model.fetchImpl, '/api/steward/check', { agent_id: id });
+  const status = !agent.agent_id ? 'Saved profile' : !agent.online ? 'Offline' : verified ? 'Ready' : waiting ? 'Checking…' : 'On standby';
+  const label = !agent.online ? 'Start and check' : verified ? 'Review switch to' : waiting ? 'Waiting for reply…' : 'Check readiness';
+  const action = !agent.online ? start : verified ? review : () => run(() => verify(agent.agent_id));
+  return html`<${Person} agent=${agent} status=${status}>
+    <p>${!agent.online ? agent.agent_id ? 'Resume the saved conversation before switching.' : 'No session yet. Start an ordinary agent without Steward access. The check sends a short request that may use tokens.'
+      : verified ? 'Replied to a check. Future requests may still hit a limit.'
+      : waiting ? 'Waiting for a reply. The current Steward keeps the role.'
+      : check === 'expired' ? 'The last check expired. Check again before switching.' : 'Send a short request to check for a reply. This can use tokens.'}</p>
+    ${agent.error && html`<p class="st-switch-warn">${agent.error}</p>`}
+    <div class="st-switch-actions">
+      <${Button} size="sm" variant="primary" disabled=${!!busy || !!agent.error || waiting || !model.active || !!model.retained.length} onClick=${action}>${busy || label} ${!busy && agent.name}<//>
+      ${!compact && agent.id && html`<${Button} size="sm" disabled=${!!busy} onClick=${forget}>Forget<//>`}
+    </div>
+  <//>`;
+}
+
+export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
+  const [dialog, setDialog] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [receipt, setReceipt] = useState(null);
+  useEffect(() => {
+    onDialogChange?.(!!dialog);
+    return () => onDialogChange?.(false);
+  }, [!!dialog, onDialogChange]);
+  const run = async (action, label = 'Checking…') => {
+    setBusy(label);
+    setError('');
+    try { await action(); } catch (cause) { setError(cause.message); }
+    finally { await model.reload(); setBusy(''); }
+  };
+  if (model.error) return html`<div role="alert">${model.error} <${Button} onClick=${model.reload}>Retry<//></div>`;
+  if (model.loading) return html`<p role="status">Loading Stewards…</p>`;
+  const close = () => setDialog(null);
+  return html`<div class=${'st-switch' + (compact ? ' compact' : '')}>
+    ${model.active ? html`<${Person} agent=${model.active} status="Active">
+      <p>${!model.active.online && 'Offline. '}Messages to <code>steward</code>${model.active.alias && html` and <code>${model.active.alias}</code>`} reach ${model.active.name}.</p>
+    <//>` : html`<p>Summon a Steward first to activate the role.</p>`}
+    ${!model.active && html`<p>Starting an alternative leaves it without role access.</p>`}
+    ${model.retained.map((agent) => html`<${Person} key=${agent.agent_id} agent=${agent} status="Access retained">
+      <p class="st-switch-warn">Still has role access. Review before another switch.</p>
+      <${Button} disabled=${!model.active || !!busy} onClick=${() => setDialog({ cleanup: agent })}>Review access<//>
+    <//>`)}
+    ${model.alternatives.map((agent) => html`<${Alternative} key=${agent.id || agent.agent_id} agent=${agent} model=${model}
+      compact=${compact} busy=${busy} run=${run} review=${() => setDialog({ target: agent })} forget=${() => setDialog({ forget: agent })} />`)}
+    ${!model.alternatives.length && html`<p>Save a profile or choose a running agent for when the current Steward reaches a limit.</p>`}
+    ${error && html`<p role="alert" class="st-switch-warn">${error}</p>`}
+    ${receipt && html`<div role="status"><strong>${receipt.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
+      ${receipt.note_sent && html`<p>Handoff note sent.</p>`}
+      ${(receipt.warnings || []).map((warning) => html`<p class="st-switch-warn">${warning}</p>`)}
+    </div>`}
+    <div class="st-switch-actions">
+      <${Button} size="sm" variant="ghost" disabled=${!!busy} onClick=${model.reload}>Refresh<//>
+      ${(!compact || !model.alternatives.length) && html`<${Button} size="sm" disabled=${!!busy} onClick=${() => setDialog({ setup: true })}>Add alternative<//>`}
+    </div>
+    ${dialog && (dialog.target || dialog.cleanup
+      ? html`<${SwitchReview} ...${dialog} model=${model} close=${close} onResult=${setReceipt} />`
+      : html`<${SaveAlternative} ...${dialog} model=${model} close=${close} />`)}
+  </div>`;
+}
+
+export function StewardConfigRoster({ open }) {
+  const model = useStewardRoster(open);
+  return open && html`<${StewardRosterPanel} model=${model}/>`;
+}

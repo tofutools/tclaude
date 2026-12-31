@@ -102,18 +102,17 @@ async function openRoster(t, preview) {
     openHandover=${(id) => handedTo.push(id)} showAgent=${(id) => shown.push(id)} />`);
   const { container } = view;
   await harness.act(() => container.querySelector('.companion-steward-roster').click());
-  const switchButton = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Switch');
+  const switchButton = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Review handover');
   await harness.act(async () => { switchButton.click(); await new Promise((r) => setTimeout(r, 0)); });
   await harness.act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   return { posts, handedTo, notes, shown, container };
 }
 
-test('one click switches back to a standby', async (t) => {
-  const { posts, handedTo, notes, shown, container } = await openRoster(t, { extra: {} });
-  assert.deepEqual(posts, [{ url: '/api/steward/handover', body: { agent: B, then: 'roster' } }]);
-  assert.deepEqual(handedTo, []);
-  assert.deepEqual(shown, [B]);
-  assert.match(notes[0], /standby-one is the Steward\. steward-1 is on the roster/);
+test('returning to a standby always opens the confirmation before making changes', async (t) => {
+  const { posts, handedTo, shown, container } = await openRoster(t, { extra: {} });
+  assert.deepEqual(posts, []);
+  assert.deepEqual(handedTo, [B]);
+  assert.deepEqual(shown, []);
   assert.equal(container.querySelector('.steward-roster-menu'), null);
 });
 

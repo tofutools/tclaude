@@ -20592,3 +20592,37 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 
 #jobs-list > table > tbody > tr > td:nth-child(2) .tag { white-space: nowrap; }
 #jobs-list .row-actions { min-width: 154px; }
+
+/* Steward roster in Config and the operator's dock. */
+.st-switch, .st-switch-review {
+  display: grid; min-width: 0; gap: 12px; color: var(--ui-text); font-size: 13px;
+  line-height: 1.5; overflow-wrap: anywhere;
+}
+.st-switch { margin-block: 10px 16px; }
+.st-switch.compact { margin: 0; gap: 0; }
+.st-switch-person {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center;
+  border: 1px solid #303944; background: #10161d; border-radius: 7px; padding: 14px;
+}
+.st-switch.compact .st-switch-person {
+  padding: 12px 14px; border: 0; border-top: 1px solid #303944; border-radius: 0; background: transparent;
+}
+.st-switch-person > :nth-child(n+3) { grid-column: 1 / -1; }
+.st-switch-person small { display: block; color: var(--ui-muted-text); font: 11px var(--mono, monospace); margin-top: 4px; }
+.st-switch.compact .st-switch-person small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-switch-tag { font-size: 12px; color: var(--ui-muted-text); margin-left: 4px; }
+.st-switch-status { color: #a4c7f3; font-size: 12px; }
+.st-switch-person:first-child .st-switch-status { color: #66d197; }
+.st-switch p, .st-switch-review p { color: var(--ui-muted-text); margin: 3px 0; font-size: 12px; }
+.st-switch .st-switch-warn, .st-switch-review .st-switch-warn { color: #e3b341; }
+.st-switch-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 5px; }
+.st-switch.compact .st-switch-actions > button { width: 100%; }
+.st-switch > .ui-btn { justify-self: start; }
+.st-switch-route { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.st-switch-review section { display: block; border-top: 1px solid #303944; padding-top: 10px; }
+.st-switch-review summary { cursor: pointer; }
+.st-switch-review label { display: block; }
+.st-switch-review textarea, .st-switch-review select, .st-switch-review input[type=text] {
+  display: block; width: 100%; min-width: 0; margin-top: 5px; background: #0d1117; color: inherit;
+  font: inherit; border: 1px solid #303944; padding: 6px 8px; border-radius: 5px;
+}

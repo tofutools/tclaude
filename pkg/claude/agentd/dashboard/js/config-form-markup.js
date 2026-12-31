@@ -25,6 +25,7 @@ import { BackupPart } from './backup-status.js';
 import { UpdateNowPanel, createNodeUpdateActions } from './node-update.js';
 import { shellConfirm, shellToast } from './shell-state.js';
 import { StewardDefaultPermissions } from './steward-default-permissions.js';
+import { StewardConfigRoster } from './steward-switch.js';
 import { dashboardState } from './snapshot-store.js';
 import { DICTATED_MARKER } from './companion-model.js';
 import { COMMA_PAUSE_DEFAULT, CONTINUOUS_IDLE_DEFAULT, CONTINUOUS_IDLE_MAX, CONTINUOUS_IDLE_MIN, PERIOD_PAUSE_DEFAULT, SILENCE_SEND_DEFAULT, SILENCE_SEND_MAX, SILENCE_SEND_MIN, VOICE_ACTIONS, VOICE_PAUSE_MAX, VOICE_PAUSE_MIN } from './voice-config.js';
@@ -1518,6 +1519,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
     </${Panel}>
 
     <${Panel} id="steward" active=${shown}>
+      ${!configPeerTarget() && html`<${Group} title="Steward roster"><${StewardConfigRoster} open=${shown === "steward"} /><//>`}
       <${Group} title="Stewards">
         <${Setting} title="Stewards" forId="cfg-steward-enabled" k="steward.disabled" badges=${['refresh']}
           summary=${html`a Steward in the companion window, and external stewards if allowed below`}
@@ -1548,7 +1550,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
           <${StewardDefaultPermissions} />
         </${Setting}>
       </${Group}>
-      <${Group} title="Launch">
+      <${Group} title="Defaults for new Stewards">
         <${Setting} title="Spawn profile" forId="cfg-steward-profile" k="steward.profile"
           summary="The spawn profile a new Steward launches with. Unset, it uses the global default profile.">
           <${ConfigSelect} id="cfg-steward-profile" aria-label="Steward spawn profile" style="min-width:160px"></${ConfigSelect}>
