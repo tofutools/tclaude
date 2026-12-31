@@ -60,6 +60,11 @@ func Cases() []Case {
 			Harness: harness.OpenCodeName, Recorded: "",
 			Want: harness.OpenCodeApprovalDeny, Reresolved: true,
 		},
+		{
+			Name:    "vibe blank re-resolves to the current default",
+			Harness: harness.VibeName, Recorded: "",
+			Want: harness.VibeApprovalSmartApprove, Reresolved: true,
+		},
 
 		// Explicitly recorded input → reproduced exactly, whether that is
 		// broader or narrower than the current default.
@@ -101,6 +106,16 @@ func Cases() []Case {
 			Name:    "opencode explicit ask is reproduced",
 			Harness: harness.OpenCodeName, Recorded: harness.OpenCodeApprovalAsk,
 			Want: harness.OpenCodeApprovalAsk,
+		},
+		{
+			Name:    "vibe explicit inherit is reproduced",
+			Harness: harness.VibeName, Recorded: harness.VibeApprovalInherit,
+			Want: harness.VibeApprovalInherit,
+		},
+		{
+			Name:    "vibe explicit ask is reproduced",
+			Harness: harness.VibeName, Recorded: harness.VibeApprovalAsk,
+			Want: harness.VibeApprovalAsk,
 		},
 	}
 }

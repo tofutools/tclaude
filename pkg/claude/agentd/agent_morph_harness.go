@@ -132,6 +132,73 @@ func cloneRelaunchProfile(p *db.AgentRelaunchProfile) (db.AgentRelaunchProfile, 
 	return out, err
 }
 
+// morphApprovalConfinementFailure applies spawn's rule that a confined-only
+// approval posture (Vibe auto-approve, pi auto) needs tclaude's sandbox. A
+// morph relaunches as a continuation, which session new does not re-check, so
+// the morph is where a newly chosen posture meets the rule. A morph carries no
+// "Allow launch with unenforced rules": an unconfined agent gets such a
+// posture only from a fresh spawn where the human ticks it.
+func morphApprovalConfinementFailure(convID string, h *harness.Harness, approval string) *spawnFailure {
+	if err := session.RequireConfinementForApproval(h, approval, morphRelaunchConfined(convID), false, false); err != nil {
+		return &spawnFailure{Status: http.StatusForbidden, Kind: "unconfined_approval", Msg: err.Error()}
+	}
+	return nil
+}
+
+// morphRelaunchConfined reports whether the agent's next relaunch runs inside
+// tclaude's sandbox: the implementation its relaunch resolves to, with the
+// conversation fallback composed in and a temporary sandbox unlock applied,
+// which stands the outer wall down for the launch. A profile that cannot be
+// read counts as unconfined.
+func morphRelaunchConfined(convID string) bool {
+	cfg, err := durableRelaunchConfigForConv(convID)
+	if err != nil || cfg == nil {
+		return false
+	}
+	return sandboxpolicy.Implementation(cfg.activeSandboxImplementation()).UsesTclaudeLayer()
+}
+
+// morphApprovalRecheck repeats, under the launch lock, the admission check
+// that a newly chosen confined-only approval runs inside tclaude's sandbox.
+func morphApprovalRecheck(convID string, target db.AgentMorphForm) *spawnFailure {
+	if target.Approval == nil {
+		return nil
+	}
+	cfg, err := durableRelaunchConfigForConv(convID)
+	if err != nil || cfg == nil {
+		return &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile",
+			Msg: "the agent's relaunch profile could not be read to re-check its sandbox"}
+	}
+	if !isCrossHarnessTarget(convID, target) && strings.TrimSpace(cfg.Approval) == strings.TrimSpace(*target.Approval) {
+		return nil
+	}
+	name := cfg.Harness
+	if isCrossHarnessTarget(convID, target) {
+		name = target.Harness
+	}
+	h, err := harness.Resolve(harnessOrDefault(name))
+	if err != nil {
+		return &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile", Msg: err.Error()}
+	}
+	return morphApprovalConfinementFailure(convID, h, *target.Approval)
+}
+
+// morphSandboxLineageFailure applies spawn's sandbox lineage to an agent
+// caller changing another agent's approval: the target's relaunch sandbox
+// must be one the caller could have spawned.
+func morphSandboxLineageFailure(caller, convID, harnessName string) *spawnFailure {
+	cfg, err := durableRelaunchConfigForConv(convID)
+	if err != nil || cfg == nil {
+		return &spawnFailure{Status: http.StatusConflict, Kind: "relaunch_profile",
+			Msg: "the agent's relaunch profile could not be read to check its sandbox"}
+	}
+	fail := spawnSandboxLineageFailure(caller, harnessName, cfg.Sandbox, cfg.activeSandboxImplementation())
+	if fail != nil {
+		fail.Msg = strings.Replace(fail.Msg, "may not spawn a", "may not change the approval of a", 1)
+	}
+	return fail
+}
+
 func crossMorphFailure(status int, kind, msg string) *spawnFailure {
 	return &spawnFailure{Status: status, Kind: kind, Msg: msg}
 }
@@ -224,6 +291,9 @@ func planCrossHarnessMorph(convID string, dst *harness.Harness, target db.AgentM
 	}
 	dstMode, fail := resolveLaunchHarnessBuiltinMode(dst, requestedMode, string(implementation))
 	if fail != nil {
+		return nil, fail
+	}
+	if fail := morphApprovalConfinementFailure(convID, dst, *target.Approval); fail != nil {
 		return nil, fail
 	}
 	if fail := sandboxImplementationPostureFailure(dst.Name, string(implementation)); fail != nil {

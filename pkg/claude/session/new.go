@@ -147,6 +147,11 @@ type NewParams struct {
 	// profile only fills what the conversation never recorded. Internal state,
 	// not a CLI parameter.
 	recordedLaunchFlags map[string]bool
+	// approvalChangedOnResume is set when a resume names an approval posture
+	// other than the one the conversation recorded (or one it never recorded).
+	// That is a new decision, not a replay, so it gets no continuation pass
+	// from the confinement check. Internal state, not a CLI parameter.
+	approvalChangedOnResume bool
 	// typedLaunchFlags are the flags the caller typed, so a resume can record
 	// them as the agent's explicit values. Internal state, not a CLI parameter.
 	typedLaunchFlags explicitLaunchFields
@@ -182,7 +187,7 @@ type NewParams struct {
 	// daemon spawn path defaults it to each harness's safe value (Codex: never,
 	// so a detached pane can't deadlock; Claude: inherit, no override). See
 	// JOH-200.
-	Approval string `long:"ask-for-approval" optional:"true" help:"Launch approval/permission posture (per-harness). Codex policy: untrusted|on-failure|on-request|never. Claude Code permission mode: inherit|plan|acceptEdits|default|auto|dontAsk|bypassPermissions. Gemini CLI approval mode: yolo|auto_edit|default|plan|inherit. pi: auto|ask|read-only. OpenCode: deny|ask|allow-tools. Copilot: inherit|allow-tools|yolo. Unset = global profile, then no override (each harness uses its own config)"`
+	Approval string `long:"ask-for-approval" optional:"true" help:"Launch approval/permission posture (per-harness). Codex policy: untrusted|on-failure|on-request|never. Claude Code permission mode: inherit|plan|acceptEdits|default|auto|dontAsk|bypassPermissions. Gemini CLI approval mode: yolo|auto_edit|default|plan|inherit. pi: auto|ask|read-only. OpenCode: deny|ask|allow-tools. Copilot: inherit|allow-tools|yolo. Vibe: smart-approve|auto-approve|accept-edits|ask|inherit. Unset = global profile, then no override (each harness uses its own config)"`
 
 	// ToolGovernance controls OpenCode's homogeneous built-in tool block. A
 	// direct session launch validates but does not default it; daemon launches
