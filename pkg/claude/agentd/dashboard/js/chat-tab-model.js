@@ -135,38 +135,56 @@ export const ownKey = (channel) => (directWith(channel?.address) ? channel.addre
 
 // A Steward's agent is named with a suffix, -c9a6bc94, which only tells it from the Stewards before it.
 const STEWARD_SUFFIX = /-[0-9a-f]{8}$/i;
-const isSteward = (id, { steward_active: seat, steward_roster: roster } = {}) => !!id && (id === seat || !!roster?.some((one) => one.agent_id === id));
+const isSteward = (id, { steward_active: seat, steward_roster: roster, agents } = {}) => !!id && (id === seat
+  || !!roster?.some((one) => one.agent_id === id) || !!agents?.some((agent) => agent.agent_id === id && agent.chat_short_name));
 export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? name.replace(STEWARD_SUFFIX, '') || name : name);
 
-// stewardShort is the agent in the seat as posts show it and can name it, { id, name, full }: by its
-// name without that suffix. null when it has none, or another agent is really called so, or by a
-// name that begins with it (chatStewardShort in daemon/chat/chat_mentions.go).
-export function stewardShort(snapshot) {
-  const id = snapshot?.steward_active;
-  if (!id) return null;
-  const full = (snapshot.agents || []).find((agent) => agent.agent_id === id)?.title || '';
-  const name = stewardName(full, id, snapshot);
-  if (name === full || notWritten(name, operatorName())) return null;
-  const its = beginsWith(escaped(name));
-  if (snapshot.agents.some((agent) => agent.agent_id !== id && its.test(agent.title || ''))) return null;
-  return { id, name, full };
+// Aliases are keyed by identity, independent of the current role. Conflicts
+// affect the spelling sent to the daemon, never the displayed author.
+export function chatAliases(snapshot) {
+  const aliases = new Map();
+  const agents = snapshot?.agents || [];
+  const eligible = new Set((snapshot?.steward_roster || []).map((entry) => entry.agent_id));
+  if (snapshot?.steward_active) eligible.add(snapshot.steward_active);
+  const counts = new Map();
+  for (const { agent_id: id, title: full, chat_short_name: saved } of agents) {
+    if (!id || !full || (!saved && !eligible.has(id))) continue;
+    const name = full.replace(STEWARD_SUFFIX, '') || full;
+    if (name === full) continue;
+    const key = name.toLowerCase();
+    counts.set(key, (counts.get(key) || 0) + 1);
+    aliases.set(id, { id, name, full });
+  }
+  for (const item of aliases.values()) {
+    const prefix = beginsWith(escaped(item.name));
+    if (counts.get(item.name.toLowerCase()) > 1) item.duplicate = true;
+    if (notWritten(item.name, operatorName()) || agents.some((agent) => agent.agent_id !== item.id && prefix.test(agent.title || ''))) item.whole = true;
+  }
+  return aliases;
 }
-// theSteward is stewardShort of the snapshot; faces.js says it.
-let theSteward = () => null;
-export const nameStewardBy = (steward) => { theSteward = steward; };
+
+let aliasesOf = () => new Map();
+export const nameAliasesBy = (read) => { aliasesOf = read; };
+const aliasOf = (id) => id && aliasesOf().get(id);
 // A post keeps the spelling that identified each mention when it was written.
 // Look up the current name only after matching that spelling to an id.
 let agentNames = () => null;
 export const nameAgentsBy = (names) => { agentNames = names; };
 // calledHere is what an agent is called in the chat: the Steward by its short name.
-export const calledHere = (id, name) => (id && id === theSteward()?.id ? theSteward().name : agentNames()?.get(id) || name);
+export const calledHere = (id, name) => (aliasOf(id)?.name || agentNames()?.get(id) || name);
 // bothNames are the names that people can be written with: the Steward has two.
-export const bothNames = (people) => people.flatMap((person) => (person.id && person.id === theSteward()?.id ? [person, { ...person, name: theSteward().name }] : [person]));
+export const bothNames = (people) => people.flatMap((person) => (aliasOf(person.id) ? [person, { ...person, name: aliasOf(person.id).name }] : [person]));
 
 // peopleInEdit are the people that a post can name when it is changed. If its short name was
 // another Steward's there it goes on meaning that one, and the one of now is written with all of it.
-export const peopleInEdit = (people, mentions) => (mentions?.some(({ id, name }) => id !== theSteward()?.id && name?.toLowerCase() === theSteward()?.name.toLowerCase())
-  ? people.map((person) => (person.id === theSteward().id ? { ...person, whole: true } : person)) : people);
+export function peopleInEdit(people, mentions) {
+  if (!mentions?.length) return people;
+  const conflicts = (person) => {
+    const alias = aliasOf(person.id)?.name.toLowerCase();
+    return alias && mentions.some(({ id, name, written }) => id !== person.id && [name, written].some((word) => word?.toLowerCase() === alias));
+  };
+  return people.some(conflicts) ? people.map((person) => (conflicts(person) ? { ...person, whole: true } : person)) : people;
+}
 
 const counted = (keys) => { const times = new Map(); for (const key of keys) times.set(key, (times.get(key) || 0) + 1); return times; };
 
@@ -179,9 +197,8 @@ const counted = (keys) => { const times = new Map(); for (const key of keys) tim
 export function directChannels(channels = [], snapshot = {}) {
   const own = channels.filter((channel) => isDirect(channel) && directWith(channel.address));
   const short = (channel) => stewardName(channel.name, directWith(channel.address), snapshot);
-  const called = counted(own.map((channel) => short(channel).toLowerCase()));
   const direct = own.map((channel) => ({
-    channel, name: called.get(short(channel).toLowerCase()) > 1 ? channel.name : short(channel),
+    channel, name: short(channel),
     mark: agentGroupMark(snapshot, directWith(channel.address)),
   }));
   const prefixes = clashPrefixes(direct.map(({ channel, name, mark }) => ({ key: channel.address, name, group: mark?.group || '' })));
@@ -236,11 +253,15 @@ export function jumpIndex({ channels = [], agents = [], groups = [], gone = [], 
   const facts = (id) => [...(by.get(id)?.groups || []), ...(roles.get(id) || []), !by.has(id) && retired.has(id) && 'retired'].filter(Boolean).join(', ');
   const row = (place, channel, name, hint, more = '', id = '') => ({ place, channel, name, hint, id, of: { id: id || channel.id, name, groups: by.get(id)?.groups || [channel.group || ''] }, order: opened.get(channel.id) ?? (channel.version === undefined ? (/^(working|main_agent_idle|awaiting_)/.test(by.get(id)?.state?.status || '') && by.get(id).online ? 1 : 2) : 0), its: name.toLowerCase(), more: `${hint} ${more}`.toLowerCase() });
   const own = ownChannels(channels);
-  // A Steward has its whole name where another one that can be found would be called the same.
-  const names = new Map([...gone.filter(({ title }) => title), ...agents].map((agent) => [agent.agent_id, agent.title || agent.agent_id]));
+  // Keep the search terms intact. Disambiguate display names with the stable ID.
+  const names = new Map([...gone, ...agents].map((agent) => [agent.agent_id, agent.title || agent.agent_id]));
   for (const channel of own) if (isDirect(channel) && directWith(channel.address)) names.set(directWith(channel.address), channel.name);
-  const called = counted([...names].map(([id, name]) => stewardName(name, id, stewards).toLowerCase()));
-  const nameOf = (id, name) => { const short = stewardName(name, id, stewards); return called.get(short.toLowerCase()) > 1 ? name : short; };
+  const scope = { ...stewards, agents };
+  const called = counted([...names].map(([id, name]) => stewardName(name, id, scope).toLowerCase()));
+  const nameOf = (id, name) => {
+    const short = stewardName(name, id, scope);
+    return called.get(short.toLowerCase()) > 1 && short !== name ? `${short} · ${id.slice(0, 12)}` : short;
+  };
   const withAgent = (place, agent, hint) => row(place, { id: directAddress(agent.agent_id), address: directAddress(agent.agent_id), kind: 'direct', name: agent.title || agent.agent_id, ...(agent.agent_id === stewards.steward_active && { steward: true }) }, nameOf(agent.agent_id, agent.title || agent.agent_id), hint, agent.title, agent.agent_id);
   // What is found has all its groups beside it, and needs no prefix.
   const direct = directChannels(own, { ...stewards, agents }).map((channel) => (channel.prefix ? { ...channel, prefix: undefined } : channel));
@@ -392,10 +413,11 @@ export function mentionParts(text, mentions = []) {
   for (const mention of mentions) {
     for (const name of [mention.name, mention.written, mention.id]) if (name) byName.set(name.toLowerCase(), mention);
   }
-  // The Steward has two names. One that the post has for somebody else is theirs.
-  const steward = theSteward();
-  const its = steward && mentions.find(({ id }) => id === steward.id);
-  if (its) for (const name of [steward.name, steward.full]) if (!byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), its);
+  // Stored spellings win over any alias introduced after this post.
+  for (const mention of mentions) {
+    const alias = aliasOf(mention.id);
+    if (alias) for (const name of [alias.name, alias.full]) if (!byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), mention);
+  }
   if (!byName.size || !text.includes('@')) return [text];
   const names = [...byName.keys()].sort((a, b) => b.length - a.length).map(escaped).join('|');
   const parts = [];
@@ -607,7 +629,12 @@ const writtenThere = ({ id, name }) => !id.includes('@') || (name.endsWith(id.sl
 // The Steward goes by its short name, and is found by its whole one too (full).
 export function mentionChoices(all, query = '', lately = [], { group = '', steady = (rows) => rows, operator = '', everybody = true, waking = false, direct = false } = {}) {
   const typed = query.toLowerCase();
-  all = all.map((person) => (person.id && person.id === theSteward()?.id && !person.whole ? { ...person, name: theSteward().name, full: person.name, steward: true } : person));
+  all = all.map((person) => {
+    const alias = aliasOf(person.id);
+    if (!alias || person.whole) return person;
+    if (alias.duplicate) return { ...person, name: alias.name, full: alias.full, explicit: true, hint: person.id };
+    return alias.whole ? person : { ...person, name: alias.name, full: alias.full };
+  });
   const people = all.filter(({ away }) => !away);
   const count = new Map();
   for (const { name } of people) count.set(name.toLowerCase(), (count.get(name.toLowerCase()) || 0) + 1);
@@ -625,7 +652,7 @@ export function mentionChoices(all, query = '', lately = [], { group = '', stead
   return [...here.slice(0, NAME_ROWS), ...rank(others, 'away').slice(0, typed ? NAME_ROWS : AWAY_ROWS)]
     .map((person) => {
       const shared = !WORDS.has(person) && ((person.away ? elsewhere : count).get(person.name.toLowerCase()) > 1 || !writtenThere(person) || notWritten(person.name, operator));
-      return { ...person, text: `@${shared ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
+      return { ...person, text: `@${shared || person.explicit ? person.id : person.name}`, hint: person.hint || (shared ? person.id : '') };
     });
 }
 
@@ -682,7 +709,7 @@ export const postLine = (post) => (post.deleted_at ? 'This post was deleted.' : 
 // asYou is a line of a post for the operator's own screen: their mention is "@you", or the name
 // they gave themselves, and the Steward's its short name. What is edited, copied or given to an
 // agent keeps what was written.
-export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR || id === theSteward()?.id || agentNames()?.has(id))
+export const asYou = (text, mentions) => (mentions?.some(({ id }) => id === OPERATOR || aliasOf(id) || agentNames()?.has(id))
   ? mentionParts(text, mentions).map((part) => (typeof part === 'string' ? part : part.mention.id === OPERATOR ? `@${operatorName() || 'you'}` : mentionText(part))).join('') : text);
 // mentionText is how a part of mentionParts shows an agent.
 export const mentionText = ({ mention, text }) => `@${calledHere(mention.id, text.slice(1))}`;

@@ -536,7 +536,13 @@ func applyResumeDefaultLaunchProfile(params *NewParams, explicit explicitLaunchF
 	for flag := range params.recordedLaunchFlags {
 		skip[flag] = true
 	}
+	before := params.Approval
 	applyProfileLaunchPosture(params, skip, prof)
+	if params.Approval != before {
+		// The conversation recorded no posture, so the profile's is a new
+		// choice for it, and gets no continuation pass from the sandbox rule.
+		params.approvalChangedOnResume = true
+	}
 	return nil
 }
 

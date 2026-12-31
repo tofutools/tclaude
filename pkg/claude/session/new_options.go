@@ -362,12 +362,19 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 		// And for Gemini: no --approval-mode IS the inherit posture.
 		recordedApprovalPolicy = harness.GeminiApprovalInherit
 	}
+	if h.Name == harness.VibeName && recordedApprovalPolicy == "" {
+		// And for Vibe: no --approval-policy IS the inherit posture.
+		recordedApprovalPolicy = harness.VibeApprovalInherit
+	}
 	if h.Name == harness.PiName && recordedApprovalPolicy == "" {
 		// And for pi: no tool restriction IS its native auto posture.
 		recordedApprovalPolicy = harness.PiApprovalAuto
 	}
+	// A resume replays the posture it was launched with; naming a different
+	// one is a fresh decision and must pass the check like a fresh launch.
 	if err := RequireConfinementForApproval(h, recordedApprovalPolicy, outerLayer,
-		params.AllowUnenforcedSandbox, launchIsSandboxContinuation(params)); err != nil {
+		params.AllowUnenforcedSandbox,
+		launchIsSandboxContinuation(params) && !params.approvalChangedOnResume); err != nil {
 		return nil, err
 	}
 	params.Approval = approvalPolicy

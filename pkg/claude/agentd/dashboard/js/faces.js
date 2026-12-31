@@ -5,7 +5,7 @@
 import { computed } from '@preact/signals';
 import { h } from 'preact';
 import htm from 'htm';
-import { nameAgentsBy, nameOperatorBy, nameStewardBy, OPERATOR, stewardShort } from './chat-tab-model.js';
+import { nameAgentsBy, nameOperatorBy, nameAliasesBy, OPERATOR, chatAliases } from './chat-tab-model.js';
 import { remoteNodeID } from './fleet-model.js';
 import { dashboardState } from './snapshot-store.js';
 
@@ -28,15 +28,17 @@ export const aboutOf = (id) => said.value[id] || NOTHING;
 export const operatorName = () => aboutOf(OPERATOR).name || '';
 nameOperatorBy(operatorName);
 
-// stewardNamed is the Steward's short name (stewardShort), the same object while it says the same.
-let seated = null;
-const steward = computed(() => {
-  const now = stewardShort(dashboardState.snapshot.value);
-  if (JSON.stringify(now) !== JSON.stringify(seated)) seated = now;
-  return seated;
+// Hold the map stable while only statuses change. In particular a standby
+// gaining a display name must refresh old posts even if nobody changed seats.
+let previousAliases = { key: '[]', value: new Map() };
+const aliases = computed(() => {
+  const value = chatAliases(dashboardState.snapshot.value);
+  const key = JSON.stringify([...value]);
+  if (key !== previousAliases.key) previousAliases = { key, value };
+  return previousAliases.value;
 });
-export const stewardNamed = () => steward.value;
-nameStewardBy(stewardNamed);
+export const chatNames = () => aliases.value;
+nameAliasesBy(chatNames);
 
 // Keep the same map across status ticks so old posts redraw only on a name change.
 let titles = new Map();

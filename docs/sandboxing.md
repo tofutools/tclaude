@@ -720,6 +720,8 @@ If you choose **Allow launch with unenforced rules**, a fresh launch can have op
 network access or lose resource ceilings. The dashboard records the override.
 Review launch notices before handing the agent work. Network overrides apply to one fresh launch.
 
+The override can also allow pi `auto` or [Vibe `auto-approve`](harnesses.md#mistral-vibe) to run shell commands without prompting outside the sandbox. Switching to either policy on resume or morph triggers a new confinement check.
+
 ### Namespaces every Linux posture takes
 
 Linux isolates IPC. Shared-memory tools that talk to the host can fail.

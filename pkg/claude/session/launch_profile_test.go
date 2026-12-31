@@ -319,6 +319,9 @@ func TestResumeDefaultLaunchProfile_LegacyConversationGetsProfile(t *testing.T) 
 	require.NoError(t, applyResumeDefaultLaunchProfile(params, explicitLaunchFields{}))
 	assert.Equal(t, harness.ClaudeSandboxOff, params.Sandbox)
 	assert.Equal(t, string(sandboxpolicy.ImplementationOff), params.SandboxImpl)
+	assert.NotEmpty(t, params.Approval)
+	assert.True(t, params.approvalChangedOnResume,
+		"a profile's posture on a conversation that recorded none is a new choice, not a replay")
 }
 
 func TestResumeDefaultLaunchProfile_SkipsForeignHarnessAndManagedLaunches(t *testing.T) {

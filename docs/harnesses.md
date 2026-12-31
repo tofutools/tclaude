@@ -152,13 +152,25 @@ and **Next turn**. A delivery record confirms that the reminder reached the agen
 inbox. Check the agent's reply to see whether it acted on the reminder.
 Vibe cannot add instructions to the current turn. Native hook selectors remain unavailable.
 
-Only the operator can start a Vibe worker. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
+Only the operator can start a Vibe worker or change its approval policy with a morph. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
 
 If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Approve only a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`.
 
 Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use the Vibe terminal to find old sessions. Vibe lacks conversation indexing and `tclaude ask`.
 
 **Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
+
+Daemon spawns default to `smart-approve`. Use `--ask-for-approval` to choose a policy on launch or resume.
+
+| Policy | What happens |
+| --- | --- |
+| `smart-approve` | A model classifies calls. Safe calls run automatically. Risky calls can be denied or sent to you for review. |
+| `ask` | Vibe asks before actions beyond read-only tools. |
+| `accept-edits` | File edits run automatically. Shell commands still need approval. |
+| `auto-approve` | All tools can run without prompting. An unconfined launch requires the operator’s explicit override. |
+| `inherit` | Vibe uses its configuration or saved session policy. That can allow automatic execution without the explicit `auto-approve` check. |
+
+Check the policy in the pane. Organization settings can override your choice. Changing the policy in the pane lasts until the next launch with an explicit policy.
 
 ## Related pages
 

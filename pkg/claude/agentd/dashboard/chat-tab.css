@@ -955,6 +955,7 @@ body.slop .chat-tab { --chat-you: #ffd700; }
 .chat-card-rows { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 4px 10px; margin: 0; }
 .chat-card-rows a { color: var(--ui-focus); }
 .chat-card-rows dt { color: var(--ui-muted); }
+.chat-card-id { white-space: normal; overflow-wrap: anywhere; user-select: all; }
 .chat-card-rows dd { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-card-more { padding: 6px 0; border: 0; background: none; color: var(--ui-muted); font: inherit; cursor: pointer; }
 .chat-card-menu.ui-menu { position: static; margin: 6px -14px 0; padding: 6px 8px 0; border: 0; border-top: 1px solid var(--chat-line); border-radius: 0; background: none; box-shadow: none; }
