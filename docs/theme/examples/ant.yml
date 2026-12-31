@@ -1,0 +1,123 @@
+groups-guide.md#see-all-your-teams-at-a-glance:
+  reply: "Webshop has three agents online. Cleo is waiting for your decision on the checkout tests. Search has no pending questions."
+  steps:
+    - ["tclaude agent fleet", "Needs you: cleo · permission to run checkout tests", "Start with the item that needs a decision."]
+    - ["tclaude agent groups ls", "webshop   3 members\nsearch    2 members", "Find the team that owns the work."]
+groups-guide.md#make-a-group-inside-another:
+  reply: "I created checkout under webshop and set its folder to ~/git/webshop. The group is empty until you add an agent."
+  steps:
+    - ["tclaude agent groups create checkout", "checkout created", "Give the new group a name before placing it in the tree."]
+    - ["tclaude agent groups nest checkout --under webshop", "webshop → checkout", "The first argument is the child."]
+    - ["tclaude agent groups set-default-dir checkout ~/git/webshop", "checkout · ~/git/webshop", "Set the starting directory for new members."]
+groups-guide.md#move-an-agent-to-another-group:
+  reply: "I moved ben from webshop to checkout. The conversation stayed with ben. Please reassign the open checkout task on the webshop board."
+  steps:
+    - ["tclaude agent groups move webshop ben checkout", "ben · webshop → checkout", "Check the source first. Other memberships stay in place."]
+groups-guide.md#end-a-group:
+  reply: "I retired the two sale agents and removed summer-sale. Their conversations are still available."
+  steps:
+    - ["tclaude agent groups retire summer-sale", "summer-sale · 2 agents retired", "This affects the agents even if they belong to other teams."]
+    - ["tclaude agent groups rm summer-sale", "summer-sale removed", "Remove the group after its agents retire."]
+how-much-they-may-do.md#what-may-it-do-in-tclaude:
+  reply: "Ada now owns webshop and can manage its membership. I left the other groups alone."
+  steps:
+    - ["tclaude agent groups grant-owner webshop ada", "webshop · ada · owner", "This gives ada authority over this group."]
+    - ["tclaude agent groups revoke-owner webshop ada", "webshop · ada · member", "Undo the grant after the handoff. Ada remains a member."]
+how-much-they-may-do.md#what-may-it-touch:
+  reply: "I assigned private-folders to webshop. It denies access to ~/Documents. Restart the running agents when their current work is saved to apply the change."
+  steps:
+    - ["cat > private-folders.json <<'EOF'\n{\n  \"name\": \"private-folders\",\n  \"filesystem\": [{\"path\": \"~/Documents\", \"access\": \"deny\"}]\n}\nEOF", "private-folders.json saved", "Write a profile that denies the Documents directory."]
+    - ["tclaude agent sandbox-profiles create --file private-folders.json", "private-folders created", "Check the name before assigning the profile."]
+    - ["tclaude agent sandbox-profiles group set webshop private-folders", "webshop · private-folders", "Apply the policy to new launches in webshop."]
+how-much-they-may-do.md#what-may-it-cost:
+  reply: "I set a monthly budget of $200. You’ll hear at $100. At $200 agents will wrap up and new starts will pause. The hard stop is $240."
+  steps:
+    - ["tclaude usage limit add --name monthly --period month --budget 200 --step 50:notify:operator --step 80:notify:agent+operator --step 100:wrap-up --step 100:block-spawn --step 120:hard-stop", "monthly · $200 per month", "The last threshold is 120% of $200."]
+    - ["tclaude usage rules", "1  monthly  $0 / $200  wrap up at $200  stop at $240", "Check the threshold amounts and the rule number."]
+sandbox-guide.md#what-may-this-agent-reach:
+  reply: "Ben uses private-folders. The project is writable, but ~/Documents is denied. I checked the plan without changing it."
+  steps:
+    - ["tclaude agent sandbox show ben", "ben · private-folders", "Find the assigned profile."]
+    - ["tclaude agent sandbox-profiles plan --agent ben", "~/git/webshop   write\n~/Documents     deny", "Read the effective paths before changing anything."]
+sandbox-guide.md#something-is-blocked-open-just-that-path:
+  reply: "I kept the existing denial and made ~/Documents/prices readable. Ben was idle, so I restarted the session and checked the plan."
+  steps:
+    - ["tclaude agent sandbox-profiles show private-folders --json > current.json", "Saved current.json", "Start with the complete profile. Keep the file private and check which agents share it."]
+    - ["jq '.filesystem += [{\"path\":\"~/Documents/prices\",\"access\":\"read\"}]' current.json > private-folders.json", "Updated copy saved", "Keep the Documents denial and add one read exception. Review the diff before replacing the shared profile."]
+    - ["tclaude agent sandbox-profiles edit private-folders --file private-folders.json", "private-folders updated", "Every agent on this profile will pick up the exception on its next start."]
+    - ["tclaude agent stop ben", "ben stopped", "Wait until ben is idle and has saved its work before stopping it."]
+    - ["tclaude agent resume ben", "ben resumed · private-folders", "Check that prices is readable while the rest of Documents stays closed."]
+    - ["tclaude agent sandbox-profiles plan --agent ben", "~/Documents          deny\n~/Documents/prices   read", "Verify the exception covers only the folder you meant to open."]
+sandbox-guide.md#give-a-running-agent-another-sandbox:
+  reply: "Cleo was idle. I restarted the agent in the tclaude sandbox and verified the session is online."
+  steps:
+    - ["tclaude agent sandbox set cleo tclaude-layer --restart", "cleo restarted · tclaude-layer", "Wait for the current job to finish before restarting."]
+taskboard-guide.md#give-a-task-to-an-agent:
+  reply: "Cleo has the newsletter. I asked for a short draft with three pictures and your approval before sending it."
+  steps:
+    - ["tclaude agent taskboard ls webshop", "1  tk_2d96d309  Newsletter\n2  tk_7c04be19  Sale banner", "Match the title before copying its ID."]
+    - ["tclaude agent taskboard assign tk_2d96d309 --to cleo --note \"Short, with three pictures. Show me a draft before it goes out.\"", "Newsletter → cleo", "The note tells cleo when to stop for review."]
+taskboard-guide.md#see-how-it-goes:
+  reply: "Cleo posted a draft and is waiting for review. I asked for a brighter second picture and left the rest unchanged."
+  steps:
+    - ["tclaude agent taskboard ls webshop", "tk_2d96d309  Newsletter  cleo  in review", "Use the ID on the newsletter row."]
+    - ["tclaude agent taskboard activity tk_2d96d309", "cleo: Draft ready. Three pictures attached.", "Check what changed before asking for another draft."]
+    - ["tclaude agent taskboard comment add tk_2d96d309 \"Make it brighter. The rest is good.\"", "Comment added to Newsletter", "Reply on the task so the feedback stays with the work."]
+taskboard-guide.md#change-the-order:
+  reply: "The sale banner now comes first on webshop’s board, ahead of the newsletter."
+  steps:
+    - ["tclaude agent taskboard ls webshop", "1  tk_2d96d309  Newsletter\n2  tk_7c04be19  Sale banner", "Match the title before copying its ID."]
+    - ["tclaude agent taskboard move tk_7c04be19 --top", "1  Sale banner\n2  Newsletter", "The banner is first in the queue."]
+    - ["tclaude agent taskboard move tk_7c04be19 --after tk_2d96d309", "1  Newsletter\n2  Sale banner", "Put it back after the newsletter to undo the change."]
+usage-guide.md#see-what-they-use:
+  reply: "You’ve spent $36 this month. Ada, ben and cleo account for $18, $12 and $6. At this pace your quota should last until the weekly reset."
+  steps:
+    - ["tclaude usage", "Weekly quota · 40% left · resets in two days", "Compare remaining quota with time to reset."]
+    - ["tclaude costs", "This month $36 · Today $4", "Check the month before drilling into one week."]
+    - ["tclaude costs --models", "Sonnet $26 · Codex $10", "Compare model costs for the same period."]
+    - ["tclaude costs --agents --from 2026-12-01 --to 2026-12-07", "ada $18 · ben $12 · cleo $6", "Here the first week accounts for all spending so far."]
+usage-guide.md#when-a-limit-is-reached:
+  reply: "Lead stopped in the middle of the release review. Cleo was idle. I left both stopped until you choose which one to resume."
+  steps:
+    - ["tclaude usage rules", "1  monthly  $120 / $100  hard stop", "Check which rule stopped the team."]
+    - ["tclaude usage limit set 1 --name monthly --period month --budget 120 --step 50:notify:operator --step 80:notify:agent+operator --step 100:wrap-up --step 100:block-spawn --step 120:hard-stop", "monthly  $120 / $120  wrap up", "The hard stop moves to $144. New starts are still blocked at $120."]
+    - ["tclaude agent resume lead", "lead resumed", "Resume only the interrupted session after reviewing the limit."]
+usage-guide.md#give-each-agent-a-budget:
+  reply: "I assigned the everyday profile to webshop. Each agent has $5 per day. At $4 both of you get a warning. At $5 the agent is asked to hand over."
+  steps:
+    - ["tclaude usage profile set everyday --name \"Daily budget\" --period day --budget 5 --step 80:notify:agent+operator --step 100:wrap-up", "everyday · Daily budget · $5/day", "The last step requests a handoff."]
+    - ["tclaude usage assign --scope group --target webshop --profile everyday", "webshop → everyday", "Each agent has its own allowance."]
+usage-guide.md#when-one-agent-needs-more:
+  reply: "Lead now has $15 for this period. I sent a message to continue. The other agents still have $5 each."
+  steps:
+    - ["tclaude usage adjust lead --rule \"profile:everyday:Daily budget\" --extra 10", "lead · $5 + $10 = $15", "Only lead receives the extra allowance."]
+    - ["tclaude agent message lead \"You have more budget now. Go on.\"", "Message delivered to lead", "An agent waiting after a handoff needs the go-ahead."]
+work-with-agents.md#give-someone-work:
+  reply: "Ben says #212 is still open. The checkout tests pass and cleo is reviewing the change."
+  steps:
+    - ["tclaude agent chat post ch:webshop/main \"@ben Which of your pull requests are still open?\"", "Posted to webshop", "Mention ben so the question reaches the right agent."]
+    - ["tclaude agent chat history ch:webshop/main", "You: @ben Which of your pull requests are still open?\nben: #212 is waiting for review.", "Open the thread to discuss the review."]
+work-with-agents.md#check-in:
+  steps:
+    - ["tclaude session ls", "17  ben  running", "Match the name to the session ID."]
+    - ["tclaude session attach 17", "ben › Editing the checkout form", "Type the correction, then detach with Ctrl+B followed by D."]
+work-with-agents.md#pick-up-where-you-left-off:
+  reply: "I found the checkout timeout in alice’s transcript. The line mentions checkout.go and the payment retry loop. Alice is online in hello."
+  steps:
+    - ["tclaude conv search --content \"Checkout timed out\"", "alice  checkout.go: Checkout timed out after 30s.", "Match the file and error before reopening the session."]
+reorganize-a-team.md#put-one-group-inside-another:
+  reply: "Checkout is now a subgroup of webshop. Its agents and permissions stayed in checkout."
+  steps:
+    - ["tclaude agent groups nest checkout --under webshop", "webshop\n  checkout", "The first group goes inside the group named by --under."]
+reorganize-a-team.md#move-an-agent:
+  reply: "Ben is now in checkout. I found one open task on the webshop board that needs a new assignee."
+  steps:
+    - ["tclaude agent groups move webshop ben checkout", "ben · webshop → checkout", "This keeps the same agent and conversation."]
+reorganize-a-team.md#clone-an-agent-instead:
+  reply: "I added a copy named ben-c-1 to checkout with ben’s history. Ben is still on webshop. They share a working folder, so choose a separate worktree before editing in parallel."
+  steps:
+    - ["tclaude agent clone -t ben --group checkout", "ben-c-1 · checkout", "The clone joins checkout and inherits ben’s other memberships."]
+reorganize-a-team.md#give-a-topic-its-own-channel:
+  reply: "I created checkout in webshop. Everyone in the group can now follow the checkout discussion there."
+  steps:
+    - ["tclaude agent chat channels create checkout --group webshop -d \"The new checkout, from the basket to the receipt\"", "ch:webshop/checkout", "Check the group and topic in the full address."]
