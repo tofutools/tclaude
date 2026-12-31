@@ -1,0 +1,45 @@
+{
+ "width": 1000,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Drag alice from hello on laptop to builders on desktop. Stop at the confirmation to check the destination.",
+   "at": [
+    62,
+    307,
+    914,
+    56
+   ],
+   "to": [
+    24,
+    595,
+    952,
+    34
+   ]
+  },
+  {
+   "say": "Check both machine names and the group. Cancel to leave alice on the laptop.",
+   "at": [
+    356,
+    657,
+    66,
+    30
+   ],
+   "dialog": [
+    180,
+    52,
+    640,
+    636
+   ]
+  },
+  {
+   "say": "alice is still on laptop. After a confirmed move, check that the replacement has started before retiring the old machine.",
+   "look": [
+    62,
+    307,
+    914,
+    56
+   ]
+  }
+ ]
+}

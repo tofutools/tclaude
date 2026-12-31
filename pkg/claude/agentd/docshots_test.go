@@ -40,6 +40,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/usageapi"
 	"github.com/tofutools/tclaude/pkg/claude/common/usagerules"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/processes"
+	"github.com/tofutools/tclaude/pkg/claude/fleetbackup"
+	"github.com/tofutools/tclaude/pkg/claude/fleetbackup/fleetbackuptest"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
@@ -177,7 +179,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
 	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep", "learn-power", "learn-find",
-		"learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared":
+		"learn-backups", "learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared":
 		repo = learnRepo
 		prs = map[string]docPR{
 			"readme-typos": {12, "open", docChecks(6, 0)},
@@ -240,6 +242,18 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedDocLimit(t, f)
 	case "fleet-budget":
 		seedDocBudget(t)
+	case "learn-backups":
+		// Record a completed pass in the fixture's isolated home. The in-memory
+		// store needs neither a real backup repository nor a password.
+		fleetbackuptest.IsolateHarnessDirs(t)
+		enableBackup(t, true)
+		cfg, err := config.Load()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := fleetbackup.Run(t.Context(), cfg.BackupSettings(), &fleetbackuptest.Store{}); err != nil {
+			t.Fatalf("seed backup: %v", err)
+		}
 	case "learn-chat":
 		seedLearnChat(t, f)
 	case "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting":
