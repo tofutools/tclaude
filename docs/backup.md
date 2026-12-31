@@ -1,8 +1,12 @@
 # Backup
 
-If your disk died tonight, how much work would you lose? By default, tclaude
-waits for you to enable backups. You can have it save the whole team's state
-every hour and [check a copy](#use-it) today.
+!!! warning "Built-in backups are in beta and still incomplete"
+    Keep an independent backup of your team data and working folders on another
+    disk or server. Include unpushed changes. Restore a few files from that
+    copy and compare them with the originals.
+
+Backups are off by default. You can schedule hourly encrypted snapshots.
+[Check a snapshot and test recovery](#use-it) while you still have the original.
 
 For a second team that can keep working alongside the first, [copy the group](learn/move-team.md#copy-a-group-or-agent)
 instead. A full restore takes over the old machine's identity.
@@ -87,8 +91,14 @@ tclaude backup check
 
 </details>
 
-Look for today's snapshot and a clean check. To read back a sample of the
+Look for today’s snapshot and a clean check. To read back a sample of the
 data, run `tclaude backup check --read-data 10%`.
+
+**Test a restore.** A repository check alone can’t tell you whether you can
+resume work. [Restore on a clean machine](#restore-on-a-new-machine) and leave
+it on hold. Open a recent conversation, check a schedule and compare a changed
+file in the working folder with the original. Make sure you can recover any
+missing work from your independent copy before retiring the old machine.
 
 **If a backup fails**, open **Config › Backups**. Check the disk or remote
 connection, password file and any errors reading `config.json`. Run the backup

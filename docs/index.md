@@ -72,7 +72,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Stop and wake a team | [Group power controls](learn/stop-and-wake.md) |
 | Find earlier work in the dashboard | [Search and resume](learn/find-work.md) |
 | Schedule work or respond to events | [Automations](automations.md) |
-| Move a team or recover a backup | [Moving and backup](learn/move-team.md) |
+| Move a team or restore a backup (beta) | [Moving and backup](learn/move-team.md) |
 | Understand the moving parts | [Architecture](architecture.md) |
 | Pick and configure a harness | [Harnesses](harnesses.md) |
 | Keep coding sessions alive and move between them | [Sessions](sessions.md) |
@@ -96,7 +96,7 @@ git diff | tclaude ask "what correctness risks do you see?"
 | Give tokenless agents git, GitHub, GitLab, Linear, AWB or HTTP API access | [Proxies](proxies.md) |
 | Run enforced multi-step workflows | [Processes](processes.md) |
 | Share a workflow as a file | [Portable Workflow Format](pwf.md) |
-| Back up every agent and group | [Backup](backup.md) |
+| Back up agents and groups | [Backup (beta)](backup.md) |
 | See what your agents use and cost | [Cost and usage](usage-guide.md) |
 | Status bars, usage reports, DB inspection | [Utilities](utilities.md) |
 

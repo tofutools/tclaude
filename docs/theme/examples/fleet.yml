@@ -1,8 +1,8 @@
 backup.md#set-it-up:
   steps:
     - ["tclaude backup run", "Snapshot saved", "The repository and password file are already configured in this example."]
-    - ["tclaude backup status", "Last run succeeded", "Look for a recent successful run before relying on the schedule."]
-  reply: "Keep a second copy of the password off this machine. When the first scheduled backup finishes, check the timestamp in Config › Backups."
+    - ["tclaude backup status", "Last run succeeded", "Check the time, then test a restore while you still have the original."]
+  reply: "Built-in backups are still in beta. Keep an independent backup and store the password off this machine. Test a restore before relying on the schedule."
 federation-peers.md#joining:
   steps:
     - ["tclaude federation join --code-stdin --name alice --preview", "Invitation preview", "Paste the code on standard input and compare the hub details with the sender. The node has not joined."]
@@ -49,15 +49,15 @@ backup.md#use-it:
     - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
     - ["tclaude backup status", "Last run succeeded", "Check the last run before looking for today’s snapshot."]
     - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
-    - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
-  reply: "Check the last successful run, then list the snapshots and check the repository. Verify that working folders were included or copied separately."
+    - ["tclaude backup check", "Repository check passed", "Next, test a restore on a clean machine. Keep it on hold and compare the files with your originals."]
+  reply: "Check the repository, then restore yesterday’s snapshot on a clean machine. Keep it on hold and compare a recent conversation and file with the originals."
 learn/move-team.md#back-up-the-team:
   steps:
     - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
     - ["tclaude backup status", "Last run succeeded", "Check the last run before looking for today’s snapshot."]
     - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
-    - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
-  reply: "Keep the backup password off the old machine. Verify the latest snapshot and copy unpushed work separately if the backup omits working folders."
+    - ["tclaude backup check", "Repository check passed", "Next, test a restore on a clean machine. Keep it on hold and compare the files with your originals."]
+  reply: "Keep an independent backup, including unpushed changes. Save the password off the old machine and test recovery before retiring it."
 paf.md#exporting-and-importing-an-agent:
   steps:
     - ["tclaude paf validate reviewer.paf", "Archive valid", "Validation checks the format. Verify the sender and inspect the contents separately."]

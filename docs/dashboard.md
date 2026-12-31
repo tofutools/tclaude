@@ -69,8 +69,8 @@ with a **set up** pill until you've looked at it. See
 [Fleet UI](fleet-ui.md) to link machines.
 
 On every tab, the [companion](companion.md) sits at the bottom right.
-The footer shows the tclaude version, the last refresh, how old the last good
-[backup](backup.md) is while backups are on,
+The footer shows the tclaude version, the last refresh, the age of the
+last successful [backup (beta)](backup.md) when enabled,
 [Open PRs](dashboard-groups.md#open-prs) and, with a GitLab instance
 configured, [Open MRs](dashboard-groups.md#open-mrs).
 

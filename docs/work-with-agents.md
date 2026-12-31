@@ -103,4 +103,4 @@ can’t recall which agent said it. If you know the agent, open its row in
 **Groups** and [wake it](learn/keep-agents-going.md#3-stop-and-wake).
 
 For a longer break, [stop and wake a team](learn/stop-and-wake.md).
-To take the work to another machine, [choose a backup, copy or move](learn/move-team.md).
+To take work to another machine, [copy or move agents, or try backups (beta)](learn/move-team.md).
