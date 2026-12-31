@@ -37,7 +37,8 @@ In the dashboard:
 For a separate shell, use the group's **⚙ → open web terminal** or search for
 `shell hello` in the [command palette](dashboard.md#command-palette).
 
-On your phone, open the agent’s terminal from **Groups**. Read the prompt before using the keys below it.
+On your phone, open the agent’s terminal from **Groups**. Read the prompt
+before using the keys below it.
 
 ![Open a terminal from a phone](assets/phone-terminal.png)
 

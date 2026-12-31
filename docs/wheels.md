@@ -10,7 +10,7 @@ In the dashboard:
 
 1. Open **Automations › 🎡 Wheels** and choose **🎡 new wheel**.
 2. Name it `review-break`. Add “Try the empty input.” and “Read the brief again.”
-3. Check that each has a 50% share. Save the wheel and try **🎲 Preview 10 draws**.
+3. Check that each has a 50% share.
 
 ![Give two reminders the same chance](assets/wheel-draft.png)
 
@@ -29,6 +29,7 @@ tclaude agent wheels draw review-break -n 10 --dry-run
 > **You, to the Steward:**
 > **“Draft a wheel called review-break with two equally likely reminders to test empty input and reread the brief. Leave it off the schedule.”**
 
+On your own dashboard, save the wheel and try **🎲 Preview 10 draws**.
 Select **🎡 From wheel** in a [cron job or trigger](automations.md).
 Check its history to see which message went to each agent.
 
