@@ -324,16 +324,16 @@ func (c *Config) StewardDir() string {
 	if c == nil || c.Steward == nil {
 		return ""
 	}
-	dir, ok := expandStewardDir(c.Steward.Dir)
+	dir, ok := ExpandStewardDir(c.Steward.Dir)
 	if !ok {
 		return ""
 	}
 	return dir
 }
 
-// expandStewardDir resolves a steward.dir value: "" stays "", "~" and "~/..."
+// ExpandStewardDir resolves a steward.dir value: "" stays "", "~" and "~/..."
 // expand to the home directory, and anything else must be absolute.
-func expandStewardDir(raw string) (string, bool) {
+func ExpandStewardDir(raw string) (string, bool) {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return "", true

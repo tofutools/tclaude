@@ -25,7 +25,7 @@ func alternativeCall(t *testing.T, method, path, body string) *httptest.Response
 	case "start":
 		handleStewardStart(w, r)
 	default:
-		if method == "DELETE" {
+		if method == "DELETE" || method == "PATCH" {
 			r.SetPathValue("id", strings.TrimPrefix(path, "alternatives/"))
 		}
 		handleStewardAlternatives(w, r)
@@ -69,7 +69,10 @@ func TestStewardAlternativesPlanLocalProfile(t *testing.T) {
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &c))
 	require.Equal(t, id, c.ProfileID)
 	require.Empty(t, c.AgentID)
-	require.NoDirExists(t, c.Dir)
+	fallback, ok := scribeWorkdir()
+	require.True(t, ok)
+	require.Equal(t, fallback, c.Dir)
+	require.False(t, c.CustomDir)
 	require.NotEmpty(t, config.DataDir())
 	require.NoError(t, os.MkdirAll(c.Dir, 0700))
 	plan, _, reason := planManagedSpawn(&db.AgentGroup{DefaultCwd: c.Dir}, c.Profile, nil, "", "steward-alternative", c.Name, "", nil)
@@ -123,4 +126,73 @@ func TestStewardAlternativesStorage(t *testing.T) {
 	saved, err := readStewardChoices(p)
 	require.NoError(t, err)
 	require.Equal(t, rows, saved)
+}
+
+func TestStewardAlternativesEditDirectoryBeforeLaunch(t *testing.T) {
+	setupTestDB(t)
+	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "local", Harness: harness.CodexName})
+	require.NoError(t, err)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	parent := t.TempDir()
+	selected, err := filepath.EvalSymlinks(parent)
+	require.NoError(t, err)
+	link := filepath.Join(t.TempDir(), "work")
+	require.NoError(t, os.Symlink(selected, link))
+	cfg.Steward = &config.StewardConfig{Dir: link}
+	require.NoError(t, config.Save(cfg))
+	refused := alternativeCall(t, "POST", "alternatives", `{"name":"bad","profile":"local","dir":"relative"}`)
+	require.Equal(t, 422, refused.Code, refused.Body.String())
+	rec := alternativeCall(t, "POST", "alternatives", `{"name":"new","profile":"local"}`)
+	require.Equal(t, 201, rec.Code, rec.Body.String())
+	var c stewardAlternative
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &c))
+	require.Equal(t, selected, c.Dir)
+	view := func() stewardAlternative {
+		rec := alternativeCall(t, "GET", "alternatives", "")
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		var data struct {
+			DefaultDir string               `json:"default_dir"`
+			Rows       []stewardAlternative `json:"alternatives"`
+		}
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &data))
+		require.Len(t, data.Rows, 1)
+		if cfg.Steward.Dir == link {
+			require.Equal(t, selected, data.DefaultDir)
+		}
+		require.Equal(t, c.ID, data.Rows[0].ID)
+		return data.Rows[0]
+	}
+	edit := func(dir string, status int) {
+		body, err := json.Marshal(map[string]string{"dir": dir})
+		require.NoError(t, err)
+		rec := alternativeCall(t, "PATCH", "alternatives/"+c.ID, string(body))
+		require.Equal(t, status, rec.Code, rec.Body.String())
+	}
+	edit("relative", 422)
+	file := filepath.Join(selected, "file")
+	require.NoError(t, os.WriteFile(file, []byte("keep"), 0600))
+	edit(file, 422)
+	edit(filepath.Join(selected, "missing"), 422)
+	require.Equal(t, selected, view().Dir)
+	override := t.TempDir()
+	resolved, err := filepath.EvalSymlinks(override)
+	require.NoError(t, err)
+	edit(override, 200)
+	require.True(t, view().CustomDir)
+	require.Equal(t, resolved, view().Dir)
+	// An unbound choice follows the current default only when its override is cleared.
+	cfg.Steward.Dir = filepath.Join(selected, "missing")
+	require.NoError(t, config.Save(cfg))
+	require.Equal(t, resolved, view().Dir)
+	edit("", 422)
+	require.DirExists(t, resolved)
+	cfg.Steward.Dir = selected
+	require.NoError(t, config.Save(cfg))
+	edit("", 200)
+	require.False(t, view().CustomDir)
+	require.Equal(t, selected, view().Dir)
+	require.DirExists(t, resolved)
+	require.FileExists(t, file)
+	require.NoDirExists(t, filepath.Join(selected, "missing"))
 }
