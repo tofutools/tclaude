@@ -107,6 +107,18 @@ func stewardSwitchState(tx *sql.Tx, groupID int64, from, to string) (StewardSwit
 		sql  string
 		args []any
 	}{
+		// A paused job can be retargeted without a rename. Bind the work,
+		// excluding routine last-run telemetry. Orders version their edits.
+		{`SELECT id,name,owner_agent,target_kind,target_agent,group_id,target_role,interval_seconds,
+             cron_expr,subject,body,enabled,disabled_reason,run_immediately,queue_when_offline,operator_authored,
+             action_kind,spawn_profile,spawn_role_refs_json,spawn_name_template,spawn_instruction_template,
+             spawn_concurrency_policy,spawn_max_live_workers,spawn_worker_deadline_seconds,
+             owner_peer,owner_peer_agent,body_wheel_id FROM agent_cron_jobs
+             WHERE owner_agent<>'' AND ((owner_agent=? AND (enabled=1 OR disabled_reason=?))
+             OR (owner_agent=? AND disabled_reason=?)) ORDER BY id`, []any{from, CronDisabledReasonGroupRetired, to, CronDisabledReasonStewardStandby}},
+		{`SELECT id,revision,row_version FROM agent_standing_orders
+             WHERE owner_agent<>'' AND ((owner_agent=? AND (enabled=1 OR disabled_reason=?))
+             OR (owner_agent=? AND disabled_reason=?)) ORDER BY id`, []any{from, StandingDisabledReasonGroupRetired, to, StandingDisabledReasonStewardStandby}},
 		{`SELECT * FROM steward_roster ORDER BY agent_id`, nil},
 		{`SELECT id, name, descr FROM agent_groups WHERE id=?`, []any{groupID}},
 		{`SELECT agent_id, current_conv_id, retired_at FROM agents WHERE agent_id IN (?,?) ORDER BY agent_id`, []any{from, to}},

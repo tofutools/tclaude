@@ -16,6 +16,11 @@ import (
 func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
 	s := newStewardHandoverFlow(t)
 	previous := s.Summon()
+	group, err := db.GetAgentGroupByName("steward")
+	require.NoError(t, err)
+	original, err := db.FindMemberInGroup(group.ID, previous)
+	require.NoError(t, err)
+	require.NotNil(t, original)
 	checkReady := func(conv string) {
 		id := s.AgentID(conv)
 		body := map[string]any{"agent_id": id}
@@ -83,6 +88,10 @@ func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
 	require.NotContains(t, fmt.Sprint(view(handoverWorker)["jobs"]), "manual")
 	d, err := db.Open()
 	require.NoError(t, err)
+	_, err = d.Exec("UPDATE agent_cron_jobs SET body=? WHERE id=?", "different action", running)
+	require.NoError(t, err)
+	send(input, 409)
+	input = token(handoverWorker)
 	_, err = d.Exec(`CREATE TRIGGER reject_pause BEFORE UPDATE ON agent_cron_jobs BEGIN SELECT RAISE(ABORT,'pause failed'); END`)
 	require.NoError(t, err)
 	send(input, 500)
@@ -113,4 +122,15 @@ func TestStewardSwitch_FreshReviewAndReply(t *testing.T) {
 	row, err = db.GetAgentCronJob(manual)
 	require.NoError(t, err)
 	require.NotEqual(t, db.CronDisabledReasonStewardStandby, row.DisabledReason)
+
+	// Reproduce a legacy handover that moved the seat but left membership.
+	require.NoError(t, db.AddAgentGroupMember(original))
+	require.NoError(t, db.OfferStewardPermissions(s.AgentID(previous), db.StewardRecordOpened))
+	cleanup := map[string]any{"active_agent": s.AgentID(handoverWorker), "agent": s.AgentID(previous),
+		"review_token": view(handoverWorker)["review_token"]}
+	rec := s.Post("/api/steward/switch/cleanup", cleanup)
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	require.Equal(t, s.AgentID(handoverWorker), activeOf(s.Roster()))
+	require.Empty(t, view(handoverWorker)["retained_access"])
+	require.Equal(t, 409, s.Post("/api/steward/switch/cleanup", cleanup).Code)
 }
