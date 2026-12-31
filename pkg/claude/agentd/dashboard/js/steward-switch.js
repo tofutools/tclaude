@@ -17,7 +17,7 @@ function Person({ agent, status, children }) {
       <small>${[agent.profile !== agent.harness && agent.profile, agent.agent_id].filter(Boolean).join(' · ')}</small>
     </div>
     <span class="st-switch-status">${status}</span>
-    ${agent.dir && html`<small title=${agent.dir}>${agent.dir}</small>`}
+    ${agent.dir && html`<small title=${agent.dir}>${agent.agent_id ? 'Working directory' : 'Start directory'} · ${agent.dir}</small>`}
     ${limit && html`<p class="st-switch-warn">${limit.hint || limit.label}</p>`}
     ${children}
   </div>`;

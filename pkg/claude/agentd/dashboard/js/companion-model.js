@@ -57,16 +57,16 @@ export function isAgentId(value) {
 // over a stale one so the status reflects the running session.
 export function companionAgents(snapshot) {
   const out = new Map();
-  const customName = String(snapshot?.steward_name || '');
   const activeId = String(snapshot?.steward_active || '');
-  // The daemon says who is a Steward: sitting in the group named steward makes
-  // nobody one, and a standby on the roster is a normal agent.
-  const stewards = new Set((snapshot?.steward_roster || [])
-    .filter((entry) => entry.seat === 'active' || entry.seat === 'alongside').map((entry) => entry.agent_id));
+  // The role's address follows the seat, but each conversation keeps its
+  // own name. A standby is a normal agent, even in the Steward group.
+  const stewards = new Map((snapshot?.steward_roster || [])
+    .filter((entry) => entry.seat === 'active' || entry.seat === 'alongside')
+    .map((entry) => [entry.agent_id, entry.name]));
   const add = (member, scribe, group = '') => {
     const agentId = member?.agent_id;
     if (!isAgentId(agentId)) return;
-    const steward = stewards.has(agentId);
+    const steward = agentId === activeId || stewards.has(agentId);
     const prev = out.get(agentId);
     if (prev && (prev.online || member.online !== true)) {
       // A scribe can sit in other groups too; keep what this listing knows.
@@ -76,8 +76,7 @@ export function companionAgents(snapshot) {
     out.set(agentId, Object.freeze({
       agentId,
       convId: String(member.conv_id || ''),
-      // The operator's name for the Steward means the one in the seat.
-      name: ((activeId ? agentId === activeId : steward) && customName) || String(member.title || member.name || agentId.slice(0, 12)),
+      name: String(stewards.get(agentId) || member.title || member.name || agentId.slice(0, 12)),
       online: member.online === true,
       status: String(member.state?.status || ''),
       detail: String(member.state?.status_detail || ''),
