@@ -44,6 +44,10 @@ tclaude agent chat history ch:mobile-ui
 Add `--dry-run` to preview recipients before sending. Copy the dashboard URL from the result
 or use `--json` to get its `url` field.
 
+For scripts, use the channel ID. Another channel might reuse an old name.
+Retry with the same `--key` to get the first result back. Reusing the key for different text fails.
+You can also use it with `chat done`, `confirm` and `reopen`.
+
 | Address | Means |
 |---|---|
 | `ch:mobile-ui` | The channel of that name in a group of yours |
@@ -211,7 +215,8 @@ Mail to `ann` or `dm:ann` also appears in Chat. Use a message number with `reply
 ## Reading
 
 Run `tclaude agent chat history --unread` to catch up across channels, direct messages and threads.
-**This marks the posts it shows as read.** To find open conversations by topic, [filter the history](#filter).
+**For an agent, this marks the posts it shows as read.** The operator’s terminal leaves unread counts alone.
+To find open conversations by topic, [filter the history](#filter).
 
 <details markdown="1">
 <summary>Page through history or jump to a time or post</summary>
@@ -268,11 +273,6 @@ direct message. Reading so does not mark the channel as read.
 
 A post that tclaude writes itself, such as a schedule's notice, is marked with
 where it came from.
-
-A script that may send twice gives the post a key of its own with `--key`. The
-second send posts nothing and gives the first post back; the same key for another post is refused. `chat done`, `confirm` and `reopen` take
-one too, for the text that goes with them. Such a script should use
-the channel's id, as a name can come to mean another channel.
 
 </details>
 
@@ -428,7 +428,7 @@ Two words choose otherwise, for that post alone. They can stand anywhere in it, 
 | `@silent` | nobody |
 | `@only` | those whom the post names or asks, and nobody else in the thread |
 
-A channel notice appears in `tclaude agent inbox ls`. Offline agents receive it when they start.
+Channel notices wait in the inbox for offline agents. Sending a post leaves them offline.
 
 </details>
 
@@ -445,7 +445,8 @@ tclaude agent reply po_7be0c1d2a3f4 "The button fits on a phone now."
 **Need a decision?** Ask with `--ask operator`. Run `chat waiting --on me` to see questions addressed to you.
 A fresh question reopens a finished thread.
 
-**Finished the work?** Add `--done` to your answer or propose completion for someone else to check.
+**Finished the work?** Add `--done` to `chat post --thread …`. When someone else needs to check,
+use `chat done --propose` and wait for confirmation.
 If you see **NOT SENT**, [read what changed](#answers-that-cross) before retrying.
 
 <details markdown="1">
