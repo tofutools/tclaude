@@ -20610,12 +20610,21 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   position: relative; flex: 1; min-width: 0; display: flex; align-items: center;
 }
 .agent-field input[type=text] { width: 100%; box-sizing: border-box; padding-right: 32px; }
-.agent-field > button.ui-btn {
-  position: absolute; right: 1px; top: 1px; bottom: 1px; width: 30px;
-  justify-content: flex-end; min-height: 0; padding: 0 2px 0 0; border: 0; background: transparent; color: var(--ui-text);
+.agent-field .filter-combobox { flex: 1; min-width: 0; max-width: none; margin: 0; }
+.agent-field > .chevron-ico {
+  position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+  color: var(--ui-text); stroke-width: 2.5; pointer-events: none;
 }
-.agent-field .chevron-ico { stroke-width: 2.5; }
-.agent-field > button.ui-btn:hover { color: #58a6ff; }
+.agent-field input[aria-expanded=true] { border-color: #58a6ff; }
+.agent-field .filter-combobox-list { container-type: inline-size; max-height: min(280px, 38dvh); }
+.agent-field .filter-combobox-input:has(+ .selected-agent) { -webkit-text-fill-color: transparent; color: transparent; cursor: pointer; }
+.agent-field .filter-combobox-input:focus + .selected-agent { display: flex; }
+.agent-field .filter-combobox-group { display: none; }
+@container (max-width: 325px) {
+  .agent-field .filter-combobox-option .agent-reference .id { display: none; }
+}
+
+.agent-field .filter-combobox-list > button.ui-btn { display: flex; margin: 2px 6px; }
 .selected-agent {
   position: absolute; inset: 1px 5px 1px 10px; display: flex; align-items: center;
   pointer-events: none; min-width: 0;

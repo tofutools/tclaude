@@ -245,7 +245,7 @@ test('cron action picker gates spawn and submits the full scheduled-worker paylo
   await gated.unmount();
 });
 
-test('cron explainer rejects stale responses while stacked pickers and live snapshots retain the draft', async (t) => {
+test('cron explainer rejects stale responses while inline pickers and live snapshots retain the draft', async (t) => {
   holdClock(t);
   const harness = await createPreactHarness(t);
   const { CronDialog } = await harness.importDashboardModule('js/jobs-dialog-island.js');
@@ -285,15 +285,18 @@ test('cron explainer rejects stale responses while stacked pickers and live snap
   assert.equal(mounted.container.querySelector('#cron-create-body').value, 'typed draft survives');
   assert.equal(mounted.container.querySelector('#cron-create-group-input').disabled, true, 'scoped group cannot be retargeted');
 
-  await harness.act(() => harness.fireEvent(mounted.container.querySelector('#cron-create-owner-pick'), 'click'));
-  assert.equal(mounted.container.querySelectorAll('.modal-overlay.show').length, 2, 'picker stacks over the cron draft');
-  assert.equal(harness.document.activeElement.id, 'cron-pick-target-search');
-  await harness.act(() => harness.fireEvent(harness.document, 'keydown', { key: 'Escape' }));
-  assertAbsent(mounted.container.querySelector('#cron-pick-target-modal'), 'first Escape closes only the stacked picker');
+  const owner = mounted.container.querySelector('#cron-create-owner');
+  await harness.act(() => owner.click());
+  assert.equal(owner.getAttribute('aria-expanded'), 'true');
+  assert.equal(mounted.container.querySelectorAll('.modal-overlay.show').length, 1);
+  await harness.act(() => harness.fireEvent(owner, 'keydown', { key: 'Escape' }));
+  assert.equal(owner.getAttribute('aria-expanded'), 'false');
   assert.ok(mounted.container.querySelector('#cron-create-modal'));
-
-  await harness.act(() => harness.fireEvent(mounted.container.querySelector('#cron-create-owner-pick'), 'click'));
-  const option = mounted.container.querySelector('#cron-pick-target-list-option-1');
+  await harness.input(owner, 'agt_12345678');
+  await harness.act(() => harness.fireEvent(owner, 'keydown', { key: 'Escape' }));
+  assert.equal(owner.value, 'agt_12345678');
+  await harness.act(() => owner.click());
+  const option = mounted.container.querySelectorAll('.agent-field .filter-combobox-option')[1];
   await harness.act(() => harness.fireEvent(option, 'mousedown'));
   assert.equal(mounted.container.querySelector('#cron-create-owner').value, 'agt_two');
   const field = mounted.container.querySelector('#cron-create-owner').parentElement;

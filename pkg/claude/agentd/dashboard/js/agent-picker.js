@@ -23,7 +23,7 @@ import { agentCandidates, groupMembers, groupsForPicker } from './message-access
 import { peopleOrder } from './people-order.js';
 import { useSteady } from './use-steady.js';
 import { idTooltip } from './helpers.js';
-import { SelectedAgent, AgentReference, agentReferenceGroups } from './agent-reference.js';
+import { AgentReference, agentReferenceGroups } from './agent-reference.js';
 import { wizWord } from './slop.js';
 
 const html = htm.bind(h);
@@ -147,27 +147,31 @@ export function AgentCombobox({
 
 // Free-form fields accept prefixes and recipients outside the snapshot.
 // Only decorate exact IDs, leaving resolution of typed names to the server.
-export function AgentField({ id, snapshot, value, onChange, onPick, placeholder, disabled = false }) {
+export function AgentField({ id, snapshot, value, onChange, placeholder, disabled = false }) {
+  const [includeOffline, setIncludeOffline] = useState(false);
+  const items = useMemo(() => agentPickerItems(snapshot, { includeOffline }), [snapshot, includeOffline]);
   const agent = useMemo(() => value && agentCandidates(snapshot, { includeOffline: true })
     .find((row) => row.agent_id === value || row.conv_id === value), [snapshot, value]);
+  const reference = agent && html`<${AgentReference} agent=${agent} id=${value}/>`;
   return html`<div class="agent-field">
-    <input id=${id} type="text" value=${value} disabled=${disabled}
-      placeholder=${placeholder} autocomplete="off" spellcheck=${false}
-      onInput=${(event) => onChange(event.currentTarget.value)} />
-    ${agent && html`<${SelectedAgent} id=${value} reference=${html`<${AgentReference} agent=${agent} id=${value}/>`}/>`}
-    <${Button} id=${id + '-pick'} title="Pick from the agent / hero list" disabled=${disabled} onClick=${onPick}><${Chevron} dir="down" size=${12} /><//>
+    <${FilterCombobox} inputId=${id} items=${items} value=${value} disabled=${disabled}
+      selectedLabel=${value || ''} selectedReference=${reference} overlay multi=${false} editable
+      placeholder=${placeholder} ariaLabel=${id.split('-').pop()} onChange=${onChange} cap=${PICKER_CAP}
+      emptyHint="No matches. You can also enter an exact ID."
+      listHeader=${html`<${Button} size="sm" variant="ghost" pressed=${includeOffline}
+        onClick=${() => setIncludeOffline(!includeOffline)}>${includeOffline ? '✓ ' : ''}Include offline / archived<//>`} />
+    <${Chevron} dir="down" size=${12} />
   </div>`;
 }
 
 // TargetPicker is a message's or a job's target: a solo agent (typed, or
-// picked with 🔍) or a group to multicast to. A scoped one (value.scopeGroup)
+// picked inline) or a group to multicast to. A scoped one (value.scopeGroup)
 // picks among that group's members, and cannot leave the group.
 //   prefix      the ids' prefix (`${prefix}-target`, `${prefix}-group`, …)
-//   onPick      the 🔍 button: opens AgentPickerDialog
 //   groupLocked why group mode is unavailable (shown on its 🔒), or ''
 //   groupOnly   only a group target fits (a worker spawn's)
 //   LockReason  renders groupLocked's reason
-export function TargetPicker({ prefix, value, onChange, snapshot, onPick, groupLocked = '', groupOnly = false, LockReason = null }) {
+export function TargetPicker({ prefix, value, onChange, snapshot, groupLocked = '', groupOnly = false, LockReason = null }) {
   useLiveTheme();
   const scope = value.scopeGroup || '';
   const groups = groupsForPicker(snapshot, scope);
@@ -187,7 +191,7 @@ export function TargetPicker({ prefix, value, onChange, snapshot, onPick, groupL
     </div>
     ${value.mode === 'solo' && !scope && html`<div class="cron-target-input-row" id=${`${prefix}-target-solo`}>
       <${AgentField} id=${`${prefix}-target`} snapshot=${snapshot} value=${value.target}
-        placeholder="agt_ id / title / conv-id / 8+-char prefix" onPick=${onPick}
+        placeholder="agt_ id / title / conv-id / 8+-char prefix"
         onChange=${(target) => onChange({ ...value, target })} />
     </div>`}
     ${value.mode === 'solo' && scope && html`<div class="cron-target-input-row" id=${`${prefix}-target-scoped`}>

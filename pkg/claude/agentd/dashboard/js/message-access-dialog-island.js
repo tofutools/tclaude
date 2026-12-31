@@ -249,10 +249,6 @@ function MessageDialog({ descriptor, state, actions, snapshot, confirmDiscard })
   const dirty = from !== (initial.from || '') || !!subject || !!body || role !== (initial.role || '') || preset !== 'online' || (!scopedGroup && (
     target.mode !== initialMode || target.target !== (initial.target || '') || target.groupName !== (initial.groupName || '')
   ));
-  const chooseFrom = async () => {
-    const picked = await state.pickAgent({ title: 'Pick sender', identity: 'agent' });
-    if (picked) setFrom(picked);
-  };
   const choose = (picked) => { setSelected(new Set(picked.flatMap(memberSelectionKeys))); setPreset(null); };
   const toggleMember = (member, checked) => {
     const next = new Set(selectedMembers.flatMap(memberSelectionKeys));
@@ -341,14 +337,10 @@ function MessageDialog({ descriptor, state, actions, snapshot, confirmDiscard })
     <label class="cron-create-row"><span class="cron-create-label" title="Leave blank to multicast as the human operator; a solo message needs a sender agent">From</span><div class="cron-create-target"><div class=${`cron-target-input-row${lock.from ? ' locked-field' : ''}`}>
       <${AgentField} id="message-create-from" snapshot=${snapshot} value=${lock.from ? '' : from}
         placeholder=${lock.from ? 'you (the operator)' : 'blank = you (the operator) · or a sender: agt_ id / title / conv-id'}
-        disabled=${!!lock.from} onChange=${setFrom} onPick=${chooseFrom} />
+        disabled=${!!lock.from} onChange=${setFrom} />
     </div><${LockReason} id="message-create-from-lock" why=${lock.from}/></div></label>
     ${!scopedGroup ? html`<label class="cron-create-row" id="message-create-target-row"><span class="cron-create-label"><${Words} plain="Target" wizard="Recipient"/></span>
-      <${TargetPicker} prefix="message-create" value=${target} onChange=${setTarget} snapshot=${snapshot} groupLocked=${lock.group || ''} LockReason=${LockReason}
-        onPick=${async () => {
-          const picked = await state.pickAgent({ title: 'Pick target', identity: 'agent' });
-          if (picked) setTarget((current) => ({ ...current, target: picked }));
-        }}/>
+      <${TargetPicker} prefix="message-create" value=${target} onChange=${setTarget} snapshot=${snapshot} groupLocked=${lock.group || ''} LockReason=${LockReason}/>
     </label>` : html`<div class="cron-create-row" id="message-create-group-row"><span class="cron-create-label">Recipients</span><div class="cron-create-target">
       <p class="cleanup-hint ui-hint" id="message-create-group-hint">${groupExists
         ? `${members.length} current member${members.length === 1 ? '' : 's'} — ${preset === 'online' ? 'online members selected, following live presence; tick an offline member to queue it in their inbox.'
