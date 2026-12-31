@@ -22,7 +22,8 @@ In the dashboard:
 <details markdown="1">
 <summary>With commands</summary>
 
-Run this from the agent's session after building the checkout site. `--private` keeps other agents out of the preview.
+Run this in the agent's session after building the checkout site.
+`--private` keeps other agents out of the preview.
 An agent with one group automatically shares the page there if you omit
 this flag. For a folder, check that every file in it is safe to show.
 

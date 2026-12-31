@@ -165,8 +165,8 @@ For secure access away from home, start with [Operating remotely](remote.md).
 
 ### Installing it as an app
 
-Use HTTPS. The app needs the daemon online every time you open it. In Chrome on Android, choose **⋮ → Add to home screen →
-Install**. In Safari on iPhone, use **Share → Add to Home Screen** and open
+Use HTTPS. Each launch needs a connection to the daemon.
+In Chrome on Android choose **⋮ → Add to home screen → Install**. In Safari on iPhone, use **Share → Add to Home Screen** and open
 the new icon before turning on push.
 
 ### Phone push

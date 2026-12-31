@@ -146,6 +146,8 @@ port**. If the port is taken the daemon can't start. Leave the local bind
 address alone for normal use. Follow [Operating remotely](remote.md) to
 reach the dashboard from your phone.
 
+## Installation
+
 Expand **Show details** for the installation status. Review the proposed
 command before installing anything. Service buttons take effect immediately.
 Update preferences go through **Save changes…**.
