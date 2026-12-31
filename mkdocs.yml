@@ -88,6 +88,7 @@ nav:
       - Your organization changes: changing-organization.md
   - Work with agents:
       - Everyday tasks: work-with-agents.md
+      - Reorganize a team: reorganize-a-team.md
       - Who needs me?: learn/who-needs-me.md
       - Give instructions and follow progress: working-with-agents.md
       - Give two agents separate branches: learn/parallel-worktrees.md

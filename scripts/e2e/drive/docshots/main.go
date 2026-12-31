@@ -110,6 +110,8 @@ type Frame struct {
 	Text   string `json:"text"` // narrows At, as in Step
 	Value  string `json:"value"`
 	To     string `json:"to"`     // At is dragged there
+	Before bool   `json:"before"` // aim above the midpoint to insert before a row
+	Copy   bool   `json:"copy"`   // hold Ctrl during a drag to clone
 	Dialog bool   `json:"dialog"` // one should read the dialog around At first, so it is shown whole
 	Look   string `json:"look"`   // what to show on a narrow screen when there's nothing to do; Text narrows it too
 }
@@ -531,6 +533,9 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 		return err
 	}
 	for i, f := range s.Walk {
+		if (f.Copy || f.Before) && f.To == "" {
+			return fmt.Errorf("frame %d: copy and before need a drag destination", i+1)
+		}
 		if f.Dialog && (f.At == "" || f.To != "") {
 			return fmt.Errorf("frame %d: dialog needs a click at something", i+1)
 		}
@@ -575,6 +580,9 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 					return err
 				}
 			}
+			if f.Before {
+				shown.To[3] /= 2
+			}
 			if f.Dialog {
 				if err := p.MustEval(dialogAround, target, f.Text).Unmarshal(&shown.Dialog); err != nil {
 					return err
@@ -601,7 +609,7 @@ func captureWalk(p *rod.Page, s Shot, w, h int, dir string) error {
 			do = Step{Fill: f.At, Text: f.Text, Value: f.Value}
 		}
 		if f.To != "" {
-			p.MustEval(drag, f.At, f.Text, f.To)
+			p.MustEval(drag, f.At, f.Text, f.To, f.Copy, f.Before)
 			continue
 		}
 		if err := runStep(p, do); err != nil {
@@ -626,13 +634,15 @@ const dialogAround = `(s, t) => {
 }`
 
 // drag takes one element and drops it on another, as the mouse would.
-const drag = `(s, t, to) => {
+const drag = `async (s, t, to, copy, before) => {
 	const thing = window.__find(s, t), goal = window.__find(to, ''), dataTransfer = new DataTransfer();
 	const send = (e, type) => {
 		const r = e.getBoundingClientRect();
-		e.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2}));
+		e.dispatchEvent(new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer, ctrlKey: copy, clientX: r.x + r.width / 2, clientY: r.y + r.height * (e === goal && before ? .25 : .5)}));
 	};
 	send(thing, 'dragstart');
+	// Chat binds the source row on the next render.
+	await new Promise(requestAnimationFrame);
 	for (const type of ['dragenter', 'dragover', 'drop']) send(goal, type);
 	send(thing, 'dragend');
 }`

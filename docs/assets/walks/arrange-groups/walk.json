@@ -1,0 +1,39 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "Checkout now belongs to webshop. Drag the checkout heading to the middle of webshop.",
+   "at": [
+    24,
+    172,
+    952,
+    34
+   ],
+   "to": [
+    24,
+    249,
+    952,
+    34
+   ]
+  },
+  {
+   "say": "Expand webshop to see where checkout landed.",
+   "at": [
+    24,
+    216,
+    73,
+    19
+   ]
+  },
+  {
+   "say": "Checkout appears under Subgroups. Drop it on the edge of a top-level group to bring it back out.",
+   "look": [
+    62,
+    249,
+    914,
+    175
+   ]
+  }
+ ]
+}

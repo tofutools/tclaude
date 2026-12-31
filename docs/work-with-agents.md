@@ -4,6 +4,9 @@ Open **Groups** and expand your team. Each agent has a row showing what it’s
 doing. Click the **eye** to see its terminal in **Collab**. If you haven’t
 created an agent yet, [start one in a project](learn/start.md#1-your-first-agent).
 
+**Has the team changed?** [Reorganize a team](reorganize-a-team.md) to move an
+agent, clone it for a second job or give a topic its own channel.
+
 ## Give someone work
 
 - **One agent.** [Open its terminal](dashboard-terminals.md#opening-a-terminal)
@@ -18,7 +21,16 @@ created an agent yet, [start one in a project](learn/start.md#1-your-first-agent
 - **Recurring work.** [Schedule a check-in](automations.md#cron-jobs)
   or [react to a failed check](automations.md#triggers).
 
+Try asking ben which pull requests are still open. Then open the reply.
+
+![Mention ben in webshop and open the reply in its thread](assets/chat-write.png)
+
 ## Check in
+
+You see ben editing a form. Open the terminal, ask ben to leave the country
+field alone, then close the window. The agent keeps working.
+
+![Read ben’s terminal and give a correction without stopping the session](assets/working-terminal.png)
 
 | What do you need? | Where to go |
 |---|---|
@@ -29,6 +41,10 @@ created an agent yet, [start one in a project](learn/start.md#1-your-first-agent
 | I need to check what an agent can access | [Inspect the sandbox](sandbox-guide.md#what-may-this-agent-reach) |
 
 ## Pick up where you left off
+
+Try finding a checkout error when you’ve forgotten the agent’s name.
+
+![Find the agent who saw a checkout timeout](assets/find-checkout.png)
 
 [Find yesterday’s work](learn/find-work.md) if you remember a phrase but
 can’t recall which agent said it. If you know the agent, open its row in

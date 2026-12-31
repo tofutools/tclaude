@@ -1,0 +1,39 @@
+{
+ "width": 1000,
+ "height": 640,
+ "frames": [
+  {
+   "say": "Returns need attention first. Drag returns onto checkout to put it above checkout.",
+   "at": [
+    33,
+    379,
+    223,
+    29
+   ],
+   "to": [
+    33,
+    350,
+    223,
+    14
+   ]
+  },
+  {
+   "say": "Returns now comes first in your list. Open it.",
+   "at": [
+    61,
+    350,
+    195,
+    29
+   ]
+  },
+  {
+   "say": "You’re in returns. Both channels still belong to webshop.",
+   "look": [
+    33,
+    350,
+    223,
+    29
+   ]
+  }
+ ]
+}
