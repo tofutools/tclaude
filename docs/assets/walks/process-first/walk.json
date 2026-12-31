@@ -1,0 +1,125 @@
+{
+ "width": 1210,
+ "height": 890,
+ "frames": [
+  {
+   "say": "Open webshop to add a process for the checkout team.",
+   "at": [
+    24,
+    204,
+    73,
+    19
+   ]
+  },
+  {
+   "say": "Use the plus beside Automations.",
+   "at": [
+    74,
+    603,
+    41,
+    18
+   ]
+  },
+  {
+   "say": "Choose New process to open the editor.",
+   "at": [
+    79,
+    819,
+    250,
+    41
+   ]
+  },
+  {
+   "say": "Ask me first pauses for your decision before and after the developer works. Pick that template.",
+   "at": [
+    290,
+    865,
+    101,
+    25
+   ]
+  },
+  {
+   "say": "Check the decision and the developer step, then save the copy in webshop.",
+   "at": [
+    1026,
+    666,
+    43,
+    22
+   ]
+  },
+  {
+   "say": "Open the Automations menu again.",
+   "at": [
+    74,
+    541,
+    41,
+    18
+   ]
+  },
+  {
+   "say": "Choose Run a process.",
+   "at": [
+    79,
+    798,
+    250,
+    41
+   ]
+  },
+  {
+   "say": "Open the list of saved processes.",
+   "at": [
+    276,
+    660,
+    786,
+    25
+   ]
+  },
+  {
+   "say": "Choose the copy you just saved.",
+   "at": [
+    277,
+    688,
+    784,
+    23
+   ]
+  },
+  {
+   "say": "Give the developer a task you can check.",
+   "at": [
+    132,
+    693,
+    160,
+    25
+   ],
+   "label": 39,
+   "value": "Add a test for an empty shopping basket."
+  },
+  {
+   "say": "Start the process. It waits for you before handing off any work.",
+   "at": [
+    1070,
+    661,
+    43,
+    22
+   ]
+  },
+  {
+   "say": "Open the waiting run to see what it needs.",
+   "at": [
+    1117,
+    662,
+    54,
+    21
+   ]
+  },
+  {
+   "say": "Read the decision. Choose go to let the developer begin, or stop to end the run here.",
+   "look": [
+    882,
+    426,
+    32,
+    22
+   ]
+  }
+ ]
+}

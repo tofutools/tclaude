@@ -1,0 +1,62 @@
+{
+ "width": 1210,
+ "height": 832,
+ "frames": [
+  {
+   "say": "Open Backups on the machine you want to protect.",
+   "at": [
+    24,
+    622,
+    220,
+    30
+   ]
+  },
+  {
+   "say": "Use a folder on a separate disk. Keep passwords out of the address.",
+   "at": [
+    283,
+    603,
+    888,
+    27
+   ],
+   "value": "/mnt/backup-disk/tclaude"
+  },
+  {
+   "say": "Enter the path to the password file. Keep a second copy of the password somewhere safe.",
+   "at": [
+    427,
+    715,
+    744,
+    29
+   ],
+   "value": "~/.config/tclaude-backup-password"
+  },
+  {
+   "say": "Switch on scheduled backups. The setting is still a draft.",
+   "at": [
+    283,
+    463,
+    126,
+    18
+   ]
+  },
+  {
+   "say": "Open the preview to check the folder, password file and schedule.",
+   "at": [
+    1066,
+    760,
+    120,
+    31
+   ]
+  },
+  {
+   "say": "Check these paths against your own machine. Save only when the backup disk is mounted and the file is in place.",
+   "look": [
+    803,
+    725,
+    141,
+    30
+   ]
+  }
+ ]
+}

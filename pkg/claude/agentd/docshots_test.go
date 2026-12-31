@@ -171,7 +171,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org-map", "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
+	case "org-map", "org", "org-workflow", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -200,6 +200,9 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		seedCollabFleet(t, f, fixture == "collab-quiet")
 	} else if strings.HasPrefix(fixture, "org") {
 		seedDocOrg(t, f)
+		if fixture == "org-workflow" {
+			seedDocWorkflow(t, f)
+		}
 	} else if strings.HasPrefix(fixture, "story") {
 		seedStory(t, f, fixture)
 	} else if repo == docRepo {
@@ -778,9 +781,7 @@ func seedDocTemplate(t *testing.T) {
 	}
 }
 
-// seedDocProcess stores a template with a decision fanning out to two tasks that
-// join before the end.
-func seedDocProcess(t *testing.T, f *testharness.Flow) {
+func docProcessStore(t *testing.T, f *testharness.Flow) *store.FS {
 	t.Helper()
 	root := filepath.Join(f.World.HomeDir, ".tclaude", "processes")
 	t.Cleanup(processes.SetProcessStoreRootForTest(root))
@@ -788,6 +789,39 @@ func seedDocProcess(t *testing.T, f *testharness.Flow) {
 	if err != nil {
 		t.Fatalf("process store: %v", err)
 	}
+	return fs
+}
+
+// seedDocWorkflow gives the dashboard a named reviewer to turn into a role
+// and a local QA agent to map it to during the import review.
+func seedDocWorkflow(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	f.HaveMemberWithRole("webshop", orgAgentConv(6), "qa") // summer-sale-tester
+	fs := docProcessStore(t, f)
+	if _, err := fs.PutTemplate(t.Context(), &model.Template{
+		APIVersion: model.APIVersion, Kind: model.Kind,
+		ID: "ship-feature", Name: "Ship feature",
+		Description: "Ask for a review before shipping.",
+		Start:       "start",
+		Nodes: map[string]model.Node{
+			"start": {Type: model.NodeTypeStart, Next: model.Next{"next": "review"}},
+			"review": {
+				Type: model.NodeTypeTask, Name: "Review the change",
+				Performer: &model.Performer{Kind: model.PerformerAgent, Assignee: "cleo", Prompt: "Review the checkout change. List any blockers."},
+				Next:      model.Next{"next": "done"},
+			},
+			"done": {Type: model.NodeTypeEnd, Result: "success"},
+		},
+	}); err != nil {
+		t.Fatalf("workflow template: %v", err)
+	}
+}
+
+// seedDocProcess stores a template with a decision fanning out to two tasks that
+// join before the end.
+func seedDocProcess(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	fs := docProcessStore(t, f)
 	check := &model.Performer{Kind: model.PerformerProgram, Profile: "safe", Run: "true"}
 	if _, err := fs.PutTemplate(t.Context(), &model.Template{
 		APIVersion: model.APIVersion, Kind: model.Kind,

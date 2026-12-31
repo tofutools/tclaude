@@ -12,7 +12,13 @@ listener. You'll need both a device certificate and a passphrase.
 
 ### Setup
 
-In the dashboard: Open **Config › Daemon & network › Remote access**, choose setup and enter the hostname your phone will use.
+In the dashboard:
+
+1. On the host, open **Config › Daemon & network › Remote access**.
+2. Under **First-time setup**, add the hostname your phone will use to **Extra host names**.
+3. Give the first device a name you will recognize if you need to revoke it.
+
+![Prepare a phone connection before generating device credentials](assets/remote-setup.png)
 
 <details markdown="1">
 <summary>With commands</summary>
