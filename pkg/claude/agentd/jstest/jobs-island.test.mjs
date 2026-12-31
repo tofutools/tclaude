@@ -98,6 +98,21 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   assert.ok(group);
   await harness.act(() => harness.fireEvent(group, 'click'));
   assert.equal(new URLSearchParams(state.params.value).get('group'), 'store');
+  const child = () => mounted.container.querySelector('.jobs-group-choice[title="payments"]');
+  const filterState = state.params.value;
+  assert.ok(child());
+  await harness.act(() => harness.fireEvent(getByRole(mounted.container, 'button', { name: 'Collapse store' }), 'click'));
+  assert.equal(child(), null);
+  assert.equal(state.params.value, filterState, 'folding changes only the visible tree');
+  assert.equal(group.getAttribute('aria-pressed'), 'true');
+  const find = mounted.container.querySelector('[name="jobs-group-search"]');
+  await harness.input(find, 'pay');
+  assert.ok(child(), 'search finds a hidden descendant');
+  await harness.input(find, '');
+  assert.equal(child(), null, 'clearing search restores folded branches');
+  await harness.act(() => harness.fireEvent(getByRole(mounted.container, 'button', { name: 'Expand store' }), 'click'));
+  assert.ok(child());
+  assert.equal(state.params.value, filterState);
   const enabled = mounted.container.querySelector('select[aria-label="Enabled state"]');
   const outcome = mounted.container.querySelector('select[aria-label="Last result"]');
   await harness.act(() => {
