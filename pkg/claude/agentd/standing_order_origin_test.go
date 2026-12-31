@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,7 +22,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
 
-func TestHookHarnessNudgeCarriesTrustedOriginThroughTurn(t *testing.T) {
+func standingHookPane(t *testing.T, harnessName string) (string, string, string, int64) {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -37,13 +39,19 @@ func TestHookHarnessNudgeCarriesTrustedOriginThroughTurn(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, session.SaveSessionState(&session.SessionState{
 		ID: sessionID, TmuxSession: sessionID, ConvID: convID,
-		Harness: harness.DefaultName, Status: session.StatusIdle,
+		Harness: harnessName, Status: session.StatusIdle,
 	}))
 	groupID, err := db.CreateAgentGroup("hook-origin-team", "")
 	require.NoError(t, err)
 	require.NoError(t, db.AddAgentGroupMember(&db.AgentGroupMember{
 		GroupID: groupID, ConvID: convID,
 	}))
+	return sessionID, convID, agentID, groupID
+}
+
+func TestHookHarnessNudgeCarriesTrustedOriginThroughTurn(t *testing.T) {
+	sessionID, convID, agentID, groupID := standingHookPane(t, harness.DefaultName)
+	var err error
 	for name, event := range map[string]string{
 		"prompt-loop": db.StandingTriggerUserPrompt,
 		"tool-loop":   db.StandingTriggerToolBefore,
@@ -151,6 +159,108 @@ func TestHookHarnessNudgeCarriesTrustedOriginThroughTurn(t *testing.T) {
 	origin, err = db.GetStandingOrderTurnOrigin(agentID, convID, time.Now())
 	require.NoError(t, err)
 	assert.Nil(t, origin)
+}
+
+// Replay the Vibe plugin's native payloads through the callback and the
+// daemon's real reminder queue. The terminal is a recording fake.
+func TestVibeStandingOrderQueuesOnlySessionStart(t *testing.T) {
+	sessionID, convID, agentID, groupID := standingHookPane(t, harness.VibeName)
+	t.Setenv("VIBE_HOME", t.TempDir())
+	owner, _, err := db.EnsureAgentForConv("author", "test")
+	require.NoError(t, err)
+	add := func(name string, edit func(*db.StandingOrder)) int64 {
+		t.Helper()
+		order := &db.StandingOrder{
+			Name: name, TargetKind: db.StandingTargetGroup, GroupID: groupID,
+			Summary: "Check the review guide", TriggerEvent: db.StandingTriggerSessionStart,
+			TriggerSources: []string{db.StandingSourceStartup}, Timing: db.StandingTimingNextTurn,
+			Cadence: db.StandingCadenceAlways, Enabled: true, OwnerAgent: owner,
+		}
+		edit(order)
+		id, err := db.InsertStandingOrder(order)
+		require.NoError(t, err)
+		return id
+	}
+	id := add("guide", func(o *db.StandingOrder) { o.Cadence = db.StandingCadenceOncePerGeneration })
+	add("other-role", func(o *db.StandingOrder) { o.TargetRole = "reviewer" })
+	add("inline", func(o *db.StandingOrder) { o.Timing = db.StandingTimingSameContinuation })
+	emit := func(event string, fields ...string) {
+		t.Helper()
+		payload := map[string]any{"hook_event_name": event, "session_id": convID, "parent_session_id": nil}
+		for i := 0; i < len(fields); i += 2 {
+			payload[fields[i]] = fields[i+1]
+		}
+		raw, err := json.Marshal(payload)
+		require.NoError(t, err)
+		in, err := session.DecodePaneHookInput(raw)
+		require.NoError(t, err)
+		var output bytes.Buffer
+		require.NoError(t, session.DispatchHookEvent(context.Background(), in, sessionID, session.LocalHookAmbient(), &output))
+		require.Empty(t, output.String(), "Vibe discards hook stdout")
+	}
+	messages := func() []*db.AgentMessage {
+		t.Helper()
+		rows, err := db.ListAgentMessagesForConv(convID, 0)
+		require.NoError(t, err)
+		var inbox []*db.AgentMessage
+		for _, m := range rows {
+			if strings.HasPrefix(m.Subject, "[standing-order:") {
+				inbox = append(inbox, m)
+			}
+		}
+		return inbox
+	}
+	latest := func() *db.StandingDelivery {
+		t.Helper()
+		row, err := db.LatestStandingDelivery(id)
+		require.NoError(t, err)
+		return row
+	}
+	emit("session_start", "source", "resume")
+	require.Empty(t, messages())
+	emit("session_start", "source", "startup")
+	inbox := messages()
+	require.Len(t, inbox, 1)
+	msg := inbox[0]
+	require.Equal(t, "[standing-order:guide]", msg.Subject)
+	require.Contains(t, msg.Body, "Check the review guide")
+	require.Equal(t, agentID, msg.ToAgent)
+	require.Equal(t, owner, msg.FromAgent)
+	require.False(t, msg.OperatorAuthored)
+	proof, err := db.AgentMessageStandingOrderOrigin(msg.ID)
+	require.NoError(t, err)
+	require.NotNil(t, proof)
+	require.Equal(t, id, proof.OrderID)
+	row := latest()
+	require.NotNil(t, row)
+	require.Equal(t, db.StandingOutcomeDelivered, row.Outcome)
+	require.Equal(t, db.StandingTransportMessage, row.Transport)
+	require.Equal(t, harness.VibeName, row.Harness)
+	require.Equal(t, agentID, row.TargetAgent)
+	emit("session_start", "source", "startup")
+	require.Len(t, messages(), 1)
+	history, err := db.ListStandingDeliveries(id, 10)
+	require.NoError(t, err)
+	require.Len(t, history, 1, "once per generation keeps one delivery in the ledger")
+
+	// A second, always-on order would fire at every matching boundary
+	// without the trusted origin marker. Cadence cannot hide a loop here.
+	add("loop", func(*db.StandingOrder) {})
+	nudge := messageNudgeText(msg.ID)
+	require.True(t, sendNudgeBracket(convID, msg, nudge))
+	emit("pre_agent", "prompt", nudge, "input_kind", "user")
+	origin, err := db.GetStandingOrderTurnOrigin(agentID, convID, time.Now())
+	require.NoError(t, err)
+	require.NotNil(t, origin)
+	require.Equal(t, db.StandingOrderTurnOriginActive, origin.State)
+	emit("session_start", "source", "startup")
+	emit("post_agent", "response_text", "ok")
+	require.Len(t, messages(), 1)
+	origin, err = db.GetStandingOrderTurnOrigin(agentID, convID, time.Now())
+	require.NoError(t, err)
+	require.Nil(t, origin)
+	emit("session_start", "source", "startup")
+	require.Len(t, messages(), 2, "a later ordinary boundary can deliver again")
 }
 
 func TestOpenCodeNudgeArmsOnlyTrustedStandingOrderMessages(t *testing.T) {

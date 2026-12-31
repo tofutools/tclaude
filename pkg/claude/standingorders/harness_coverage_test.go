@@ -16,7 +16,8 @@ func TestRegisteredHarnessHookCoverage(t *testing.T) {
 		}
 		require.Contains(t, KnownHarnesses, name)
 		if name == harness.VibeName {
-			// No tclaude hook source yet, so no baseline to install.
+			// The plugin feeds the portable session boundary only.
+			require.Empty(t, hookevents.BaselineEvents(name))
 			continue
 		}
 		// OpenCode's catalog is the observation stream. Every hook-based harness

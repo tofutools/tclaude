@@ -59,8 +59,26 @@ func TestCapabilitySameContinuationUnsupportedOnOpenCode(t *testing.T) {
 func TestCapabilityNextTurnReachesEveryHarness(t *testing.T) {
 	for _, h := range KnownHarnesses {
 		c := CapabilityFor(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, h)
-		assert.Equal(t, h != harness.ShellName && h != harness.VibeName, c.Supported(), h)
+		assert.Equal(t, h != harness.ShellName, c.Supported(), h)
 	}
+}
+
+func TestVibeOnlyQueuesPortableSessionStart(t *testing.T) {
+	for _, event := range []string{db.StandingTriggerSessionStart, db.StandingTriggerUserPrompt, db.StandingTriggerToolBefore, db.StandingTriggerToolAfter, db.StandingTriggerHookEvent} {
+		for _, timing := range []string{db.StandingTimingSameContinuation, db.StandingTimingNextTurn} {
+			c := CapabilityFor(timing, event, harness.VibeName)
+			if timing == db.StandingTimingNextTurn && event == db.StandingTriggerSessionStart {
+				assert.Equal(t, StatusSupported, c.Status)
+				assert.Equal(t, db.StandingTransportMessage, c.Transport)
+			} else {
+				assert.False(t, c.Supported(), "%s %s", timing, event)
+				assert.Equal(t, db.StandingTransportNone, c.Transport)
+			}
+		}
+	}
+	native := &db.StandingOrder{Timing: db.StandingTimingNextTurn, TriggerEvent: db.StandingTriggerHookEvent,
+		HookSelectors: []hookevents.Selector{{Harness: harness.VibeName, Event: "session_start"}}}
+	assert.False(t, CapabilityForOrder(native, harness.VibeName).Supported())
 }
 
 // Getting the stronger channel than you asked for is not a degradation.
@@ -156,19 +174,9 @@ func TestPlatformCapabilityReportsWorstCase(t *testing.T) {
 	assert.Equal(t, StatusUnsupported, worst.Status)
 	assert.NotEmpty(t, worst.Detail)
 
-	// Vibe has no hook source yet, so no order can be authored to work
-	// everywhere; across the hook-capable harnesses next-turn still does.
 	everywhere := PlatformCapability(db.StandingTimingNextTurn, db.StandingTriggerSessionStart)
-	assert.Equal(t, StatusUnsupported, everywhere.Status)
-	assert.Contains(t, everywhere.Detail, "vibe")
-	var hooked []string
-	for _, h := range KnownHarnesses {
-		if h != harness.VibeName {
-			hooked = append(hooked, h)
-		}
-	}
-	fine := ReduceCapability(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, hooked)
-	assert.Equal(t, StatusSupported, fine.Status)
+	assert.Equal(t, StatusSupported, everywhere.Status)
+	assert.Equal(t, StatusUnsupported, PlatformCapability(db.StandingTimingNextTurn, db.StandingTriggerUserPrompt).Status)
 }
 
 func TestCapabilityByHarnessCoversEveryKnownHarness(t *testing.T) {
