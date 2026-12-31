@@ -296,6 +296,13 @@ class Website(Treeprocessor):
                     elif (THEME.parent / "assets/walks" / name).is_dir():
                         walk(parent, i, name)
 
+        for pane in root.findall(".//div[@class='way click']"):
+            if pane.find("figure[@data-walk]") is None:
+                raise PluginError(
+                    f"#{pane.get('id')}: Click it needs a walk-through. Put its image directly "
+                    "after the numbered dashboard steps (see CONTRIBUTING.md)."
+                )
+
 
 def walk(parent, i, name):
     figure = etree.Element("figure", {"class": "walk", "data-walk": name})

@@ -580,9 +580,10 @@ some of it on the website:
 
 - **Tabs "Click it, Type it, Ask your Steward":** in one `##` section, a quote that begins with
   `**You, to the Steward:**`, a paragraph that begins with `In the dashboard:`, and
-  a `<details markdown="1">` whose summary is `With commands`. Two of them are enough. Clicks
-  that need steps are a numbered list after `In the dashboard:` and an empty line. A picture
-  right after the list belongs to it.
+  a `<details markdown="1">` whose summary is `With commands`. Two of them are enough.
+  For a **Click it** tab, put `In the dashboard:` on its own line, then a blank line,
+  a numbered list of steps and the walk-through image immediately after the list.
+  The docs build checks each Click it tab for its own walk-through.
 - **A walk-through** that the reader clicks and types through: a picture `name.png` for
   which there's a folder `docs/assets/walks/name`. A numbered list right before the
   picture goes into a fold, as it says the same. GitHub shows the list and the picture.
