@@ -78,7 +78,7 @@ func stewardSwitchRoster(active string, groupID int64) ([]stewardRetained, error
 		if err != nil {
 			return nil, err
 		}
-		retained = append(retained, stewardRetained{state: state, AgentID: id, Name: shownTitle(conv, agentwire.FreshTitle(conv)), stewardDemotion: *demotion, Jobs: state.Jobs})
+		retained = append(retained, stewardRetained{state: state, AgentID: id, Name: stewardAgentName(conv), stewardDemotion: *demotion, Jobs: state.Jobs})
 	}
 	return retained, nil
 }
@@ -288,7 +288,7 @@ func applyReviewedSteward(cfg *config.Config, review *stewardSwitchReview, input
 	}
 	// From this point a retry must not repeat the move, or send the note twice.
 	out := &stewardSwitchOutcome{stewardHandoverOutcome: stewardHandoverOutcome{AgentID: m.To, Name: review.Name,
-		Previous: shownTitle(prev, agentwire.FreshTitle(prev)), Then: stewardThenRoster}, Warnings: []string{}, Retained: []stewardRetained{},
+		Previous: stewardAgentName(prev), Then: stewardThenRoster}, Warnings: []string{}, Retained: []stewardRetained{},
 		Paused: len(m.State.Jobs.Pause)}
 	if !cleanup {
 		out.Resumed = len(m.State.Jobs.Resume)
