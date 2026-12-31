@@ -82,7 +82,7 @@ the agent asks because it may not spawn or edit profiles at all: one approval co
 what it gives has changed by the time the operator approves, they are asked again. For a spawn
 it also names the profile and the chat channel that the task goes to.
 
-Sudo for a number of uses cannot be handed on. The operator is not held to any of this, and
+Use-limited sudo cannot be delegated. The operator is not held to any of this, and
 what was granted before stays. Denying and revoking are not limited by it.
 
 What an agent gives others while it has a permission by sudo stays when the sudo ends. The
@@ -262,8 +262,8 @@ operations that ask for an explicit peer grant.
 
 ### Denies are never scoped
 
-**A deny covers one slug everywhere.** It takes precedence over ownership and
-membership too. Active sudo can override a deny. An agent can also ask for [one approval](#asking-the-human-at-the-moment-of-denial).
+**A deny covers one slug everywhere**, including rights from ownership and membership.
+Active sudo can override a deny. An agent can also ask for [one approval](#asking-the-human-at-the-moment-of-denial).
 
 ## How a request is decided
 
@@ -419,7 +419,7 @@ An agent can retry most changes with `--ask-human 60s`. Review the target in
 The maximum wait is five minutes. If time runs out or the agent goes away,
 the request closes. A full queue (eight per agent, 64 overall) means retry later.
 
-**Always allow for this agent** persists. It appears only for `human.clipboard`
+**Always allow for this agent** lasts until revoked. It appears only for `human.clipboard`
 and `human.notify`. For imports, review the signer, contents and elevated rights.
 Decline archives the daemon cannot read.
 

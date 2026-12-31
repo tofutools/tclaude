@@ -9,6 +9,10 @@ on the host. [Audit](permissions-and-audit.md#the-audit-trail) records the call.
 2. In [Access](dashboard-access.md), scope both `proxy.git.read` and `proxy.git.push` to that remote.
 3. Ask Ben to run `tclaude proxy git remotes` and check the verdict before pushing.
 
+**Ben pushes with the daemon’s credentials.** Protect the main branch and check
+inherited permissions before adding either grant. Keep direct access to other
+credential stores closed too.
+
 <details markdown="1">
 <summary>Grant read and push access to one repository from the terminal</summary>
 
@@ -19,8 +23,7 @@ tclaude agent permissions grant ben proxy.git.push --scope remote=github.com/acm
 
 </details>
 
-**Check existing grants first.** A wider grant can still apply. [Review the scope](permissions-and-audit.md#scoped-grants)
-and restrict direct access to credentials separately.
+A wider grant can still apply. [Review the effective scope](permissions-and-audit.md#scoped-grants).
 
 | Service | What to limit |
 |---|---|
@@ -31,12 +34,15 @@ and restrict direct access to credentials separately.
 
 ## The command only appears when configured
 
-If `tclaude proxy` is missing, check the operator's configuration first.
-Check `agent.git_proxy.allowed_remotes`, `agent.linear_proxy`, `agent.awb_proxy.url` and
-`agent.http_proxies`. A managed agent can also discover services from agentd.
-A managed agent can discover Linear through the daemon's `LINEAR_API_KEY` alone.
-For the operator's shell, set `agent.linear_proxy.api_key_file` or `allowed_teams`.
-Hiding a command leaves stored grants intact.
+If the command is missing, open the operator's configuration. Look for an entry
+in `agent.git_proxy.allowed_remotes`, `agent.linear_proxy`, `agent.awb_proxy.url`
+or `agent.http_proxies`. A managed agent can also discover services from agentd.
+
+If Linear works for an agent but disappears in your shell, check where the key
+lives. The daemon can see `LINEAR_API_KEY` in its own environment. Your shell
+checks the file. Configure `api_key_file` or `allowed_teams` under `agent.linear_proxy`.
+
+**Hiding a command leaves stored grants intact.**
 
 ## Git proxy
 
@@ -53,7 +59,7 @@ happens locally, so the daemon never merges or checks out in the agent's
 tree. `push` supports force only as `--force-with-lease`, and only when the
 operator config sets `allow_force_push`; plain `--force` is never available.
 
-To push to a new branch, replace `my-branch` with its name. **Protected refs block
+Replace `my-branch` with your branch name. **Protected refs block
 direct pushes.** GitHub and GitLab check merges separately. See [operator settings](#operator-configuration).
 
 Permissions, both scopable to a `remote` dimension:
@@ -130,16 +136,10 @@ Edit it there or in the dashboard's
   uses it for `https` pushes and fetches to a configured instance. There is no
   CLI fallback; with no file configured every GitLab verb refuses and says so.
 
-Use a token limited to the projects you need.
-
-For GitLab over HTTPS the daemon reads `gitlab_token_file` for the configured
-origin. A missing or empty configured file stops a push. Without a configured file
-Git uses the operator's helper. SSH uses `ssh_key` or the daemon's SSH agent.
-**Review all listed instances** because they share one GitLab token.
-
-If an SSH URL fails with a port error, copy the scp-style clone address from GitLab,
-such as `git@gitlab.example.com:acme/app.git`. Only HTTPS accepts a port, and only
-when the configured origin matches exactly.
+**Review all listed GitLab instances.** They share a token. Limit it to the
+projects you need. Git over HTTPS uses the configured token file for that exact
+origin. If the file is configured but missing or empty, a push stops. Without a
+configured file Git uses the operator's helper. SSH uses `ssh_key` or the SSH agent.
 
 ## GitHub proxy
 
@@ -181,11 +181,11 @@ tclaude proxy gitlab mr view 157
 # job verbs:       log-failed <pipeline-id>, artifacts <job-id>, download <job-id>
 ```
 
-The agent can work only in the allowed project recorded at launch. Include every
-subgroup in its path. Use the merge request number after `!` for commands.
-Use the pipeline ID from `mr checks` for `job log-failed` and a job ID
-for `job artifacts` or `job download`. If a clone URL names a port, use the exact
-HTTPS origin from `gitlab_hosts`.
+Use the project from the agent's launch remote and include every subgroup.
+For `!157`, pass `157`. Use a pipeline ID for `job log-failed` and a job ID
+for `job artifacts` or `job download`. If an SSH URL fails with a port error,
+try `git@gitlab.example.com:acme/app.git`. A port is allowed only on HTTPS
+and must match the configured origin.
 
 <details markdown="1">
 <summary>Configure a self-hosted GitLab instance</summary>
@@ -310,9 +310,9 @@ The `agent.awb_proxy` block in `~/.tclaude/data/config.json`:
 <details markdown="1">
 <summary>Set up automatic pickup and cleanup</summary>
 
-Give each worker a workspace, group and absolute `cwd`. Polling defaults to once
-a minute. Issue metadata can override the worker’s harness, model and effort.
-Review who can edit issues before enabling automated launches.
+**Review who can edit issues first.** Metadata can override the harness, model
+and effort for an automated launch. Set a workspace, group and absolute `cwd`
+for each worker. The default polling interval is one minute.
 
 Multiple processes may use the same workspace when every process has a
   non-empty label filter and those configured label sets are disjoint. An
@@ -357,7 +357,7 @@ Pick at most one monitor per worker. Each waits for the agent to go idle or exit
 
 For `monitor_pr`, record `pull_request_url`. For `monitor_commit`, record `commit_hash`
 and check that the proxy allows `origin`. Both require an idle or exited agent before
-the worker closes the issue. If the proxy cannot read the issue’s PR, check the daemon log.
+the worker closes the issue. If the proxy cannot read the PR, check the daemon log.
 
 **Save changes before closing.** Cleanup can retire the agent and remove its linked
 worktree even when the branch survives. The branch is kept unless the worker can verify its tip landed.
@@ -416,8 +416,8 @@ confirmed reset onto a newly picked-up issue.
 tclaude setup --install-proxy-skills
 ```
 
-Setup reads the host config. A remote grant alone skips the Git skill. For Linear,
-put the key file in the config if only the daemon can see the environment variable.
+Setup reads the host config. Before installing, set `allowed_remotes` for Git.
+For Linear, set `api_key_file` if only the daemon can see the key.
 Reinstalling refreshes selected skills. Remove obsolete skills separately.
 
 ## See also
@@ -431,13 +431,11 @@ Reinstalling refreshes selected skills. Remove obsolete skills separately.
 
 ## Named HTTP(S) proxies
 
-**Check the upstream credential before granting access.** An agent can send
-write requests to every endpoint under the base URL. Choose the narrowest prefix
-that works and keep the credential outside all agent-readable paths.
+**Check the upstream token first.** A grant lets an agent attempt writes anywhere
+under the base URL. Choose the narrowest path and token permissions that work.
+Keep the credential outside all agent-readable folders.
 
-Use a generic proxy for services without a semantic integration. Configure
-instances in the operator's private config; the daemon reads the credential,
-so the agent does not need access to its file:
+Give the service a name in the operator’s private config.
 
 ```json
 {

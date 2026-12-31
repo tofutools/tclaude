@@ -53,8 +53,8 @@ Remove unused entries, especially `net-local` if host services should stay priva
 | `net-npm` | The npm registry |
 
 Use `deny_packs` to block a whole pack. This example allows the selected packs
-and `example.internal` on port 443, with an explicit block on the telemetry host.
-For subdomains, check `include_subdomains`.
+and `example.internal` on port 443. Set `include_subdomains` to include child hosts.
+The exact deny keeps telemetry blocked even if the domain expands.
 
 ```json
 {
@@ -70,9 +70,10 @@ For subdomains, check `include_subdomains`.
 
 ### Namespace, and the unix-socket axis
 
-On Linux, `network.namespace: private` separates host loopback and abstract Unix sockets.
-It still allows outgoing IP traffic by default. An inherited private namespace cannot be widened.
-Use tclaude’s Linux sandbox for this setting.
+A private Linux namespace isolates host loopback and abstract Unix sockets.
+Outgoing IP traffic stays open unless other rules restrict it. A child cannot
+undo a parent's `network.namespace: private` setting. Use tclaude's Linux sandbox
+for Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi or shell.
 
 The `unix_sockets` axis (`mode: open|closed|list` plus `path`/`path_glob`
 entries; `**` refused; the agentd socket is a non-removable floor) governs
@@ -87,9 +88,9 @@ confined.
 
 ### Composition across scopes
 
-Every profile with an allow list must permit the destination. Any deny blocks it.
-The same intersection applies to socket lists. For `network.engine`, the explicit
-profile wins over the group, then the global default.
+Each profile with an allow list must include the destination. A deny anywhere
+wins. Socket lists also intersect. For `network.engine`, the explicit profile wins,
+then the group, then the global default.
 
 <details markdown="1">
 <summary>Find which profile removed a host</summary>
@@ -98,7 +99,8 @@ profile wins over the group, then the global default.
 tclaude agent sandbox-profiles plan --agent ben
 ```
 
-Look for a warning naming the profile that dropped the host or narrowed the ports.
+The plan describes the last launch. Compare warnings with the profile editor to find
+a host or port that one tier removed.
 Update that profile. Restart the agent before checking the new launch record.
 
 </details>
@@ -167,11 +169,10 @@ against the existing rules.
 ## The proxy engine
 
 Choose `network.engine: "proxy"` for HTTP or SOCKS5 clients that respect proxy settings.
-The proxy checks the requested name before DNS and leaves TLS intact. SOCKS5
-supports CONNECT only. The launcher sets
-`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lowercase versions and clears
-`NO_PROXY` in both cases. Tools that ignore the proxy lose
-connectivity. UDP, QUIC and raw sockets cannot get through.
+The proxy checks the name before DNS and leaves TLS intact. SOCKS5 supports
+CONNECT only. The launcher sets `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and
+their lowercase forms and clears both forms of `NO_PROXY`. Tools that ignore
+these settings lose access. UDP, QUIC and raw sockets cannot get through.
 
 Allow `cidr` rows are literal-only (`Partial` — a cooperating client that
 sends a name is judged on the name); deny rows *are* re-checked against
@@ -180,22 +181,14 @@ refuses loopback, link-local, RFC1918, CGNAT, ULA, and unspecified addresses
 unless authored. CIDR rows overlapping loopback-row authority are refused at
 authoring time.
 
-Prerequisites on Linux are just bubblewrap namespaces and pidfds — the proxy
-engine works on hosts where the packet gateway cannot. A host that cannot
-build the floor **refuses** rather than widening; the only widening left is an
-unactivated harness/platform cell, which leaves rules unenforced with a
-notice.
+Linux needs bubblewrap namespaces and pidfds. If tclaude cannot isolate the
+client, launch fails. Check [platform support](#activation) separately.
 
 ### macOS
 
-The proxy engine is what brings egress filtering to macOS, rated **Partial**.
-The Darwin launcher binds a host-loopback ephemeral port, renders a Seatbelt
-floor that denies all listeners and all outbound except that port and the
-agentd socket, and injects the same proxy environment. Darwin's `NetworkList`
-cell is capped at Partial permanently: Seatbelt's `localhost` token means
-*every address of this machine*, so the floor's scope is a port set, not an
-address set — a second service on an allowed port bound to a non-loopback
-local address is reachable.
+**On macOS, check other services listening on the allowed port.** Seatbelt treats
+`localhost` as every address on this Mac. A second service listening on that port
+on another interface can still be reached. The proxy’s protection is partial.
 
 ### Activation
 
@@ -237,24 +230,23 @@ telemetry, web tools and MCP need additional destinations.
 
 ## pi
 
-pi launches are enforced by the Linux packet gateway, and on Linux the proxy
-engine works for pi too; it is not activated on macOS. Under either engine pi
-runs offline and needs the same model route. tclaude resolves the model route from the model's provider
-(`--model provider/id`, else `defaultProvider` in pi's `settings.json`, and on
-resume the model the session records) and checks it against the authored list:
-`anthropic` needs `net-anthropic`, `openai` needs `net-openai-codex`,
-`openai-codex` (ChatGPT sign-in) needs `net-openai-chatgpt`, and `google` needs
-`net-google-gemini-api`. The other reviewed providers (`openrouter`, `xai`,
-`groq`, `mistral`, `deepseek`, `cerebras`, `together`, `fireworks`, `zai`,
-`moonshotai`, `huggingface`) need an allow row for their API host, and a
-provider with a `baseUrl` in pi's `models.json` needs that endpoint.
+Use either engine on Linux. Check `--model provider/id`, the provider in the resumed
+session or `defaultProvider` in pi's `settings.json`.
 
-The launch is refused, with a reason, when the provider is none of these (an
-extension's provider, Bedrock, Vertex, Azure, GitHub Copilot), when no
-provider can be read, when the project's `.pi/settings.json` picks a different
-default provider, or pi has `httpProxy` set.
+| Provider | Pack |
+|---|---|
+| `anthropic` | `net-anthropic` |
+| `openai` | `net-openai-codex` |
+| `openai-codex` | `net-openai-chatgpt` |
+| `google` | `net-google-gemini-api` |
 
-Filtered pi starts offline. Allow separate destinations for web tools, MCP and initial login.
+For `openrouter`, `xai`, `groq`, `mistral`, `deepseek`, `cerebras`, `together`,
+`fireworks`, `zai`, `moonshotai` or `huggingface`, allow the provider API host.
+Check any custom `baseUrl` in `models.json` too.
+
+An unknown provider, a conflicting project default or `httpProxy` in pi's settings
+can block launch. Filtered pi starts offline. Sign in first and allow separate
+destinations for web tools and MCP.
 
 ## Troubleshooting
 
