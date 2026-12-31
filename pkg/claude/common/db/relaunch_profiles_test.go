@@ -929,3 +929,32 @@ func TestLaunchCanAssertNothingPinnedOverAnObservedWindow(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, window, "the launch path may assert nothing pinned")
 }
+
+func TestSessionProjectionKeepsEditedFolderAcrossReusedResumeRow(t *testing.T) {
+	setupTestDB(t)
+	const conv = "edited-resumed-twice"
+	row := SessionRow{ID: conv, ConvID: conv, Cwd: "/old", Harness: "codex", Status: "exited", CreatedAt: time.Now(), ResumeProvenance: "old"}
+	require.NoError(t, SaveSession(&row))
+	p, err := ConversationResumeProfileForConv(conv)
+	require.NoError(t, err)
+	p.ExplicitResumeDir, p.Cwd, p.ResumeProvenance = true, "/chosen", "chosen"
+	require.NoError(t, SetConversationResumeProfile(conv, *p))
+	check := func() {
+		t.Helper()
+		got, err := ConversationResumeProfileForConv(conv)
+		require.NoError(t, err)
+		require.Equal(t, "/chosen", got.Cwd)
+		require.Equal(t, "chosen", got.ResumeProvenance)
+		require.True(t, got.ExplicitResumeDir)
+	}
+	for range 2 {
+		row.Status, row.Cwd, row.ResumeProvenance = "idle", "/chosen", "chosen"
+		row.CreatedAt = row.CreatedAt.Add(time.Minute)
+		// SaveSession does not replace physical provenance on conflict.
+		require.NoError(t, SaveSession(&row))
+		check()
+		require.NoError(t, SetSessionResumeProvenance(conv, "chosen"))
+		require.NoError(t, UpdateContextSnapshot(conv, 25, 10, 20, 200_000))
+		check()
+	}
+}

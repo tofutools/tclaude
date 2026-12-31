@@ -6,7 +6,7 @@
    "say": "Stop astra before changing its folder. The other agent stays in charge.",
    "at": [
     298,
-    573,
+    612,
     43,
     22
    ]
@@ -29,8 +29,8 @@
   {
    "say": "With astra offline, open Edit.",
    "at": [
-    350,
-    573,
+    448,
+    612,
     39,
     22
    ]
@@ -64,7 +64,7 @@
    "say": "Check the new path. Start resumes astra without changing who holds the role.",
    "look": [
     283,
-    458,
+    497,
     798,
     153
    ]

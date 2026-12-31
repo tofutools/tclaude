@@ -24,6 +24,7 @@ type stewardRetained struct {
 }
 
 type stewardSwitchReview struct {
+	Offline bool `json:"offline,omitempty"`
 	*stewardHandoverPreview
 	Alias         string            `json:"alias"`
 	Readiness     string            `json:"readiness"`
@@ -39,6 +40,7 @@ type stewardSwitchReview struct {
 }
 
 type stewardSwitchOutcome struct {
+	Offline bool `json:"offline,omitempty"`
 	stewardHandoverOutcome
 	Warnings  []string          `json:"warnings"`
 	Paused    int               `json:"paused"`
@@ -49,6 +51,7 @@ type stewardSwitchOutcome struct {
 }
 
 type stewardSwitchRequest struct {
+	Offline     bool   `json:"offline,omitempty"`
 	Agent       string `json:"agent"`
 	ActiveAgent string `json:"active_agent"`
 	ReviewToken string `json:"review_token"`
@@ -83,9 +86,47 @@ func stewardSwitchRoster(active string, groupID int64) ([]stewardRetained, error
 	return retained, nil
 }
 
+// Offline assignment is an explicit choice of a saved identity. Never treat a
+// failed readiness check or an uncertain pane probe as evidence of a stop.
+func stoppedStewardStamp(conv, id string, online bool) (string, string) {
+	if online {
+		return "", "This agent is online. Check its reply before switching."
+	}
+	current, err := stewardLifecycleTarget(id)
+	if err != nil {
+		return "", err.Error()
+	}
+	if current != conv {
+		return "", "The agent changed. Refresh the roster."
+	}
+	if pending, err := db.GetPendingSpawnByAgentID(id); err != nil || pending != nil {
+		return "", "The agent is starting or its launch cannot be verified. Refresh the roster."
+	}
+	rows, err := db.FindSessionsByConvID(conv)
+	if err != nil {
+		return "", "Could not verify whether the agent is stopped."
+	}
+	// Bind the token to the stopped generation too: a resume and another stop
+	// between preview and confirmation requires a new review.
+	hash := sha256.New()
+	for _, row := range rows {
+		if row.TmuxSession != "" {
+			if alive, known := lifecycleSessionAlive(row.TmuxSession); alive || !known {
+				return "", "Confirm that the agent is stopped before making it current."
+			}
+		}
+		launch, err := db.GetSessionExitLaunchIdentity(row.ID)
+		if err != nil || launch.TmuxSession != row.TmuxSession {
+			return "", "The launch changed. Refresh the roster."
+		}
+		fmt.Fprintf(hash, "%q/%d/%q/%d\n", row.ID, row.CreatedAt.UnixNano(), launch.Generation, row.PID)
+	}
+	return fmt.Sprintf("stopped:%x", hash.Sum(nil)), ""
+}
+
 // reviewStewardSwitch is read-only. Rebuild the same plan under the role lock
 // at confirmation; the client supplies neither privileges nor job identifiers.
-func reviewStewardSwitch(cfg *config.Config, res *agentwire.Resolved) (*stewardSwitchReview, error) {
+func reviewStewardSwitch(cfg *config.Config, res *agentwire.Resolved, offline bool) (*stewardSwitchReview, error) {
 	active, err := db.ActiveStewardAgent()
 	if err != nil {
 		return nil, err
@@ -132,6 +173,9 @@ func reviewStewardSwitch(cfg *config.Config, res *agentwire.Resolved) (*stewardS
 		view.BlockedReason = "The active Steward could not be verified."
 	case preview.Refused != "":
 		view.BlockedReason = preview.Refused
+	case offline:
+		view.Offline = true
+		view.stamp, view.BlockedReason = stoppedStewardStamp(res.ConvID, res.AgentID, preview.Online)
 	case !preview.Online:
 		view.BlockedReason = "Start or resume this agent and check its reply before switching."
 	case view.stamp == "":
@@ -187,7 +231,7 @@ func runStewardSwitch(w http.ResponseWriter, r *http.Request, cleanup bool) {
 		return
 	}
 	if input.Agent == "" || input.ReviewToken == "" || utf8.RuneCountInString(input.Note) > 800 || strings.ContainsRune(input.Note, 0) ||
-		cleanup && (input.ActiveAgent == "" || input.Note != "") || !cleanup && input.ActiveAgent != "" {
+		cleanup && (input.ActiveAgent == "" || input.Note != "" || input.Offline) || !cleanup && input.ActiveAgent != "" {
 		writeError(w, 400, "review", "Choose an agent, review the switch and limit the note to 800 characters.")
 		return
 	}
@@ -217,7 +261,16 @@ func runStewardSwitch(w http.ResponseWriter, r *http.Request, cleanup bool) {
 		stale()
 		return
 	}
-	review, err := reviewStewardSwitch(cfg, &agentwire.Resolved{AgentID: target, ConvID: conv})
+	// Do not let a resume overlap a reviewed transfer to a stopped agent.
+	if input.Offline {
+		lock := resumeLaunchLock(conv)
+		if !lock.TryLock() {
+			writeError(w, 409, "busy", "The agent is changing state. Refresh the roster and review again.")
+			return
+		}
+		defer lock.Unlock()
+	}
+	review, err := reviewStewardSwitch(cfg, &agentwire.Resolved{AgentID: target, ConvID: conv}, input.Offline)
 	if err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
@@ -280,14 +333,22 @@ func applyReviewedSteward(cfg *config.Config, review *stewardSwitchReview, input
 	if !slices.Equal(demotion.rows, m.Remove) || !slices.Equal(demotion.held, m.Held) {
 		return nil, db.ErrStewardReviewChanged
 	}
-	if !cleanup && (review.stamp == "" || stewardReadinessStamp(m.Group.ConvID, m.To) != review.stamp) {
-		return nil, db.ErrStewardReviewChanged
+	if !cleanup {
+		stamp := ""
+		if review.Offline {
+			stamp, _ = stoppedStewardStamp(m.Group.ConvID, m.To, false)
+		} else {
+			stamp = stewardReadinessStamp(m.Group.ConvID, m.To)
+		}
+		if stamp == "" || stamp != review.stamp {
+			return nil, db.ErrStewardReviewChanged
+		}
 	}
 	if err := db.ApplyStewardMove(m); err != nil {
 		return nil, err
 	}
 	// From this point a retry must not repeat the move, or send the note twice.
-	out := &stewardSwitchOutcome{stewardHandoverOutcome: stewardHandoverOutcome{AgentID: m.To, Name: review.Name,
+	out := &stewardSwitchOutcome{Offline: review.Offline, stewardHandoverOutcome: stewardHandoverOutcome{AgentID: m.To, Name: review.Name,
 		Previous: stewardAgentName(prev), Then: stewardThenRoster}, Warnings: []string{}, Retained: []stewardRetained{},
 		Paused: len(m.State.Jobs.Pause)}
 	if !cleanup {

@@ -3,11 +3,11 @@
  "height": 800,
  "frames": [
   {
-   "say": "Open Add alternative in Config → Steward. The current agent keeps the role.",
+   "say": "Open Add Steward in Config → Steward. The current agent keeps the role.",
    "at": [
     350,
-    499,
-    100,
+    298,
+    86,
     22
    ]
   },
@@ -44,9 +44,9 @@
   {
    "say": "Save this choice without starting a session.",
    "at": [
-    734,
+    754,
     620,
-    123,
+    103,
     30
    ],
    "dialog": [
@@ -60,7 +60,7 @@
    "say": "Astra is saved. Check its start directory before you launch it.",
    "look": [
     283,
-    458,
+    497,
     798,
     153
    ]

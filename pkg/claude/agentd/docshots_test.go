@@ -164,7 +164,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		prs  map[string]docPR
 	)
 	switch fixture {
-	case "fleet", "collab", "steward", "steward-alternative", "steward-switch", "steward-edit", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
+	case "fleet", "collab", "steward", "steward-alternative", "steward-switch", "steward-edit", "steward-roster", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-redesign": {1482, "open", docChecks(14, 0)},
@@ -250,14 +250,17 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	t.Cleanup(remoteaccess.SetMachineNamesForTest("devbox", "192.168.1.20"))
 	enableDocFeatures(t) // after the teams, which write a config of their own
 	switch fixture {
-	case "steward-alternative", "steward-switch", "steward-edit":
+	case "steward-alternative", "steward-switch", "steward-edit", "steward-roster":
 		// Keep the role address distinct from both agents in the walkthrough.
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		require.NoError(t, os.MkdirAll(filepath.Join(f.World.HomeDir, "git", "webshop"), 0700))
 		cfg.Steward = &config.StewardConfig{Name: "pilot", Dir: "~/git"}
 		require.NoError(t, config.Save(cfg))
-		summonDocSteward(t, f, "pilot-3f8ac612")
+		pilot := summonDocSteward(t, f, "pilot-3f8ac612")
+		if fixture == "steward-roster" {
+			f.MarkOffline(rowForStewardTest(t, pilot))
+		}
 	case "steward":
 		seedDocSteward(t, f)
 	case "page":
@@ -408,8 +411,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = linkLaptop(t, mux, stage)
 	}
 	switch fixture {
-	case "steward-switch", "steward-edit":
-		mux = docStewardSwitch(t, f, mux)
+	case "steward-switch", "steward-edit", "steward-roster":
+		mux = docStewardSwitch(t, f, mux, fixture == "steward-roster")
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
 	case "learn-setup", "story-team", "story-sale", "story-app", "story-back":
@@ -625,7 +628,7 @@ func standInTerminal(t *testing.T, script string) {
 // docStewardSwitch gives the operator a saved local alternative. The fixture
 // plays the answering harness, so the real dashboard checks the reply before
 // it offers a switch. Nothing contacts either provider.
-func docStewardSwitch(t *testing.T, f *testharness.Flow, dash http.Handler) http.Handler {
+func docStewardSwitch(t *testing.T, f *testharness.Flow, dash http.Handler, offline bool) http.Handler {
 	t.Helper()
 	const conv = "d0c00000-0000-4000-8000-0000000000a5"
 	team := f.HaveGroup("helpers")
@@ -645,6 +648,10 @@ func docStewardSwitch(t *testing.T, f *testharness.Flow, dash http.Handler) http
 	}))
 	seed := &sandboxSeeder{t: t, f: f, dash: dash}
 	seed.dashAPI(http.MethodPost, "/api/steward/alternatives", map[string]string{"agent_id": id}, nil)
+	if offline {
+		f.MarkOffline(rowForStewardTest(t, conv))
+		return dash
+	}
 	return afterPost(dash, "/steward/check", func(_ []byte) {
 		rows, err := db.ListAgentMessagesForConv(conv, 1)
 		if err != nil || len(rows) == 0 {

@@ -751,7 +751,7 @@ func handleStewardHandoverPreview(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/steward/handover" {
 		scribeSummonMu.Lock()
 		defer scribeSummonMu.Unlock()
-		review, err := reviewStewardSwitch(cfg, res)
+		review, err := reviewStewardSwitch(cfg, res, r.URL.Query().Get("offline") == "true")
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return
@@ -871,16 +871,19 @@ func handleStewardRosterRemove(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "json", err.Error())
 		return
 	}
+	scribeSummonMu.Lock()
+	defer scribeSummonMu.Unlock()
 	res, ok := resolveStewardTarget(w, body.Agent)
 	if !ok {
 		return
 	}
-	if slices.Contains(stewardConvs(), res.ConvID) {
-		writeError(w, http.StatusConflict, "conflict", "that agent is a Steward; stand it down first")
+	seat, err := removableStewardSeat(res.AgentID)
+	if err != nil || seat.AgentID == "" {
+		writeError(w, 409, "conflict", "only a standby without Steward access can leave the roster")
 		return
 	}
-	if err := db.RemoveFromStewardRoster(res.AgentID); err != nil {
-		writeError(w, http.StatusInternalServerError, "io", err.Error())
+	if err := db.RemoveStewardStandby(seat); err != nil {
+		writeError(w, 409, "conflict", err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"agent_id": res.AgentID})

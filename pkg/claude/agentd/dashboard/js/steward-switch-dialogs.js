@@ -6,7 +6,7 @@ import { Dialog } from './ui-dialog.js';
 import { dashboardState } from './snapshot-store.js';
 import { companionAgents } from './companion-model.js';
 import { loadProfiles, profileChoices } from './profiles.js';
-import { loadStewardHandover, stewardCall, stewardPost, holdsMoreThanSteward } from './steward-roster.js';
+import { loadStewardHandover, stewardPost, holdsMoreThanSteward } from './steward-roster.js';
 import { Folded, Slugs } from './steward-handover-dialog.js';
 import { alternativesPath } from './steward-switch-model.js';
 import { StartDirectory } from './steward-session.js';
@@ -48,6 +48,7 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
   const [note, setNote] = useState('');
   const [ack, setAck] = useState(false);
   const [revision, setRevision] = useState(0);
+  const offline = target?.online === false;
   const agent = target || model.active;
   const id = agent?.agent_id;
   useEffect(() => {
@@ -55,22 +56,22 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
     setPreview(null);
     setError('');
     setAck(false);
-    loadStewardHandover(model.fetchImpl, id)
+    loadStewardHandover(model.fetchImpl, id, offline)
       .then((result) => { if (live) setPreview(result); })
       .catch((cause) => { if (live) setError(cause.message); });
     return () => { live = false; };
-  }, [model.fetchImpl, id, revision]);
+  }, [model.fetchImpl, id, offline, revision]);
 
   const old = cleanup && preview?.retained_access?.find((item) => item.agent_id === cleanup.agent_id);
   const risk = !cleanup && (holdsMoreThanSteward(preview) || preview?.grants_power?.length);
   const blocked = cleanup ? !old || !preview?.already_active
-    : preview?.blocked_reason || preview?.refused || preview?.readiness !== 'ready' || preview?.previous?.agent_id !== model.active?.agent_id;
+    : preview?.blocked_reason || preview?.refused || (offline ? !preview?.offline : preview?.offline || preview?.readiness !== 'ready') || preview?.previous?.agent_id !== model.active?.agent_id;
   const disabled = busy || !preview?.review_token || preview.agent_id !== id || blocked || (risk && !ack) || (include && !note.trim());
   const submit = async () => {
     if (disabled) return;
     setBusy(true);
     try {
-      const body = cleanup ? { agent: cleanup.agent_id, active_agent: id } : { agent: id, ...(risk && { accept_extra: ack }), ...(include && { note: note.trim() }) };
+      const body = cleanup ? { agent: cleanup.agent_id, active_agent: id } : { agent: id, ...(offline && { offline: true }), ...(risk && { accept_extra: ack }), ...(include && { note: note.trim() }) };
       const result = await stewardPost(model.fetchImpl, cleanup ? '/api/steward/switch/cleanup' : '/api/steward/switch',
         { ...body, review_token: preview.review_token });
       onResult(result);
@@ -84,8 +85,8 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
     } finally { setBusy(false); }
   };
   const limit = stewardLimit(agent);
-  const label = cleanup ? 'Remove retained access' : 'Switch to ' + agent.name;
-  return html`<${Dialog} id="steward-switch-review" title=${cleanup ? 'Review access for ' + cleanup.name : 'Switch Steward to ' + agent.name + '?'}
+  const label = cleanup ? 'Remove retained access' : offline ? 'Make current' : 'Switch to ' + agent.name;
+  return html`<${Dialog} id="steward-switch-review" title=${cleanup ? 'Review access for ' + cleanup.name : offline ? 'Make ' + agent.name + ' current?' : 'Switch Steward to ' + agent.name + '?'}
     onClose=${close} busy=${busy} cancel="Cancel" error=${error}
     footer=${error || (preview && blocked) ? html`<${Button} onClick=${() => setRevision(revision + 1)}>Review again<//>`
       : html`<${Button} variant="primary" disabled=${!!disabled} onClick=${submit}>${busy ? 'Applying…' : label}<//>`}>
@@ -97,6 +98,7 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
         <${Work} jobs=${old.jobs}/></section>` : html`
         <div class="st-switch-route"><strong>${model.active?.name} · ${model.active?.harness}</strong> → <strong>${agent.name} · ${agent.harness}</strong></div>
         ${limit && html`<p class="st-switch-warn">${limit.hint}</p>`}
+        ${offline && html`<p>${agent.name} will stay offline. Start it to receive replies. The role brief and any handoff note will wait in its inbox.</p>`}
         <section><b>Messages and context</b>
           <p><code>steward</code>${preview.alias && html` and <code>${preview.alias}</code>`} will reach ${agent.name}.
           Each agent keeps its own conversation, folder, terminal and pending questions. The incoming Steward can read earlier posts in channels shared with the role.</p>
@@ -111,7 +113,33 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
   <//>`;
 }
 
-export function SaveAlternative({ model, forget, close }) {
+export function RemoveSteward({ model, agent, close }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const remove = async () => {
+    if (busy || error || !agent.removal_token) return;
+    setBusy(true);
+    try {
+      const { id, agent_id, removal_token } = agent;
+      await stewardPost(model.fetchImpl, '/api/steward/remove', { id, agent_id, removal_token });
+      close();
+    } catch (cause) {
+      setError(cause.message + ' Close this dialog and check the roster again.');
+    } finally {
+      await model.reload();
+      setBusy(false);
+    }
+  };
+  return html`<${Dialog} id="steward-remove" title=${'Remove ' + agent.name + ' from the roster?'}
+    busy=${busy} error=${error} onClose=${close} cancel="Cancel"
+    footer=${html`<${Button} variant="primary" disabled=${busy || !!error} onClick=${remove}>${busy ? 'Removing…' : 'Remove from roster'}<//>`}>
+    ${agent.agent_id ? html`<p>${agent.name} stays in Agents with its conversation, files and jobs. ${agent.online && 'The session keeps running.'}</p>
+      <p class="st-switch-dir">${agent.harness} · ${agent.agent_id}</p>`
+      : html`<p>This removes the saved choice. The original profile and its files stay in place.</p>`}
+  <//>`;
+}
+
+export function SaveAlternative({ model, close }) {
   const [source, setSource] = useState('profile');
   const [profiles, setProfiles] = useState([]);
   const [name, setName] = useState('');
@@ -120,40 +148,35 @@ export function SaveAlternative({ model, forget, close }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (forget || source !== 'profile') return;
+    if (source !== 'profile') return;
     let live = true;
     loadProfiles().then((items) => {
       if (live) setProfiles(profileChoices(items).filter(({ alias, profile }) => !alias && !profile.disabled && profile.harness && profile.harness !== 'shell'));
     }).catch((cause) => { if (live) setError(cause.message); });
     return () => { live = false; };
-  }, [source, forget]);
+  }, [source]);
 
   const people = companionAgents(dashboardState.snapshot.value);
   const known = new Set([model.active, ...model.alternatives, ...model.retained].map((item) => item?.agent_id));
   const options = source === 'profile' ? profiles : [...people.values()]
     .filter((entry) => entry.online && !entry.steward && entry.harness !== 'shell' && !known.has(entry.agentId))
     .map((entry) => ({ value: entry.agentId, label: [entry.name, entry.harness, entry.agentId].join(' · ') }));
-  const disabled = busy || (!forget && (!options.some((row) => row.value === choice) || (source === 'profile' && !name.trim())));
+  const disabled = busy || !options.some((row) => row.value === choice) || (source === 'profile' && !name.trim());
   const submit = async () => {
     if (disabled) return;
     setBusy(true);
     try {
-      if (forget) {
-        await stewardCall(model.fetchImpl, alternativesPath + '/' + encodeURIComponent(forget.id), { method: 'DELETE' });
-      } else {
-        const body = source === 'profile' ? { profile: choice, name: name.trim(), ...(dir.trim() && { dir: dir.trim() }) } : { agent_id: choice };
-        await stewardPost(model.fetchImpl, alternativesPath, body);
-      }
+      const body = source === 'profile' ? { profile: choice, name: name.trim(), ...(dir.trim() && { dir: dir.trim() }) } : { agent_id: choice };
+      await stewardPost(model.fetchImpl, alternativesPath, body);
       await model.reload();
       close();
     } catch (cause) { setError(cause.message); }
     finally { setBusy(false); }
   };
-  return html`<${Dialog} id="steward-save-alternative" title=${forget ? 'Forget ' + forget.name + '?' : 'Add an alternative Steward'}
+  return html`<${Dialog} id="steward-save-alternative" title="Add Steward"
     busy=${busy} error=${error} onClose=${close} cancel="Cancel"
-    footer=${html`<${Button} variant="primary" disabled=${disabled} onClick=${submit}>${forget ? 'Forget' : 'Save alternative'}<//>`}>
-    ${forget ? html`<p>Remove the saved alternative. Its session, files and roster membership stay in place.</p>`
-      : html`<div class="st-switch-review">
+    footer=${html`<${Button} variant="primary" disabled=${disabled} onClick=${submit}>Add Steward<//>`}>
+    <div class="st-switch-review">
         <p>Saving takes effect immediately. You decide when to start a session, check for a reply and switch.</p>
         <label>Source <${Select} value=${source} onChange=${(event) => { setSource(event.currentTarget.value); setChoice(''); setError(''); }}>
           <option value="profile">Saved profile</option><option value="agent">Running local agent</option>
@@ -169,6 +192,6 @@ export function SaveAlternative({ model, forget, close }) {
           busy=${busy} setBusy=${setBusy} setError=${setError}/>`}
         <p>${source === 'profile' ? 'The first start creates a new conversation and appends a short suffix to the name. Saving alone uses no tokens.'
           : 'This agent keeps its existing directory, conversation, groups and access. It can still spend tokens on its own work.'}</p>
-      </div>`}
+    </div>
   <//>`;
 }

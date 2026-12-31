@@ -77,6 +77,7 @@ func registerDashboardEditRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/steward/alternatives/{id}", asDashboardHuman(handleStewardAlternatives))
 	mux.HandleFunc("POST /api/steward/directory", asDashboardHuman(handleStewardLifecycle))
 	mux.HandleFunc("POST /api/steward/stop", asDashboardHuman(handleStewardLifecycle))
+	mux.HandleFunc("POST /api/steward/remove", asDashboardHuman(handleStewardRemove))
 	mux.HandleFunc("POST /api/steward/start", asDashboardHuman(handleStewardStart))
 	mux.HandleFunc("POST /api/steward/check", asDashboardHuman(handleStewardCheck))
 	mux.HandleFunc("GET /api/steward/handover", asDashboardHuman(handleStewardHandoverPreview))

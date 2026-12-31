@@ -14,6 +14,75 @@ import (
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
+// Making a stopped agent current moves the same audited seat without
+// pretending it answered a check. Only Resume should launch a process.
+func TestStewardSwitch_Offline(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	old := s.Summon()
+	id := s.AgentID(handoverWorker)
+	oldID := s.AgentID(old)
+	preview := func(offline bool) map[string]any {
+		t.Helper()
+		url := "/api/steward/handover?agent=" + id
+		if offline {
+			url += "&offline=true"
+		}
+		rec := testharness.Serve(s.Dash, testharness.JSONRequest(t, http.MethodGet, url, nil))
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		var info map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info))
+		return info
+	}
+	confirm := func(info map[string]any, offline, ack bool, want int) string {
+		t.Helper()
+		rec := s.Post("/api/steward/switch", map[string]any{"agent": id, "review_token": info["review_token"], "offline": offline, "accept_extra": ack, "note": "Review the queue after you resume."})
+		require.Equal(t, want, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	pane := rowForStewardTest(t, handoverWorker)
+	s.F.MarkOffline(pane)
+	require.NotEmpty(t, preview(true)["blocked_reason"], "an unsaved local agent cannot skip the check")
+	saved := s.Post("/api/steward/alternatives", map[string]string{"agent_id": id})
+	require.Equal(t, 201, saved.Code, saved.Body.String())
+	ordinary := preview(false)
+	require.NotEmpty(t, ordinary["blocked_reason"])
+	confirm(ordinary, false, true, 409)
+	confirm(ordinary, true, true, 409)
+	first := preview(true)
+	require.Empty(t, first["blocked_reason"], first)
+	require.Equal(t, true, first["offline"])
+	require.Equal(t, false, first["online"])
+	confirm(first, false, true, 409)
+	s.F.World.Tmux.MarkAlive(pane)
+	online := preview(true)
+	require.NotEmpty(t, online["blocked_reason"])
+	confirm(online, true, true, 409)
+	require.Contains(t, confirm(first, true, true, 409), "stale_review")
+	s.F.MarkOffline(pane)
+	// Now reproduce the operator's roster with both the seat and the candidate stopped.
+	s.F.MarkOffline(rowForStewardTest(t, old))
+	first = preview(true)
+	require.NoError(t, db.SetAgentPermissionOverride(handoverWorker, agentd.PermAgentRename, db.PermEffectGrant, "operator"))
+	require.Contains(t, confirm(first, true, true, 409), "stale_review")
+	fresh := preview(true)
+	require.Contains(t, confirm(fresh, true, false, 409), "extra_access")
+	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
+	result := confirm(fresh, true, true, 200)
+	require.Contains(t, result, `"offline":true`)
+	require.Contains(t, result, `"brief_sent":true`)
+	require.Contains(t, result, `"note_sent":true`)
+	require.Equal(t, id, activeOf(s.Roster()))
+	require.Equal(t, "standby", s.Roster()[oldID])
+	for _, entry := range s.RosterRows() {
+		require.False(t, entry.Online)
+	}
+	require.Equal(t, oldID, s.AgentID(old))
+	require.Equal(t, id, s.AgentID(handoverWorker))
+	require.NotEmpty(t, stewardOverride(t, handoverWorker, agentd.PermFleetRead))
+	require.Empty(t, stewardOverride(t, old, agentd.PermFleetRead))
+	confirm(fresh, true, true, 409)
+}
+
 func TestStewardSwitch_Confirmation(t *testing.T) {
 	t.Run("review and cleanup", func(t *testing.T) { exerciseSwitch(t, false) })
 	t.Run("note failure after commit", func(t *testing.T) { exerciseSwitch(t, true) })

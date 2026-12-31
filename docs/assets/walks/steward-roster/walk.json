@@ -1,0 +1,63 @@
+{
+ "width": 1120,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Both agents are stopped. Choose astra to take the role without starting a session.",
+   "at": [
+    298,
+    612,
+    90,
+    22
+   ]
+  },
+  {
+   "say": "Review access and scheduled work, then confirm. The brief waits until astra starts.",
+   "at": [
+    749,
+    654,
+    108,
+    30
+   ],
+   "dialog": [
+    240,
+    97,
+    640,
+    607
+   ]
+  },
+  {
+   "say": "Now pilot is on standby. Remove that entry if you no longer want it here.",
+   "at": [
+    495,
+    612,
+    126,
+    22
+   ]
+  },
+  {
+   "say": "Confirm the name and ID. This keeps the agent, files and conversation.",
+   "at": [
+    709,
+    448,
+    148,
+    30
+   ],
+   "dialog": [
+    240,
+    303,
+    640,
+    194
+   ]
+  },
+  {
+   "say": "Astra is current and still offline. Start it when you want a reply.",
+   "look": [
+    283,
+    332,
+    798,
+    153
+   ]
+  }
+ ]
+}

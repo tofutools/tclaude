@@ -249,6 +249,29 @@ func setStewardStandby(d dbExecQuerier, agentID, by string) error {
 	return err
 }
 
+// RemoveStewardStandby deletes only the reviewed standby generation. Keep
+// its agent, history, paused work and record of permissions it declined.
+func RemoveStewardStandby(seat StewardRosterEntry) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	result, err := d.Exec(`DELETE FROM steward_roster WHERE agent_id=? AND seat=? AND since=?
+ AND NOT EXISTS (SELECT 1 FROM steward_offered_permissions WHERE agent_id=? AND slug=?)`,
+		seat.AgentID, StewardSeatStandby, dbTime(seat.Since), seat.AgentID, StewardRecordOpened)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errors.New("the standby changed, refresh the roster")
+	}
+	return nil
+}
+
 // RemoveFromStewardRoster takes an agent off the roster, whatever its seat.
 func RemoveFromStewardRoster(agentID string) error {
 	d, err := Open()

@@ -372,6 +372,7 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodDelete, segs: []string{"steward", "alternatives", "{id}"}, verb: "steward.forget-choice", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"steward", "stop"}, verb: "steward.stop", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "directory"}, verb: "steward.directory", describe: describeStewardChoice},
+	{method: http.MethodPost, segs: []string{"steward", "remove"}, verb: "steward.remove", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "start"}, verb: "steward.start", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "check"}, verb: "steward.check", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "handover"}, verb: "steward.handover", describe: describeStewardHandover},

@@ -12,10 +12,10 @@
    ]
   },
   {
-   "say": "Send astra a short check. A reply is required before switching.",
+   "say": "Send astra a short check. Wait for a reply before switching this running agent.",
    "at": [
     579,
-    666,
+    693,
     356,
     22
    ]
@@ -24,7 +24,7 @@
    "say": "Astra answered. Review the change before granting access.",
    "at": [
     579,
-    666,
+    693,
     356,
     22
    ]
@@ -48,7 +48,7 @@
    "say": "The dock now says astra. Messages to steward and pilot both reach astra.",
    "look": [
     566,
-    681,
+    708,
     384,
     20
    ]

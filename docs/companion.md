@@ -256,7 +256,8 @@ for Claude to answer. [Save an alternative](dashboard-config.md#steward) first.
 
 The check sends a real request and can use tokens. A usage reading may belong to a
 different account. If the check times out, the current Steward keeps the role.
-You can keep several agents on standby. Check any one of them to switch again.
+For a stopped agent, [Make current](dashboard-config.md#choose-the-current-steward)
+moves the role without starting a session or requesting a reply.
 
 The tab and footer show the agent’s own name. In the example, `pilot` is the
 address you set in Config. After the switch, use either `pilot` or `steward`

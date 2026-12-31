@@ -22,6 +22,8 @@ func alternativeCall(t *testing.T, method, path, body string) *httptest.Response
 	switch path {
 	case "check":
 		handleStewardCheck(w, r)
+	case "remove":
+		handleStewardRemove(w, r)
 	case "start":
 		handleStewardStart(w, r)
 	default:
@@ -195,4 +197,36 @@ func TestStewardAlternativesEditDirectoryBeforeLaunch(t *testing.T) {
 	require.DirExists(t, resolved)
 	require.FileExists(t, file)
 	require.NoDirExists(t, filepath.Join(selected, "missing"))
+}
+
+func TestStewardRemoveRequiresHumanAndSelection(t *testing.T) {
+	setupTestDB(t)
+	req := httptest.NewRequest("POST", "/api/steward/remove", strings.NewReader("{}"))
+	out := httptest.NewRecorder()
+	handleStewardRemove(out, AsAgentPeer(req, "conv-not-operator"))
+	require.Equal(t, 403, out.Code)
+	require.Equal(t, 400, alternativeCall(t, "POST", "remove", `{"agent_id":"id"}`).Code)
+}
+
+func TestStewardRemoveUnenrolledChoice(t *testing.T) {
+	setupTestDB(t)
+	_, err := db.Open()
+	require.NoError(t, err)
+	path, err := stewardChoicesPath()
+	require.NoError(t, err)
+	saved := stewardAlternative{ID: "saved", AgentID: "agt_00000000000000000000000000000001", Name: "Astra"}
+	require.NoError(t, writeStewardChoices(path, []stewardAlternative{saved}))
+	var view struct {
+		Alternatives []stewardAlternative `json:"alternatives"`
+	}
+	rec := alternativeCall(t, "GET", "alternatives", "")
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &view))
+	require.Len(t, view.Alternatives, 1)
+	entry := view.Alternatives[0]
+	require.Equal(t, saved.Name, entry.Name)
+	require.NotEmpty(t, entry.RemovalToken)
+	body, err := json.Marshal(stewardRemoval{ID: saved.ID, AgentID: saved.AgentID, Token: entry.RemovalToken})
+	require.NoError(t, err)
+	rec = alternativeCall(t, "POST", "remove", string(body))
+	require.Equal(t, 200, rec.Code, rec.Body.String())
 }

@@ -338,6 +338,14 @@ func TestStewardDirectoryThenStart(t *testing.T) {
 	require.Equal(t, 200, stop.Code, stop.Body.String())
 	edited := s.Post("/api/steward/directory", map[string]string{"agent_id": id, "dir": dir})
 	require.Equal(t, 200, edited.Code, edited.Body.String())
+	// Affected releases could pair the stale display cwd with the right
+	// physical path. Start must use the recorded path even in that state.
+	profile, err := db.ConversationResumeProfileForConv(conv)
+	require.NoError(t, err)
+	require.NotNil(t, profile)
+	require.True(t, profile.ExplicitResumeDir)
+	profile.Cwd = old
+	require.NoError(t, db.SetConversationResumeProfile(conv, *profile))
 	observer := installObservingResumeSpawner(t, nil)
 	start := s.Post("/api/steward/start", body)
 	require.Equal(t, 200, start.Code, start.Body.String())
@@ -345,6 +353,7 @@ func TestStewardDirectoryThenStart(t *testing.T) {
 	args := observer.args
 	observer.mu.Unlock()
 	require.Equal(t, dir, args.Cwd)
+	require.True(t, args.CwdDecided)
 	require.Equal(t, conv, args.ConvID)
 	require.Equal(t, id, s.AgentID(conv))
 }
