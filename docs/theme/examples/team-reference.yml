@@ -1,0 +1,32 @@
+learn/find-work.md#if-it-was-a-team-discussion:
+  steps:
+    - ['tclaude agent chat search "address form" --messages', 'Address form · one form or two?', 'Read the replies around the match. The team decided to keep a single form.']
+  reply: 'The team chose one address form. I found the decision in the replies to the question about splitting it.'
+learn/stop-and-wake.md#keep-a-job-from-starting-again:
+  steps:
+    - ['tclaude agent cron ls', 'hello · nightly review · enabled', 'Check the target and schedule before pausing a job. This example only lists jobs.']
+  reply: 'The nightly review can start an agent in hello. I left the schedule unchanged.'
+agents-and-groups.md#groups:
+  steps:
+    - ['tclaude agent groups show hello', 'hello · Startup instructions · Run npm test before handoff.', 'Check whether the test command still matches the project before a new agent starts.']
+  reply: 'The instructions still say npm test. The project now uses pnpm. I would change that line to pnpm test.'
+permissions-and-audit.md#start-here:
+  steps:
+    - ['tclaude agent permissions slugs', "agent.spawn\ngroups.members.spawn", 'These are two ways to authorize spawning. Check effective grants for the agent and target group next.']
+  reply: 'Builder has groups.members.spawn in dev through group membership. I found no separate agent.spawn grant.'
+sandboxing.md#start-here:
+  steps:
+    - ['tclaude agent sandbox show ben', 'ben   private-folders', 'Check the assigned profile. Compare its write paths with the rules applied at launch.']
+  reply: 'Ben can write in the checkout at /work/hello and in the private temporary directory. The launch report shows no failed rules.'
+taskboard.md#find-a-task:
+  steps:
+    - ['tclaude agent taskboard ls crew', 'tk_71ab92dc   Newsletter   In progress', 'Use the task ID to open the discussion, especially when titles look alike.']
+  reply: 'The newsletter draft is ready. The last comment asks for a link check before publication.'
+teams-at-scale.md#cron-scheduling:
+  steps:
+    - ['tclaude agent cron ls', 'review-reminder   0 * * * *   enabled', 'The reminder runs at the top of every hour. Check its target before adding another.']
+  reply: 'An hourly review reminder already targets the team. I left the existing schedule in place.'
+usage-and-costs.md#usage:
+  steps:
+    - ['tclaude usage', '5h window   92% used   resets at 14:00', 'Check the longer window too. Reaching either limit can interrupt work.']
+  reply: 'The first reset is at 14:00. Only 8% remains in the short window, so I would wait for the reset before starting a long run.'
