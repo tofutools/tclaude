@@ -29,8 +29,13 @@ owners too. All that in this group only.
 > **You, to the Steward:**
 > **“Make ada an owner of webshop.”**
 
-In the dashboard: in **Groups**, open ada's **⚙** menu and choose **make owner**.
-**revoke owner** in the same place takes it back.
+In the dashboard:
+
+1. In **Groups**, open **webshop** and choose **⚙** beside **ada**.
+2. Choose **make owner** and check for the owner badge.
+   To undo this, choose **revoke owner** from the same menu.
+
+![Make ada an owner of webshop](assets/webshop-owner.png)
 
 <details markdown="1">
 <summary>With commands</summary>
