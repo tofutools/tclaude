@@ -1,6 +1,7 @@
 // finder.js -- finds a page of the docs by what one wants to do, and copies commands.
 
 import { $, $$ } from '../house/base.js';
+import { copyText } from '../house/clipboard.js';
 
 const field = $('#find'), all = $('#search-all'), link = $('a', all);
 const pages = $$('#found li:not(#search-all)').map((row) => {
@@ -28,14 +29,13 @@ field.addEventListener('keydown', (event) => {
 find();
 
 for (const button of $$('.command')) {
+  const label = $('small', button);
+  label.setAttribute('aria-live', 'polite');
+  let reset;
   button.addEventListener('click', async () => {
-    const label = $('small', button);
-    try {
-      await navigator.clipboard.writeText(button.dataset.copy);
-      label.textContent = 'Copied';
-    } catch {
-      label.textContent = 'Select and copy';
-    }
-    setTimeout(() => { label.textContent = 'Copy'; }, 1600);
+    const ok = await copyText(button.dataset.copy);
+    clearTimeout(reset);
+    label.textContent = ok ? 'Copied' : 'Copy failed';
+    reset = setTimeout(() => { label.textContent = 'Copy'; }, 1600);
   });
 }

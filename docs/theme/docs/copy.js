@@ -1,15 +1,13 @@
+import { copyText } from '../house/clipboard.js';
+
 export function addCopy(place, text, label = 'Copy') {
   const button = document.createElement('button');
   Object.assign(button, { type: 'button', className: 'copy', textContent: label });
   button.setAttribute('aria-live', 'polite');
   let reset;
   button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(text());
-      button.textContent = 'Copied';
-    } catch {
-      button.textContent = 'Select and copy';
-    }
+    const ok = await copyText(text());
+    button.textContent = ok ? 'Copied' : 'Copy failed';
     clearTimeout(reset);
     button.dataset.feedback = button.textContent;
     if (button.title) button.setAttribute('aria-label', button.textContent);
