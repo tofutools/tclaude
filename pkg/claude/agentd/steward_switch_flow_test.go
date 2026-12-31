@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
@@ -88,6 +89,10 @@ func exerciseSwitch(t *testing.T, failNote bool) {
 		send(input, 409)
 		return
 	}
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.Steward.Name = "concierge"
+	require.NoError(t, config.Save(cfg))
 	previous := s.Summon()
 	group, err := db.GetAgentGroupByName("steward")
 	require.NoError(t, err)
@@ -162,4 +167,30 @@ func exerciseSwitch(t *testing.T, failNote bool) {
 	require.Equal(t, s.AgentID(handoverWorker), activeOf(s.Roster()))
 	require.Empty(t, view(handoverWorker)["retained_access"])
 	require.Equal(t, 409, s.Post("/api/steward/switch/cleanup", cleanup).Code)
+
+	// Go from the first replacement to a third agent, then back to the
+	// original. Both addresses must follow the seat even with all three live.
+	agents := []string{previous, handoverWorker, handoverOther}
+	for i, current := range []string{handoverWorker, handoverOther, previous} {
+		if i > 0 {
+			checkReady(current)
+			send(token(current), http.StatusOK)
+			require.Len(t, s.Roster(), 3)
+		}
+		require.Equal(t, s.AgentID(current), activeOf(s.Roster()))
+		for _, address := range []string{"steward", "concierge"} {
+			body := fmt.Sprintf("delivery %d via %s", i, address)
+			rec := s.Post("/api/operator-message", map[string]string{"to": address, "body": body})
+			require.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+			var recipients []string
+			for _, conv := range agents {
+				rows, err := db.ListAgentMessagesForConv(conv, 1)
+				require.NoError(t, err)
+				if len(rows) > 0 && rows[0].Body == body {
+					recipients = append(recipients, conv)
+				}
+			}
+			require.Equal(t, []string{current}, recipients, body)
+		}
+	}
 }
