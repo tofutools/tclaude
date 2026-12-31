@@ -4,6 +4,10 @@ Suppose you're done for the day and want to close the terminals for the whole
 `hello` group. If an agent is halfway through a change, ask it to finish and
 save its work first.
 
+Try stopping alice and bob, then waking them the next morning.
+
+![Stop both agents in hello, check their offline circles and power them back on](../assets/group-cycle.png)
+
 ## Stop the group
 
 In the dashboard:
