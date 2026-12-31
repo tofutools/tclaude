@@ -26,6 +26,9 @@ others private. Click **⌂** for your own settings.
 
 ### Requesting access from a peer
 
+Open **Hidden from you** in the access pill and click **request…** next to a feature.
+**Leaving the group blank asks for every current and future group.**
+
 If you already have an active grant, [ask for
 access](federation-work.md#operator-access-requests) to a missing action. The other
 operator decides what to share.
@@ -34,6 +37,9 @@ operator decides what to share.
 
 Read the suffix on each group. `builders@desktop` and `builders@laptop` can have
 different people and permissions even when their names match.
+
+Click a group's `@node` suffix to open its own dashboard. For a worker marked
+**away**, follow the destination label to reach the running copy.
 
 ## Messages on several nodes
 

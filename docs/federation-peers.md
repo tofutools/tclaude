@@ -78,6 +78,9 @@ group=builders`. Check pool grants too if access persists.
 Editing group settings takes `groups.settings`. Choosing a sandbox for new workers also
 takes `groups.members.spawn.sandbox`. Check the target node before changing either.
 
+For permission changes, look at [what the agent inherits](permissions-and-audit.md#a-grant-adds-only-deny-takes-away)
+before granting `groups.settings.member-permissions`.
+
 ### The peer ceiling
 
 When a peer edits local permissions, it can delegate only powers it holds within
@@ -134,7 +137,8 @@ peer-reach add ops-lead --peer bob/builders --slug agent.stop --slug agent.resum
 
 Check what Bob shares before guessing an address. Use `name@bob` for one agent or
 `group:builders@bob` for the group. If a name is missing, check roster access and the
-agent's reach.
+agent's reach. In the sending agent's session, run
+`tclaude agent groups why-can-i-message group:builders@bob` to trace the decision.
 
 <details markdown="1">
 <summary>With commands</summary>

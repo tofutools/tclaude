@@ -71,7 +71,7 @@ for operator mail.
 
 ```bash
 tclaude federation notify bob "are your agents done with the release?" --subject release
-tclaude federation inbox [--unread]          # messages remote operators sent you
+tclaude federation inbox --unread          # messages remote operators sent you
 ```
 
 </details>
@@ -81,6 +81,9 @@ tclaude federation inbox [--unread]          # messages remote operators sent yo
 Select your other machine and open its human inbox to read notifications and answer
 questions. Use unrestricted trust only between machines you control. It exposes private
 mail and approval prompts.
+
+To cover one group, grant `human.inbox.read` and `human.inbox.answer` on that group.
+Check unread notices with `tclaude federation human-inbox laptop`.
 
 ## What waits for you in the chat
 
@@ -109,7 +112,10 @@ tclaude federation access status --node bob --id ID
 
 Pick a trusted operator and set an end time. **Terminal control lets them type approval
 answers.** Check which groups they can reach and review `approvals.answer` before
-forwarding. Use `tclaude federation return` to end coverage early.
+forwarding. **`approvals.answer` covers the entire machine** during coverage, even when
+terminal access covers one group. It allows a one-time decision on a live request.
+Use `tclaude federation return` to end coverage early. Revoke the session grants
+separately when Bob finishes.
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -224,6 +230,10 @@ tclaude federation job run --node linux-box --repo project --ref main \
 ```
 
 </details>
+
+If a job stops unexpectedly, check its output and whether it changed the checkout
+before retrying. Use `tclaude federation job acknowledge-stopped ID --acknowledge-stopped`
+only after reviewing those effects.
 
 ## Remote group routes
 

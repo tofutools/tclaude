@@ -105,7 +105,7 @@ tclaude agent teleport server --group helpers --keep-paused-backup
 tclaude agent teleport report "Fixed the index; committed abc123 and ran the tests"
 tclaude agent teleport --home --note "Findings and next steps"
 # On the origin, the operator or an agent with covering agent.resume authority:
-tclaude agent teleport recover agt_<source-id>
+tclaude agent teleport recover SOURCE_AGENT_ID
 ```
 
 </details>
@@ -118,9 +118,12 @@ uncommitted changes separately.
 
 ## Message history across nodes
 
-Check **Messages** on the original node for old mail. Native conversation history and
-the node's message archive are separate. A peer can search only mailboxes it has
-permission to read.
+Select the original node and open **Messages** to search old mail. The agent's
+conversation history and the node's message archive are separate.
+
+**`node.messages.read` exposes private messages across every group on the machine**,
+including human notifications. Unrestricted peers have it. Sending direct messages
+alone gives no access to the archive.
 
 ## Receiver-approved permission carry
 

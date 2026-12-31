@@ -83,6 +83,10 @@ tclaude config clear log_level --node bob   # back to its default
 
 </details>
 
+Keep shell commands, hub identity and remote script acceptance under local control.
+**A peer with network write access can change operator tokens.** Review that grant as
+carefully as dashboard access.
+
 ## Custom update scripts
 
 Put machine-specific maintenance under `updates` in `~/.tclaude/data/config.json`. Keep
@@ -103,12 +107,17 @@ enabling them. A peer with update rights may trigger them as the daemon user.
 }
 ```
 
+Peers with `node.update` can see script text and output. Keep secrets out of both.
+
 ## Installing and updating harnesses
 
 Check [availability](#harness-availability) first. Use `tclaude harness install codex
 --node laptop` to run the npm recipe as the daemon user. Remote installation takes
 `node.harnesses.install`. If the version still looks old, check for another executable
 earlier on PATH.
+
+Install rights and login sharing are separate. If the harness starts but asks for
+a login, sign in on the target or [push a credential](#standalone-credential-push-and-restore).
 
 ## Standalone credential push and restore
 

@@ -39,7 +39,7 @@ resume.
 
 ```bash
 tclaude federation models status
-tclaude federation models usage --day YYYY-MM-DD
+tclaude federation models usage
 ```
 
 </details>
@@ -59,7 +59,8 @@ After a daemon restart, send it again before relaunching the worker.
 
 Give Alice a week and $20 on the gateway named `team-key`. Usage counts from the start
 of the grant. Increasing the limit keeps the amount spent. Models with unknown prices
-are blocked on capped grants.
+are blocked on capped grants. **Requests already in flight can take the total over
+the cap.** Check remaining access with `tclaude federation shares`.
 
 In the dashboard: Open **⚙ Fleet config → Usage sharing** to see spending and expiry.
 Choose **Revoke…** to stop sharing.
