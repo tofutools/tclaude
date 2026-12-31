@@ -83,7 +83,9 @@ A number on **Diagnostics** means that tclaude has a question or found a problem
 `bubblewrap`, stops agents from starting.
 
 **On Linux**, run `tclaude setup --check` to check for `bwrap` and `socat`.
-If you use packet filtering, open **Groups** after the agent starts and hover over its sandbox badge.
+If you use packet filtering, open **Groups** after the agent starts. Select the
+agent’s lock or warning icon to read the launch warnings. On a phone, choose
+**Sandbox details** from the agent’s menu.
 A missing helper or an older `pasta` can leave the agent with unrestricted network access.
 
 **On Ubuntu 24.04** you get a red one also with `bubblewrap` installed, as Ubuntu blocks it.
