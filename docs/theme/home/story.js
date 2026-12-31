@@ -1,7 +1,7 @@
 // story.js -- the steps of the story: who is in the house in each, at what time of the day, and
 // what happens there. The words are in ../home.html.
 
-import { $, $$, clamp, still } from '../house/base.js';
+import { $, $$, clamp, isPhone, still } from '../house/base.js';
 import { agents, live, moveIn, rooms } from '../house/world.js';
 import { at, paintOn, resize, view } from '../house/stage.js';
 import { passTime, starAt, stars } from './sky.js';
@@ -105,6 +105,13 @@ function progress() {
   let way = 0;
   steps.forEach((step, i) => {
     const { top, height } = step.getBoundingClientRect();
+    // While sticky positioning holds the page, the words still follow the
+    // wheel or finger. At either end normal scrolling takes over again.
+    if (!still && i !== CLOSER && top < view.height && top + height > 0) {
+      const travel = Math.max(0, height - pins[i].offsetHeight);
+      const middle = i === 0 || i === NIGHT || isPhone() ? 0 : travel / 2;
+      pins[i].style.setProperty('--drift', `${(middle + clamp(top, -travel, 0)) * .34}px`);
+    }
     if (top > 0) return;
     let part = i === NIGHT ? 0 : Math.min(.999, -top / height);
     if (i === CLOSER) part = part < .88 ? part * .5 / .88 : .5 + (part - .88) * .5 / .12; // its words stay longer
