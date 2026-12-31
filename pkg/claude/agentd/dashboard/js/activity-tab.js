@@ -1,11 +1,12 @@
 // activity-tab.js — the Diagnostics tab's sub-navigation.
 //
-// The subnav anchors and the three panels (audit / logs / performance) are
+// The subnav anchors and panels are
 // static markup in dashboard.html; each panel hosts its own bounded Preact
 // island. This module mirrors activitySubtab (activity-state.js) onto that DOM
 // and reports subtab clicks to the history router.
 
 import { effect } from '@preact/signals';
+import { accessLocation } from './access-model.js';
 import { ACTIVITY_TAB, activitySubtab, setActivitySubtab } from './activity-state.js';
 import { isModifiedClick } from './helpers.js';
 import { peerViewSubtabUsable } from './peer-view-limits.js';
@@ -22,9 +23,12 @@ export function bindActivityTab({ doc = document, subtab = activitySubtab } = {}
     // subtabs and refuses their clicks before this runs.
     if (!peerViewSubtabUsable(ACTIVITY_TAB, name)) return;
     setActivitySubtab(name, subtab);
-    doc.dispatchEvent(new CustomEvent('tclaude:navigated', {
-      detail: { location: { tab: ACTIVITY_TAB, subtab: name } },
-    }));
+    // Returning from another panel keeps the last Access view. Record it
+    // explicitly so Back can distinguish Sudo from the phone's Requests.
+    const location = name === 'access'
+      ? accessLocation(root.querySelector('#activity-access .access-subtab.active')?.dataset.subtab)
+      : { tab: ACTIVITY_TAB, subtab: name };
+    doc.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location } }));
   };
   const onClick = (event) => {
     const link = event.target.closest?.('.activity-subtab');

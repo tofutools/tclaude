@@ -1,11 +1,12 @@
 import { Fragment, h, render } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import htm from 'htm';
-import { ACCESS_SUBTABS, SUDO_COLUMNS, fmtRemaining } from './access-model.js';
+import { accessLocation, ACCESS_SUBTABS, SUDO_COLUMNS, fmtRemaining } from './access-model.js';
 import { idTooltip, relTime, shortAgentId } from './helpers.js';
 import { Button, Input } from './ui-components.js';
 import { Tabs } from './ui-tabs.js';
 import { TableHead, tableState } from './table-kit.js';
+import { openPermEditModal } from './message-access-dialog-controller.js';
 import { HeldBackNotice } from './access-held-back.js';
 
 const html = htm.bind(h);
@@ -27,13 +28,15 @@ function PermissionsView({ current }) {
     ${current.defaults.length === 0
       ? html`<div class="empty">No defaults set.</div>`
       : html`<div>${current.defaults.map((slug) => html`<span key=${slug} class="tag default slug">${slug}</span> `)}</div>`}
-    <h3>Per-agent overrides <span class="muted" style="font-size:11px">— permanent grant / deny on top of defaults (SQLite agent_permissions). Edit via the per-agent “permissions” button.</span></h3>
+    <h3>Per-agent overrides</h3>
     ${current.permissionRows.length === 0
-      ? html`<div class="empty">No per-agent overrides yet. Use the per-agent “permissions” button.</div>`
-      : html`<table><thead><tr><th>ID</th><th>Title</th><th>Granted</th><th>Denied</th></tr></thead>
+      ? html`<div class="empty">No overrides yet. In Groups, open an agent’s permissions to set one.</div>`
+      : html`<table><thead><tr><th>ID</th><th>Title</th><th>Granted</th><th>Denied</th><th>Actions</th></tr></thead>
         <tbody>${current.permissionRows.map((row) => html`<tr key=${row.convId} data-key=${row.convId}>
           <td class="id" title=${idTooltip(row.agentId, row.convId)}>${shortAgentId(row.agentId, row.convId)}</td>
           <td class="rowname">${row.title}</td><td><${SlugTags} values=${row.granted} /></td><td><${SlugTags} values=${row.denied} denied=${true} /></td>
+          <td><${Button} size="sm" aria-label=${`Edit permissions for ${row.title}`}
+            onClick=${() => openPermEditModal(row.convId, row.title)}>Edit permissions<//></td>
         </tr>`)}</tbody></table>`}
   </${Fragment}>`;
 }
@@ -139,7 +142,7 @@ function SudoView({ state, actions, current }) {
 
 function AccessSubnav({ state, current }) {
   const notifyNavigation = (subtab) => document.dispatchEvent(new CustomEvent('tclaude:navigated', {
-    detail: { location: { tab: 'access', subtab } },
+    detail: { location: accessLocation(subtab) },
   }));
   const select = (subtab) => {
     state.setSubtab(subtab);
@@ -148,7 +151,7 @@ function AccessSubnav({ state, current }) {
   const labels = { permissions: 'Permissions', slugs: 'Slug registry', sudo: 'Sudo' };
   return html`<${Tabs} class="access-subnav" label="Access control views" value=${current.subtab} onSelect=${select}
     items=${ACCESS_SUBTABS.map((subtab) => ({
-      key: subtab, label: labels[subtab], href: `/access/${subtab}`, class: 'access-subtab',
+      key: subtab, label: labels[subtab], href: `/diagnostics/access/${subtab}`, class: 'access-subtab',
       attrs: { 'data-subtab': subtab, 'aria-controls': `access-${subtab}` },
     }))} />`;
 }
@@ -160,7 +163,7 @@ export function AccessApp({ state, actions }) {
     return () => clearInterval(timer);
   }, []);
   return html`<div class="access-island">
-    <p class="access-intro">Everything that governs <strong>what an agent is allowed to do</strong>, in one place: the permanent <strong>Permissions</strong> roster, the <strong>Slug registry</strong> of every grantable capability, and time-bounded <strong>Sudo</strong> elevations.</p>
+    <p class="access-intro">Check permanent permissions, look up a slug or manage temporary sudo grants.</p>
     <${AccessSubnav} state=${state} current=${current} />
     <div class=${`access-panel${current.subtab === 'permissions' ? ' active' : ''}`} id="access-permissions" role="tabpanel" aria-label="Permissions">
       <div id="permissions-body"><${PermissionsView} current=${current} /></div>

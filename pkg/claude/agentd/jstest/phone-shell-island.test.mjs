@@ -141,13 +141,14 @@ test('More lists the tabs the dashboard shows with their scope, notifications an
   const label = (b) => b.querySelector('.phone-menu-label').textContent.trim();
   const items = [...sheet.querySelectorAll('.phone-menu-item')];
   const labels = items.map(label);
-  assert.deepEqual(labels.slice(0, 7), ['Open sessions', 'Usage', 'Automations', 'Access', 'Diagnostics', 'Settings', 'Fleet'],
+  assert.deepEqual(labels.slice(0, 6), ['Open sessions', 'Usage', 'Automations', 'Diagnostics', 'Settings', 'Fleet'],
     'Collab is the open sessions list, and a hidden tab (Plugins) is left out');
   const scope = (name) => items.find((b) => label(b) === name).querySelector('.phone-scope');
   assert.equal(scope('Usage').textContent, 'read-only');
   assert.ok(scope('Usage').classList.contains('phone-scope-ro'));
-  assert.equal(scope('Access').textContent, 'approve, revoke');
-  assert.ok(scope('Access').classList.contains('phone-scope-simp'));
+  assert.ok(!labels.includes('Access'));
+  assert.equal(scope('Diagnostics').textContent, 'audit, grant');
+  assert.ok(scope('Diagnostics').classList.contains('phone-scope-simp'));
   assert.equal(scope('Fleet').textContent, 'nodes, read-only');
   const end = (name) => items.find((b) => label(b) === name).querySelector('.phone-menu-note')?.textContent;
   assert.equal(end('Notifications'), 'off', 'the snapshot says notifications are off');
@@ -329,7 +330,7 @@ test('a tab a phone does not offer gets a desktop-only page in its place', async
   await tap(navItem('Now'));
   assert.equal(root.dataset.phoneView, 'now', 'an own view still comes up over it');
   assert.equal(mounted.container.querySelector('.phone-desktop-page'), null);
-  await harness.act(() => state.setActiveTab('access'));
+  await harness.act(() => state.setActiveTab('diagnostics'));
   assert.equal(root.dataset.phoneView, undefined, 'a tab with a phone view shows');
 });
 

@@ -42,6 +42,8 @@ async function setup(t, options = {}) {
     harness.importDashboardModule('js/phone-access-island.js'),
     harness.importDashboardModule('js/access-state.js'),
   ]);
+  const { activitySubtab } = await harness.importDashboardModule('js/activity-state.js');
+  activitySubtab.value = 'access';
   const { signal } = harness.signals;
   const snapshot = signal(options.loaded === false ? null : snapshotWith(options));
   const state = createAccessState({ snapshot, prefs: prefs(), now: () => NOW });
@@ -101,7 +103,12 @@ test('+ Grant sits in the top bar, whichever view is open, and opens the phone g
   const { harness, root, tab, tap } = await setup(t);
   const { phoneBar, phonePage } = await harness.importDashboardModule('js/phone-page.js');
   const grant = () => phoneBar.value?.actions?.find((act) => act.key === 'grant');
-  assert.equal(phoneBar.value.tab, 'access');
+  assert.equal(phoneBar.value.tab, 'diagnostics');
+  assert.equal(grant().text, '+ Grant');
+  const { activitySubtab } = await harness.importDashboardModule('js/activity-state.js');
+  await harness.act(() => { activitySubtab.value = 'doctor'; });
+  assert.equal(grant(), undefined, 'Grant does not leak onto other Diagnostics views');
+  await harness.act(() => { activitySubtab.value = 'access'; });
   assert.equal(grant().text, '+ Grant');
   await tap(tab('Slugs'));
   await harness.act(() => grant().onClick());
@@ -249,7 +256,7 @@ test('with nothing waiting it opens on the routed subtab; Sudo revokes and grant
   const { root, tab, calls, navigations, tap } = await setup(t);
   assert.equal(tab('Agents').getAttribute('aria-selected'), 'true', 'the access state\'s default subtab');
   await tap(tab('Sudo'));
-  assert.deepEqual(navigations.at(-1), { tab: 'access', subtab: 'sudo' });
+  assert.deepEqual(navigations.at(-1), { tab: 'diagnostics', subtab: 'access', selection: 'sudo' });
   const row = root.querySelector('.phone-access-row[data-key="sudo-7"]');
   assert.match(row.textContent, /human\.notify/);
   assert.match(row.querySelector('.phone-access-left').textContent, /^50m left · "UI review"$/);
@@ -259,7 +266,7 @@ test('with nothing waiting it opens on the routed subtab; Sudo revokes and grant
   assert.deepEqual(calls.at(-1), ['revoke', 7]);
   await tap(tab('Requests'));
   assert.match(root.textContent, /No access request is waiting/);
-  assert.deepEqual(navigations.at(-1), { tab: 'access' }, 'Requests is the bare /access');
+  assert.deepEqual(navigations.at(-1), { tab: 'diagnostics', subtab: 'access' }, 'Requests is the bare /diagnostics/access');
 });
 
 test('a route that names a subtab wins over the Requests default', async (t) => {

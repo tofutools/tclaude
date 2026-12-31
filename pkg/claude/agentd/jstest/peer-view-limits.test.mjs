@@ -9,6 +9,7 @@ test('feature and tab states follow the peer_view metadata', async (t) => {
   assert.equal(mod.tabState('groups', pv), 'shared');
   assert.equal(mod.tabState('diagnostics', pv), 'shared', 'Diagnostics is offered for its audit log');
   assert.equal(mod.subtabState('diagnostics', 'audit', pv), 'shared');
+  assert.equal(mod.subtabState('diagnostics', 'access', pv), 'local', 'sharing Audit does not share permissions or sudo');
   assert.equal(mod.subtabState('diagnostics', 'logs', pv), 'local', 'the daemon log has no peer route');
   assert.equal(mod.subtabState('diagnostics', 'performance', pv), 'local');
   assert.equal(mod.subtabState('diagnostics', 'audit', { ...pv, included: ['agents.status'] }), 'omitted');
@@ -149,6 +150,7 @@ test('palette commands and tab routing respect what the peer offers', async (t) 
   assert.equal(mod.peerViewTabUsable('diagnostics', { remote, peerView: pv }), true);
   assert.equal(mod.peerViewSubtabUsable('diagnostics', 'audit', { remote, peerView: pv }), true);
   assert.equal(mod.peerViewSubtabUsable('diagnostics', 'logs', { remote, peerView: pv }), false);
+  assert.equal(mod.peerViewSubtabUsable('diagnostics', 'access', { remote, peerView: pv }), false);
   assert.equal(mod.peerViewSubtabUsable('diagnostics', 'performance', { remote, peerView: null }), true, 'unrestricted trust may serve it: a deep link waits');
   assert.equal(mod.peerViewSubtabUsable('diagnostics', 'audit', { remote, peerView: null }), true, 'a deep link waits for the peer to answer');
   assert.equal(mod.peerViewSubtabUsable('diagnostics', 'logs', { remote: undefined }), true);

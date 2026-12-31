@@ -1,20 +1,21 @@
-// phone-access-island.js -- the Access tab on a phone (data-layout="phone").
+// phone-access-island.js -- Diagnostics › Access on a phone (data-layout="phone").
 //
 // Four views behind a row of tabs: Requests (access requests waiting on the
 // operator, answered with the same card as the Now view, and the sudo grants
 // running), Sudo (time-bounded grants, revoked here), Agents (the per-agent
-// overrides, read-only) and Slugs (the registry, searched rather than listed
+// overrides, edited here) and Slugs (the registry, searched rather than listed
 // in full). "+ Grant" in the top bar grants sudo from any of them, on the
 // phone's own two-step page (phone-grant.js). It runs on the desktop island's
 // state and actions (access-state.js,
 // access-actions.js); Agents, Sudo and Slugs are that state's subtabs and keep
-// their /access/<subtab> routes. Requests is the phone's own and the default
+// their /diagnostics/access/<subtab> routes. Requests is the phone's own and the default
 // while any request waits.
 
 import { h, render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
-import { fmtRemaining } from './access-model.js';
+import { activitySubtab } from './activity-state.js';
+import { accessLocation, fmtRemaining } from './access-model.js';
 import { companionAgents, pendingAccess, pendingApprovals } from './companion-model.js';
 import { relTime, shortAgentId } from './helpers.js';
 import { PhoneApprovalCard } from './phone-approval.js';
@@ -39,10 +40,10 @@ const VIEWS = [
   { key: 'slugs', label: 'Slugs' },
 ];
 
-// navigated tells the history router the location changed: /access/<subtab>,
-// or the bare /access for Requests, which has no route of its own.
+// navigated tells the history router the location changed: /diagnostics/access/<subtab>,
+// or the bare /diagnostics/access for Requests, which has no route of its own.
 function navigated(subtab) {
-  const location = subtab ? { tab: 'access', subtab } : { tab: 'access' };
+  const location = accessLocation(subtab);
   document.dispatchEvent(new CustomEvent('tclaude:navigated', { detail: { location } }));
 }
 
@@ -197,16 +198,16 @@ export function PhoneAccessApp({ state, actions, snapshot, fetchImpl = globalThi
   };
   // "+ Grant" sits in the top bar, as in the mock, whichever view is open,
   // once the snapshot it picks an agent from has landed.
-  usePhoneBar({ tab: 'access', actions: current.snapshotLoaded
-    ? [{ key: 'grant', text: '+ Grant', label: 'Grant sudo', onClick: () => setGranting(true) }] : [] });
+  usePhoneBar({ tab: 'diagnostics', actions: current.snapshotLoaded
+    ? [{ key: 'grant', text: '+ Grant', label: 'Grant sudo', onClick: () => setGranting(true) }] : [] }, activitySubtab.value === 'access');
   const items = VIEWS.map((view) => ({
     key: view.key,
     label: view.key === 'requests' && waiting > 0
       ? html`${view.label} <span class="ui-badge ui-badge-danger">${waiting}</span>`
       : view.label,
-    // The router restores /access/<subtab> by clicking .access-subtab
+    // The router restores /diagnostics/access/<subtab> by clicking .access-subtab
     // (nav-history.js), as on the desktop.
-    href: view.key === 'requests' ? '/access' : `/access/${view.key}`,
+    href: view.key === 'requests' ? '/diagnostics/access' : `/diagnostics/access/${view.key}`,
     class: view.key === 'requests' ? 'access-requests-tab' : 'access-subtab',
     attrs: view.key === 'requests' ? undefined : { 'data-subtab': view.key },
   }));

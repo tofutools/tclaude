@@ -47,7 +47,7 @@ import {
 // path has its own handler) — see KNOWN_TABS in nav-history-core.js for the full
 // set ordering.
 const ROUTABLE_TABS = new Set([
-  'groups', 'terminals', 'drawing-boards', 'collab-processes', 'jobs', 'processes', 'plugins', 'access',
+  'groups', 'terminals', 'drawing-boards', 'collab-processes', 'jobs', 'processes', 'plugins',
   'messages', 'usage', 'diagnostics', 'config', 'map', 'fleet-admin', 'chat',
 ]);
 
@@ -167,11 +167,12 @@ function activeLocationFromDOM() {
       loc.selection = island.focusedRun.value.group;
       loc.item = island.focusedRun.value.runId;
     }
-  } else if (tab === 'access') {
-    const sub = $$('#tab-access .access-subtab').find(b => b.classList.contains('active'));
-    if (sub) loc.subtab = sub.dataset.subtab;
   } else if (tab === 'diagnostics') {
     loc.subtab = activitySubtab.value;
+    if (loc.subtab === 'access') {
+      const view = $('#activity-access .access-subtab.active');
+      if (view) loc.selection = view.dataset.subtab;
+    }
   } else if (tab === 'config') {
     return normalizeLocation(configLocation());
   } else if (tab === 'messages') {
@@ -298,13 +299,7 @@ function activate(loc, { traversal = false, chosen = false } = {}) {
     // names a folder must land there instead.
     if (loc.tab === 'messages' && loc.selection) suppressNextMessagesAttention();
     if (navBtn && !navBtn.classList.contains('active')) clickNavExactly(navBtn);
-    if (loc.tab === 'access' && loc.subtab) {
-      $(`#tab-access .access-subtab[data-subtab="${loc.subtab}"]`)?.click();
-    } else if (loc.tab === 'access' && traversal) {
-      // Back onto a bare /access: the phone's Requests view is that location
-      // (js/phone-access-island.js). The desktop has no such tab.
-      $('#tab-access .access-requests-tab')?.click();
-    } else if (loc.tab === 'terminals' && loc.selection) {
+    if (loc.tab === 'terminals' && loc.selection) {
       // Reattaching an agent's terminal is asynchronous (xterm runtime load,
       // then a socket), so like Processes this goes through the island rather
       // than a click, and the island answers only to CORRECT the URL when the
@@ -318,6 +313,14 @@ function activate(loc, { traversal = false, chosen = false } = {}) {
       // A bare /diagnostics (hand-typed, or Back onto one) shows the default
       // view, so a later subtab never strands an entry on another one.
       setActivitySubtab(loc.subtab || DEFAULT_ACTIVITY_SUBTAB);
+      if (loc.subtab === 'access') {
+        if (loc.selection) {
+          $(`#activity-access .access-subtab[data-subtab="${loc.selection}"]`)?.click();
+        } else if (traversal) {
+          // Requests owns the bare location on phones. Desktop starts on Permissions.
+          ($('#activity-access .access-requests-tab') || $('#activity-access .access-subtab[data-subtab="permissions"]'))?.click();
+        }
+      }
     } else if (loc.tab === 'config') {
       // A bare /config (hand-typed, or the nav anchor's href) keeps the
       // remembered section and says so in the URL.

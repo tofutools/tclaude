@@ -1,4 +1,12 @@
-export const ACCESS_SUBTABS = ['permissions', 'slugs', 'sudo'];
+export const ACCESS_SUBTABS = Object.freeze(['permissions', 'slugs', 'sudo']);
+
+// The three Access views now sit one level below Diagnostics. The bare
+// location also names the phone's Requests view.
+export function accessLocation(view) {
+  const location = { tab: 'diagnostics', subtab: 'access' };
+  if (ACCESS_SUBTABS.includes(view)) location.selection = view;
+  return location;
+}
 
 export const SUDO_COLUMNS = [
   { label: 'Agent', key: 'conv' },

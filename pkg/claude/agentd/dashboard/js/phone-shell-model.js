@@ -48,8 +48,7 @@ export const MORE_TABS = Object.freeze([
   Object.freeze({ tab: 'usage', label: 'Usage', icon: '📊', path: '/usage', scope: Object.freeze({ kind: 'ro', text: 'read-only' }) }),
   Object.freeze({ tab: 'jobs', label: 'Automations', icon: '⏱', path: '/automations', scope: Object.freeze({ kind: 'simp', text: 'on/off, run now' }) }),
   Object.freeze({ tab: 'plugins', label: 'Plugins', icon: '🔧', path: '/plugins', scope: Object.freeze({ kind: 'simp', text: 'on/off, check' }) }),
-  Object.freeze({ tab: 'access', label: 'Access', icon: '🔐', path: '/access', scope: Object.freeze({ kind: 'simp', text: 'approve, revoke' }) }),
-  Object.freeze({ tab: 'diagnostics', label: 'Diagnostics', icon: '🩺', path: '/diagnostics', scope: Object.freeze({ kind: 'ro', text: 'read-only' }) }),
+  Object.freeze({ tab: 'diagnostics', label: 'Diagnostics', icon: '🩺', path: '/diagnostics', scope: Object.freeze({ kind: 'simp', text: 'audit, grant' }) }),
   Object.freeze({ tab: 'config', label: 'Settings', icon: '⚙', path: '/config', scope: Object.freeze({ kind: 'simp', text: 'a few' }) }),
   // Fleet's nav anchor is always hidden (the desktop reaches it from the
   // node chips), so the router will not route to its path: it is always

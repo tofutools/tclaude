@@ -5,9 +5,11 @@ import { createPreactHarness } from './preact-harness.mjs';
 function installActivity(harness) {
   harness.document.body.innerHTML = `<section id="tab-diagnostics">
     <a class="activity-subtab active" data-subtab="audit" href="/diagnostics/audit" aria-selected="true">Audit</a>
+    <a class="activity-subtab" data-subtab="access" href="/diagnostics/access" aria-selected="false">Access</a>
     <a class="activity-subtab" data-subtab="logs" href="/diagnostics/logs" aria-selected="false">Logs</a>
     <a class="activity-subtab" data-subtab="performance" href="/diagnostics/performance" aria-selected="false">Performance</a>
     <div class="activity-panel active" id="activity-audit"></div>
+    <div class="activity-panel" id="activity-access"><a class="access-subtab active" data-subtab="sudo"></a></div>
     <div class="activity-panel" id="activity-logs"></div>
     <div class="activity-panel" id="activity-performance"></div>
   </section>`;
@@ -34,6 +36,10 @@ test('Activity subnav mirrors its signal onto the panels and reports navigation'
   assert.equal(link('logs').getAttribute('aria-selected'), 'true');
   assert.equal(link('audit').classList.contains('active'), false);
   assert.deepEqual(navigated, [{ tab: 'diagnostics', subtab: 'logs' }]);
+
+  harness.fireEvent(link('access'), 'click', { button: 0 });
+  assert.deepEqual(shown(), ['activity-access']);
+  assert.deepEqual(navigated.at(-1), { tab: 'diagnostics', subtab: 'access', selection: 'sudo' });
 
   const space = harness.fireEvent(link('performance'), 'keydown', { key: ' ' });
   assert.equal(space.defaultPrevented, true);

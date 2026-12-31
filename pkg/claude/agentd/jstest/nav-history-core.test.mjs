@@ -31,7 +31,7 @@ const groups = { tab: 'groups' };
 const jobs = { tab: 'jobs' };
 const standingOrders = { tab: 'jobs', subtab: 'standing-orders' };
 const config = { tab: 'config' };
-const accessSudo = { tab: 'access', subtab: 'sudo' };
+const accessSudo = { tab: 'diagnostics', subtab: 'access', selection: 'sudo' };
 const run = { tab: 'processes', subtab: 'runs', selection: 'run-42' };
 // The template editor open on `release-train` — /processes/templates/<id>.
 const editingTemplate = { tab: 'processes', subtab: 'templates', selection: 'release-train' };
@@ -92,7 +92,7 @@ test('push after Back truncates the forward tail (browser semantics)', () => {
   s = push(s, config);              // A,B,C  index 2
   s = go(s, 1);                     // index 1 (B), forward tail = [C]
   s = push(s, accessSudo);          // new nav erases C
-  assert.equal(current(s).tab, 'access');
+  assert.deepEqual(current(s), accessSudo);
   assert.equal(s.entries.length, 3, 'A,B,new — C truncated');
   // Confirm C is really gone, not just hidden.
   assert.ok(!s.entries.some(e => e.tab === 'config'));
@@ -230,7 +230,7 @@ test('normalizeLocation drops unknown tab / subtab / misplaced selection', () =>
   assert.deepEqual(normalizeLocation({ tab: 'nope' }), { tab: DEFAULT_TAB });
   assert.deepEqual(
     normalizeLocation({ tab: 'access', subtab: 'bogus' }),
-    { tab: 'access' },
+    { tab: 'diagnostics', subtab: 'access' },
     'unknown subtab dropped',
   );
   assert.deepEqual(
@@ -343,8 +343,12 @@ test('toPath / fromPath round-trip for tab, subtab and selection', () => {
   assert.deepEqual(fromPath('/fleet-admin/hub'), { tab: 'fleet-admin', subtab: 'hub' });
   assert.deepEqual(fromPath('/fleet-admin/bogus'), { tab: 'fleet-admin' });
 
-  assert.equal(toPath(accessSudo), '/access/sudo');
-  assert.deepEqual(fromPath('/access/sudo'), { tab: 'access', subtab: 'sudo' });
+  assert.equal(toPath(accessSudo), '/diagnostics/access/sudo');
+  assert.deepEqual(fromPath('/access/sudo'), accessSudo);
+  assert.deepEqual(fromPath('/access'), { tab: 'diagnostics', subtab: 'access' });
+  assert.equal(toPath(fromPath('/access/slugs')), '/diagnostics/access/slugs');
+  assert.equal(toPath(fromPath('/access/permissions')), '/diagnostics/access/permissions');
+  assert.equal(toPath(fromPath('/diagnostics/access/bogus')), '/diagnostics/access');
 
   // Processes is an Automations subtab: canonical routes nest under
   // /automations/processes, while the old /processes/... links still parse
@@ -372,7 +376,7 @@ test('toPath / fromPath round-trip for tab, subtab and selection', () => {
 test('fromPath tolerates query, hash, trailing slashes and unknown paths (AC #5)', () => {
   assert.deepEqual(fromPath('/automations/standing-orders?slop=1'),
     standingOrders, 'query stripped');
-  assert.deepEqual(fromPath('/access/sudo#frag'), { tab: 'access', subtab: 'sudo' });
+  assert.deepEqual(fromPath('/access/sudo#frag'), accessSudo);
   assert.deepEqual(fromPath('//automations//'), { tab: 'jobs' }, 'empty segments ignored');
   assert.deepEqual(fromPath('/totally/unknown'), { tab: 'groups' }, 'unknown tab -> default');
   assert.deepEqual(fromPath(''), { tab: 'groups' });
@@ -400,7 +404,7 @@ test('resolveStale keeps a still-valid selection, and is a no-op without one', (
   // No predicate -> treated as valid (no snapshot to check against).
   assert.ok(locEquals(resolveStale(run), run));
   // No selection -> returned normalized, unchanged.
-  assert.deepEqual(resolveStale(accessSudo, alive), { tab: 'access', subtab: 'sudo' });
+  assert.deepEqual(resolveStale(accessSudo, alive), accessSudo);
 });
 
 test('resolveStale never throws on a malformed location', () => {
