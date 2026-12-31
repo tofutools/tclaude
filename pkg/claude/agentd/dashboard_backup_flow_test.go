@@ -1,6 +1,7 @@
 package agentd_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -24,6 +25,10 @@ import (
 )
 
 type backupStatus struct {
+	Run *struct {
+		Running        bool
+		Encrypted, Git *struct{ Phase string }
+	}
 	State string
 	About string
 	Held  *struct{ Host string }
@@ -177,4 +182,66 @@ func TestFleetBackup_OffUntilAsked(t *testing.T) {
 			tick()
 		})
 	}
+}
+
+// A manual pass ignores the schedule switch and due date, but never
+// changes either switch or races the minute tick.
+func TestDashboardBackup_RunNow(t *testing.T) {
+	store := &fleetbackuptest.Store{}
+	newBackupFlow(t, store).HaveGroup("manual")
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	handler := agentd.BuildDashboardHandlerForTest()
+	post := func() int {
+		return testharness.Serve(handler, testharness.JSONRequest(t, http.MethodPost, "/api/backups/run", map[string]any{})).Code
+	}
+	require.Equal(t, http.StatusConflict, post(), "missing settings")
+	enableBackup(t, false)
+	ctx, cancel := context.WithCancel(t.Context())
+	ticks, done := make(chan time.Time), make(chan struct{})
+	go func() { defer close(done); agentd.FleetBackupLoopForTest(ctx, ticks) }()
+	t.Cleanup(func() { cancel(); <-done })
+	require.Eventually(t, func() bool { return post() == http.StatusAccepted }, 5*time.Second, 10*time.Millisecond)
+	var result backupStatus
+	require.Eventually(t, func() bool {
+		rec := testharness.Serve(handler, testharness.JSONRequest(t, http.MethodGet, "/api/snapshot", nil))
+		var snapshot struct{ Backup backupStatus }
+		if json.Unmarshal(rec.Body.Bytes(), &snapshot) != nil {
+			return false
+		}
+		result = snapshot.Backup
+		return result.Run != nil && !result.Run.Running
+	}, 10*time.Second, 10*time.Millisecond)
+	require.NotNil(t, result.Run.Encrypted)
+	assert.Equal(t, "done", result.Run.Encrypted.Phase)
+	assert.Nil(t, result.Run.Git)
+	assert.False(t, result.Encrypted.On)
+	peer := httptest.NewRecorder()
+	agentd.ServePeerDashboardSnapshotForTest(peer, httptest.NewRequest(http.MethodGet, "/api/snapshot", nil))
+	assert.NotContains(t, peer.Body.String(), "manual_encrypted")
+	var remote struct{ Backup backupStatus }
+	require.NoError(t, json.Unmarshal(peer.Body.Bytes(), &remote))
+	assert.Nil(t, remote.Backup.Run)
+	assert.Equal(t, http.StatusAccepted, post(), "repeat without waiting for a schedule")
+}
+
+func TestDashboardBackup_OneSlot(t *testing.T) {
+	store := &fleetbackuptest.Store{}
+	newBackupFlow(t, store).HaveGroup("busy")
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	enableBackup(t, true)
+	blocking := hangingStore{Store: store, started: make(chan struct{}, 4)}
+	t.Cleanup(agentd.SetFleetBackupStoreForTest(blocking))
+	ctx, cancel := context.WithCancel(t.Context())
+	ticks, done := make(chan time.Time), make(chan struct{})
+	go func() { defer close(done); agentd.FleetBackupLoopForTest(ctx, ticks) }()
+	t.Cleanup(func() { cancel(); <-done })
+	ticks <- time.Now()
+	select {
+	case <-blocking.started:
+	case <-time.After(10 * time.Second):
+		t.Fatal("scheduled backup did not start")
+	}
+	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodPost, "/api/backups/run", nil))
+	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
+	assert.Empty(t, blocking.started)
 }

@@ -96,3 +96,31 @@ test('the phone\'s card shows only when the operator should look', async (t) => 
   assert.equal(mod.backupNote(mod.backupView({ backup: OFF })), 'off');
   await m.unmount();
 });
+
+test('Back up now uses saved settings, stays local and waits for verification', async (t) => {
+  const { harness, mod, signal } = await setup(t);
+  const snapshot = signal({ backup: { ...OFF, manual_encrypted: true } });
+  const dirtyPanels = signal(['backups']);
+  const m = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${snapshot} dirtyPanels=${dirtyPanels} />`);
+  const button = () => m.container.querySelector('#cfg-backup-now');
+  assert.ok(button().hasAttribute('disabled'));
+  await harness.act(() => { dirtyPanels.value = []; });
+  assert.equal(button().hasAttribute('disabled'), false, 'the schedule may be off');
+  const update = async (step) => {
+    await harness.act(() => {
+      snapshot.value = { backup: { ...OK, run: { started: back(2), running: step.phase !== 'done', encrypted: step } } };
+    });
+  };
+  await update({ phase: 'copying', total_bytes: 4096, bytes_done: 2048 });
+  assert.ok(button().hasAttribute('disabled'));
+  assert.match(m.container.textContent, /50%/);
+  await update({ phase: 'finalizing', bytes_done: 4096 });
+  assert.doesNotMatch(m.container.textContent, /100%|Complete/);
+  await update({ phase: 'done', bytes_done: 4096, files_done: 10, added: 1024 });
+  assert.match(m.container.textContent, /10 files processed · 1.0 kB added/);
+  assert.equal(button().hasAttribute('disabled'), false);
+  await harness.act(() => { snapshot.value = { backup: HELD }; });
+  assert.equal(button(), null);
+  const peer = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${{backup: OK}} local=${false} />`);
+  assert.equal(peer.container.querySelector('#cfg-backup-now'), null);
+});

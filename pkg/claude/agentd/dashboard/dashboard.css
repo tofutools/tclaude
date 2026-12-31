@@ -9942,6 +9942,10 @@ fieldset.cfg-peer-local-only { border: 0; margin: 0; padding: 0; min-width: 0; }
 .backup-chip:hover { background: var(--ui-bg-hover); }
 .backup-chip[data-tone=warn] { border-color: #9e6a03; color: var(--ui-warn-text); }
 .backup-chip[data-tone=danger] { border-color: #f85149; color: var(--ui-danger-text); }
+.backup-run { margin-top: 12px; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; }
+.backup-step { margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.backup-step progress { display: block; width: 100%; height: 8px; margin: 6px 0; accent-color: var(--ui-accent); }
+.backup-volume { color: var(--ui-muted-text); }
 .backup-facts { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 5px 10px; margin: 10px 0 0; font-size: 13px; }
 .backup-facts dt { color: var(--ui-muted-text); }
 .backup-facts dd { margin: 0; overflow-wrap: anywhere; }

@@ -34,7 +34,7 @@ export function BackupSettings({ ui }) {
     <${Group} title="Encrypted backup"
       lede=${html`<strong class="backup-warn">Built-in backups are in beta and still incomplete.</strong> Keep an independent backup and test restoring it.<br />
         Includes tclaude’s data and each harness’s conversations and settings. Excludes logins. Edit these settings on this machine.`}>
-      <div class="cfg-errors" id="cfg-backup-no-restic" hidden><strong>restic is not installed</strong>, so no backup can be made. Install it (<code>apt install restic</code>, <code>brew install restic</code>). You can save before that: backups then start within 10 minutes after it is installed.
+      <div class="cfg-errors" id="cfg-backup-no-restic" hidden><strong>restic is not installed</strong>. Install it to run encrypted backups (<code>apt install restic</code> or <code>brew install restic</code>).
         <${ConfigButton} type="button" class="ui-btn ui-sm" id="cfg-backup-check-restic">Check again</${ConfigButton}></div>
       <${Setting} title="Back up on schedule" forId="cfg-backup-enabled" k="backup.enabled" summary="The first one starts within a minute of saving, and can take a while.">
         <${Toggle} id="cfg-backup-enabled" />
@@ -140,7 +140,8 @@ export function syncBackup(form) {
   el('password-file').hidden = kind !== 'file';
   el('password-command').hidden = kind !== 'command';
   for (const id of ['every', 'git-every']) el(`${id}-other`).hidden = form.value(el(id)) !== 'other';
-  el('no-restic').hidden = !on || resticInstalled;
+  const manual = local && el('repository').value.trim() && el(`password-${kind}`).value.trim();
+  el('no-restic').hidden = resticInstalled || !(on || manual);
   el('repository-missing').hidden = !on || !!el('repository').value.trim();
   el('repository-password').hidden = !addressHasPassword(el('repository').value);
   el('password-missing').hidden = !on || !!el(`password-${kind}`).value.trim();
