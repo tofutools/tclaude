@@ -22,6 +22,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree as etree
 
+import yaml
 from markdown import Extension
 from markdown.treeprocessors import Treeprocessor
 from mkdocs.exceptions import PluginError
@@ -39,8 +40,25 @@ def on_config(config):
     return config
 
 
+practice = {}
+
+
 def on_files(files, config):
+    practice.clear()
     files.append(File.generated(config, FIRST_PAGE, content="# tclaude docs\n"))
+    for path in sorted((THEME / "practice").glob("*.yml")):
+        for title, demo in yaml.safe_load(path.read_text(encoding="utf-8")).items():
+            steps = demo["steps"]
+            if not (demo["pages"] and len(steps) >= 2 and all(
+                isinstance(step, list) and len(step) == 3 and
+                all(isinstance(part, str) and part.strip() for part in step) for step in steps
+            )):
+                raise PluginError(f"{path.name}: {title}: supply pages and at least two [action, result, explanation] steps")
+            for name in demo["pages"]:
+                file = files.get_file_from_path(name)
+                if file is None:
+                    raise PluginError(f"{path.name}: {title}: missing page {name}")
+                practice.setdefault(name, []).append((title, demo))
     return files
 
 
@@ -64,6 +82,7 @@ def on_page_content(html, page, config, files):
     if title:
         html = html[title.end():]
     page.meta["heading"] = plain(title[2]) if title else page.title
+    page.meta["practice"] = practice.get(page.file.src_uri, [])
     page.meta["heading_id"] = title[1] if title else ""
     if page.ancestors:
         searched[page.url] = (page, html)

@@ -728,7 +728,8 @@ export function PostList({ query = '', matches = null, onMatch = null, of = '', 
   const marked = hidden ? null : fresh;
   const found = lit || focus?.post;
   const mutes = useContext(MutesContext);
-  const lines = useMemo(() => timeline(shown, { since, fresh: marked }), [shown, since, marked, new Date().toDateString()]);
+  const groupByAuthor = !onThread || direct;
+  const lines = useMemo(() => timeline(shown, { since, fresh: marked, groupByAuthor }), [shown, since, marked, groupByAuthor, new Date().toDateString()]);
   const items = useMemo(() => (onThread ? withMutes(lines, mutes) : lines), [lines, mutes, !onThread]);
   // In a channel only: a thread's answers are not done by themselves.
   // Under a filter posts can follow each other here that do not in the channel: each has its line.

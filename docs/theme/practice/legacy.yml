@@ -1,0 +1,40 @@
+Return to a running terminal:
+  pages: [legacy.md, sessions.md, architecture.md]
+  start: You detached from a live session named review.
+  steps:
+    - ["tclaude session ls", "review · running", "Copy its session ID. In this example the short ID is abc12345."]
+    - ["tclaude session attach abc12345", "Terminal attached", "The process kept running while you were away."]
+    - ["Ctrl+B then D", "Detached", "The terminal stays alive. You can attach again later."]
+Start a scratch shell:
+  pages: [sessions.md]
+  start: You want a shell in the project without launching a coding assistant.
+  steps:
+    - ["tclaude session new --shell -C . --label scratch", "Shell open", "The label lets you recognise this session in a list."]
+    - ["Ctrl+B then D", "Back in the original terminal", "The scratch shell stays active."]
+    - ["tclaude session ls", "scratch · running", "Use its ID to reattach from another terminal."]
+Find an error inside a transcript:
+  pages: [legacy.md, conversations.md, architecture.md]
+  start: Yesterday’s conversation ended. You remember an error in the output.
+  steps:
+    - ['tclaude conv search "checkout timeout"', "No title or prompt match", "The text appeared in a reply. Include transcript content."]
+    - ['tclaude conv search --content "checkout timeout"', "One matching conversation", "Read the project name and copy the conversation ID."]
+    - ["tclaude conv resume abc12345", "Conversation resumed", "This example opens the saved conversation even though its original terminal ended."]
+Narrow a long conversation list:
+  pages: [conversations.md]
+  start: You remember working on a fix today, but in another project.
+  steps:
+    - ["tclaude conv ls -g", "All projects", "Scan the directories and last activity."]
+    - ['tclaude conv search -g --since 24h "bug fix"', "Two recent matches", "Use the title and project to pick the right conversation."]
+Queue a local task:
+  pages: [tasks.md, legacy.md]
+  start: This project still uses the standalone task runner.
+  steps:
+    - ['tclaude task add "Fix login" "Handle an empty username and add a regression test."', "Task queued", "The title identifies the job. The second argument is the brief."]
+    - ["tclaude task list", "Fix login · pending", "Check the queue before starting the runner."]
+    - ["tclaude task run", "Runner started", "The runner works through the local queue. Look for the test result before accepting the change."]
+Review a plan before implementation:
+  pages: [tasks.md]
+  start: A larger change needs a design review first.
+  steps:
+    - ['tclaude task add --plan "Design auth" "Map the sign-in flow"', "Planning task added", "Use the plan option to separate design from implementation."]
+    - ["tclaude task run", "Planning begins", "Review the proposed approach before proceeding with implementation."]

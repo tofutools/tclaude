@@ -96,6 +96,24 @@
     {%- if list %}
     <details class="contents"><summary><span>On this page</span> <b></b></summary>{{ contents(list) }}</details>
     {%- endif %}
+    {%- if page.meta.practice %}
+    <section class="practice" aria-label="Interactive examples">
+      <div class="practice-title">Try it here <span>Simulation · no changes to your setup</span></div>
+      {%- for title, demo in page.meta.practice %}
+      <details>
+        <summary>{{ title | e }}</summary>
+        <div class="exercise"{% if demo.terminal %} data-terminal{% endif %}>
+          <div class="starting">{{ demo.start | e }}</div>
+          <ol>
+            {%- for action, result, note in demo.steps %}
+            <li><code>{{ action | e }}</code> <strong>{{ result | e }}</strong> <span>{{ note | e }}</span></li>
+            {%- endfor %}
+          </ol>
+        </div>
+      </details>
+      {%- endfor %}
+    </section>
+    {%- endif %}
     <article>
 {{ page.content }}
     </article>

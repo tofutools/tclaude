@@ -214,3 +214,64 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
   .has-scenes .scene, .has-scenes .scene img { display: block; }
   .has-scenes .scene canvas { display: none; }
 }
+
+/* Interactive examples, including the script-free steps. */
+.practice {
+  margin: 20px 0 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--raised);
+  overflow-wrap: anywhere;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.practice-title, .practice summary, .practice .controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+}
+.practice-title { flex-wrap: wrap; gap: 3px 12px; color: var(--amber); font-weight: 700; }
+.practice-title span { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--soft); }
+.practice details { border-top: 1px solid var(--line); }
+.practice summary { list-style: none; color: var(--strong); cursor: pointer; font-weight: 600; }
+.practice summary::-webkit-details-marker { display: none; }
+.practice summary::before { content: '▷'; color: var(--green); }
+.practice details[open] summary::before { transform: rotate(90deg); }
+.practice summary:hover { color: var(--link); }
+.practice .exercise { padding: 0 14px 14px; }
+.practice [role=status] { padding: 14px; background: var(--well); border-radius: 10px; }
+.practice small { color: var(--green); }
+.practice strong { display: block; color: var(--strong); margin: 4px 0; font-size: 19px; }
+.practice .controls { padding: 12px 0 0; }
+.practice button { padding: 10px 12px; min-height: 44px; border: 1px solid var(--edge); border-radius: 10px; background: none; }
+.practice .perform { flex: 1; background: var(--chosen); color: var(--strong); font-weight: 600; min-width: 0; }
+.practice .perform::before { content: '▶ '; color: var(--green); }
+.practice button:disabled { opacity: .5; cursor: default; }
+.practice button:hover:enabled { border-color: var(--green); }
+
+.practice .console {
+  color: #d7ddf1;
+  background: #070c20;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.practice .console-title {
+  display: flex;
+  align-items: center;
+  padding: 10px 14px;
+  background: #1d2852;
+  gap: 8px;
+}
+.practice .console-title b::before { content: '❯_'; margin-right: 10px; color: #7fe0a4; }
+.practice .console-title small { margin-left: auto; color: #ced7f2; }
+.practice .transcript { padding: 16px; font: 14px/1.6 var(--mono); white-space: pre-wrap; min-height: 12em; }
+.practice .typed { color: #fff; margin-bottom: 12px; }
+.practice .typed::before { content: '$ '; color: #7fe0a4; }
+.practice .transcript:has(.response:empty) .typed::after { content: '▎'; color: #7fe0a4; }
+.practice .caption[role=status] { background: none; padding: 12px 4px 0; min-height: 4em; }
+.practice .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 600px) {
+  .practice .transcript { padding: 12px; font-size: 12px; min-height: 16em; }
+  .practice .console-title { font-size: 14px; }
+}
