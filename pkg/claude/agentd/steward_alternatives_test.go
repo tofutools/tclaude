@@ -207,3 +207,24 @@ func TestStewardRemoveRequiresHumanAndSelection(t *testing.T) {
 	require.Equal(t, 403, out.Code)
 	require.Equal(t, 400, alternativeCall(t, "POST", "remove", `{"agent_id":"id"}`).Code)
 }
+
+func TestStewardRemoveUnenrolledChoice(t *testing.T) {
+	setupTestDB(t)
+	path, err := stewardChoicesPath()
+	require.NoError(t, err)
+	saved := stewardAlternative{ID: "saved", AgentID: "agt_00000000000000000000000000000001", Name: "Astra"}
+	require.NoError(t, writeStewardChoices(path, []stewardAlternative{saved}))
+	var view struct {
+		Alternatives []stewardAlternative `json:"alternatives"`
+	}
+	rec := alternativeCall(t, "GET", "alternatives", "")
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &view))
+	require.Len(t, view.Alternatives, 1)
+	entry := view.Alternatives[0]
+	require.Equal(t, saved.Name, entry.Name)
+	require.NotEmpty(t, entry.RemovalToken)
+	body, err := json.Marshal(stewardRemoval{ID: saved.ID, AgentID: saved.AgentID, Token: entry.RemovalToken})
+	require.NoError(t, err)
+	rec = alternativeCall(t, "POST", "remove", string(body))
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+}

@@ -283,3 +283,12 @@ test('the offline assignment receipt stops suggesting Start after the selected a
   await refresh(target);
   assert.doesNotMatch(container.textContent, /Start Astra when you want a reply/);
 });
+
+test('a failed Start belongs only to the current identity at the time of the request', async t => {
+  const { click, container, refresh } = await roster(t, async () => Response.json({ message: 'First failed' }, { status: 409 }),
+    { active: { ...active, online: false }, alternatives: [] });
+  await click('Start');
+  assert.match(container.textContent, /First failed/);
+  await refresh(target);
+  assert.doesNotMatch(container.textContent, /First failed/);
+});

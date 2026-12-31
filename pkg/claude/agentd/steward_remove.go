@@ -27,6 +27,9 @@ func reviewStewardRemoval(saved stewardAlternative, agent stewardAlternative) (s
 	if saved.ID == "" && seat.AgentID == "" {
 		return "", seat, errors.New("this entry is no longer on the roster")
 	}
+	if agent.Name == "" {
+		agent.Name = saved.Name
+	}
 	if agent.AgentID == "" {
 		agent.Dir = saved.Dir
 	}

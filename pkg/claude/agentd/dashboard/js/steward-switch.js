@@ -117,15 +117,26 @@ function Alternative({ agent, model, review, remove, compact, manage }) {
   <//>`;
 }
 
-export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
+function CurrentSteward({ model, compact, review }) {
   const current = useSessionAction(model);
+  return html`<${Person} agent=${model.active} status=${model.active.online ? 'Current' : 'Current · offline'}>
+
+      <p>Messages to <code>steward</code>${model.active.alias && html` and <code>${model.active.alias}</code>`} reach ${model.active.name}. Start fresh uses this Steward’s settings.</p>
+      ${current.error && html`<p role="alert" class="st-switch-warn">${current.error}</p>`}
+      ${!compact && html`<div class="st-switch-actions">
+        <${SessionActions} agent=${model.active} model=${model} operation=${current} manage=${review} />
+      </div>`}
+    <//>`;
+}
+
+export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
   const [dialog, setDialog] = useState(null);
   const [receipt, setReceipt] = useState(null);
   useEffect(() => {
     onDialogChange?.(!!dialog);
     return () => onDialogChange?.(false);
   }, [!!dialog, onDialogChange]);
-  if (model.error) return html`<div role="alert">${model.error} <${Button} onClick=${model.reload}>Retry<//></div>`;
+  if (model.error && !model.active && !model.alternatives.length) return html`<div role="alert">${model.error} <${Button} onClick=${model.reload}>Retry<//></div>`;
   if (model.loading) return html`<p role="status">Loading Stewards…</p>`;
   const close = () => setDialog(null);
   const review = (context) => {
@@ -133,18 +144,12 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
     setDialog(context);
   };
   return html`<div class=${'st-switch' + (compact ? ' compact' : '')}>
+    ${model.error && html`<p role="alert">Could not refresh the roster. ${model.error}</p>`}
     <div class="st-switch-actions">
-      <${Button} size="sm" variant="ghost" onClick=${model.reload}>Refresh<//>
-      ${(!compact || !model.alternatives.length) && html`<${Button} size="sm" onClick=${() => setDialog({ setup: true })}>Add Steward<//>`}
+      <${Button} size="sm" variant="ghost" onClick=${model.reload}>${model.error ? 'Retry' : 'Refresh'}<//>
+      ${!model.error && (!compact || !model.alternatives.length) && html`<${Button} size="sm" onClick=${() => setDialog({ setup: true })}>Add Steward<//>`}
     </div>
-    ${model.active ? html`<${Person} agent=${model.active} status=${model.active.online ? 'Current' : 'Current · offline'}>
-
-      <p>Messages to <code>steward</code>${model.active.alias && html` and <code>${model.active.alias}</code>`} reach ${model.active.name}. Start fresh uses this Steward’s settings.</p>
-      ${current.error && html`<p role="alert" class="st-switch-warn">${current.error}</p>`}
-      ${!compact && html`<div class="st-switch-actions">
-        <${SessionActions} agent=${model.active} model=${model} operation=${current} manage=${review} />
-      </div>`}
-    <//>` : html`<p>Summon a Steward first to activate the role.</p>`}
+    ${model.active ? html`<${CurrentSteward} key=${model.active.agent_id} model=${model} compact=${compact} review=${review} />` : html`<p>Summon a Steward first to activate the role.</p>`}
     ${!model.active && html`<p>Starting an alternative leaves it without role access.</p>`}
     ${model.retained.map((agent) => html`<${Person} key=${agent.agent_id} agent=${agent} status="Access retained">
       <p class="st-switch-warn">Still has role access. Review before another switch.</p>
