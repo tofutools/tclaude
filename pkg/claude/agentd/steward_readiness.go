@@ -35,7 +35,19 @@ func stewardSession(conv string) string {
 	if row == nil {
 		return ""
 	}
-	return fmt.Sprintf("%s/%s/%d/%d", conv, row.ID, row.PID, row.CreatedAt.UnixNano())
+	// SessionStart corrects the wrapper PID to the harness PID in place.
+	// The generation survives that correction and rotates on every launch,
+	// even when a resume reuses the conversation and session name.
+	launch, err := db.GetSessionExitLaunchIdentity(row.ID)
+	if err != nil || launch.TmuxSession != row.TmuxSession {
+		return ""
+	}
+	generation := launch.Generation
+	if generation == "" {
+		// Legacy sessions have no launch binding. Keep the PID guard there.
+		generation = fmt.Sprintf("pid:%d", row.PID)
+	}
+	return fmt.Sprintf("%s/%s/%d/%s", conv, row.ID, row.CreatedAt.UnixNano(), generation)
 }
 
 func currentStewardCheck(conv, agentID string) stewardCheck {
