@@ -15,7 +15,7 @@
    "say": "Send astra a short check. A reply is required before switching.",
    "at": [
     580,
-    693,
+    666,
     356,
     22
    ]
@@ -24,7 +24,7 @@
    "say": "Astra answered. Review the change before granting access.",
    "at": [
     580,
-    693,
+    666,
     356,
     22
    ]
@@ -33,22 +33,22 @@
    "say": "Check the permissions and scheduled work, then switch. Each agent keeps its own conversation.",
    "at": [
     741,
-    618,
+    636,
     116,
     30
    ],
    "dialog": [
     240,
-    133,
+    115,
     640,
-    535
+    571
    ]
   },
   {
    "say": "Astra now receives messages to steward. Check the first agent again to switch back.",
    "look": [
     565,
-    708,
+    681,
     384,
     20
    ]

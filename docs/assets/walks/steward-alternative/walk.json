@@ -5,8 +5,8 @@
   {
    "say": "Open Add alternative in Config → Steward. The current agent keeps the role.",
    "at": [
-    283,
-    438,
+    350,
+    466,
     100,
     22
    ]
@@ -50,9 +50,9 @@
    "say": "Astra is saved. Start and check it when you need a second provider.",
    "look": [
     283,
-    402,
+    425,
     798,
-    130
+    153
    ]
   }
  ]
