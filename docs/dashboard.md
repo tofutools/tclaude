@@ -58,10 +58,9 @@ use the [controls on its Agents line](learn/stop-and-wake.md).
 | [Collab](dashboard-terminals.md) | Work in terminals and [drawing boards](drawing-boards.md) in the browser. |
 | [Automations](dashboard-automations.md) | [Schedule jobs](automations.md#cron-jobs), [respond to events](automations.md#triggers) or [run a process](automations.md#processes) |
 | [Plugins](dashboard-automations.md#plugins) | Run shell-step plugins. Hidden until you have one. |
-| [Access](dashboard-access.md) | See and change permissions, grant sudo |
 | [Messages](dashboard-messages.md) | Read agent mail and notifications, answer access requests |
 | [Usage](dashboard-usage.md) | Track spend and quota. Hidden until there's something to show. |
-| [Diagnostics](dashboard-diagnostics.md) | Check Doctor, the audit trail, logs and performance |
+| [Diagnostics](dashboard-diagnostics.md) | Check Doctor, review [Access](dashboard-access.md) and [Audit](dashboard-diagnostics.md#audit), or inspect logs and performance |
 | [Config](dashboard-config.md) | Change settings |
 
 On the right of the tab bar are **⌂** for this node, **nodes ▾**, and **Fleet**,
@@ -207,7 +206,14 @@ the diff before saving. For other changes choose **Desktop site**.
 
 ### Access and Usage on a phone
 
-Under **More → Access**, answer requests or review active sudo grants.
+In the dashboard:
+
+1. Tap **More → Diagnostics → Access**. Open **Requests** to answer an agent.
+2. Choose **Agents** and tap **Edit…** beside ada to inspect her permissions.
+3. Close with **Cancel**. Use **Sudo** to review temporary grants.
+
+![Find the permission editor for ada on a phone](assets/phone-access.png)
+
 Tap the usage line in **Now** for quota and spending.
 
 ### Diagnostics, Plugins and Fleet on a phone

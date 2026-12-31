@@ -5,8 +5,8 @@
   {
    "say": "A worker failed to start. Open Doctor to check this machine.",
    "at": [
-    258,
-    161,
+    328,
+    148,
     70,
     30
    ]
@@ -15,7 +15,7 @@
    "say": "Show the successful checks too.",
    "at": [
     25,
-    433,
+    420,
     189,
     32
    ]
@@ -24,7 +24,7 @@
    "say": "Read the result of a check. Use Re-check after fixing a problem.",
    "look": [
     993,
-    221,
+    208,
     66,
     22
    ]

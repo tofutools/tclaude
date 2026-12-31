@@ -63,6 +63,26 @@ To follow one agent across settings, clear the topic and filter by caller instea
 
 ![Filter the audit trail by the caller lead](assets/inspect-audit.png)
 
+## Access
+
+Can ada schedule her own jobs? Check where the permission comes from before
+you change it.
+
+In the dashboard:
+
+1. Open **Diagnostics → Access → Permissions**.
+2. Under **Per-agent overrides**, select **Edit permissions** beside ada.
+3. Choose **Its own** to see direct grants. Close with **Cancel**.
+
+![Find ada’s own scheduling permission without changing it](assets/inspect-access.png)
+
+> **You, to the Steward:**
+> **“Can ada schedule her own jobs? Show me how she got that permission.”**
+
+If the agent has no override, [open the editor from Groups](dashboard-access.md#the-permissions-of-one-agent).
+Use [Sudo](dashboard-access.md#sudo) to check when temporary access expires and
+[Audit](#audit) to see who changed a permission.
+
 ## Logs
 
 Filter by time and minimum level, then search for the agent or error.

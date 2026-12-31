@@ -1,0 +1,63 @@
+{
+ "width": 390,
+ "height": 786,
+ "frames": [
+  {
+   "say": "Open More on the bottom bar to check ada’s access.",
+   "at": [
+    325,
+    731,
+    65,
+    54
+   ]
+  },
+  {
+   "say": "Choose Diagnostics. The phone starts on Doctor.",
+   "at": [
+    16,
+    297,
+    358,
+    58
+   ]
+  },
+  {
+   "say": "Open Access beside Audit. Requests is the first view here.",
+   "at": [
+    164,
+    64,
+    67,
+    32
+   ]
+  },
+  {
+   "say": "Switch to Agents for direct grants and denies.",
+   "at": [
+    171,
+    112,
+    69,
+    32
+   ]
+  },
+  {
+   "say": "Select Edit beside ada to see inherited rights too.",
+   "at": [
+    326,
+    215,
+    48,
+    44
+   ]
+  },
+  {
+   "say": "Review where the permissions come from. Cancel to leave them alone.",
+   "at": [
+    248,
+    728,
+    66,
+    44
+   ]
+  },
+  {
+   "say": "The grants are unchanged. Return to Requests to answer an agent."
+  }
+ ]
+}

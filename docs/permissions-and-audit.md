@@ -10,7 +10,7 @@ follow [How much they may do](how-much-they-may-do.md).
 |---|---|
 | One command | Check the target in [Messages](#asking-the-human-at-the-moment-of-denial) and approve once. |
 | A few minutes or a few uses | Choose **+ sudo** in the agent menu. Set a [time or use limit](#use-limits). |
-| Regular access | Open [Access](dashboard-access.md) and [limit the grant](#scoped-grants) to the right group or resource. |
+| Regular access | Open [Diagnostics → Access](dashboard-access.md) and [limit the grant](#scoped-grants) to the right group or resource. |
 | An explanation for a change | Look up the actor and outcome in [Diagnostics › Audit](#the-audit-trail). |
 
 > **You, to the Steward:**
@@ -31,7 +31,7 @@ Spawning accepts either `agent.spawn` or `groups.members.spawn`. Check [both pat
 
 In the dashboard:
 
-1. Open **Access → Slug registry**.
+1. Open **Diagnostics → Access → Slug registry**.
 2. Search for `groups.resources.read` and check what membership already provides.
 
 ![Look up a permission before granting it](assets/focus-slug.png)
@@ -421,7 +421,7 @@ with no popup — the operator's own shell is the consent. Agents cannot use
 `--target`.
 
 The dashboard grants through the sudo variant of the permission editor (see
-[Access](dashboard-access.md)). It can also narrow a grant with a scope and extend
+[Diagnostics → Access](dashboard-access.md)). It can also narrow a grant with a scope and extend
 one that is running. An extension keeps to the same maximum, measured from now,
 and is recorded as `sudo.extend`.
 

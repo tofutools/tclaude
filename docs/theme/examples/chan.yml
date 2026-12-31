@@ -55,6 +55,9 @@ chat.md#write-to-your-team:
 companion.md#using-the-companion:
   reply: "Open the companion in the footer, choose ＋ and pick ben. Minimize it while you switch groups, then reopen ben from the dock."
 
+dashboard-diagnostics.md#access:
+  reply: "Ada has self.schedule as a direct grant. She can manage her own scheduled jobs. I left her permissions as they were."
+
 dashboard-access.md#permissions:
   reply: "Alice can edit the drawing boards shared with hello through the group’s grant. I found no separate grant on alice and made no changes."
 

@@ -8,7 +8,7 @@
     108,
     57,
     62,
-    54
+    41
    ]
   },
   {
@@ -34,7 +34,7 @@
    "say": "A while later: alice has answered and needs you. Open your post.",
    "at": [
     265,
-    262,
+    249,
     710,
     84
    ]
@@ -43,7 +43,7 @@
    "say": "bob and carol are done, and alice has a question. Pick an answer.",
    "at": [
     288,
-    458,
+    457,
     237,
     36
    ]
@@ -52,7 +52,7 @@
    "say": "That's all it takes. alice goes on from here.",
    "look": [
     288,
-    458,
+    457,
     243,
     36
    ]

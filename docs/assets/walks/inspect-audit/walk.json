@@ -6,7 +6,7 @@
    "say": "What changed on this machine? Switch to Audit.",
    "at": [
     27,
-    161,
+    148,
     60,
     30
    ]
@@ -15,7 +15,7 @@
    "say": "Filter the list by the name of the agent, lead.",
    "at": [
     24,
-    206,
+    193,
     235,
     32
    ],
@@ -25,7 +25,7 @@
    "say": "Read the matching activity. Clear the filter to see all callers again.",
    "look": [
     24,
-    282,
+    269,
     1052,
     39
    ]

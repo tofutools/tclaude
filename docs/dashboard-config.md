@@ -206,7 +206,7 @@ terminals** for keyboard navigation. Check the badge for when a flag takes effec
 ## Advanced
 
 **Sudo (raw JSON)** sets policy for temporary access. For a single job,
-[grant sudo](dashboard-access.md#sudo) on the Access tab.
+open [Diagnostics → Access → Sudo](dashboard-access.md#sudo).
 
 ## Settings with no form
 
