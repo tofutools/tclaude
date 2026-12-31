@@ -20605,3 +20605,25 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 
 #jobs-list > table > tbody > tr > td:nth-child(2) .tag { white-space: nowrap; }
 #jobs-list .row-actions { min-width: 154px; }
+
+.agent-field {
+  position: relative; flex: 1; min-width: 0; display: flex; align-items: center;
+}
+.agent-field input[type=text] { width: 100%; box-sizing: border-box; padding-right: 32px; }
+.agent-field > button.ui-btn {
+  position: absolute; right: 1px; top: 1px; bottom: 1px; width: 30px;
+  min-height: 0; padding: 0; border: 0; background: transparent; color: var(--ui-muted-text);
+}
+.agent-field > button.ui-btn:hover { color: var(--ui-text); }
+.selected-agent {
+  position: absolute; inset: 1px 5px 1px 10px; display: flex; align-items: center;
+  pointer-events: none; min-width: 0;
+}
+.agent-field .selected-agent { right: 32px; }
+input:focus + .selected-agent { display: none; }
+input:has(+ .selected-agent):not(:focus) { -webkit-text-fill-color: transparent; color: transparent; }
+.selected-agent .agent-copy {
+  pointer-events: auto; display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 24px; height: 100%; padding: 0; border: 0; color: var(--ui-muted-text); background: transparent; cursor: pointer;
+}
+.selected-agent .agent-copy:hover { color: #58a6ff; }

@@ -104,7 +104,7 @@ export function ChoiceCombobox({
     onKeyDown=${(event) => { if (event.key === 'Enter') event.preventDefault(); }}>
     <${FilterCombobox} id=${id ? `${id}-list` : undefined} inputId=${id ? `${id}-input` : undefined} items=${items}
       value=${action ? '' : value || ''} multi=${false} cap=${cap} ariaLabel=${ariaLabel} disabled=${disabled}
-      selectedLabel=${selectedLabel} overlay=${floating} placeholder=${placeholder} emptyHint=${emptyHint} inputAttrs=${inputAttrs} onQuery=${onQuery}
+      selectedReference=${!action && chosen?.reference} selectedLabel=${selectedLabel} overlay=${floating} placeholder=${placeholder} emptyHint=${emptyHint} inputAttrs=${inputAttrs} onQuery=${onQuery}
       onChange=${(key) => {
         // Picking the chosen row again keeps it, as a <select> does: only ×
         // empties a choice, and only where none is one.

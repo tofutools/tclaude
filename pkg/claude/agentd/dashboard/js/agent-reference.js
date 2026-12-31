@@ -1,4 +1,6 @@
 import { h } from 'preact';
+import { writeClipboard } from './insecure-origin.js';
+import { shellToast } from './shell-state.js';
 import htm from 'htm';
 
 const html = htm.bind(h);
@@ -19,5 +21,24 @@ export function AgentReference({ agent, id, group = '', compact = false, bare = 
     ${groups && html`<span class="groups-tag" title=${groups}>${groups}/</span>`}
     <span class="rowname" title=${name}>${name}</span>
     ${!bare && id && name !== id && html`<span class="id" title=${id}>${short}</span>`}
+  </span>`;
+}
+
+// Keep the real input in the tab order. Focus reveals the exact editable
+// value, and the neighbouring copy control never selects a list option.
+export function SelectedAgent({ reference, id }) {
+  async function copy(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    const copied = await writeClipboard(id);
+    shellToast(copied ? 'ID copied' : 'Could not copy ID', !copied);
+  }
+  return html`<span class="selected-agent">
+    ${reference}
+    <button type="button" class="agent-copy" title=${'Copy ' + id} aria-label=${'Copy ' + id} onClick=${copy}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+        <rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M3 11H2V2h9v1"/>
+      </svg>
+    </button>
   </span>`;
 }

@@ -22,7 +22,7 @@ import { agentCandidates, groupMembers, groupsForPicker } from './message-access
 import { peopleOrder } from './people-order.js';
 import { useSteady } from './use-steady.js';
 import { idTooltip } from './helpers.js';
-import { AgentReference, agentReferenceGroups } from './agent-reference.js';
+import { SelectedAgent, AgentReference, agentReferenceGroups } from './agent-reference.js';
 import { wizWord } from './slop.js';
 
 const html = htm.bind(h);
@@ -144,6 +144,20 @@ export function AgentCombobox({
     placeholder=${placeholder} emptyHint=${emptyHint} ariaLabel=${ariaLabel} />`;
 }
 
+// Free-form fields accept prefixes and recipients outside the snapshot.
+// Only decorate exact IDs, leaving resolution of typed names to the server.
+export function AgentField({ id, snapshot, value, onChange, onPick, placeholder, disabled = false }) {
+  const agent = useMemo(() => value && agentCandidates(snapshot, { includeOffline: true })
+    .find((row) => row.agent_id === value || row.conv_id === value), [snapshot, value]);
+  return html`<div class="agent-field">
+    <input id=${id} type="text" value=${value} disabled=${disabled}
+      placeholder=${placeholder} autocomplete="off" spellcheck=${false}
+      onInput=${(event) => onChange(event.currentTarget.value)} />
+    ${agent && html`<${SelectedAgent} id=${value} reference=${html`<${AgentReference} agent=${agent} id=${value}/>`}/>`}
+    <${Button} id=${id + '-pick'} title="Pick from the agent / hero list" disabled=${disabled} onClick=${onPick}>⌄<//>
+  </div>`;
+}
+
 // TargetPicker is a message's or a job's target: a solo agent (typed, or
 // picked with 🔍) or a group to multicast to. A scoped one (value.scopeGroup)
 // picks among that group's members, and cannot leave the group.
@@ -171,10 +185,9 @@ export function TargetPicker({ prefix, value, onChange, snapshot, onPick, groupL
       </${Fragment}>`}
     </div>
     ${value.mode === 'solo' && !scope && html`<div class="cron-target-input-row" id=${`${prefix}-target-solo`}>
-      <input id=${`${prefix}-target`} type="text" value=${value.target}
-        placeholder="agt_ id / title / conv-id / 8+-char prefix" autocomplete="off" spellcheck=${false}
-        onInput=${(event) => onChange({ ...value, target: event.currentTarget.value })} />
-      <${Button} id=${`${prefix}-target-pick`} title="Pick from the agent / hero list" onClick=${onPick}>🔍<//>
+      <${AgentField} id=${`${prefix}-target`} snapshot=${snapshot} value=${value.target}
+        placeholder="agt_ id / title / conv-id / 8+-char prefix" onPick=${onPick}
+        onChange=${(target) => onChange({ ...value, target })} />
     </div>`}
     ${value.mode === 'solo' && scope && html`<div class="cron-target-input-row" id=${`${prefix}-target-scoped`}>
       <${AgentCombobox} id=${`${prefix}-scoped-member`} value=${value.target} agents=${members} group=${scope}

@@ -1,3 +1,4 @@
+import { SelectedAgent } from './agent-reference.js';
 // filter-combobox.js — the shared inline type-to-filter dropdown.
 //
 // It is the agent picker's combobox (role=combobox, aria-activedescendant,
@@ -164,7 +165,7 @@ function useAfterPress(inFlow, inputRef, leave) {
 export function FilterCombobox({
   items = [], value, multi = true, onChange, cap = 8, kindLabels = {}, freeText = null, literal = null, onQuery = null,
   placeholder = 'Type to filter…', emptyHint = 'No matches.', ariaLabel = 'Filter', id, inputId, initialQuery = '', disabled = false,
-  alwaysOpen = false, autoFocus = false, busy = false, selectedLabel = null, overlay = false, commitOnBlur = false, markFirst = true, inputAttrs = {},
+  alwaysOpen = false, autoFocus = false, busy = false, selectedLabel = null, selectedReference = null, overlay = false, commitOnBlur = false, markFirst = true, inputAttrs = {},
 }) {
   const [query, setQueryState] = useState(initialQuery || '');
   const setQuery = (text) => { setQueryState(text); onQuery?.(text); };
@@ -308,6 +309,7 @@ export function FilterCombobox({
         setQuery(typed); resetHighlight(); setOpen(true);
       }}
       onKeyDown=${onKeyDown} />
+    ${selectedReference && !openState && !query && html`<${SelectedAgent} reference=${selectedReference} id=${value} />`}
     ${open && html`<div ref=${listRef} class="add-member-list filter-combobox-list" id=${listID} role="listbox" aria-busy=${busy ? 'true' : 'false'}
       aria-multiselectable=${multi ? 'true' : 'false'}
       onMouseDown=${(event) => event.preventDefault()}>
