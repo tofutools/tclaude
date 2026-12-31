@@ -1,0 +1,45 @@
+{
+ "width": 1000,
+ "height": 900,
+ "frames": [
+  {
+   "say": "Keep ben on webshop. Hold Ctrl (⌘ on Mac) while dragging ben to checkout. The demo holds the key for you.",
+   "at": [
+    62,
+    383,
+    914,
+    56
+   ],
+   "to": [
+    56,
+    274,
+    920,
+    34
+   ]
+  },
+  {
+   "say": "Check that the copy joins checkout. Keep Copy conversation history checked and click Clone.",
+   "at": [
+    736,
+    590,
+    61,
+    30
+   ],
+   "dialog": [
+    180,
+    262,
+    640,
+    377
+   ]
+  },
+  {
+   "say": "ben-c-1 is in checkout. The original ben is still on webshop.",
+   "look": [
+    100,
+    409,
+    876,
+    41
+   ]
+  }
+ ]
+}

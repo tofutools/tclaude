@@ -4,6 +4,9 @@ A group is a team: the agents in it can write to each other, start in the same f
 [channel](chat.md) and a [task board](taskboard-guide.md). [Start](learn/start.md#3-a-team) makes the first
 one, and [Set up your team](learn/team-setup.md) gives it a context. This page is for the time after that.
 
+[Reorganize a team](reorganize-a-team.md) shows how to nest existing groups,
+move or clone an agent by dragging its row, and arrange the channels in Chat.
+
 ## See all your teams at a glance
 
 Folded, each team is one line. The robots at its name say how its agents are doing, those of the folded subgroups

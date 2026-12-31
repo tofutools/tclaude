@@ -169,7 +169,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-sale", "story-app", "story-small", "story-back":
+	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -297,7 +297,15 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 				t.Fatalf("%s's sandbox: %v", name, err)
 			}
 		}
-	case "org-checkout":
+	case "org-arrange":
+		f.HaveGroup("checkout")
+	case "org-topics":
+		seedOrgChat(t, f)
+		s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
+		for _, name := range []string{"checkout", "returns"} {
+			s.agentAPI(orgAda, http.MethodPost, "/v1/chat/channels", map[string]any{"group": "webshop", "name": name}, nil)
+		}
+	case "org-checkout", "story-clone":
 		s := &sandboxSeeder{t: t, f: f}
 		s.api(http.MethodPost, "/v1/groups", map[string]any{"name": "checkout", "parent": "webshop", "default_cwd": docHome + "/git/webshop"}, nil)
 	case "org-board":
@@ -341,6 +349,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = answered(t, f, mux, aliceAnswers)
 	case "learn-setup", "story-team", "story-sale", "story-app", "story-back":
 		mux = newAgentsWork(t, f, mux)
+	case "story-clone":
+		mux = copyIsNamed(t, f, mux, "ben-c-1")
 	case "story-split":
 		mux = copyIsNamed(t, f, mux, "ada-c-1")
 	case "learn-keep":
@@ -1100,6 +1110,9 @@ func seedStory(t *testing.T, f *testharness.Flow, fixture string) {
 		seedDocAgent(t, f, g.ID, "webshop", a)
 	}
 	eli := agent(5, "eli", "developer", "idle", 2*day)
+	if fixture == "story-clone" {
+		return
+	}
 	if fixture == "story-split" {
 		seedDocAgent(t, f, g.ID, "webshop", eli)
 		return
