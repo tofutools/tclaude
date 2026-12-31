@@ -164,7 +164,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		prs  map[string]docPR
 	)
 	switch fixture {
-	case "fleet", "collab", "steward", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
+	case "fleet", "collab", "steward", "steward-alternative", "steward-switch", "page", "chat", "chat-asks", "chat-stuck", "collab-fleet", "collab-quiet", "fleet-limit", "fleet-budget", sandboxFullFixture:
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-redesign": {1482, "open", docChecks(14, 0)},
@@ -250,6 +250,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	t.Cleanup(remoteaccess.SetMachineNamesForTest("devbox", "192.168.1.20"))
 	enableDocFeatures(t) // after the teams, which write a config of their own
 	switch fixture {
+	case "steward-alternative", "steward-switch":
+		summonDocSteward(t, f, "stewie")
 	case "steward":
 		seedDocSteward(t, f)
 	case "page":
@@ -400,6 +402,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = linkLaptop(t, mux, stage)
 	}
 	switch fixture {
+	case "steward-switch":
+		mux = docStewardSwitch(t, f, mux)
 	case "learn-lead":
 		mux = answered(t, f, mux, aliceAnswers)
 	case "learn-setup", "story-team", "story-sale", "story-app", "story-back":
@@ -612,9 +616,43 @@ func standInTerminal(t *testing.T, script string) {
 	}))
 }
 
-// seedDocSteward summons the Steward through the real route and has it put one
-// decision to the operator.
-func seedDocSteward(t *testing.T, f *testharness.Flow) {
+// docStewardSwitch gives the operator a saved local alternative. The fixture
+// plays the answering harness, so the real dashboard checks the reply before
+// it offers a switch. Nothing contacts either provider.
+func docStewardSwitch(t *testing.T, f *testharness.Flow, dash http.Handler) http.Handler {
+	t.Helper()
+	const conv = "d0c00000-0000-4000-8000-0000000000a5"
+	team := f.HaveGroup("helpers")
+	seedDocAgent(t, f, team.ID, "helpers", docAgent{
+		conv: conv, title: "astra", role: "assistant", harness: "codex",
+		model: "gpt-6.1-sol", status: "idle", online: true, startBranch: "main",
+		age: time.Hour, last: time.Minute,
+	})
+	id, err := db.AgentIDForConv(conv)
+	require.NoError(t, err)
+	seed := &sandboxSeeder{t: t, f: f, dash: dash}
+	seed.dashAPI(http.MethodPost, "/api/steward/alternatives", map[string]string{"agent_id": id}, nil)
+	return afterPost(dash, "/steward/check", func(_ []byte) {
+		rows, err := db.ListAgentMessagesForConv(conv, 1)
+		if err != nil || len(rows) == 0 {
+			t.Errorf("no Steward check in astra's inbox: %v", err)
+			return
+		}
+		msg := rows[0]
+		_, answer, ok := strings.Cut(msg.Body, "exact text: ")
+		if !ok || msg.Subject != "Steward availability check" {
+			t.Error("expected a Steward availability check")
+			return
+		}
+		req := testharness.JSONRequest(t, http.MethodPost, fmt.Sprintf("/v1/messages/%d/reply", msg.ID), map[string]string{"body": answer})
+		rec := testharness.Serve(f.Mux, agentd.AsAgentPeer(req, conv))
+		if rec.Code != http.StatusOK {
+			t.Errorf("Steward check reply: %d %s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func summonDocSteward(t *testing.T, f *testharness.Flow, title string) string {
 	t.Helper()
 	stubScribeTerminal(t)
 	standInTerminal(t, `printf '$ go test ./...\nok  webshop/cart      0.412s\nok  webshop/checkout  1.204s\nok  webshop/payments  0.873s\n$ '; exec cat`)
@@ -626,7 +664,13 @@ func seedDocSteward(t *testing.T, f *testharness.Flow) {
 	}
 	conv := decodeScribeResp(t, rec).ConvID
 	// The summon names it steward-<random>; a fixed title keeps the images stable.
-	f.HaveConvWithTitle(conv, "steward")
+	f.HaveConvWithTitle(conv, title)
+	return conv
+}
+
+func seedDocSteward(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	conv := summonDocSteward(t, f, "steward")
 	if _, err := db.InsertHumanMessageWithAttachments(&db.HumanMessage{
 		FromConv: conv, FromTitle: "steward", GroupName: "steward",
 		Subject:     "Where should the health check live?",

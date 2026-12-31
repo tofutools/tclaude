@@ -1,0 +1,57 @@
+{
+ "width": 1120,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Open the arrow beside the Steward. Here astra is already running on Codex.",
+   "at": [
+    927,
+    774,
+    24,
+    23
+   ]
+  },
+  {
+   "say": "Send astra a short check. A reply is required before switching.",
+   "at": [
+    580,
+    666,
+    356,
+    22
+   ]
+  },
+  {
+   "say": "Astra answered. Review the change before granting access.",
+   "at": [
+    580,
+    666,
+    356,
+    22
+   ]
+  },
+  {
+   "say": "Check the permissions and scheduled work, then switch. Each agent keeps its own conversation.",
+   "at": [
+    741,
+    636,
+    116,
+    30
+   ],
+   "dialog": [
+    240,
+    115,
+    640,
+    571
+   ]
+  },
+  {
+   "say": "Astra now receives messages to steward. Check the first agent again to switch back.",
+   "look": [
+    565,
+    681,
+    384,
+    20
+   ]
+  }
+ ]
+}

@@ -119,6 +119,16 @@ summarize work.
 
 ## Steward
 
+If your Steward uses Claude, keep a Codex profile ready for when you hit a limit.
+
+1. Choose **Add alternative**. Under **Saved profile**, give the agent a name and select its profile. Or choose **Running local agent** to use an existing session.
+2. Choose **Save alternative**. This saves immediately. A saved profile starts no session and leaves the current Steward in place.
+
+![Save a Codex profile for the Steward](assets/steward-alternative.png)
+
+When you need it, [check the agent and switch](companion.md#one-active-steward-and-the-roster).
+Switching leaves the default profile for future summons alone.
+
 ![Find the switch that allows external assistants to connect](assets/steward-access.png)
 
 Check [what the Steward may do](companion.md#what-the-steward-may-do)
