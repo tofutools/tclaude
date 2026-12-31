@@ -23,6 +23,8 @@
 // TAB_PARAMS — rides on the location as `params`, so Back/Forward and a deep
 // link restore it with the rest of the location.
 
+import { ACCESS_SUBTABS } from './access-model.js';
+
 // DEFAULT_TAB is the location the dashboard falls back to for an empty/unknown
 // path and the ultimate parent for stale-target resolution. It mirrors the
 // dashboard's default active tab (#tab-groups is `.active` at rest).
@@ -43,7 +45,7 @@ export const DEFAULT_TAB = 'groups';
 // navigation (AC #5).
 export const KNOWN_TABS = new Set([
   'groups', 'terminals', 'drawing-boards', 'collab-processes', 'jobs', 'processes', 'plugins',
-  'access', 'messages', 'usage', 'diagnostics', 'config', 'vegas',
+  'messages', 'usage', 'diagnostics', 'config', 'vegas',
   'map',
   'fleet-admin',
   'chat',
@@ -53,7 +55,6 @@ export const KNOWN_TABS = new Set([
 // sub-navigation. These tabs have one today:
 //   - Groups: Members (bare), the Route map, and the single-run focus
 //     (runs). The retired lens links (agents / processes) parse as bare.
-//   - Access: the segmented control (permissions / slugs / sudo).
 //   - Automations (historical internal tab id: jobs): kind views.
 //   - Processes: the template library/editor. Processes renders as a subtab
 //     of Automations (/automations/processes/...) but keeps its own internal
@@ -74,11 +75,10 @@ export const KNOWN_TABS = new Set([
 // default view) so a renamed/removed subtab degrades gracefully.
 export const KNOWN_SUBTABS = {
   groups: new Set(['members', 'routes', 'runs']),
-  access: new Set(['permissions', 'slugs', 'sudo']),
   jobs: new Set(['exports', 'cron-jobs', 'standing-orders', 'triggers', 'wheels']),
   processes: new Set(['templates']),
   usage: new Set(['quota', 'costs']),
-  diagnostics: new Set(['audit', 'logs', 'performance', 'doctor']),
+  diagnostics: new Set(['audit', 'access', 'logs', 'performance', 'doctor']),
   config: new Set([
     'appearance', 'terminals', 'keyboard', 'notifications', 'agents', 'launch', 'context', 'costs',
     'assistants', 'steward', 'chat', 'voice', 'git', 'daemon', 'installation', 'service', 'updates', 'backups', 'logs', 'processes', 'experimental', 'advanced',
@@ -95,6 +95,7 @@ export const KNOWN_SUBTABS = {
 // /diagnostics/<subtab> in place, like /jobs → /automations. Costs likewise
 // became the Usage tab's costs subtab.
 export const LEGACY_TAB_LOCATIONS = Object.freeze({
+  access: Object.freeze({ tab: 'diagnostics', subtab: 'access' }),
   costs: Object.freeze({ tab: 'usage', subtab: 'costs' }),
   audit: Object.freeze({ tab: 'diagnostics', subtab: 'audit' }),
   logs: Object.freeze({ tab: 'diagnostics', subtab: 'logs' }),
@@ -241,9 +242,9 @@ export function defaultLocation() {
 // are OMITTED (not set to undefined) so structural equality via locEquals and
 // JSON round-trips stay stable. An unknown tab collapses to the default.
 export function normalizeLocation(loc) {
-  // A retired tab (a history stack persisted before the Activity merge) heals
-  // to its new home rather than collapsing to the default.
-  if (loc && Object.hasOwn(LEGACY_TAB_LOCATIONS, loc.tab)) loc = LEGACY_TAB_LOCATIONS[loc.tab];
+  // Keep the Access view in old bookmarks and saved history stacks.
+  if (loc?.tab === 'access') loc = { ...loc, ...LEGACY_TAB_LOCATIONS.access, selection: loc.subtab };
+  else if (loc && Object.hasOwn(LEGACY_TAB_LOCATIONS, loc.tab)) loc = LEGACY_TAB_LOCATIONS[loc.tab];
   if (loc && Object.hasOwn(RENAMED_TABS, loc.tab)) loc = { ...loc, tab: RENAMED_TABS[loc.tab] };
   const tab = loc && KNOWN_TABS.has(loc.tab) ? loc.tab : DEFAULT_TAB;
   const out = { tab };
@@ -258,7 +259,10 @@ export function normalizeLocation(loc) {
   const selectable = out.subtab
     ? !!SELECTABLE_SUBTABS[tab]?.has(out.subtab)
     : SELECTABLE_TABS.has(tab);
-  if (loc && loc.selection && selectable) {
+  if (tab === 'diagnostics' && out.subtab === 'access') {
+    // Unlike a free-form entity ID, only a known Access view is addressable.
+    if (ACCESS_SUBTABS.includes(loc.selection)) out.selection = loc.selection;
+  } else if (loc && loc.selection && selectable) {
     out.selection = String(loc.selection);
     const itemable = out.subtab ? !!ITEM_SUBTABS[tab]?.has(out.subtab) : ITEM_TABS.has(tab);
     if (loc.item != null && loc.item !== '' && itemable) out.item = String(loc.item);
@@ -507,7 +511,7 @@ export function fromPath(pathname, search) {
   // fused (fleet-state.js reads the path for that), healed in place.
   if (tab === 'fleet') return defaultLocation();
   if (Object.hasOwn(RENAMED_TABS, tab)) tab = RENAMED_TABS[tab];
-  if (Object.hasOwn(LEGACY_TAB_LOCATIONS, tab)) return normalizeLocation({ tab });
+  if (Object.hasOwn(LEGACY_TAB_LOCATIONS, tab)) return normalizeLocation({ tab, subtab: second, params });
   // On a tab-level-selection tab there is no subtab, so segment two IS the
   // entity (/terminals/<agent-id>) — mirroring how toPath emits it. Reading it
   // as a subtab would drop it on the floor, since terminals has no
@@ -542,7 +546,8 @@ export function isKnownPath(pathname) {
 // valid (no snapshot available to check against — leave the location as-is).
 export function resolveStale(loc, isValidSelection) {
   const l = normalizeLocation(loc);
-  if (!l.selection) return l;
+  // The third Access segment names a fixed view, never a snapshot entity.
+  if (!l.selection || (l.tab === 'diagnostics' && l.subtab === 'access')) return l;
   const ok = typeof isValidSelection === 'function'
     ? !!isValidSelection(l.selection, l)
     : true;

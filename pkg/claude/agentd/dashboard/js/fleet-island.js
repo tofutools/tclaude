@@ -16,6 +16,8 @@ import { TOP_LEVEL_TABS } from './fleet-state.js';
 import { requestFleetPage } from './fleet-move-drop.js';
 import { fleetAdminLocation } from './fleet-admin-page.js';
 import { isModifiedClick } from './helpers.js';
+import { ACTIVITY_TAB, activitySubtab } from './activity-state.js';
+import { accessLocation } from './access-model.js';
 import { toPath } from './nav-history-core.js';
 import { LockReason } from './lock-reason.js';
 import { nodeSnapshot } from './node-api.js';
@@ -368,22 +370,16 @@ export function ScopeSync({ state, navigate = defaultNavigate, remote = remoteNo
   return null;
 }
 
-// MACHINE_TABS hold one machine's own settings, so a fused view keeps them on
-// this node. Their strip says how each ticked peer's own is reached: Access
-// opens on a peer's per-node view under unrestricted trust. Config is not
-// listed: its strip is a node picker that edits a peer's config in place
-// (ConfigNodePicker).
-const MACHINE_TABS = Object.freeze({ access: 'unrestricted' });
-
-// peerTabReach is how the strip offers a ticked peer's own copy of a machine
-// tab: { href } to open it, or { why } it cannot be opened from here. theirs
+// Access is local even in a fused view. An unrestricted peer's copy
+// opens separately, while Config uses its own node picker in place.
+// peerAccessReach offers a ticked peer's own Access view: { href } to open it, or { why } it cannot be opened from here. theirs
 // is the trust the peer grants this node (peer.level is the other direction):
 // a peer known to grant less than unrestricted is locked; one not known yet
 // is offered, and its page says if it refuses.
-function peerTabReach(peer, tab, loc, theirs = '') {
+function peerAccessReach(peer, loc, theirs = '') {
   if (!peer.online) return { why: `${peer.name} is offline` };
-  if (theirs && theirs !== 'unrestricted') return { why: `${peer.name} does not share its ${tab} with you (needs unrestricted trust from ${peer.name})` };
-  return { href: nodeHref(peer.id, { pathname: toPath({ tab }), search: withFused(loc?.search || '', null) }) };
+  if (theirs && theirs !== 'unrestricted') return { why: `${peer.name} does not share its access with you (needs unrestricted trust from ${peer.name})` };
+  return { href: nodeHref(peer.id, { pathname: toPath(accessLocation()), search: withFused(loc?.search || '', null) }) };
 }
 
 // ScopeBanner tops a per-node tab while a fused view is on: that tab shows
@@ -405,14 +401,15 @@ export function ScopeBanner({ state, doc = globalThis.document, loc = globalThis
   if (current.activeTab === 'config' && configNodes.length > 1) return html`<${ConfigNodePicker} nodes=${configNodes} />`;
   const self = fleet.self;
   const tab = current.activeTab;
-  const label = doc?.querySelector?.(`nav [data-tab="${tab}"] .tab-label-regular`)?.textContent?.trim() || 'This tab';
-  const peers = MACHINE_TABS[tab] ? tickedNodes(fleet, current.fused).filter((n) => !n.local) : [];
+  const access = tab === ACTIVITY_TAB && activitySubtab.value === 'access';
+  const label = access ? 'Access' : doc?.querySelector?.(`nav [data-tab="${tab}"] .tab-label-regular`)?.textContent?.trim() || 'This tab';
+  const peers = access ? tickedNodes(fleet, current.fused).filter((n) => !n.local) : [];
   // The fused poll's peer snapshot, else the map's node summary, carries it.
   const theirLevel = (id) => peerSnapshot(id)?.peer_view?.level || current.summaries?.[id]?.summary?.peer_view?.level || '';
   return html`<div class="scope-banner" role="status" style=${`--nc:${self.color}`}>
     <span>${tab === 'chat' ? 'The channels are those of this node' : `${label} shows this node`}, <span class="scope-pill" style=${`--nc:${self.color}`}>⌂ ${self.name}</span>.${tab === 'chat' ? ' Waiting for you has all ticked nodes.' : peers.length ? '' : " Open another node's own view from its chip."}</span>
     ${peers.length ? html`<span class="scope-peers">${peers.map((peer) => {
-      const reach = peerTabReach(peer, tab, loc, theirLevel(peer.id));
+      const reach = peerAccessReach(peer, loc, theirLevel(peer.id));
       return reach.href
         ? html`<a key=${peer.id} class="scope-pill scope-peer-link" style=${`--nc:${peer.color}`} href=${reach.href}>${peer.name}'s ${label} ↗</a>`
         : html`<span key=${peer.id} class="scope-pill scope-peer-locked" style=${`--nc:${peer.color}`}>${peer.name}<${LockReason} why=${reach.why} /></span>`;

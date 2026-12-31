@@ -25,7 +25,7 @@ func TestDashboardNavHistory_Wired(t *testing.T) {
 		// reload, so browser traversal keeps its location mapping across a refresh.
 		`reviveState(`,
 		`serializeStack(`,
-		// Subtab switches signal the router (→ /access/sudo, /processes/runs) and
+		// Subtab switches signal the router (→ /diagnostics/access/sudo, /processes/runs) and
 		// the poll reconciles the URL after an involuntary tab switch.
 		`tclaude:navigated`,
 		`reconcileLocation`,
@@ -60,15 +60,15 @@ func TestDashboardNavLinks_Wired(t *testing.T) {
 		// (toPath): Groups → "/", the rest → "/<tab>".
 		`<a class="active" data-tab="groups" href="/">`,
 		`<a data-tab="jobs" href="/automations"`,
-		`<a data-tab="access" href="/access"`,
+		`data-subtab="access" href="/diagnostics/access"`,
 		`<a data-tab="usage" href="/usage"`,
 		`<a data-tab="diagnostics" href="/diagnostics"`,
 		`<a data-tab="config" href="/config"`,
 		// Vegas is NOT URL-routed, so it stays a <button> (no href to hover).
 		`<button data-ui-exempt data-tab="vegas">`,
-		// Subtabs are anchors too, carrying their nested path (/access/sudo,
+		// Subtabs are anchors too, carrying their nested path (/diagnostics/access/sudo,
 		// /automations/processes) while keeping tablist ARIA.
-		"key: subtab, label: labels[subtab], href: `/access/${subtab}`",
+		"key: subtab, label: labels[subtab], href: `/diagnostics/access/${subtab}`",
 		"key, label: LABELS[key], href: entryHref(key)",
 		"? html`<a ...${props} href=${item.href}",
 		"role: radio ? 'radio' : 'tab',",

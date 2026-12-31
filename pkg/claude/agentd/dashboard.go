@@ -205,7 +205,7 @@ func dashboardProcessRoute(next http.HandlerFunc) http.HandlerFunc {
 // tab that is not URL-routed at all. "costs" is a retired tab kept so old
 // /costs bookmarks still load the SPA, whose router heals them to /usage/costs.
 var dashboardAppTabs = map[string]bool{
-	"groups": true, "automations": true, "jobs": true, "processes": true, "plugins": true, "access": true,
+	"groups": true, "automations": true, "jobs": true, "processes": true, "plugins": true,
 	"messages": true, "usage": true, "costs": true, "diagnostics": true, "config": true,
 	"map": true, "fleet": true, "fleet-admin": true, "drawing-boards": true, "chat": true,
 	// A process template's Collab tab, /collab/processes/<template-id>.
@@ -214,6 +214,7 @@ var dashboardAppTabs = map[string]bool{
 	// /diagnostics/audit, /logs → /diagnostics/logs, /debug →
 	// /diagnostics/performance), and Diagnostics' former name (/activity/<subtab>
 	// → /diagnostics/<subtab>), kept so old bookmarks still load.
+	"access": true, // /access/<view> moved to /diagnostics/access/<view>
 	"audit": true, "logs": true, "debug": true, "activity": true,
 	// Doctor was briefly a top-level tab before becoming /diagnostics/doctor.
 	"doctor": true,

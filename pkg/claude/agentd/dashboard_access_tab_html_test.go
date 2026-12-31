@@ -37,9 +37,10 @@ func TestDashboardHTML_AccessTabMerged(t *testing.T) {
 
 	// One merged Access tab, with its three sub-views behind a segmented
 	// control.
-	present(`data-tab="access"`, "the merged Access nav button")
+	absent(`data-tab="access"`, "Access belongs under Diagnostics")
+	present(`data-subtab="access" href="/diagnostics/access"`, "Access is a Diagnostics view")
 	present(`>Access<`, "the Access nav button keeps its label")
-	present(`id="tab-access"`, "the merged Access tab section")
+	present(`id="activity-access"`, "the merged Access tab section")
 	present(`class="access-subnav"`, "the Access tab's segmented sub-nav")
 	present(`ACCESS_SUBTABS.map((subtab)`, "the three modeled sub-tab buttons")
 	present(`permissions: 'Permissions'`, "the Permissions sub-tab label")

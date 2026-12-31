@@ -33,7 +33,7 @@ func TestDashboardHTML_ActivityTabWired(t *testing.T) {
 		must(`id="activity-`+sub.name+`" role="tabpanel"`, sub.name+" panel")
 	}
 	must("bindActivityTab()", "dashboard bootstrap binds the Activity subnav")
-	must("diagnostics: new Set(['audit', 'logs', 'performance', 'doctor'])", "the router knows the Diagnostics subtabs")
+	must("diagnostics: new Set(['audit', 'access', 'logs', 'performance', 'doctor'])", "the router knows the Diagnostics subtabs")
 	must("doctor: Object.freeze({ tab: 'diagnostics', subtab: 'doctor' })", "the retired /doctor heals to the Doctor subtab")
 	must(`<span id="doctor-badge-root"></span></a>`, "the Doctor badge also shows on the Diagnostics nav tab")
 	must("activity: 'diagnostics',", "the former /activity paths heal to /diagnostics")

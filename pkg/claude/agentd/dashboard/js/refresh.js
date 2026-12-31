@@ -31,6 +31,8 @@ import { claimViewersRead, noteViewersRead } from './remote-viewers.js';
 import { claimRemoteInboxRead, readRemoteInboxes } from './remote-inbox.js';
 import { attachPageNotifications } from './peer-notifications.js';
 import { dashboardState, restoreUnchangedStatics } from './snapshot-store.js';
+import { accessLocation } from './access-model.js';
+import { setActivitySubtab } from './activity-state.js';
 import { showTab } from './page-marks.js';
 import { featureState } from './feature-state-registry.js';
 import {
@@ -43,7 +45,7 @@ import { checkAssetsVersion } from './assets-version.js';
 import { setTerminalAttachConfig } from './terminal-attach-config.js';
 import { setStayOnTerminalsAfterLastClose } from './terminal-close-nav.js';
 import { setToolbarFixedNode } from './toolbar-node.js';
-import { peerViewTabUsable } from './peer-view-limits.js';
+import { peerViewSubtabUsable, peerViewTabUsable } from './peer-view-limits.js';
 import { automationsNavTarget, noteAutomationsSection } from './automations-nav.js';
 import { matchesShortcut } from './keybindings.js';
 import { setEdgeRevealEnabled, setSidePanelTuning } from './side-panel-reveal.js';
@@ -589,20 +591,22 @@ function bindTabHotkeys() {
 // 🔓 sudo-manage badge) can jump straight to a sub-view.
 function activateAccessSubtab(name) {
   featureState('access')?.setSubtab(name);
-  // Tell the history router the location changed (→ /access/<sub>). One-way
+  // Tell the history router the location changed (→ /diagnostics/access/<sub>). One-way
   // event so refresh.js doesn't import nav-history.js; nav-history records it as
   // user navigation (no-op during its own programmatic restore). See
   // nav-history.js recordCurrentLocation.
   document.dispatchEvent(new CustomEvent('tclaude:navigated', {
-    detail: { location: { tab: 'access', subtab: name } },
+    detail: { location: accessLocation(name) },
   }));
 }
 
-// showAccessTab brings the top-level Access tab forward and (optionally)
+// showAccessTab brings the Diagnostics › Access view forward and (optionally)
 // selects a sub-view. Used by the sudo-manage deep link so a click on an
 // agent's 🔓 badge lands on the Sudo sub-view pre-filtered to that agent.
 export function showAccessTab(subtab) {
-  showTab('access');
+  if (!peerViewSubtabUsable('diagnostics', 'access')) return;
+  setActivitySubtab('access');
+  showTab('diagnostics');
   if (subtab) activateAccessSubtab(subtab);
 }
 

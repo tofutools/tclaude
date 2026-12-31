@@ -155,7 +155,6 @@ func TestDashboardHTML_WizardTabNames(t *testing.T) {
 		{"jobs", "Automations", "⚒", "Labours"},
 		{"processes", "Processes", "🕸", "Rites"},
 		{"plugins", "Plugins", "🔧", "Contraptions"},
-		{"access", "Access", "🛡", "Wards"},
 		{"messages", "Messages", "🕊", "Missives"},
 		{"usage", "Usage", "💰", "Treasury"},
 		{"diagnostics", "Diagnostics", "📖", "Chronicle"},

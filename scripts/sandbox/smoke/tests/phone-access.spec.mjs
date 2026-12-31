@@ -38,6 +38,8 @@ test('Access: a deep link lands on Sudo, revoke asks first, and slugs are search
   const errors = collectErrors(page);
   await page.goto('/access/sudo');
   await booted(page);
+  await expect(page).toHaveURL(/\/diagnostics\/access\/sudo$/);
+  await expect(page.locator('.activity-subtab[data-subtab="access"]')).toHaveAttribute('aria-selected', 'true');
   await expect(views(page).getByRole('tab', { name: 'Sudo' })).toHaveAttribute('aria-selected', 'true');
   const grant = page.locator('.phone-access-row').filter({ hasText: 'agent.spawn' });
   await expect(grant).toBeVisible();
@@ -50,25 +52,30 @@ test('Access: a deep link lands on Sudo, revoke asks first, and slugs are search
   await expect(grant).toBeVisible();
 
   await views(page).getByRole('tab', { name: 'Slugs' }).click();
-  await expect(page).toHaveURL(/\/access\/slugs$/);
+  await expect(page).toHaveURL(/\/diagnostics\/access\/slugs$/);
   await page.getByRole('searchbox', { name: 'Search permission slugs' }).fill('human.notify');
   await expect(page.locator('.phone-access-row')).toHaveCount(1);
   await expectNoSideScroll(page, 'Access › Slugs');
 
   await views(page).getByRole('tab', { name: 'Agents' }).click();
-  await expect(page.locator('.phone-desktop-only:visible')).toContainText('desktop only');
+  await expect(page).toHaveURL(/\/diagnostics\/access\/permissions$/);
+  await page.getByRole('button', { name: 'Permissions of lead' }).click();
+  const editor = page.locator('#perm-edit-modal');
+  await expect(editor).toContainText('Permissions of lead');
+  await editor.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editor).toBeHidden();
 
-  // Requests is the bare /access: Back onto it shows it again.
+  // Requests is the bare /diagnostics/access: Back onto it shows it again.
   await views(page).getByRole('tab', { name: 'Requests' }).click();
-  await expect(page).toHaveURL(/\/access$/);
+  await expect(page).toHaveURL(/\/diagnostics\/access$/);
   // The fixture's pending request is the phone's approval card, as on Now.
   const waiting = page.getByRole('group', { name: 'Waiting on you' });
   await expect(waiting.getByRole('button', { name: /^Approve/ })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Sudo grants' })).toContainText('agent.spawn');
   await views(page).getByRole('tab', { name: 'Sudo' }).click();
-  await expect(page).toHaveURL(/\/access\/sudo$/);
+  await expect(page).toHaveURL(/\/diagnostics\/access\/sudo$/);
   await page.goBack();
-  await expect(page).toHaveURL(/\/access$/);
+  await expect(page).toHaveURL(/\/diagnostics\/access$/);
   await expect(views(page).getByRole('tab', { name: 'Requests' })).toHaveAttribute('aria-selected', 'true');
 
   // + Grant in the top bar opens the phone's grant page: the agent, then the
@@ -88,7 +95,7 @@ test('Access: a deep link lands on Sudo, revoke asks first, and slugs are search
   await expect(submit).toBeInViewport();
   await expectNoSideScroll(page, 'the grant page, step 2');
   await submit.click();
-  await expect(page).toHaveURL(/\/access\/sudo$/);
+  await expect(page).toHaveURL(/\/diagnostics\/access\/sudo$/);
   await expect(page.locator('.phone-access-row', { hasText: 'human.clipboard' })).toContainText('3 of 3 uses left');
   expect(errors).toEqual([]);
 });

@@ -23,13 +23,13 @@ import { shellToast } from './shell-state.js';
 // Jobs (cron, standing orders, triggers) and Access (this node's pending
 // approvals) have no peer grant of their own: unrestricted trust reaches them
 // as the local operator does (local_dashboard).
-const TAB_FEATURES = Object.freeze({ groups: 'groups', config: 'node.config', usage: 'costs', costs: 'costs', diagnostics: 'audit', messages: 'node.messages', jobs: 'local_dashboard', access: 'local_dashboard', map: 'local', fleet: 'local', 'fleet-admin': 'local', terminals: 'local', 'drawing-boards': 'local' });
+const TAB_FEATURES = Object.freeze({ groups: 'groups', config: 'node.config', usage: 'costs', costs: 'costs', diagnostics: 'audit', messages: 'node.messages', jobs: 'local_dashboard', map: 'local', fleet: 'local', 'fleet-admin': 'local', terminals: 'local', 'drawing-boards': 'local' });
 
 // SUBTAB_FEATURES narrows a tab's feature per subtab. Activity is offered on a
-// peer view for its audit log; the daemon log and poll timings have no peer
+// peer view for its audit log; Access, the daemon log and poll timings have no peer
 // grant, so only unrestricted trust reaches them.
 const SUBTAB_FEATURES = Object.freeze({
-  diagnostics: Object.freeze({ audit: 'audit', logs: 'local_dashboard', performance: 'local_dashboard', doctor: 'local_dashboard' }),
+  diagnostics: Object.freeze({ audit: 'audit', access: 'local_dashboard', logs: 'local_dashboard', performance: 'local_dashboard', doctor: 'local_dashboard' }),
 });
 
 // READ_ONLY_ACTS are data-act controls that only change this browser's view
@@ -600,7 +600,7 @@ function tabLabel(tab) {
 }
 
 function subtabLabel(subtab) {
-  return subtab === 'logs' ? 'The daemon log' : subtab === 'performance' ? 'Poll performance' : subtab === 'doctor' ? 'The Doctor view' : `The ${subtab} view`;
+  return subtab === 'access' ? 'Agent access control' : subtab === 'logs' ? 'The daemon log' : subtab === 'performance' ? 'Poll performance' : subtab === 'doctor' ? 'The Doctor view' : `The ${subtab} view`;
 }
 
 // limitHint words why a peer view refuses something. needs names what the
