@@ -100,7 +100,7 @@ Run `tclaude setup` to install status hooks. Choose Claude Code for [remote cont
 
 Missing an MCP server in a managed pane? Claude reads `~/.claude/.claude.json` there. The first launch copies `~/.claude.json` once. Later registrations go to whichever configuration you selected.
 
-Check the managed list with `CLAUDE_CONFIG_DIR=~/.claude claude mcp list`.
+Restart or resume the pane after editing its registrations. Check the managed list with `CLAUDE_CONFIG_DIR=~/.claude claude mcp list`.
 
 <details markdown="1">
 <summary>Add, check and remove a local test server</summary>
@@ -119,7 +119,7 @@ Run `tclaude setup --harness codex` to install status hooks. For native permissi
 
 ## OpenCode
 
-Start agentd before launching OpenCode. It manages the server for each session. The terminal attaches to that server. A detached agent waiting for an answer can appear stuck, so check the terminal for a question.
+Start agentd before launching OpenCode. It manages the server for each session. The terminal attaches to that server. If a detached agent seems stuck, open its terminal and look for a question. OpenCode’s own permission filters leave file tools outside OS confinement. Use `tclaude-layer` when you need that boundary.
 
 ### OpenCode under a filtered network
 
@@ -129,23 +129,31 @@ Run `tclaude agent sandbox-profiles plan -g <group> -f tclaude-layer/opencode`. 
 
 ## Copilot CLI
 
+If a detached Copilot pane never reaches the first turn, check its directory trust dialog. Only use `--trust-dir` for a checkout you trust. **Copilot’s `yolo` mode leaves files unrestricted unless you use `--sandbox-impl tclaude-layer`.**
+
 Copilot supports interactive sessions, search, hooks and [one-off questions](ask.md). Check the matrix before relying on messaging or approvals. For a federated model, select a specific model instead of `auto`.
 
 ## Gemini CLI
+
+If a pane stops at folder trust, review the directory in the terminal. In an untrusted folder Gemini disables hooks and refuses headless questions. Use `--trust-dir` only after reviewing the project.
 
 Gemini supports search, resume and one-shot questions in beta. Save important instructions before compaction. Gemini gives no completion signal for tclaude to repeat the startup brief.
 
 ## pi
 
-Use pi 1.1.0 or newer. In approval mode, review changes to `.pi/extensions` carefully. pi loads project extensions at startup, before tool approvals. Its extension supplies live status. Resume by conversation ID to skip the fork picker. Use `tclaude conv ls` to find previous conversations.
+Use pi 1.1.0 or newer. Choose `--ask-for-approval ask` to confirm edits and shell commands in the pane. Choose `read-only` for inspection. **The default `auto` runs tools unattended.** Use `--sandbox-impl tclaude-layer` to confine it. Without that boundary a new auto launch requires explicit human acceptance of unenforced rules.
+
+Review changes to `.pi/extensions` carefully. pi loads project extensions at startup, before tool approvals. Its extension supplies live status. Resume by conversation ID to skip the fork picker. Use `tclaude conv ls` to find previous conversations.
 
 ## Mistral Vibe
+
+Only the operator can start a Vibe worker. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
 
 If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Approve only a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`.
 
 Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use the Vibe terminal to find old sessions. Vibe lacks conversation indexing and `tclaude ask`.
 
-**Check access before launch.** Vibe lacks both native OS confinement and [tclaude’s outer sandbox](sandboxing.md).
+**Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
 
 ## Related pages
 

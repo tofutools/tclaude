@@ -9,7 +9,7 @@ tclaude agent spawn crew --name reviewer --cwd . \
   --initial-message "Review the current diff in this checkout. Report the riskiest change."
 ```
 
-Open the reviewer’s [terminal](dashboard-terminals.md#opening-a-terminal) to follow along. Use `--file brief.md` for a longer task. Use `--worktree review` for a separate checkout when the agent will edit files. Commit any changes it needs to see first.
+Open the reviewer’s [terminal](dashboard-terminals.md#opening-a-terminal) to follow along. Use `--file brief.md` for a longer task. For editing, `--worktree review` creates or reuses the review branch in a separate checkout. Commit any changes it needs to see first.
 
 > **You, to the Steward (✦ at the bottom right of the dashboard):**
 > “Show me how to start a reviewer in crew with a separate worktree.”
@@ -82,7 +82,7 @@ resolved independently, highest tier first:
 4. the global default spawn profile
 5. the harness's own default
 
-Check the launch output for the source of each value. The harness resolves first. If a profile suggests an incompatible setting, the resolver tries the next tier. An incompatible explicit flag stops launch.
+Run `tclaude agent profiles default show` and `tclaude agent groups ls` to inspect defaults. Check the launch output for the source of each value. The harness resolves first. If a profile suggests an incompatible setting, the resolver tries the next tier. An incompatible explicit flag stops launch.
 
 Environment variables use name-by-name overlay precedence, lowest to highest:
 sandbox profile, group, global default spawn profile, group default spawn
@@ -103,7 +103,7 @@ For these switches, the explicit flag wins. Group remote-control policy comes ne
 If an agent cannot spawn a child, check the denial in the [audit log](permissions-and-audit.md). Start with `agent.spawn` or `groups.members.spawn` for the destination. A grant can restrict both spawn and sandbox profiles.
 
 1. Check the caller’s groups. By default an agent can start a worker in its own groups.
-2. Check the hourly limit. The default allows ten spawns per agent.
+2. Check the rolling hourly limit. The default allows ten spawns per agent.
 3. Check the source and destination harness pair in the group and global policies.
 4. Keep the child’s sandbox at least as restrictive as the parent’s.
 5. Check approval settings. The child normally needs the same or narrower automatic approvals.
@@ -131,7 +131,7 @@ still needs a proof like any other directory.
 
 ## Capacity limits and the spawn queue
 
-Run `tclaude agent queue ls` before retrying. A waiting request already has a place. A full group needs a free membership slot. A busy host needs capacity.
+Run `tclaude agent queue ls` before retrying. Check whether your previous request already has a place. A full group needs a free membership slot. A busy host needs capacity.
 
 If you see `node_busy`, check [host resources](host.md). Free memory and disk checks affect new launches only. With queueing enabled, agentd checks permissions and profiles again when the request reaches the front. Check your inbox or dashboard Messages for the result.
 
@@ -166,7 +166,7 @@ Add a capacity block to set limits. Zero or omitted resource limits disable thos
   `capacity.max_live_agents` is unset.
 
 - `min_free_ram_mb` and `min_free_disk_mb` gate new starts. If either required measurement fails, the request fails.
-- `when_full` defaults to `refuse`. Requests with one-time authority or attachments cannot wait. Use `--no-queue` for an immediate result.
+- `when_full` defaults to `refuse`. Requests with one-time authority or attachments cannot wait. Use `--no-queue` to fail immediately when full. A queued request survives a daemon restart. Check `tclaude agent queue ls --all` before resubmitting after an outage.
 
 </details>
 
@@ -239,13 +239,13 @@ Write a handoff file first. `tclaude agent reincarnate "Read HANDOFF.md and fini
 
 ### morph
 
-Preview a change with `tclaude agent morph reviewer --harness codex --ask-for-approval on-request --dry-run`. Check the [history report](harnesses.md#cross-harness-history-translation) before removing `--dry-run`.
+As the operator, preview a change with `tclaude agent morph reviewer --harness codex --ask-for-approval on-request --dry-run`. Check the [history report](harnesses.md#cross-harness-history-translation) before removing `--dry-run`.
 
 Within a harness, change model, effort or approvals while keeping the conversation. Across harnesses, the agent keeps its ID, groups, permissions and inbox. The history translation can shorten tool results.
 
 The destination needs its own approval setting. Only the operator can move an agent that uses the harness’s own sandbox. An agent caller needs a destination profile and must stay within the target’s sandbox and approval limits. Clear temporary unlocks and model proxy routes first.
 
-For a second agent in the original harness, add `--backup`. A backup is a stopped clone with no groups or permissions. For a live worker with unreadable history, request a handoff. An offline worker with unreadable history must come back online first.
+For a second agent in the original harness, add `--backup`. A backup is a stopped clone with no groups or permissions. If history cannot be read, a live worker gets a handoff request automatically. An offline worker with unreadable history must come back online first.
 
 <details markdown="1">
 <summary>Choose how much history to carry</summary>
@@ -270,7 +270,7 @@ For a second agent in the original harness, add `--backup`. A backup is a stoppe
 
 ### clone
 
-Run `tclaude agent clone --help` to choose a source. The sibling inherits groups, roles and grants. By default it gets a conversation copy. Pass `--no-copy-conv` for a fresh start. [Check copy support](harnesses.md#capability-matrix) before forking. Use `--cwd` to change checkouts. When joining another group, review the destination sandbox and environment. `--keep-sandbox` and `--keep-environment` request the source settings.
+To explore two approaches, run `tclaude agent clone` from the worker. Give it a follow-up such as `tclaude agent clone "Try a smaller patch"`. The sibling inherits groups, roles and grants. By default it gets a conversation copy. Pass `--no-copy-conv` for a fresh start. [Check copy support](harnesses.md#capability-matrix) before forking. Ownership requires `--copy-ownership`. To [limit what a clone inherits](permissions-and-audit.md#what-an-agent-can-give-others), review the source grants before launch. Use `--cwd` to change checkouts. When joining another group, review the destination sandbox and environment. With `--group`, use `--keep-sandbox` and `--keep-environment` to retain the source group’s settings.
 
 ### seance
 

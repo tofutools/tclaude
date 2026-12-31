@@ -69,7 +69,7 @@ happened. See [Permissions and audit](permissions-and-audit.md).
 
 ## Confinement
 
-Two checks matter when a worker runs a tool. The harness decides when to ask for approval. The [sandbox](sandboxing.md) limits what the process can reach. If the selected backend cannot enforce a profile, launch fails.
+Two checks matter when a worker runs a tool. The harness decides when to ask for approval. The [sandbox](sandboxing.md) limits what the process can reach. Check the launch report for enforcement. Some experimental harnesses, including [Vibe](harnesses.md#mistral-vibe), can run without confinement.
 
 [Network rules](network-filtering.md) restrict destinations. [Credential proxies](proxies.md) let a worker perform approved requests while the daemon holds the credentials.
 

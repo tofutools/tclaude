@@ -79,7 +79,7 @@ under another harness; explicit ask values are still validated.
 
 ## Sandbox policy
 
-Check **Config → Ask & scribe → Ask — profile** before sending a prompt. The selected harness must support the requested controls. If launch fails, use the [matrix](harnesses.md#capability-matrix) to choose a supported harness or start a tracked worker.
+Check **Config → Ask & scribe → Ask — sandbox** before sending a prompt. The selected harness must support the requested controls. If launch fails, use the [matrix](harnesses.md#capability-matrix) to choose a supported harness or start a tracked worker. Switching the sandbox off runs the question without the profile’s restrictions.
 
 <details markdown="1">
 <summary>Policy settings and per-harness limits</summary>

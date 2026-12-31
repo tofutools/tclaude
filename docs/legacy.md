@@ -1,6 +1,6 @@
 # Legacy features
 
-Choose the command that matches what you remember. A session ID takes you to a pane. A conversation ID reopens a thread after the process has exited. An agent name follows the same teammate across sessions.
+Choose the command that matches what you remember. A session ID takes you to a pane. A conversation ID reopens a thread after the process has exited. An agent ID follows the same teammate across sessions.
 
 | Existing workflow | Working with agents in the dashboard |
 |---|---|
@@ -10,7 +10,7 @@ Choose the command that matches what you remember. A session ID takes you to a p
 
 ## Using the current CLI
 
-Find a running agent, a live terminal or a saved conversation from the same shell.
+Run these from the project directory. The last line searches across projects.
 
 ```bash
 tclaude agent ls

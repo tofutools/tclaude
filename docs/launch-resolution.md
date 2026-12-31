@@ -24,7 +24,7 @@ Check **Changed since last launch** after waking an agent. If a sandbox profile 
 
 Open the profile’s **Running agents** preview. Check which values change, especially role grants and environment entries. Explicit choices and higher priority profiles win. Harness, model, effort and directory stay fixed.
 
-Choose **Apply to selected** and check **Result** for each agent. Idle agents restart. Stopped agents use the edit next time. Retry skipped agents after work and background shells finish. A refused restart restores the previous settings. Review linked roles, startup text, environment and usage profiles in the preview. Initial tasks and model gateways stay as they were.
+Choose **Apply to selected** and check **Result** for each agent. A running worker restarts only if fully idle. Busy workers are skipped. Stopped agents use the edit next time. Retry skipped agents after work and background shells finish. A refused restart restores the previous settings. Review linked roles, startup text, environment and usage profiles in the preview. Initial tasks and model gateways stay as they were.
 
 <details markdown="1">
 <summary>Permissions and grant changes</summary>

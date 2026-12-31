@@ -11,9 +11,7 @@ Check the list before running `tclaude task run`. It processes **all pending tas
 
 ## The model
 
-Tasks live in a `TODO.md` at the root of your project (or a directory chosen
-with `-C`). `tclaude task run` starts a tmux session and works through them
-one by one. After each task:
+Use `-C` to select the project. After each task in tmux, the runner takes these steps.
 
 1. If no files changed (and the agent made no commits), the runner notifies
    you and waits for manual intervention.
