@@ -106,7 +106,7 @@ skills and sandbox settings.
 ### Run the daemon
 
 Everything beyond solo sessions goes through the daemon, `agentd`. Start it
-in a terminal outside any sandbox. There are four ways to keep it running:
+in a terminal outside any sandbox. Choose how to start it.
 
 - **In a terminal.** `tclaude agentd serve` runs in the foreground and stops
   when you close the terminal or log out. Good for trying tclaude out.
@@ -126,6 +126,11 @@ in a terminal outside any sandbox. There are four ways to keep it running:
 
 - **A service on a server.** For a headless machine, see
   [Running tclaude on a server](server/index.md).
+
+For bookmarks and SSH tunnels, set a fixed **Dashboard port** in
+**Config › Daemon & network**. Keep the dashboard on loopback unless you
+[set up remote access](remote.md). Under a service manager, avoid
+`--print-human-token=always` because it puts the token in service logs.
 
 ### The operator token
 

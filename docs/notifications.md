@@ -1,7 +1,7 @@
 # Notifications
 
 Want to know when an agent needs permission? Open **🔔 › All notifications** and
-turn on notifications. Switch off idle alerts if you only check progress in Groups.
+turn on notifications. Untick **Goes idle / finishes** to skip routine updates.
 [Phone push](#push-to-your-phone-web-push) has its own choices for each alert type.
 
 ## What setup configures

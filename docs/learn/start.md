@@ -19,8 +19,8 @@ In the dashboard:
 
     > **“Read this project and tell me in three sentences what it does.”**
 
-4. Under **Harness** is a coding CLI that you have installed. Pick another if you like, leave
-   the rest as it is, and click **Spawn**.
+4. Under **Harness** is a coding CLI that you have installed. Pick another if you like, then
+   clear **Fetch latest worktree base** if your repository has no remote. Click **Spawn**.
 
 ![The spawn dialog, joining group hello. Name is alice, the initial message asks for a three-sentence summary of the project, and Harness and Model are left at their defaults.](../assets/learn-dashboard-spawn.png)
 
@@ -44,9 +44,8 @@ Click the **eye** beside alice in **Groups**. If the coding CLI asks you to
 trust the folder, answer in the terminal. Once the summary appears, try
 “Which file should I read first?”
 
-Check the branch before asking for changes. By default the dialog creates
-a separate git worktree from the remote base branch. For a local-only
-repository, clear **Fetch latest worktree base** before spawning.
+By default alice sees a separate git worktree based on the remote branch.
+Local edits stay in your folder.
 
 <details markdown="1">
 <summary>alice doesn't start?</summary>
