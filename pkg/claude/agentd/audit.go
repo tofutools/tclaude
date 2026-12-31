@@ -646,6 +646,7 @@ var auditRoutes = []auditRoute{
 	{method: http.MethodPost, segs: []string{"wheels", "{id}", "draw"}, verb: "wheel.draw", pathOnly: true, refusedOnly: true},
 
 	// Settings and limits of this machine.
+	{method: http.MethodPost, segs: []string{"backups", "run"}, verb: "backup.run", pathOnly: true},
 	{method: http.MethodPost, segs: []string{"config"}, verb: "config.save", pathOnly: true},
 	{method: http.MethodPatch, segs: []string{"config"}, verb: "config.save", pathOnly: true},
 	{method: http.MethodPut, segs: []string{"claude-settings", "default-model"}, verb: "claude-settings.default-model", pathOnly: true},
