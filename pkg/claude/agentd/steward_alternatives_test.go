@@ -210,6 +210,8 @@ func TestStewardRemoveRequiresHumanAndSelection(t *testing.T) {
 
 func TestStewardRemoveUnenrolledChoice(t *testing.T) {
 	setupTestDB(t)
+	_, err := db.Open()
+	require.NoError(t, err)
 	path, err := stewardChoicesPath()
 	require.NoError(t, err)
 	saved := stewardAlternative{ID: "saved", AgentID: "agt_00000000000000000000000000000001", Name: "Astra"}
