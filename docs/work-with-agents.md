@@ -21,16 +21,50 @@ agent, clone it for a second job or give a topic its own channel.
 - **Recurring work.** [Schedule a check-in](automations.md#cron-jobs)
   or [react to a failed check](automations.md#triggers).
 
-Try asking ben which pull requests are still open. Then open the reply.
+Try asking ben which pull requests are still open.
+
+In the dashboard:
+
+1. Open **Chat** and select **webshop**.
+2. Type `@be`, select **ben** and send your question.
+3. Click the post to read the reply in its thread.
 
 ![Mention ben in webshop and open the reply in its thread](assets/chat-write.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat post ch:webshop/main "@ben Which of your pull requests are still open?"
+tclaude agent chat history ch:webshop/main
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Ask ben in webshop which pull requests are still open. Bring me the reply.”**
+
 ## Check in
 
-You see ben editing a form. Open the terminal, ask ben to leave the country
-field alone, then close the window. The agent keeps working.
+You see ben editing a form. Give a correction while the work is still in progress.
+
+In the dashboard:
+
+1. Open **Groups** and click the **eye** on ben’s row.
+2. Type “Please leave the country field as it is.” and press **Enter**.
+3. Close the terminal window. The agent keeps working.
 
 ![Read ben’s terminal and give a correction without stopping the session](assets/working-terminal.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude session ls
+tclaude session attach <id>   # Ctrl+B D detaches
+```
+
+</details>
 
 | What do you need? | Where to go |
 |---|---|
@@ -44,7 +78,25 @@ field alone, then close the window. The agent keeps working.
 
 Try finding a checkout error when you’ve forgotten the agent’s name.
 
+In the dashboard:
+
+1. Open **Groups → search conversations** and enter `Checkout timed out`.
+2. Read the match and close search.
+3. Type `alice` in **Filter groups & members** to find the running session.
+
 ![Find the agent who saw a checkout timeout](assets/find-checkout.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude conv search --content "Checkout timed out"
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Find the conversation containing ‘Checkout timed out’. Which agent was working on it?”**
 
 [Find yesterday’s work](learn/find-work.md) if you remember a phrase but
 can’t recall which agent said it. If you know the agent, open its row in
