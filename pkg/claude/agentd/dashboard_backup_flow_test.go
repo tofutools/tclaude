@@ -265,6 +265,9 @@ func TestDashboardBackupHistory(t *testing.T) {
 	require.NoError(t, config.Save(cfg))
 	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
 	mux := agentd.BuildDashboardHandlerForTest()
+	// A malformed cursor must not restart at page one and duplicate rows.
+	invalid := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodGet, "/api/backups/history?before=bad", nil))
+	require.Equal(t, http.StatusBadRequest, invalid.Code)
 	page := func(query string) []fleetbackup.History {
 		response := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodGet, "/api/backups/history"+query, nil))
 		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
