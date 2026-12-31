@@ -26,7 +26,7 @@ export function contextualCommands(commands, snapshot, selectedGroup = '') {
   const agents = new Map();
   for (const agent of snapshot.agents || []) {
     const id = agent.agent_id || agent.conv_id;
-    if (id) agents.set(id, { id, name: agent.title, groups: agent.groups || [] });
+    if (id) agents.set(id, { id, name: agent.title, online: !!agent.online, groups: agent.groups || [] });
   }
   const suffixes = agentSuffixes(agents.values());
   const group = here?.group || selectedGroup;
@@ -50,7 +50,7 @@ export function contextualCommands(commands, snapshot, selectedGroup = '') {
       row = { ...cmd, hint: where + short + ' · ' + cmd.hint,
         keywords: cmd.keywords + ' ' + id, agentName: target.name?.toLowerCase() };
     }
-    return priority ? { ...row, priority } : row;
+    return priority ? { ...row, priority, targetOnline: !!target?.online } : row;
   });
   // Keep the repeat-last block (palette-state) and the existing default
   // command. Only bring navigation and conversations forward on empty input.
