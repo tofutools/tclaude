@@ -24,23 +24,25 @@ tclaude agent sandbox-profiles plan --agent ben
 
 ## Who enforces: `--sandbox-impl`
 
-Choose in the spawn dialog or with `--sandbox-impl`. A resume uses the recorded choice.
+Choose in the spawn dialog or with `--sandbox-impl`. Resume uses the recorded choice.
+**Check for ⚠ before enabling auto-approval.** A resource limit alone leaves files
+and network open. For a tool inside the sandbox, inspect its [native mode](#the-harnesss-own-mode-sandbox)
+alongside the outer layer.
 
 | Choice | What protects the machine |
 |---|---|
 | `tclaude-layer` | tclaude wraps the executor with bubblewrap on Linux or Seatbelt on macOS. Linux needs a trusted `bwrap` and working user namespaces. If setup fails, launch stops. |
-| `harness-builtin` | Claude Code, Codex or (on macOS) Gemini CLI can supply their own OS sandbox. Check the [native mode](#the-harnesss-own-mode-sandbox). OpenCode, Copilot and pi refuse this choice. |
-| `resource-only` | Linux cgroups provide accounting and optional ceilings. **No file or network restrictions.** |
+| `harness-builtin` | Claude Code, Codex or (on macOS) Gemini CLI can supply their own OS sandbox. OpenCode, Copilot, pi and shell lack native OS confinement. |
+| `resource-only` | Linux cgroups track usage and can cap it. Single-file rules and remapped paths prevent launch. **No file or network restrictions.** |
 | `off` | **No confinement.** The choice persists across relaunches. Resource limits are refused. |
 
-With tclaude's sandbox, the harness may report full access inside the outer sandbox.
-Check the launch record before changing modes. OpenCode runs its server inside the
-sandbox and the attach pane outside. For resource-only launches, check for cgroup
-warnings on resume. A missing cgroup can disable accounting when no ceiling is set.
+Inside tclaude's sandbox the harness can report full access. Check the outer layer
+before changing modes. For OpenCode, the server runs inside and the attach pane outside.
 
-Precedence, highest first: explicit flag or dialog selection,
-then `--profile`, then the group's default spawn profile, then the global
-default profile, then the install default (below), then the harness default.
+A flag or dialog choice wins over a spawn profile. Next come the group and global
+spawn defaults, then the install default, then the harness. A missing delegated cgroup
+can leave a Linux launch without accounting. Check the notice on resume. A configured
+ceiling normally blocks launch if the host cannot enforce it.
 
 ### The install default
 
@@ -72,8 +74,18 @@ implementation recorded when they were spawned, and a human's own
 tclaude agent sandbox set <agent> tclaude-layer --restart
 ```
 
-Use `tclaude agent sandbox show <agent>` first.
-Wait until a running agent is idle before restarting. A stopped agent picks up the change on wake.
+Check `tclaude agent sandbox show <agent>` first. Wait until the agent is idle.
+`--restart` stops it and resumes the same conversation. Omit the flag for a stopped agent.
+You need `agent.sandbox-impl` to reassign the implementation or profile.
+
+**Save OpenCode todos before switching.** A move between shared and private storage
+deletes the moved conversations' todo lists. Switching to tclaude's sandbox moves only
+the current conversation into private storage. Switching away moves **all private
+conversations** to shared storage, where agents outside that sandbox can read them.
+
+Read the exposure warning before confirming with `--yes`. If the shared store has a
+conflicting ID, export and import under the desired settings. A one-off restart
+without the sandbox cannot move private state.
 
 ### Changing an existing agent's sandbox profile
 
@@ -83,7 +95,13 @@ tclaude agent sandbox set <agent> --no-sandbox-profile
 tclaude agent sandbox set <agent> tclaude-layer --sandbox-profile strict
 ```
 
-Removing the explicit profile still leaves global and group assignments in effect.
+**Default** (`--no-sandbox-profile`) removes the explicit profile and applies global
+and group assignments. **None** (`--omit-sandbox-profiles`) removes all three tiers.
+An agent carrying a [deny overlay](#denying-a-child-more-sandbox-deny) cannot use None.
+
+**Check which policy actually launched.** If the new profile disappears before
+the next launch, tclaude can use the previous launch policy and log a warning.
+Review the effective plan before resuming sensitive work.
 
 ### Imported agents
 
@@ -259,8 +277,10 @@ directories created later, while the protected roots stay hidden on top of it
 under every implementation that enforces access rules (`off` and
 `resource-only` enforce none, so there the row changes nothing).
 
-With tclaude’s sandbox, agents cannot rename the intervening directories either.
-Keep secrets in separate directories and grant the smallest path that works.
+With tclaude’s sandbox, agents cannot rename or delete the intervening directories.
+A harness-native sandbox refuses an ancestor write with `unsupported_sandbox_profile_protected_ancestor_write`.
+An ancestor with a `mount_path` fails everywhere. A home deny also hides `~/.codex`.
+Before reopening it, review [which settings stay writable](#the-harness-config-floor).
 
 ### macOS Keychain access
 
@@ -401,6 +421,9 @@ that can faithfully enforce it:
 | Codex legacy Landlock, or a raw `--sandbox` mode | refused |
 | Any other harness under `harness-builtin` | refused |
 
+tclaude’s own sandbox supports these exceptions on both platforms. Even a bare
+`deny ~` needs exceptions for the files tclaude opens at launch.
+
 ### What tclaude reopens for you
 
 Under a broad deny, tclaude pairs read reopens automatically for a short,
@@ -466,7 +489,20 @@ and an **explicit per-spawn profile** (`--sandbox-profile` on
 tiers, and the omission is recorded in the launch snapshot so a resume or
 reincarnation cannot resurrect the ambient tiers.
 
+When profiles disagree, the setting decides which rule wins.
+
+| Setting | Result across scopes |
+|---|---|
+| Same filesystem path | Deny wins, then write, then read. A more specific path can reopen a subtree. |
+| Environment or network engine | Explicit wins over group, then global. |
+| Network and sockets | Every allow list must match. Any deny blocks access. |
+| Private namespace or separate root | Any tier can require isolation. |
+
 ## The `sandbox-profiles` CLI
+
+Use `plan --agent` for the **last launch**. To preview changes before restarting,
+run `plan --group dev --sandbox-profile strict`. Check for `missing-would-skip`
+if a new rule has no effect. Reading profile contents and editing assignments require `sandbox-profiles.manage`.
 
 ```bash
 tclaude agent sandbox-profiles ls
@@ -498,8 +534,8 @@ agent requires `agent.debug-export`, the group-scoped
 groups. The Groups dashboard exposes the same download as **export debug info**
 in the agent menu, even for offline agents.
 
-Treat the export as private. Compare `requested`, `resolved` and `running` from
-the last launch. Redact sensitive details before sharing excerpts.
+**Keep this file private.** It contains environment values and local paths.
+Compare `requested`, `resolved` and `running`. Redact secrets before sharing excerpts.
 
 ## Lineage and spawn write-proofs
 
@@ -516,9 +552,11 @@ and returns a warning saying why. It refuses only when the stored policy
 cannot be launched either (on resume, as `sandbox_profile_changed`). Humans are the trust
 root and bypass lineage.
 
-A child that names a different group or profile must still fit within its parent's
-resolved permissions. Check included profiles and group assignments if you see
-`sandbox_profile_restricted`.
+A peer, federation request or external Steward uses the target group’s assignment.
+
+An agent spawning into its own group without a profile passes on its selected
+profiles. A different group supplies its own assignment. In either case, check for
+extra write access or missing denies if you see `sandbox_profile_restricted`.
 
 ### Denying a child more: `--sandbox-deny`
 
@@ -529,8 +567,16 @@ resolves:
 tclaude agent spawn crew --name worker --sandbox-deny ~/secrets --sandbox-deny /srv/keys
 ```
 
-A deny here covers the whole subtree, even paths a profile would reopen.
-The deny stays on resume and reincarnation. Choose **Deny paths** for a local spawn. This also removes narrower grants under the path. A launch that cannot enforce the deny fails.
+Select **Deny paths** for a local spawn. External stewards cannot set this overlay. Each deny removes narrower grants, mounts
+and sockets that would expose the subtree. A launch fails if it cannot enforce the
+deny or if it hides a required directory. Check the named path in the refusal.
+
+Denies stay on resume and reincarnation. Descendants inherit them even across groups.
+**Group exports omit these extra denies.** Review paths after importing on another node.
+
+If a spawn returns `write_proof_required`, follow the challenge from inside the
+parent sandbox. Create the requested proof in each target directory and retry.
+If the parent cannot write there, choose a working directory it can use.
 
 ## Hardening tclaude's own state
 
@@ -558,10 +604,10 @@ alone is enough:
   them. Layer 1 contains what layer 2 cannot see; layer 2 gates what layer 1
   does not reach.
 
-The installed block, in full — user scope, `~/.claude/settings.json`, so no
-project can weaken it (`tclaude setup --install-sandbox-hardening` merges it
-append-only and idempotently; a test keeps this block and the installer's
-in-code spec identical):
+Re-run setup after upgrades. Check any conflicts it reports in `~/.claude/settings.json`.
+Older installs may lack `failIfUnavailable`. On shared machines use managed settings
+with `forbidUnsandboxedCommands: true`. Linux also denies the exact tmux socket
+path at launch. macOS native mode lacks that deny. Mode `off` skips the overlay.
 
 <details markdown="1">
 <summary>Inspect the settings installed by setup</summary>
@@ -599,6 +645,9 @@ in-code spec identical):
 ### Honestly residual holes
 
 Review writable harness settings before running a trusted session with the same account.
+Changes there can affect a later session **outside the sandbox**. Pay particular
+attention to `~/.claude/settings.json` and `~/.codex/tclaude-agent.config.toml`, which
+control native confinement. Review new hooks and skills before launching again.
 
 - An agent can create missing settings files. Gemini can pick up a new `~/.gemini/.env`
   or trust record. An empty `.env` can hide your existing environment settings.
@@ -632,10 +681,25 @@ fires wherever auto-approval pairs with an unprovable sandbox. The
 
 ## Deep dives
 
+For a failed launch, check [the error table](#symptom-cause) before relaxing rules.
+If you choose **Allow launch with unenforced rules**, a fresh launch can have open
+network access or lose resource ceilings. The dashboard records the override.
+Review the launch notices before handing the agent work.
+
 ### Namespaces every Linux posture takes
 
-Linux isolates IPC. Cgroup namespace isolation is best effort. Check network and PID isolation separately. In a host-open launch,
-local services and sockets can still expose the host.
+Linux isolates IPC. Programs that rely on shared memory with the host can fail. Cgroup namespace
+isolation is best effort. Check network and PID isolation separately.
+
+**An open network can expose local services and a read-only host filesystem.**
+To keep host IP networking but limit visible files, use `filesystem_root: separate`
+with tclaude's Linux sandbox for Claude Code, Codex, OpenCode, Copilot, Gemini CLI
+or shell. Other targets refuse this setting. See [Unix sockets](network-filtering.md#namespace-and-the-unix-socket-axis)
+for the remaining access to local services.
+
+A separate root can hide build tools installed in your home directory. Add a read
+rule for the toolchain if needed. Review reachable sockets too. A read-only filesystem
+can still contain sockets that accept commands.
 
 ### Isolated-with-agentd network posture
 
@@ -643,6 +707,9 @@ With `network_access: none`, Linux gives the agent a private PID namespace and
 loopback interface. The agent can still talk to agentd. Host IDE bridges and model
 servers disappear. Check [closed network requirements](network-filtering.md#the-three-postures)
 before choosing this for a model that needs a login.
+
+On macOS the closed policy uses Seatbelt. Processes still share host PIDs and
+hidden paths remain enumerable. Even local loopback services are out of reach.
 
 ### Ubuntu blocks `bwrap`
 

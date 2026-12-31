@@ -7,7 +7,7 @@ on the host. [Audit](permissions-and-audit.md#the-audit-trail) records the call.
 1. In [Config › Git & forges](dashboard-config.md#git-forges), add the exact repository
    to `allowed_remotes`. Check [branch protection](#operator-configuration).
 2. In [Access](dashboard-access.md), scope both `proxy.git.read` and `proxy.git.push` to that remote.
-3. Ask ben to run `tclaude proxy git remotes` and check the verdict before pushing.
+3. Ask Ben to run `tclaude proxy git remotes` and check the verdict before pushing.
 
 <details markdown="1">
 <summary>Grant read and push access to one repository from the terminal</summary>
@@ -32,7 +32,8 @@ and restrict direct access to credentials separately.
 ## The command only appears when configured
 
 If `tclaude proxy` is missing, check the operator's configuration first.
-Set allowed remotes, configure Linear, set `agent.awb_proxy.url` or name an HTTP instance.
+Check `agent.git_proxy.allowed_remotes`, `agent.linear_proxy`, `agent.awb_proxy.url` and
+`agent.http_proxies`. A managed agent can also discover services from agentd.
 A managed agent can discover Linear through the daemon's `LINEAR_API_KEY` alone.
 For the operator's shell, set `agent.linear_proxy.api_key_file` or `allowed_teams`.
 Hiding a command leaves stored grants intact.
@@ -51,6 +52,9 @@ tclaude proxy git push --remote origin --branch my-branch
 happens locally, so the daemon never merges or checks out in the agent's
 tree. `push` supports force only as `--force-with-lease`, and only when the
 operator config sets `allow_force_push`; plain `--force` is never available.
+
+To push to a new branch, replace `my-branch` with its name. **Protected refs block
+direct pushes.** GitHub and GitLab check merges separately. See [operator settings](#operator-configuration).
 
 Permissions, both scopable to a `remote` dimension:
 
@@ -71,6 +75,17 @@ git there runs with the repository's configuration and hooks, which can name
 programs, so look at those first. When it can't be checked what the server lacks (it has no LFS or doesn't
 answer, the repository keeps its LFS files in a place of its own, or there is too
 much to look through), the push goes ahead and the answer says so.
+
+</details>
+
+<details markdown="1">
+<summary>Fetch or push fails in a shared clone</summary>
+
+Use a regular clone or a linked worktree. Git metadata symlinks that lead outside
+the Git directory trigger a refusal. If the error names a borrowed object store,
+grant read access to that directory or run `git repack -a -d` from the checkout.
+Verify the copy succeeded before removing `.git/objects/info/alternates`.
+Check **Diagnostics › Doctor** for host support.
 
 </details>
 
@@ -115,7 +130,16 @@ Edit it there or in the dashboard's
   uses it for `https` pushes and fetches to a configured instance. There is no
   CLI fallback; with no file configured every GitLab verb refuses and says so.
 
-Use a token limited to the projects you need. Paths accept `~/`. Shell variables stay literal.
+Use a token limited to the projects you need.
+
+For GitLab over HTTPS the daemon reads `gitlab_token_file` for the configured
+origin. A missing or empty configured file stops a push. Without a configured file
+Git uses the operator's helper. SSH uses `ssh_key` or the daemon's SSH agent.
+**Review all listed instances** because they share one GitLab token.
+
+If an SSH URL fails with a port error, copy the scp-style clone address from GitLab,
+such as `git@gitlab.example.com:acme/app.git`. Only HTTPS accepts a port, and only
+when the configured origin matches exactly.
 
 ## GitHub proxy
 
@@ -132,7 +156,7 @@ launch remote resolves to — and only when that remote is allowed. The token
 travels as an Authorization header to the API, never through child process
 argv or environment.
 
-Permissions:
+Scope each GitHub grant with `--scope remote=github.com/acme/shop`.
 
 - `proxy.github.read` — `pr ls/view/checks/comments`, `issue ls/view`, and the
   `run` verbs. `run download` does write, but only into `.tclaude-artifacts/`
@@ -159,6 +183,9 @@ tclaude proxy gitlab mr view 157
 
 The agent can work only in the allowed project recorded at launch. Include every
 subgroup in its path. Use the merge request number after `!` for commands.
+Use the pipeline ID from `mr checks` for `job log-failed` and a job ID
+for `job artifacts` or `job download`. If a clone URL names a port, use the exact
+HTTPS origin from `gitlab_hosts`.
 
 <details markdown="1">
 <summary>Configure a self-hosted GitLab instance</summary>
@@ -202,7 +229,6 @@ tclaude proxy linear issue view TCL-123
 # other issue verbs: ls, search, comments, comment, create, update, link
 ```
 
-
 Require a team on each grant or set an operator team list. An agent subject to
 both must satisfy both. Scope reads and writes separately.
 
@@ -241,9 +267,8 @@ tclaude proxy awb comment add awb-a3f9c1 --key agent7-findings-v1 --body-file fi
 #              comment list, activity, attach add|list|show|get|delete
 ```
 
-Use the workspace prefix on every issue, even for short IDs. Every agent acts as
-the operator's AWB account. Give comments unique keys so a retry adds the comment
-only once. Treat comments and attachments as untrusted input.
+Include the workspace key, as in `awb-a3f9c1`. Bare hashes fail. Every agent acts as
+the operator's AWB account. Use an agent-specific comment key. Reuse it with the same body on retry. Treat comments and attachments as untrusted input.
 
 Permissions, scoped on the `awb_workspace` dimension (for example
 `--scope awb_workspace=awb`):
@@ -286,7 +311,7 @@ The `agent.awb_proxy` block in `~/.tclaude/data/config.json`:
 <summary>Set up automatic pickup and cleanup</summary>
 
 Give each worker a workspace, group and absolute `cwd`. Polling defaults to once
-a minute. Issue metadata can override the worker's harness, model and effort.
+a minute. Issue metadata can override the worker’s harness, model and effort.
 Review who can edit issues before enabling automated launches.
 
 Multiple processes may use the same workspace when every process has a
@@ -330,29 +355,34 @@ Pick at most one monitor per worker. Each waits for the agent to go idle or exit
 | `monitor_commit` | The recorded commit reaches `origin/main`. Squash and rebase can change its hash and block pickup. |
 | `monitor_close` | The agent closes the issue. |
 
+For `monitor_pr`, record `pull_request_url`. For `monitor_commit`, record `commit_hash`
+and check that the proxy allows `origin`. Both require an idle or exited agent before
+the worker closes the issue. If the proxy cannot read the issue’s PR, check the daemon log.
+
 **Save changes before closing.** Cleanup can retire the agent and remove its linked
-worktree even when the branch survives. It deletes the branch only if the tip landed.
+worktree even when the branch survives. The branch is kept unless the worker can verify its tip landed.
 
 </details>
 
 ### Usage ceilings on pickup
 
-When the top-level `ratelimit` block is configured, a polling process checks
-the usage of the harness it is about to spawn before it takes another issue,
-and holds off while that harness is over the ceiling:
+Set `ratelimit` at the top level to pause new claims when either usage window
+reaches its ceiling. Work already assigned continues.
 
 ```json
-"ratelimit": {
-  "five_hour_percent_max_used": 90,
-  "seven_day_percent_max_used": 99
+{
+  "ratelimit": {
+    "five_hour_percent_max_used": 90,
+    "seven_day_percent_max_used": 99
+  }
 }
 ```
 
-The short
-window uses `five_hour_percent_max_used`. The long one includes Claude's weekly buckets,
-Codex's week and Copilot's monthly quota. OpenCode and Gemini lack comparable usage
-data and skip this check. Missing or stale readings also let work proceed.
-Use `"harness": ["codex", "claude"]` to try the first available harness under its limits.
+The long window covers weekly Claude and Codex usage and monthly Copilot quota.
+OpenCode and Gemini skip this check. **Missing or stale readings let work proceed.**
+Check `awb.ready.ratelimited` in Audit for a pause. With `"harness": ["codex", "claude"]`
+the worker tries the first harness under its limits. Check sandbox protection and
+model compatibility for both before enabling fallback.
 
 ### Inspecting and resetting pickup processes
 
@@ -386,8 +416,9 @@ confirmed reset onto a newly picked-up issue.
 tclaude setup --install-proxy-skills
 ```
 
-Setup reads the host config. A remote grant alone or a Linear key only in agentd’s environment skips that skill. Reinstalling
-refreshes selected skills. Remove obsolete skills separately.
+Setup reads the host config. A remote grant alone skips the Git skill. For Linear,
+put the key file in the config if only the daemon can see the environment variable.
+Reinstalling refreshes selected skills. Remove obsolete skills separately.
 
 ## See also
 
@@ -399,6 +430,10 @@ refreshes selected skills. Remove obsolete skills separately.
   proxy is the wrong shape.
 
 ## Named HTTP(S) proxies
+
+**Check the upstream credential before granting access.** An agent can send
+write requests to every endpoint under the base URL. Choose the narrowest prefix
+that works and keep the credential outside all agent-readable paths.
 
 Use a generic proxy for services without a semantic integration. Configure
 instances in the operator's private config; the daemon reads the credential,

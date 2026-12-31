@@ -35,6 +35,10 @@ Use `deny` and add the destinations you need, or `allow` and block exceptions.
 
 Choose the pack for **how the agent signs in**. tclaude saves the expanded list at launch.
 
+**Review the preselected packs.** A fresh deny-all draft can already include
+`net-local`, `net-anthropic`, `net-openai-codex` and `net-openai-chatgpt`.
+Remove unused entries, especially `net-local` if host services should stay private.
+
 | Pack | Covers |
 |------|--------|
 | `net-local` | Unscoped loopback — local model servers (Ollama, LM Studio, llama.cpp), Codex OSS mode, host-local dev services |
@@ -48,10 +52,9 @@ Choose the pack for **how the agent signs in**. tclaude saves the expanded list 
 | `net-go-modules` | The Go module proxy and checksum database |
 | `net-npm` | The npm registry |
 
-`deny_packs` is the mirror image. New Deny-all drafts pre-select `net-local`,
-`net-anthropic`, `net-openai-codex`, and `net-openai-chatgpt`; the packs stay
-ordinary editable choices afterward. The saved shape keeps intent rather than
-copying endpoints:
+Use `deny_packs` to block a whole pack. This example allows the selected packs
+and `example.internal` on port 443, with an explicit block on the telemetry host.
+For subdomains, check `include_subdomains`.
 
 ```json
 {
@@ -68,8 +71,8 @@ copying endpoints:
 ### Namespace, and the unix-socket axis
 
 On Linux, `network.namespace: private` separates host loopback and abstract Unix sockets.
-It still allows outgoing IP traffic by default. A child cannot undo an inherited private
-namespace. Only tclaude’s own sandbox on Linux supports it.
+It still allows outgoing IP traffic by default. An inherited private namespace cannot be widened.
+Use tclaude’s Linux sandbox for this setting.
 
 The `unix_sockets` axis (`mode: open|closed|list` plus `path`/`path_glob`
 entries; `**` refused; the agentd socket is a non-removable floor) governs
@@ -143,12 +146,11 @@ the launch proceeds, and the packet floor allows or blocks the actual request.
 The launch then carries a notice saying the model endpoint was not checked,
 and why resolution stopped; see
 [OpenCode under a filtered network](harnesses.md#opencode-under-a-filtered-network).
-If a prerequisite is missing before enforcement is selected
-— `bwrap`, `pasta`, `nft`, or `nsenter` resolved through trust-walked paths (no
-group/world-writable path component, a regular executable target; ownership is
-not checked, so a user-installed one is accepted), pidfd support, the pasta
-feature probe — the filtered rules **widen to host-open with a persisted
-warning**; after enforcement is selected, failures are fail-closed.
+**Missing prerequisites can leave the host network open.** On Linux check
+`bwrap`, `pasta`, `nft`, `nsenter`, pidfd support and the pasta feature probe.
+Each tool needs an executable file and a path with no group- or world-writable
+component. Check the launch notice after fixing it. Once filtering starts,
+an enforcement failure stops the launch.
 
 ### The model-transport gate
 
@@ -157,14 +159,19 @@ Include the provider endpoint and sign-in route in the list. If the launch says
 For Claude subscription logins include `platform.claude.com:443` for refresh.
 Remove inherited `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` settings before launch.
 For ChatGPT sign-in, include `net-openai-chatgpt` for the model and token refresh.
-An [OpenCode route](harnesses.md#opencode-under-a-filtered-network) that tclaude
-cannot inspect can still launch. Its first request tests the actual rules.
+A subscription can start with a missing refresh endpoint and fail hours later.
+Inspect launch warnings even when the first reply succeeds. Claude Code can pick up
+a new managed endpoint during a session. The packet filter checks new connections
+against the existing rules.
 
 ## The proxy engine
 
 Choose `network.engine: "proxy"` for HTTP or SOCKS5 clients that respect proxy settings.
-The proxy checks the requested name before DNS and leaves TLS intact. Tools that
-ignore the proxy lose connectivity. UDP, QUIC and raw sockets cannot get through.
+The proxy checks the requested name before DNS and leaves TLS intact. SOCKS5
+supports CONNECT only. The launcher sets
+`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY` and their lowercase versions and clears
+`NO_PROXY` in both cases. Tools that ignore the proxy lose
+connectivity. UDP, QUIC and raw sockets cannot get through.
 
 Allow `cidr` rows are literal-only (`Partial` — a cooperating client that
 sends a name is judged on the name); deny rows *are* re-checked against
@@ -192,16 +199,13 @@ local address is reachable.
 
 ### Activation
 
-Enforcement is claimed only where a real harness/platform smoke has proven it.
-The current activation record: **Linux — Claude Code, Codex, OpenCode, Gemini
-CLI, pi; macOS — Claude Code, Codex, OpenCode** (pinned against Claude Code
-2.1.220, Codex 0.145.0, OpenCode 1.18.6, Gemini CLI 0.62.0, pi 1.12.0). Selecting the proxy engine for a non-activated cell
-leaves the rules unenforced with a notice. Engine defaults do not flip: unset
-means the packet engine on Linux and historical behavior on macOS.
+| Proxy filtering | Harnesses with enforcement |
+|---|---|
+| Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi |
+| macOS (partial) | Claude Code, Codex, OpenCode |
 
-OpenCode's local-provider presets compose under either engine. When tclaude
-cannot inspect their model route, launch proceeds without model-endpoint
-coverage validation and the authored rules remain the entire egress authority.
+Other combinations can start **without filtering** and show a notice.
+Linux defaults to packet filtering. Select the proxy explicitly on macOS.
 
 ### Group routes ride the proxy
 
@@ -222,7 +226,7 @@ rules for Copilot stops the launch.
 ## Gemini CLI
 
 Use `net-google-gemini-api` for an API key or `net-google-gemini-login` for Google
-sign-in. Both engines work on Linux. Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
+sign-in. Both engines work on Linux only. Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
 client behind the proxy can send a localhost request to the host. Check the
 loopback rule if a local test hits the wrong server.
 

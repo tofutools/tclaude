@@ -26,6 +26,9 @@ tclaude agent permissions slugs
 
 </details>
 
+**If a denied command still works**, check for a second permission that authorizes it.
+Spawning accepts either `agent.spawn` or `groups.members.spawn`. Check [both paths](#how-a-request-is-decided).
+
 ## The slug model
 
 Each action has a name, or **slug**, such as `groups.members.spawn`. The daemon checks
@@ -60,21 +63,16 @@ An agent can delegate only rights it holds, within its own scope. That includes 
 changes such as making someone an owner, cloning a group or removing a deny.
 Check the approval popup for the rights each new agent would receive.
 
+**Review who can add or spawn members.** Anyone with `groups.members.add` or
+`groups.members.spawn` decides who receives the group's permissions.
+
 <details markdown="1">
 <summary>Delegation checks for templates, imports and schedules</summary>
 
-An import asks for approval once for the complete set of rights.
-
-- `tclaude config import --apply`: nothing is written when it is refused. The preview says when
-  the bundle gives more than the agent may give, once its placeholders are filled in. A template
-  whose owner scopes the agent may not change is imported by itself.
-- `tclaude agent templates import` and `templates starters install`: without `--ask-human`, the
-  roles and profiles that give too much are left out, with a warning
-- spawn profiles from a file, over the API
-
-A role or spawn profile that gets another name, or a profile that gets another alias, is judged
-by all the permissions and ownership that it gives. A profile that an agent saves is refused
-when its roles give one permission with different limits.
+Check all rights before approving a template or import. One approval can cover
+the whole bundle. A refused `tclaude config import --apply` writes nothing.
+For `tclaude agent templates import` and `templates starters install`, look for
+warnings about omitted roles or profiles if the caller left out `--ask-human`.
 
 The dashboard's deploy dialog and `tclaude agent templates show` list what each agent of a
 template gets, also by its role or profile, before anything is started.
@@ -94,15 +92,20 @@ popup for such a request says so.
 
 ### Defaults installed by setup
 
-Run `tclaude setup --install-default-agent-permissions` to restore the baseline for
+`tclaude setup --install-default-agent-permissions` installs defaults for
 self-management, group pages and usage. Inspect `tclaude agent permissions ls` before
 changing defaults. An edit to `default` affects every agent that inherits it.
 
 ### What ownership contributes
 
-An owner can manage members, settings and other owners in the active group.
-Check the effective list before assuming ownership covers a command. Changing
-member permissions or owner scopes also requires permission to grant and revoke.
+An owner can manage the group roster and other owners, start process runs and
+deploy templates. Check `tclaude agent permissions ls <agent>` for the effective list.
+Deleting the group or changing a sandbox implementation needs separate rights.
+Changing member permissions or owner scopes also needs `permissions.grant` and
+`permissions.revoke`.
+
+Use `groups set-owner-scopes` to narrow an owner’s reach. Check templates too,
+since new groups inherit the template’s owner scopes.
 
 ### The group umbrella: `groups.admin`
 
@@ -170,27 +173,20 @@ evaluation rules:
 
 ### A grant adds, only Deny takes away
 
-An agent's own grants, its groups' grants and the defaults add up. An action is allowed if
-one of them covers it, so a grant without a scope makes one with a scope of the same slug
-redundant. To take away what a group or the defaults give, use `deny`.
-
-A grant with a scope can also **hold the agent back**: it then counts in place of what the
-agent's groups and the defaults give, and the agent has the slug only within that scope.
+Suppose builder can spawn in every group through a default. Adding a grant for
+`dev` still leaves access to production. To replace the inherited grant, run
 
 ```bash
 tclaude agent permissions grant builder groups.members.spawn --scope group=dev --instead
 ```
 
-`grant` says in its answer what the new grant adds to, or holds back. The same grant again
-without `--instead` lets it add. A number (`--limit`) adds as well: when the agent has a higher
-one from elsewhere, the answer says that it limits nothing, and `--instead` holds the agent to
-it. A group's grant can hold back the defaults in the same way, for as long as an agent is in
-the group: when it leaves, or the group is deleted, the defaults count again. Whoever shall stay
-held back gets an entry of its own, with `--instead` or a deny.
+Check `tclaude agent permissions ls builder` for other ways to spawn, including ownership,
+`agent.spawn` and sudo. Repeating the grant without `--instead` makes it additive again.
+A higher limit elsewhere can also outweigh a new `--limit`. Leaving a group restores
+defaults the group held back.
 
-A deny takes the place of the agent's own grant. To take the deny back does not bring that grant
-back; `deny` says so when the grant had a scope. A retired agent keeps its denies, and they stand
-when it is reinstated.
+**A deny replaces the agent's own grant.** Revoking the deny restores inheritance.
+Recreate the previous grant if needed. Denies survive retirement and reinstatement.
 
 <details markdown="1">
 <summary>Examples of overlapping grants and limits</summary>
@@ -262,23 +258,12 @@ Local and remote grants are disjoint: unscoped grants, local scopes, defaults
 and group ownership never authorize remote actions, and peer-scoped grants never
 authorize local actions. The exception is a peer you trust unrestricted: towards
 it an agent's or a group's unscoped grant and the defaults count too, except for
-operations that ask for an explicit peer grant. A deny blocks the slug in both
-cases. The receiving operator must also grant the sending instance access to its
-local groups. See
-[Federation](federation-peers.md#peer-grants-what-a-peer-may-see-and-do) for the
-two grant sets and worked examples.
-`tclaude agent permissions peer-reach add|remove` merges one `peer=` matcher
-into an agent's or group's grant without replacing the others; see
-[Federation](federation-peers.md#discovery-what-your-agents-may-address).
+operations that ask for an explicit peer grant.
 
 ### Denies are never scoped
 
-`permissions deny` takes no `--scope`, by design. A deny is a hole punched in an
-agent's authority, and a *scoped* deny would be a hole with edges you have to
-reason about: it would remove one slice while silently leaving every other slice
-granted, which reads like a narrowing but isn't one. If you want an agent to
-have less, grant less — use a scoped grant. A deny means "not this agent, not
-this slug, regardless of what any grant of this slug says." Only sudo passes it.
+**A deny covers one slug everywhere.** It takes precedence over ownership and
+membership too. Active sudo can override a deny. An agent can also ask for [one approval](#asking-the-human-at-the-moment-of-denial).
 
 ## How a request is decided
 
@@ -393,10 +378,10 @@ tclaude agent sudo ls --all    # everyone's (human view)
 tclaude agent sudo revoke <id> # operator only: end one early (or --conv <agent>, or --all)
 ```
 
-Review the rights and reason before approving. Sudo lasts five minutes by default,
-up to one hour. The default blocklist excludes `permissions.grant` and `permissions.revoke`.
-Check `agent.sudo` for local overrides. **Clearing the blocklist lets a temporary
-grant create permanent access.**
+Read the reason and check every requested right before approving. Sudo lasts
+five minutes by default, up to one hour. By default sudo blocks `permissions.grant`
+and `permissions.revoke`. Check `agent.sudo` for overrides. **Review delegation carefully.** If the operator lifts
+those blocks, another agent can keep a permanent grant after sudo expires.
 
 The request waits for the human's answer for up to `--wait` (default 10m,
 capped at 30m). The popup still auto-denies after the daemon's popup timeout
@@ -430,15 +415,20 @@ Check the remaining count before retrying a batch.
 ## Asking the human at the moment of denial
 
 An agent can retry most changes with `--ask-human 60s`. Review the target in
-[Messages](dashboard.md) and approve or deny this one command. The agent can wait up
-to five minutes. An extension cannot outlast its timeout. If the command ends
-or you leave the request unanswered, it gets no access.
+[Messages](dashboard-messages.md#access-requests). Approval runs one command.
+The maximum wait is five minutes. If time runs out or the agent goes away,
+the request closes. A full queue (eight per agent, 64 overall) means retry later.
+
+**Always allow for this agent** persists. It appears only for `human.clipboard`
+and `human.notify`. For imports, review the signer, contents and elevated rights.
+Decline archives the daemon cannot read.
 
 ## The audit trail
 
 Open **Diagnostics › Audit** and filter by actor, target and time. A refused spawn
 shows who tried it. A successful scoped action shows which grant matched.
 For temporary access, follow the request, decision and commands run under sudo.
+Look in task activity for changes that keep their own history.
 
 ![An audit row recording a rejected spawn: actor, verb, target, detail, and outcome](assets/audit-denial.png)
 
@@ -447,7 +437,7 @@ leave no entry, even on refusal. Look in chat and task activity for conversation
 Rows omit pane output and prompts. Spawn environment values are redacted. Rotate
 any token you suspect was exposed.
 
-Browse and filter the trail in the dashboard's **Diagnostics › Audit** view. Retention
+Retention
 defaults to 30 days; set `audit.retention_days` in
 `~/.tclaude/data/config.json` to keep more, or a negative value to keep
 forever. The hourly sweep re-reads the config, so changes apply without a
