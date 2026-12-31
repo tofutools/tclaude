@@ -6,7 +6,7 @@
    "say": "Search Config for external stewards.",
    "at": [
     24,
-    158,
+    145,
     220,
     32
    ],
@@ -16,7 +16,7 @@
    "say": "Open Steward to see which assistants can connect.",
    "at": [
     24,
-    531,
+    518,
     220,
     30
    ]

@@ -18,7 +18,8 @@ to `true`. Refresh the dashboard. This disables summons, handovers and [external
 
 Click **✦ Steward** in the footer or press **Ctrl .** to open or minimize the window.
 The first time, choose **Summon the Steward**. Hover over a minimized agent to read its last lines
-without taking focus from your work.
+without taking focus from your work. Use the arrow beside the name to
+[switch providers](#one-active-steward-and-the-roster) when one hits a limit.
 
 In the dashboard:
 
@@ -216,7 +217,7 @@ To prevent screen captures, deny `dashboard.capture` for this Steward and in def
 
 ### Making another agent the Steward
 
-Any running agent can become the Steward. Choose **✦ make Steward…** in its ⚙ menu,
+To promote a local agent directly, choose **✦ make Steward…** in its ⚙ menu,
 on Groups, the fused fleet view or a terminal tab. **✦** in the Steward's title bar
 does the same, and holds the roster. Only you can do this: there is no permission or
 sudo for it, so an agent can't make itself or another agent the Steward, even if a
@@ -244,11 +245,28 @@ An offline agent can take the role too. Its brief waits until you resume it.
 
 ### One active Steward, and the roster
 
-Open **✦** for the roster. **Switch** hands the role to a standby.
-**Stand down** leaves the role vacant. **×** removes a standby from the roster.
+If Claude runs out of usage, you can have a Codex agent take over without waiting
+for Claude to answer. [Save an alternative](dashboard-config.md#steward) first.
 
-Only the active agent holds Steward access. Standbys keep their conversations and separate grants.
-Review those grants before promoting one. Scheduled jobs and standing orders pause on standby. Check them again if you remove a standby from the roster.
+1. Open the arrow beside **✦ Steward** and choose **Start and check**, or **Check readiness** if the agent is running.
+2. Wait for a reply. Choose **Review switch** and check the access and scheduled work that will change. Add a short handoff note if useful.
+3. Confirm **Switch to astra** for this example. Read the result before sending new work to `steward`.
+
+![Check a second agent and switch the Steward](assets/steward-switch.png)
+
+The check sends a real request and can use tokens. A usage reading may belong to a
+different account. If the check times out, the current Steward keeps the role.
+Check the first agent again to switch back.
+
+Each agent keeps its own conversation, pending questions and separate grants.
+The new Steward gets the role brief and your optional note. It can read earlier
+posts in channels shared with the role. The previous Steward goes on standby.
+Its enabled cron jobs and standing orders pause. Check the review for work that
+will resume and work that will stay paused.
+
+If you see **Access retained**, review what the extra agent will lose before removing
+its role access. In the companion’s **✦** roster, **Stand down** leaves the role vacant.
+**×** removes a standby from the roster. It stays an ordinary agent.
 
 ### Shutting it down
 

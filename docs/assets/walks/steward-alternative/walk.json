@@ -1,0 +1,59 @@
+{
+ "width": 1120,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Open Add alternative in Config → Steward. The current agent keeps the role.",
+   "at": [
+    283,
+    438,
+    100,
+    22
+   ]
+  },
+  {
+   "say": "Give the new agent a distinct name.",
+   "at": [
+    263,
+    378,
+    594,
+    34
+   ],
+   "value": "astra"
+  },
+  {
+   "say": "Pick a saved Codex profile on this machine.",
+   "at": [
+    263,
+    448,
+    594,
+    34
+   ],
+   "value": "sol-codex"
+  },
+  {
+   "say": "Save this choice without starting a session.",
+   "at": [
+    734,
+    555,
+    123,
+    30
+   ],
+   "dialog": [
+    240,
+    197,
+    640,
+    407
+   ]
+  },
+  {
+   "say": "Astra is saved. Start and check it when you need a second provider.",
+   "look": [
+    283,
+    402,
+    798,
+    130
+   ]
+  }
+ ]
+}
