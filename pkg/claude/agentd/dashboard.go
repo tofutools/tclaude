@@ -145,6 +145,7 @@ func registerDashboardRoutes(mux *http.ServeMux) {
 	registerDashboardFederationRoutes(mux)
 	registerDashboardPAFRoutes(mux)
 	mux.HandleFunc("POST /api/backups/run", handleBackupNow)
+	mux.HandleFunc("GET /api/backups/history", handleBackupHistory)
 	registerNodeUpdateRoutes(mux)
 	registerNodeServiceRoutes(mux)
 	registerNodeLauncherRoutes(mux)

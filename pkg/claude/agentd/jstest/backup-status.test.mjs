@@ -124,3 +124,48 @@ test('Back up now uses saved settings, stays local and waits for verification', 
   const peer = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${{backup: OK}} local=${false} />`);
   assert.equal(peer.container.querySelector('#cfg-backup-now'), null);
 });
+
+test('three recent runs open in place and the cursor fetches older results only locally', async (t) => {
+  const { harness, mod, signal } = await setup(t);
+  const snapshot = signal({ backup: OK });
+  const urls = [];
+  const row = (id) => ({
+    id, kind: 'state', started: back(id), destination: '/archive/team', target: '47291ace',
+    source: 'scheduled', files: 48, bytes: 42 * 1024, added: 1024, seconds: 4, extra: 2,
+    harnesses: ['codex'], warnings: ['Some files could not be read.'], snapshot: 'cb894d18',
+  });
+  t.mock.method(globalThis, 'fetch', async url => {
+    urls.push(url);
+    return {ok:true,json: async()=>url.endsWith('before=6')
+      ? { runs: [{ ...row(5), problem: 'Permission denied.' }], more: false }
+      : { runs: [row(8), row(7), row(6)], more: true }};
+  });
+  const panel = local => harness.mount(harness.html`<${mod.BackupPart} snapshot=${snapshot} open=${true} local=${local} />`);
+  const peer = await panel(false);
+  assert.equal(peer.container.querySelector('.backup-history'), null);
+  const m = await panel(true);
+  await harness.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
+  const history = () => m.container.querySelectorAll('.backup-past');
+  assert.equal(history().length, 3);
+  assert.match(history()[0].textContent, /codex · 2 extra folders/);
+  assert.match(history()[0].textContent, /cb894d18/);
+  await harness.act(() => m.container.querySelector('.backup-history button').click());
+  await harness.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
+  assert.equal(history().length, 4);
+  assert.match(history()[3].textContent, /Permission denied/);
+  assert.doesNotMatch(history()[3].textContent, /cb894d18/);
+  assert.equal(m.container.querySelector('.backup-history button'), null);
+  assert.deepEqual(urls, ['/api/backups/history', '/api/backups/history?before=6']);
+});
+
+test('a rejected or skipped pass still has an outcome even before a journal entry exists', async t => {
+  const { harness, mod, signal } = await setup(t);
+  const snapshot = signal({ backup: { ...OK, run: { started: back(1), running: false,
+    encrypted: { phase: 'failed', error: 'Another backup is running.' }, git: { phase: 'skipped' },
+  } } });
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, json: async () => ({ runs: [] }) }));
+  const m = await harness.mount(harness.html`<${mod.BackupPart} snapshot=${snapshot} open=${true} />`);
+  assert.match(m.container.textContent, /Last manual run/);
+  assert.match(m.container.textContent, /Another backup is running/);
+  assert.match(m.container.textContent, /Skipped/);
+});

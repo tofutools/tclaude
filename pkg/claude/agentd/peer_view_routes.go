@@ -371,6 +371,7 @@ var peerViewOwnNodeRoutes = []string{
 	// Backups can use local commands and the readable copy can push. Only
 	// the operator of this node can initiate either, even on a trusted link.
 	"POST /api/backups/run",
+	"GET /api/backups/history",
 	// Cancelling a spawn waiting for this node's capacity (it can deny a
 	// peer's request); peers never see the queue (CapacityQueue is denied).
 	"DELETE /api/spawn-queue/{id}",

@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -63,6 +64,10 @@ const manifestVersion = 1
 
 // State is this machine's record of its own backups.
 type State struct {
+	// Coverage is captured from this run's plan, never the current settings.
+	harnesses []string
+	extra     int
+	pushed    bool
 	// For is a digest of the repository's address. A new address starts a new
 	// record: nothing has gone there yet.
 	For string `json:"for,omitempty"`
@@ -204,7 +209,7 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 		if err != nil {
 			return State{}, err
 		}
-		state := State{Snapshot: res.SnapshotID, Files: res.Files, Bytes: res.Bytes, Added: res.Added, LastPrune: last.LastPrune}
+		state := State{harnesses: res.harnesses, extra: res.extra, Snapshot: res.SnapshotID, Files: res.Files, Bytes: res.Bytes, Added: res.Added, LastPrune: last.LastPrune}
 		reportPhase(ctx, "cleanup")
 		// The backup itself is good; a failed cleanup only costs space.
 		prune := start.Sub(last.LastPrune) >= pruneEvery
@@ -255,6 +260,7 @@ func record(ctx context.Context, kind Kind, address string, pass func(ctx contex
 	_ = save(last) // Only tells that it runs; the pass matters more.
 	last.Started = time.Time{}
 	state, err := pass(ctx, start, &last)
+	remember(ctx, home, kind, address, start, state, err)
 	recordLock.Lock()
 	defer recordLock.Unlock()
 	if err != nil {
@@ -348,6 +354,12 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	if res.Incomplete {
 		plan.warnf("%d files could not be read, such as: %s", len(res.Problems), firstOf(res.Problems))
 	}
+	for _, store := range plan.Stores {
+		if !slices.Contains(res.harnesses, store.Harness) {
+			res.harnesses = append(res.harnesses, store.Harness)
+		}
+	}
+	res.extra = plan.extra
 	return res, plan.Warnings, nil
 }
 

@@ -300,7 +300,7 @@ func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
 			}
 		}
 		state := State{
-			Snapshot: res.Commit, Files: int64(res.Files), Bytes: res.Bytes, Warnings: last.Warnings,
+			pushed: cfg.Push, Snapshot: res.Commit, Files: int64(res.Files), Bytes: res.Bytes, Warnings: last.Warnings,
 			LastPrune: last.LastPrune, Credentials: last.Credentials, Counted: last.Counted,
 		}
 		return state, nil
