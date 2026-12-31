@@ -66,8 +66,9 @@ Follow the suggested fix, then select **Re-check**.
 
 ![Open Diagnostics, choose Doctor and find Re-check](assets/install-doctor.png)
 
-**On Linux**, if you plan to use tclaude’s built-in sandbox, run `tclaude setup --check`
-to check for `bwrap` and `socat`. See [Optional Linux sandbox setup](#optional-linux-sandbox-setup).
+**On Linux**, run `tclaude setup --check` to check for `bwrap` and, for Claude Code’s own
+sandbox, `socat`. New installations use tclaude’s built-in sandbox by default.
+See [Optional Linux sandbox setup](#optional-linux-sandbox-setup).
 
 When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
 login…**
@@ -78,7 +79,10 @@ login…**
 
 ## Optional Linux sandbox setup
 
-If you want to use tclaude’s built-in sandbox on Linux, you need `bubblewrap` (`bwrap`) and working user namespaces.
+If you skip the built-in sandbox, [choose a different implementation](sandboxing.md#who-enforces-sandbox-impl)
+when you start the agent. Choosing `off` removes confinement and persists across relaunches.
+
+For the built-in sandbox on Linux, you need `bubblewrap` (`bwrap`) and working user namespaces.
 On Ubuntu 26.04, install it with:
 
 ```bash
