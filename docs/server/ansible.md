@@ -1,14 +1,11 @@
 # Config management (Ansible)
 
-If you manage servers with Ansible (or Salt, Chef, Nix), the systemd user unit
-from [systemd](systemd.md) is just a templated file plus lingering. The play
-below is a generic illustration. Adapt the variables, and add the
-[tmux runtime unit](systemd.md#keeping-agents-alive-across-agentd-restarts)
-the same way if you want cgroup delegation.
+Install the same [systemd user service](systemd.md) on several Linux hosts.
+First install tclaude, tmux and the harnesses on each host and
+[sign in as the service user](index.md#what-a-headless-box-changes).
 
-It assumes `tclaude`, `tmux`, and the harness CLIs are already installed for
-`tclaude_user`, and that the harness logins are done (they are interactive,
-see [Running tclaude on a server](index.md#what-a-headless-box-changes)).
+Set the binary and PATH for your hosts. Keep tokens out of the template.
+The CLI reads the service account's private operator token file.
 
 `tclaude-agentd.service.j2`:
 
@@ -77,18 +74,9 @@ WantedBy=default.target
         daemon_reload: "{{ unit.changed }}"
 ```
 
-Notes:
-
-- Because the unit uses `KillMode=process`, a `restarted` from the play
-  restarts only `agentd`. Running agents stay up. See
-  [Restarts](systemd.md#restarts-and-whether-the-agents-survive-them).
-- `systemctl --user` needs the target user's `XDG_RUNTIME_DIR`, hence the
-  `environment:` block. Lingering creates `/run/user/<uid>`.
-- Template the `PATH` the harnesses actually need on your hosts. After the
-  first run, `tclaude harness ls` as that user shows what the daemon finds.
-- Don't template `--print-human-token=always`, or any operator token, into the
-  unit. The token stays in the account's 0600
-  `~/.tclaude/data/operator_token`.
+Run the play against your inventory with `ansible-playbook -i inventory tclaude.yml`.
+A changed template restarts only agentd. [KillMode=process](systemd.md#restarts-and-whether-the-agents-survive-them)
+keeps the agent panes alive.
 
 ## Then open the dashboard
 
@@ -96,6 +84,7 @@ Tunnel to the configured port and open a sign-in link as the service user:
 
 ```bash
 ssh -L 7878:127.0.0.1:7878 you@server
+sudo -iu tclaude tclaude harness ls
 sudo -iu tclaude tclaude agent dashboard --print
 ```
 

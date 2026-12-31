@@ -1,21 +1,38 @@
 # macOS launchd
 
-On a Mac that stays on (a Mac mini in a closet, a build machine), a per-user
-LaunchAgent keeps `agentd` running.
+Keep a Mac mini running your agents after you disconnect from SSH.
+Install the service as the Mac user who will stay logged in to the desktop.
 
-`tclaude service install` writes one like the example below as
-`~/Library/LaunchAgents/com.tofutools.tclaude.agentd.plist`, logging to
-`~/.tclaude/data/launchd.log`, and enables it for your next login. It keeps the
-`serve` flags the running `agentd` was started with and your current `PATH`,
-plus the environment of the launchd job it runs under, if any. Variables you
-only exported in a shell are not carried over. Pass other flags after `--`, or
-set a launch profile (see [systemd: Launch profile](systemd.md#launch-profile)),
-which works the same here. The plist holds its environment in
-`EnvironmentVariables`, inherited secrets included, so tclaude writes it 0600.
-It does not load the plist next to a running `agentd`. `tclaude service status` shows it, and
-`tclaude service uninstall` removes it. Both touch only a plist tclaude wrote.
+```bash
+tclaude service install -- --no-tray --dashboard-port 7878 --persist-operator-token
+tclaude service status
+```
 
-To write it yourself, adapt this example:
+The LaunchAgent starts at your next GUI login. Drop `--no-tray` for a menu
+bar icon. Use plain `tclaude service install` to keep current flags or apply
+a [launch profile](systemd.md#launch-profile). Remove the managed job with
+`tclaude service uninstall`.
+
+## Caveats
+
+- **Missing harness or offline agents?** Run `tclaude harness ls`. The managed
+  job asks your login shell for its environment at startup. If that takes over
+  30 seconds it falls back to the plist. Check `~/.tclaude/data/output.log`
+  and time the shell with `time $SHELL -l -i -c true`. After fixing your
+  profile, run `tclaude service restart`.
+- **Sign-in failed?** Log in to the harness as the service user and unlock
+  their login keychain. Keep the generated plist at mode 0600 because it may
+  include inherited secrets. Avoid `--print-human-token=always`, which logs
+  the operator token.
+- **Spawn refused with resource limits?** Choose a [sandbox profile](../sandboxing.md)
+  without Linux cgroup limits.
+
+<details markdown="1">
+<summary>Write and load your own LaunchAgent</summary>
+
+Use absolute paths for the binary, home directory and harnesses. Custom
+labels skip tclaude's managed login-shell import. Keep AbandonProcessGroup
+so tmux survives daemon exits. Stop any existing daemon before loading.
 
 `~/Library/LaunchAgents/com.example.tclaude-agentd.plist`:
 
@@ -73,65 +90,7 @@ launchctl kickstart -k gui/$(id -u)/com.example.tclaude-agentd
 
 To remove it, run `launchctl bootout gui/$(id -u)/com.example.tclaude-agentd`.
 
-## Caveats
-
-**PATH.** launchd gives jobs a minimal `PATH` (`/usr/bin:/bin:/usr/sbin:/sbin`)
-and does not read your shell profile. Set the full `PATH` in
-`EnvironmentVariables`. Include Homebrew, the directories of each harness CLI,
-npm's global bin, and mise or asdf shims. The plist does not expand `~` or
-`$HOME`, so write absolute paths. `printf '%s\n' "$PATH"` in a login shell
-shows what you have. Agent panes inherit the environment of whatever started
-the tmux server, normally `agentd`, so this `PATH` is theirs too.
-`tclaude harness ls` shows what the daemon finds.
-
-**Login shell environment.** When launchd starts the job tclaude wrote
-(label `com.tofutools.tclaude.agentd`), `agentd serve` asks your login shell
-for its environment and restarts itself with it, under the same PID. It runs
-`$SHELL -l -i` with no terminal. It waits only until the shell answers, and
-at most 30 seconds. That brings
-in what a terminal has: your profile's variables, `TMUX_TMPDIR`, proxies,
-and API keys. Without them, the job may run agents in another environment
-than a terminal-started agentd, or fail to reach their tmux server. The
-plist's own variables still win, and its `PATH` is kept after the shell's.
-When no UTF-8 locale is set anywhere, agentd gets your macOS locale
-(`defaults read -g AppleLocale`, for example `en_GB.UTF-8`), or
-`en_US.UTF-8` when that is not installed. If the shell
-gives no answer, or fails, agentd still starts, with the plist's
-environment. `output.log` has an error line, and a notice in the
-dashboard's Messages says agents may not start or may show offline, and how
-to check (`time $SHELL -l -i -c true`). A plist you wrote yourself, under another label, is
-left as it is. Every restart tclaude starts (the dashboard's **Restart
-agentd…**, an update) asks the login shell again, also when agentd restarts
-in a new process instead of through launchd, so a toolchain or profile
-change since agentd started reaches it and the agents it starts next.
-
-**Restarts.** `KeepAlive` with `SuccessfulExit` set to false restarts
-`agentd` when it crashes, but not after a clean exit. `AbandonProcessGroup`
-keeps launchd from cleaning up the job's processes when `agentd` stops. That
-keeps the tmux server, and the agents in it, alive for the next `agentd` to
-pick up. Agents lost to a reboot show as offline. Resume them from the
-dashboard or with `tclaude agent resume <agent>`.
-
-**Logs and the token.** `agentd` writes its own rotated log to
-`~/.tclaude/data/output.log`. The `StandardOutPath` file only catches startup
-output. Without a terminal, the startup banner leaves the operator token out.
-Do not add `--print-human-token=always`, which would write the bearer token to
-that log file. With `--persist-operator-token` the token goes to a 0600
-`~/.tclaude/data/operator_token` that the CLI reads. The
-`--persist-operator-token-keychain` variant is not read by the CLI, so with it
-you have to export `TCLAUDE_HUMAN_TOKEN` yourself before `tclaude agent`
-commands work.
-
-**Tray.** A LaunchAgent in your GUI session can show the menu bar icon. Drop
-`--no-tray` if you want it. On a Mac you only reach over SSH, keep the flag.
-
-**No resource limits.** Per-agent cgroups are Linux only. On macOS, a profile
-that authors `resource_limits` is refused by default. See [Sandboxing](../sandboxing.md).
-
-**Harness logins** work as described in
-[Running tclaude on a server](index.md#what-a-headless-box-changes). Run them
-in a shell as the same user. On macOS, some harnesses keep their credentials
-in the login keychain, which must be unlocked for the job to read it.
+</details>
 
 ## Then open the dashboard
 
