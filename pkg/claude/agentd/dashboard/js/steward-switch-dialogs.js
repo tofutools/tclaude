@@ -101,9 +101,9 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
           Each agent keeps its own conversation, folder, terminal and pending questions. The incoming Steward can read earlier posts in channels shared with the role.</p>
         </section>
         <${Access} preview=${preview}/><${Work} jobs=${preview.jobs}/>
-        ${risk && html`<label class="st-switch-warn"><input type="checkbox" checked=${ack} onChange=${(e) => setAck(e.currentTarget.checked)} /> I reviewed the additional access this agent keeps.</label>`}
-        <section><label><input type="checkbox" checked=${include} onChange=${(e) => setInclude(e.currentTarget.checked)} /> Include a handoff note for ${agent.name}</label>
-          ${include && html`<textarea aria-label="Handoff note" rows="3" maxLength="800" value=${note} onInput=${(e) => setNote(e.currentTarget.value)} placeholder="What comes next and where to find it" />`}
+        ${risk && html`<label class="st-switch-warn"><input name="switch-accept-extra" type="checkbox" checked=${ack} onChange=${(e) => setAck(e.currentTarget.checked)} /> I reviewed the additional access this agent keeps.</label>`}
+        <section><label><input name="switch-include-note" type="checkbox" checked=${include} onChange=${(e) => setInclude(e.currentTarget.checked)} /> Include a handoff note for ${agent.name}</label>
+          ${include && html`<textarea name="switch-note" aria-label="Handoff note" rows="3" maxLength="800" value=${note} onInput=${(e) => setNote(e.currentTarget.value)} placeholder="What comes next and where to find it" />`}
           <p>Only this note and the role brief go to the other agent. Leave out secrets. The default profile stays the same.</p>
         </section>`}
     </div>`}
