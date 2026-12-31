@@ -97,6 +97,9 @@ test('a password in the address, and a missing restic, show a warning', async (t
     assert.equal(page.shown('repository-password'), warns, address);
   }
   assert.equal(page.shown('no-restic'), false, 'not while backups are off');
+  await page.type('password-file', '/made-up/key');
+  assert.equal(page.shown('no-restic'), true, 'the saved form can run by hand');
+  await page.type('password-file', '');
   await page.tick('enabled', true);
   assert.equal(page.shown('no-restic'), true);
 });
