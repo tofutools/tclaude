@@ -1,5 +1,5 @@
 import { AutomationRow } from './automation-trash.js';
-import { useRulePage } from './jobs-filters.js';
+import { useRuleList, useRulePage } from './jobs-filters.js';
 // wheels-ui.js -- wheels of context in the dashboard: the Automations tab's
 // Wheels view (WheelsWorkspace), the wheel editor (WheelDialogRoot) and the
 // small distribution bar (WheelBar) the Groups tab, the cron editor and the
@@ -513,20 +513,10 @@ function WheelRow({ wheel, actions, onChanged, notify, selected, onSelect, snaps
 
 // WheelsWorkspace is the Automations tab's Wheels view.
 export function WheelsWorkspace({ state, actions, notify = () => {} }) {
-  const [wheels, setWheels] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(null);
-  const revision = state.wheelRevision.value;
-  const load = async () => {
-    if (wheels.length === 0) setLoading(true);
-    setError('');
-    try { setWheels(await actions.loadWheels()); }
-    catch (err) { setError(err.message || String(err)); }
-    finally { setLoading(false); }
-  };
-  useEffect(() => { void load(); }, [revision]);
+  const { rows: wheels, loading, error, load } = useRuleList(actions.loadWheels, state.wheelRevision.value);
+  const ready = !loading && !error;
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return wheels;
@@ -534,13 +524,13 @@ export function WheelsWorkspace({ state, actions, notify = () => {} }) {
       ...(wheel.entries || []).map((entry) => entry.text)].some((value) => String(value || '').toLowerCase().includes(needle)));
   }, [wheels, query]);
   const { controls, total, page } = useRulePage(shown, (state.view.value.dashboard?.groups || []).filter(g => !g.virtual),
-    query, wheel => wheel.group?.name);
+    query, wheel => wheel.group?.name, ready);
   return html`<div class="wheels-workspace">
     ${controls}
     <div class="filter-bar">
       <${Input} type="search" aria-label="Filter wheels" placeholder="Filter wheels (name + owner + group + message)"
         value=${query} onInput=${(event) => setQuery(event.currentTarget.value)} />
-      <span class="filter-count">${total}${query || total !== wheels.length ? ` / ${wheels.length}` : ` wheel${wheels.length === 1 ? '' : 's'}`}</span>
+      <span class="filter-count">${ready && html`${total}${query || total !== wheels.length ? ` / ${wheels.length}` : ` wheel${wheels.length === 1 ? '' : 's'}`}`}</span>
       <button data-ui-exempt class="clear-filter" title="Clear wheel filter" onClick=${() => setQuery('')}>×</button>
       <span class="spacer"></span>
       <${Button} id="wheel-create-open" variant="primary" onClick=${() => actions.openWheelCreate()}>🎡 new wheel<//>

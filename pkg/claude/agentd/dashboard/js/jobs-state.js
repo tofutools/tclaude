@@ -88,8 +88,9 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
 
   const view = computed(() => {
     const value = snapshot.value;
-    const rows = value?.jobs || [];
-    const paging = value?.paging?.jobs || {
+    const loaded = request.value.hasLoaded;
+    const rows = loaded ? value?.jobs || [] : [];
+    const paging = (loaded && value?.paging?.jobs) || {
       offset: offset.value,
       limit: limit.value,
       total: rows.length,
@@ -135,21 +136,33 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     return true;
   }
 
+  // The dashboard snapshot is shared. Only its jobs window belongs to
+  // this selection. Invalidate before even the debounced search starts.
+  function select(change) {
+    batch(() => {
+      const before = params.value;
+      const previousKind = kind.value;
+      change();
+      if (before !== params.value || previousKind !== kind.value) {
+        request.value = { phase: 'loading', requestId: 0, hasLoaded: false, error: null };
+      }
+    });
+  }
+
   function setQuery(value) {
     const next = String(value ?? '');
-    batch(() => {
+    select(() => {
       query.value = next;
       offset.value = 0;
     });
     if (next) prefs.setItem(FILTER_KEY, next);
     else prefs.removeItem(FILTER_KEY);
-    invalidateRequest();
   }
 
   function setKind(value) {
     const next = JOBS_KINDS.includes(value) ? value : 'all';
     if (kind.value === next) return false;
-    batch(() => {
+    select(() => {
       kind.value = next;
       if (next === 'export' || next === 'trigger' || next === 'wheel') {
         filters.value = {};
@@ -159,7 +172,6 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
     });
     if (next === 'all') prefs.removeItem(KIND_KEY);
     else prefs.setItem(KIND_KEY, next);
-    invalidateRequest();
     return true;
   }
 
@@ -168,10 +180,9 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   }
 
   function setFilters(next) {
-    batch(() => {
+    select(() => {
       filters.value = next;
       offset.value = 0;
-      invalidateRequest();
     });
   }
 
@@ -180,10 +191,9 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   }
 
   function setSort(next) {
-    batch(() => {
+    select(() => {
       sort.value = next;
       offset.value = 0;
-      invalidateRequest();
     });
     if (prefs === dashPrefs) persistTableSort('jobs', next);
     else {
@@ -206,19 +216,17 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
       last,
     };
     if (!(action in destinations) || destinations[action] === current) return false;
-    offset.value = destinations[action];
-    invalidateRequest();
+    select(() => { offset.value = destinations[action]; });
     return true;
   }
 
   function setPageSize(value) {
     const size = JOBS_PAGE_SIZES.includes(Number(value)) ? Number(value) : DEFAULT_PAGE_SIZE;
-    batch(() => {
+    select(() => {
       limit.value = size;
       offset.value = 0;
     });
     prefs.setItem(PAGE_SIZE_KEY, String(size));
-    invalidateRequest();
   }
 
   function syncServedOffset(value) {
@@ -231,17 +239,6 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
 
   function acceptsRequest(requestId) {
     return request.value.requestId === requestId;
-  }
-
-  function invalidateRequest() {
-    if (!request.value.requestId) return false;
-    request.value = {
-      ...request.value,
-      phase: request.value.hasLoaded ? 'ready' : 'idle',
-      requestId: 0,
-      error: null,
-    };
-    return true;
   }
 
   function commitRequest(requestId) {
@@ -397,7 +394,7 @@ export function createJobsState({ snapshot = dashboardState.snapshot, prefs = da
   return Object.freeze({
     query, kind, offset, limit, sort, filters, setFilters, showGroupCounts, request, dialog, orderDialog, triggerDialog, triggerRevision, wheelDialog, wheelRevision, params, view, location,
     initialize, setQuery, setKind, applyLocation, cycleSort, setSort, page, setPageSize, syncServedOffset,
-    beginRequest, acceptsRequest, invalidateRequest,
+    beginRequest, acceptsRequest,
     commitRequest, failRequest, discardRequest, upsertCron,
     openCronCreate, openCronEdit, openCronDuplicate, closeCronDialog,
     openStandingOrderCreate, openStandingOrderEdit, closeStandingOrderDialog,

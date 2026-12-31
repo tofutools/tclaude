@@ -181,6 +181,8 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   assert.deepEqual(navigated, { tab: 'jobs', subtab: 'standing-orders' });
   assert.match(state.params.value, /kind=standing-order/);
   assert.equal(standingOrders.getAttribute('aria-selected'), 'true');
+  assert.match(mounted.container.textContent, /Loading standing orders/);
+  assert.equal(mounted.container.querySelector('#jobs-list table'), null);
   assert.ok(calls.includes('refresh'));
   const allJobs = getByRole(mounted.container, 'tab', { name: 'All' });
   assert.equal(allJobs.getAttribute('href'), '/automations');
@@ -192,6 +194,14 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   assert.equal(state.kind.value, 'cron');
   await harness.act(() => harness.fireEvent(allJobs, 'click', { button: 0 }));
   assert.equal(state.kind.value, 'all');
+  const settle = async (id) => harness.act(() => {
+    state.beginRequest(id);
+    state.commitRequest(id);
+  });
+  assert.equal(mounted.container.querySelector('#jobs-list table'), null);
+  assert.equal(mounted.container.querySelector('#filter-jobs-count').textContent, '');
+  assert.match(mounted.container.textContent, /Loading automations/);
+  await settle(10);
   const cronRow = mounted.container.querySelector('tr[data-key="cron-1"]');
   const orderRow = mounted.container.querySelector('tr[data-key="standing-order-3"]');
   const cronLight = getByRole(cronRow, 'button', { name: 'Disable cron job Daily summary' });
@@ -232,11 +242,7 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
       paging: { jobs: { offset: 0, limit: 50, total: 60, total_unfiltered: 60 } },
     };
   });
-  const nextPage = getByRole(mounted.container, 'button', { name: 'Next page' });
-  await harness.act(() => harness.fireEvent(nextPage, 'click'));
-  assert.equal(state.offset.value, 50);
-  assert.ok(calls.includes('refresh'));
-
+  const nextPage = () => getByRole(mounted.container, 'button', { name: 'Next page' });
   await harness.act(() => harness.fireEvent(edit, 'click'));
   assert.ok(calls.includes('edit'));
   const duplicate = getByRole(cronRow, 'button', { name: 'duplicate' });
@@ -245,7 +251,9 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   const kindHeader = [...mounted.container.querySelectorAll('th')]
     .find((header) => header.textContent.includes('Kind'));
   await harness.act(() => harness.fireEvent(kindHeader, 'keydown', { key: 'Enter' }));
-  assert.equal(kindHeader.getAttribute('aria-sort'), 'ascending');
+  assert.equal(mounted.container.querySelector('#jobs-list table'), null);
+  await settle(11);
+  assert.equal(mounted.container.querySelector('th[aria-sort="ascending"]').textContent.includes('Kind'), true);
 
   assert.equal(state.offset.value, 0, 'sorting starts at the first page');
   await harness.input(filter, 'cron');
@@ -253,20 +261,22 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   await pass(275);
   assert.ok(calls.includes('refresh'));
 
-  await harness.act(() => harness.fireEvent(nextPage, 'click'));
+  assert.equal(mounted.container.querySelector('#jobs-list table'), null);
+  await settle(12);
+  await harness.act(() => harness.fireEvent(nextPage(), 'click'));
   assert.equal(state.offset.value, 50, 'failed successor request targets the next page');
   await harness.act(() => {
     state.beginRequest(3);
     state.failRequest(3, new Error('network down'));
   });
   assert.match(getByRole(mounted.container, 'alert').textContent, /network down/);
-  assert.equal(mounted.container.querySelectorAll('tbody tr').length, 3, 'stale page remains visible');
-  assert.equal(nextPage.disabled, true, 'stale-page navigation is disabled until Retry succeeds');
+  assert.equal(mounted.container.querySelectorAll('tbody tr').length, 0, 'old page stays hidden on failure');
+  assert.equal(mounted.container.querySelector('[aria-label="Next page"]'), null);
   const retry = getByRole(mounted.container, 'button', { name: 'Retry' });
   const refreshesBeforeRetry = calls.filter((call) => call === 'refresh').length;
   await harness.act(() => harness.fireEvent(retry, 'click'));
   assert.equal(calls.filter((call) => call === 'refresh').length, refreshesBeforeRetry + 1);
-  assert.equal(nextPage.disabled, true, 'pager stays inert while displayed and requested pages differ');
+  assert.equal(mounted.container.querySelector('[aria-label="Next page"]'), null);
   assert.match(state.params.value, /offset=50/, 'Retry keeps targeting the failed requested page');
   await badge.unmount();
   await mounted.unmount();
@@ -930,4 +940,31 @@ test("A remembered Triggers view on a peer's page reads no rules until the peer'
   assert.equal(triggerLoads, 1, 'unrestricted trust reads them');
   assert.ok(mounted.container.querySelector('.triggers-workspace'));
   await mounted.unmount();
+});
+
+test('Trigger and wheel views hide initial counts and ignore earlier reads completing last', async (t) => {
+  const harness = await createPreactHarness(t);
+  for (const [file, component, name] of [
+    ['jobs-triggers', 'TriggerWorkspace', 'trigger'],
+    ['wheels-ui', 'WheelsWorkspace', 'wheel'],
+  ]) {
+    const Workspace = (await harness.importDashboardModule('js/' + file + '.js'))[component];
+    const revision = harness.signals.signal(0);
+    const state = { view: harness.signals.signal({ dashboard: {} }), [name + 'Revision']: revision };
+    const pending = [];
+    const fetch = () => new Promise(resolve => pending.push(resolve));
+    const actions = { loadTriggers: fetch, loadWheels: fetch };
+    const mounted = await harness.mount(harness.html`<${Workspace} actions=${actions} state=${state} />`);
+    const root = mounted.container;
+    assert.equal(root.querySelector('.filter-count').textContent, '');
+    assert.match(root.textContent, new RegExp('Loading ' + name + 's'));
+    await harness.act(() => { revision.value++; });
+    await harness.act(() => pending[1]([]));
+    await harness.act(() => pending[0]([{ id: 8, name: 'stale' }]));
+    assert.equal(root.querySelector('.filter-count').textContent, '0 ' + name + 's');
+    assert.doesNotMatch(root.textContent, /stale/);
+    await harness.act(() => { revision.value++; });
+    assert.doesNotMatch(root.textContent, /Loading/);
+    await mounted.unmount();
+  }
 });

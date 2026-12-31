@@ -165,9 +165,32 @@ export function JobFilters({ state, refresh, phone = false }) {
   </div>`;
 }
 
+// Triggers and wheels are filtered locally. Keep a loaded collection
+// through refreshes, and ignore older reads overtaken by a mutation.
+export function useRuleList(fetchRows, revision) {
+  const [rows, setRows] = useState(null);
+  const [error, setError] = useState('');
+  const generation = useRef(0);
+  const load = async () => {
+    const id = ++generation.current;
+    setError('');
+    try {
+      const next = await fetchRows();
+      if (generation.current === id) setRows(next);
+    } catch (err) {
+      if (generation.current === id) setError(err.message || String(err));
+    }
+  };
+  useEffect(() => {
+    void load();
+    return () => { generation.current++; };
+  }, [revision]);
+  return { rows: rows || [], loading: rows === null && !error, error, load };
+}
+
 // Triggers and wheels are delivered as whole collections. Scope and sort them
 // before paging, just as the jobs endpoint does for the scheduled lists.
-export function useRulePage(rows, groups, query, groupOf) {
+export function useRulePage(rows, groups, query, groupOf, ready) {
   const [scope, setScope] = useState({});
   const [enabled, setEnabled] = useState('');
   const [sort, setSort] = useState('');
@@ -194,9 +217,9 @@ export function useRulePage(rows, groups, query, groupOf) {
       options=${[['', 'Any state'], ['enabled', 'Enabled'], ['disabled', 'Disabled']]} />
     <${Choice} label="Sort by name" value=${sort} change=${setSort}
       options=${[['', 'Default order'], ['asc', 'Name A–Z'], ['desc', 'Name Z–A']]} />
-    <${Pager} layout="range" total=${total} offset=${start} limit=${limit}
+    ${ready && html`<${Pager} layout="range" total=${total} offset=${start} limit=${limit}
       onAction=${action => setOffset({ first: 0, prev: start - limit, next: start + limit, last: total }[action])}
-      sizes=${[25, 50, 100, 200]} pageSize=${limit} onPageSize=${setLimit} />
+      sizes=${[25, 50, 100, 200]} pageSize=${limit} onPageSize=${setLimit} />`}
   </div>`;
   return { controls, total, page: matches.slice(start, start + limit) };
 }

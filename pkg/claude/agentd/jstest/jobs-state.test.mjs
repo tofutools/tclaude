@@ -85,12 +85,15 @@ test('Jobs state explicitly owns query, paging, sort, requests, and derived rows
   assert.match(state.params.value, /group=one\+%26\+two&state=enabled&result=failed/);
   state.setFilters({});
 
+  assert.equal(state.view.value.rows.length, 0);
+  state.beginRequest(3);
+  state.commitRequest(3);
   state.upsertCron({ id: 1, name: 'Updated' });
   assert.equal(state.view.value.rows.find((row) => row.kind === 'cron').cron.name, 'Updated');
   assert.equal(state.upsertCron({ id: 99, name: 'Outside this page' }), false);
   assert.equal(state.view.value.rows.length, 2, 'canonical refetch, not local insertion, owns new rows');
-  state.beginRequest(3);
-  state.failRequest(3, new Error('jobs endpoint unavailable'));
+  state.beginRequest(4);
+  state.failRequest(4, new Error('jobs endpoint unavailable'));
   assert.equal(state.request.value.phase, 'error');
   assert.equal(state.request.value.hasLoaded, true);
   assert.equal(state.view.value.rows.length, 2, 'failed refresh retains the last successful page');
@@ -168,4 +171,37 @@ test('Jobs parameter changes immediately invalidate requests but retain requeste
   assert.equal(state.failRequest(12, new Error('network down')), true);
   assert.equal(state.request.value.phase, 'error');
   assert.equal(state.offset.value, 25, 'failed request does not restore the previous offset');
+});
+
+test('only the response for the current Automations selection can restore its rows', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createJobsState } = await harness.importDashboardModule('js/jobs-state.js');
+  const snapshot = harness.signals.signal({
+    jobs: [{ kind: 'cron', cron: { id: 1 } }],
+    paging: { jobs: { total: 45, total_unfiltered: 60, counts: { shop: 3 } } },
+  });
+  const state = createJobsState({ snapshot, prefs: fakePrefs() });
+  state.initialize();
+  state.beginRequest(1);
+  state.commitRequest(1);
+  state.beginRequest(2);
+  assert.equal(state.view.value.rows.length, 1, 'poll retains the visible window');
+  state.setKind('cron');
+  assert.equal(state.view.value.rows.length, 0);
+  assert.equal(state.view.value.paging.total, 0);
+  state.beginRequest(3);
+  state.setKind('all');
+  assert.equal(state.commitRequest(2), false, 'returning to All cannot revive a previous poll');
+  state.beginRequest(4);
+  state.commitRequest(4);
+  assert.equal(state.failRequest(3, 'late cron error'), false);
+  assert.equal(state.view.value.rows.length, 1);
+  state.setQuery('  ');
+  assert.equal(state.view.value.rows.length, 1, 'same effective search');
+  state.setFilters({ group: 'shop' });
+  assert.equal(state.view.value.paging.counts, undefined);
+  state.beginRequest(5);
+  state.commitRequest(5);
+  state.setPageSize(100);
+  assert.equal(state.view.value.rows.length, 0);
 });
