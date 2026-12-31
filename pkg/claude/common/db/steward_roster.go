@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-
+	"path/filepath"
 	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
