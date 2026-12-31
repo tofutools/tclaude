@@ -85,6 +85,7 @@ nav:
       - Learning path: learn/index.md
       - "Start: one agent, then a team": learn/start.md
       - Set up your team: learn/team-setup.md
+      - Start agents from the Library: learn/use-the-library.md
       - Your organization changes: changing-organization.md
   - Work with agents:
       - Everyday tasks: work-with-agents.md

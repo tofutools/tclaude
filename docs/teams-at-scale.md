@@ -5,6 +5,8 @@ instructions once. You can then give the next release its own team in one step.
 
 ## Group templates
 
+[Build a team in the Library](learn/use-the-library.md#add-a-mixed-team) to see how agents from different providers can join an existing group.
+
 Check the roster, permissions and startup context before creating a group.
 A template can also give each member its own worktree and start members in waves.
 

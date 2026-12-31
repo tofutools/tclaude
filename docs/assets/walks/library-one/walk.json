@@ -1,0 +1,71 @@
+{
+ "width": 1150,
+ "height": 794,
+ "frames": [
+  {
+   "say": "Start with a coding CLI you already use. Filter the Library by harness name.",
+   "at": [
+    895,
+    189,
+    247,
+    26
+   ],
+   "value": "codex"
+  },
+  {
+   "say": "A matching card lists the model and effort. Drag the agent profile onto hello.",
+   "at": [
+    895,
+    254,
+    247,
+    69
+   ],
+   "to": [
+    24,
+    159,
+    838,
+    34
+   ]
+  },
+  {
+   "say": "Check that the form says joining group: hello and that the profile is sol-codex. Name this reviewer.",
+   "at": [
+    360,
+    175,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "oliver"
+  },
+  {
+   "say": "Specify the review and the limit on edits. This request is for oliver alone.",
+   "at": [
+    360,
+    217,
+    512,
+    80
+   ],
+   "label": 82,
+   "value": "Read the last change. Name one missing test. Do not edit any files."
+  },
+  {
+   "say": "Check Codex CLI, the model, folder and sandbox. Spawn one agent.",
+   "at": [
+    805,
+    707,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "Oliver has joined hello. Check his row before starting a second reviewer.",
+   "look": [
+    62,
+    294,
+    800,
+    56
+   ]
+  }
+ ]
+}

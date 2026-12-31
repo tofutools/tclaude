@@ -178,7 +178,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep", "learn-power", "learn-find",
+	case "learn-library", "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep", "learn-power", "learn-find",
 		"learn-backups", "learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared", "learn-link-admin":
 		repo = learnRepo
 		prs = map[string]docPR{
@@ -212,12 +212,25 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
 	} else if _, linked := linkFixtures[fixture]; linked || fixture == "learn-lead" {
 		seedLearnAlone(t, f, learnProject)
-	} else if fixture == "learn-setup" || fixture == "learn-keep" || fixture == "learn-power" || fixture == "learn-find" {
+	} else if fixture == "learn-library" || fixture == "learn-setup" || fixture == "learn-keep" || fixture == "learn-power" || fixture == "learn-find" {
 		// A real folder lets the dashboard restart a stopped agent.
 		project := filepath.Join(f.World.HomeDir, "code/my-project")
 		haveLearnRepo(t, project)
 		seedLearnAlone(t, f, project)
 		switch fixture {
+		case "learn-library":
+			// Mix two local CLIs in one roster so the reader can check
+			// the launch settings without calling either provider.
+			seedDocProfiles(t)
+			if _, err := db.CreateGroupTemplate(&db.GroupTemplate{
+				Name: "review-pair", Descr: "Claude Code implements, Codex reviews",
+				Agents: []db.GroupTemplateAgent{
+					{Ordinal: 0, Name: "builder", Role: "developer", Descr: "Implements the patch", SpawnProfile: "sonnet-dev"},
+					{Ordinal: 1, Name: "reviewer", Role: "reviewer", Descr: "Checks the diff independently", SpawnProfile: "sol-codex"},
+				},
+			}); err != nil {
+				t.Fatalf("review pair: %v", err)
+			}
 		case "learn-keep":
 			seedLearnEarlier(t, f)
 		case "learn-power":

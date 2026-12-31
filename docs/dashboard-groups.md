@@ -6,6 +6,8 @@ Find a team, see who's waiting and open the right terminal. If you're new,
 
 ![Follow the question mark through webshop to the agent waiting for you](assets/group-glance.png)
 
+To [add a reviewer or a team](learn/use-the-library.md), drag a profile or template from the Library on the right onto a group header.
+
 ## The toolbar
 
 Type a group name, agent title, branch or directory into **Filter groups & members**.

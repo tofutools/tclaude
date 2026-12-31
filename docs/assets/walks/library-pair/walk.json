@@ -1,0 +1,69 @@
+{
+ "width": 1150,
+ "height": 870,
+ "frames": [
+  {
+   "say": "Narrow the Library to a saved team.",
+   "at": [
+    895,
+    189,
+    247,
+    26
+   ],
+   "value": "review-pair"
+  },
+  {
+   "say": "This card has two agents. Drag it onto hello to see where they can join.",
+   "at": [
+    895,
+    254,
+    247,
+    48
+   ],
+   "to": [
+    24,
+    159,
+    838,
+    34
+   ]
+  },
+  {
+   "say": "The first choice creates a subgroup. Choose Reinforce this group to add both agents beside alice.",
+   "at": [
+    292,
+    149,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Give the two agents one goal. The roster assigns each a different job.",
+   "at": [
+    360,
+    337,
+    512,
+    80
+   ],
+   "label": 82,
+   "value": "Add a regression test for an empty cart. Propose a fix and review the patch."
+  },
+  {
+   "say": "Preview shows the builder on sonnet-dev and the reviewer on sol-codex. Confirm only when both should start.",
+   "at": [
+    748,
+    678,
+    124,
+    30
+   ]
+  },
+  {
+   "say": "Alice is still here. The builder and reviewer have their own sessions in hello.",
+   "look": [
+    62,
+    294,
+    800,
+    153
+   ]
+  }
+ ]
+}

@@ -19,8 +19,12 @@ pick a different review brief each time.
 
 ## Using it
 
-Search for an item by name or model. Drag a profile, role or template onto
-a group to check the filled-in spawn form. Dropping a process pins it there.
+[Try the four drag-and-drop walkthroughs](learn/use-the-library.md).
+
+- **Library → group**. Drop a profile or role onto a group to review one spawn. Drop a template to preview a team. Choose **Reinforce this group** to add members alongside the current ones.
+- **Group → Library**. Drag an agent row to save its launch settings as a profile. Drag the group header to save its roster as a template. Review the copy before saving.
+
+Search by name or model. Dropping a process onto a group pins it there.
 
 Each section has **＋** to create and **⧉** to manage. Use **⚙ → Clone** on
 a card to try a variation. **Hide ›** folds the panel away.
