@@ -750,14 +750,30 @@ func handleMorph(w http.ResponseWriter, r *http.Request, targetConv string, self
 
 	// Approval lineage: an agent may not morph a target into a broader
 	// approval posture than its own. Unchanged postures need no check; the
-	// cross-harness plan checked its own destination posture.
+	// cross-harness plan checked its own destination posture. Nor may it
+	// change the approval of an agent its own sandbox could not have spawned:
+	// the posture would act outside the caller's wall. Vibe has no lineage
+	// sandbox yet, so no agent caller may change a Vibe agent's approval.
 	if !cross && caller != "" && target.Approval != nil && (before.Approval == nil || *before.Approval != *target.Approval) {
+		if failure := morphSandboxLineageFailure(caller, targetConv, h.Name); failure != nil {
+			writeSpawnFailure(w, failure)
+			return
+		}
 		autoReview := false
 		if rp, perr := db.AgentRelaunchProfileForConv(targetConv); perr == nil && rp != nil && rp.ApprovalAutoReview != nil {
 			autoReview = *rp.ApprovalAutoReview
 		}
 		if failure := spawnApprovalLineageFailure(caller, h.Name, *target.Approval, autoReview); failure != nil {
 			writeError(w, failure.Status, failure.Kind, strings.Replace(failure.Msg, "may not spawn a", "may not morph an agent into a", 1))
+			return
+		}
+	}
+
+	// A newly chosen confined-only posture needs tclaude's sandbox, for a
+	// human caller too, as on spawn. The cross-harness plan checked its own.
+	if !cross && target.Approval != nil && (before.Approval == nil || *before.Approval != *target.Approval) {
+		if failure := morphApprovalConfinementFailure(targetConv, h, *target.Approval); failure != nil {
+			writeSpawnFailure(w, failure)
 			return
 		}
 	}
@@ -972,6 +988,12 @@ func morphOrDefer(agentID, convID string, pending db.AgentPendingMorph, now, sel
 // holds resumeLaunchLock(convID) and has checked the generation. A form for
 // another harness takes the cross-harness path instead.
 func applyMorphUnderLaunchLock(agentID, convID string, pending db.AgentPendingMorph, live *db.SessionRow) morphOutcome {
+	// A queued morph applies later, and the sandbox may have changed since it
+	// was admitted (a temporary unlock). Re-check here, before any backup or
+	// stop, so a refusal leaves the agent as it was.
+	if fail := morphApprovalRecheck(convID, pending.Target); fail != nil {
+		return morphOutcome{status: fail.Status, code: fail.Kind, detail: fail.Msg}
+	}
 	// The backup is taken from the agent as it is now, once the checks that
 	// need no stop have passed and before the agent is stopped. Without it
 	// the morph does not go ahead: the operator asked for a way back.

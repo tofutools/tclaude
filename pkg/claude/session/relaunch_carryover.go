@@ -510,6 +510,9 @@ func applyRecordedLaunchPosture(params *NewParams, explicit explicitLaunchFields
 		// posture permanently. Refusing is recoverable; erasing is not.
 		return fmt.Errorf("load recorded launch posture for conversation %s: %w", convID, err)
 	}
+	if explicit.has("ask-for-approval") || strings.TrimSpace(params.Approval) != "" {
+		params.approvalChangedOnResume = !sameRecordedApproval(h, recorded, params.Approval)
+	}
 	if recorded == nil {
 		return nil
 	}
@@ -709,4 +712,19 @@ func RecordLaunchPosture(sessionID string, h *harness.Harness, posture LaunchPos
 				"session_id", sessionID, "remote_control", posture.RemoteControl, "error", err)
 		}
 	}
+}
+
+// sameRecordedApproval reports whether an approval posture a resume names is
+// the one the conversation was launched with, compared after the harness's own
+// normalisation (Claude's inherit is its blank).
+func sameRecordedApproval(h *harness.Harness, recorded *db.AgentRelaunchProfile, policy string) bool {
+	if recorded == nil || recorded.ApprovalPolicy == nil {
+		return false
+	}
+	want, err := harness.ValidateApprovalPolicy(h, strings.TrimSpace(*recorded.ApprovalPolicy))
+	if err != nil {
+		return false
+	}
+	got, err := harness.ValidateApprovalPolicy(h, policy)
+	return err == nil && got == want
 }
