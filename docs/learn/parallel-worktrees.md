@@ -1,4 +1,6 @@
-# Work in parallel with worktrees
+# Give two agents separate branches
+
+<a id="work-in-parallel-with-worktrees"></a>
 
 Two agents in one folder trip over each other: both edit the same file, or one switches the
 branch under the other. With a **git worktree**, each has a folder of its own, on its own branch
@@ -9,7 +11,7 @@ repository with at least one commit.
 
 ## 1. Start an agent on its own branch
 
-It gets a worktree by itself when you name it in the spawn dialog.
+Let's have `greeter` edit the README while `checker` writes tests. Start both from `main`.
 
 > **You, to the Steward:**
 > **“Start greeter in hello, in a worktree of its own. It should add a short greeting to the
@@ -17,10 +19,15 @@ It gets a worktree by itself when you name it in the spawn dialog.
 
 In the dashboard:
 
-1. Open the spawn dialog of `hello`, and write a **Name** and an **Initial msg**.
-2. Further down, **Worktree** is on **+ create new worktree…**, and **New branch** has the
-   agent's name. Change it if you like, for example to `feat/greeting`.
-3. Click **Spawn**.
+1. In **Groups**, open **hello** and click the person with a plus on the **Agents** line. Enter `greeter` under **Name**
+   and “Add a short greeting to the README and commit it” under **Initial msg**.
+2. Check **Worktree**. Choose **+ create new worktree…** to get a separate folder.
+   Choosing an existing worktree reuses its files. Choosing no worktree uses the
+   working directory above.
+3. Leave **Sync worktree branch with name** on so **New branch** reads `greeter`.
+   To choose a different branch name, turn sync off first. Pick `main` under
+   **Base branch**. If the repository has no remote, clear **Fetch latest worktree base**.
+4. Click **Spawn**.
 
 ![The end of the spawn dialog: a new worktree, with the new branch greeter from main](../assets/tree-start.png)
 
@@ -39,9 +46,35 @@ your OK before it starts or retires an agent, unless you allowed it more.
 
 ## 2. Have several at work
 
-Start the next one the same way. Each works in its own folder, and sees nothing of what the
-others haven't committed. The **Branch** column shows who is where, and the pull request and its
-checks once there is one:
+Click the person with a plus in `hello` again. Name the second agent `checker` and ask it to
+“Add a test for a missing configuration file and commit it.” Choose **+ create new
+worktree…** again. Check that **New branch** reads `checker` and **Base branch**
+still reads `main`, then click **Spawn**.
+
+In **Groups → ▾ view → Columns**, show **Branch** and **CWD**. Look for
+`greeter` and `checker` on different branches in different folders. To check
+both from one place, run this in the original repository:
+
+```bash
+git worktree list
+```
+
+Look for a line ending in `[greeter]` and another ending in `[checker]`. Each
+agent starts with the files from the base commit. Review and merge each branch
+to bring both changes into `main`.
+
+<details markdown="1">
+<summary>Start the second agent with a command</summary>
+
+```bash
+tclaude agent spawn hello --name checker --worktree checker \
+  --initial-message "Add a test for a missing configuration file and commit it."
+```
+
+</details>
+
+Here's another team with two branches. Once bob and carol open pull requests,
+the **Branch** column also shows the requests and their checks.
 
 ![Three agents in Groups: bob and carol, each on a branch of its own with a pull request, and alice on main](../assets/tree-two.png)
 
