@@ -20498,6 +20498,14 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 }
 .jobs-tree-tools .ui-input { min-width: 0; width: 100%; }
 .jobs-groups label { display: flex; align-items: center; gap: 5px; margin: 9px 0; font-size: 12px; }
+.jobs-group-active {
+  margin-bottom: 6px;
+  padding: 5px 8px;
+  border-left: 2px solid #58a6ff;
+  color: #a4d0ff;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
 .jobs-group-choices { max-height: min(45vh, 480px); overflow: auto; }
 .jobs-group-row { display: flex; align-items: stretch; }
 .jobs-group-fold {

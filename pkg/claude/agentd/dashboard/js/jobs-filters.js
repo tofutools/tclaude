@@ -47,6 +47,7 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
     if (reason === 'escape') popup.current.firstElementChild.focus();
   });
   const items = groupOptions(groups, search, folded);
+  const hiddenTarget = pinned && value.group && !items.some(item => item.name === value.group);
   const select = (name) => {
     update({ group: name, direct: name ? value.direct : '' });
     if (popup.current) {
@@ -76,6 +77,7 @@ function GroupPicker({ groups, value, update, pinned, togglePin, counts, overall
     </div>
     <label><input name="jobs-include-subgroups" type="checkbox" aria-label="Include subgroups" checked=${!value.direct}
       onChange=${(e) => update({ direct: e.currentTarget.checked ? '' : '1' })} /> Include subgroups</label>
+    ${hiddenTarget && html`<div class="jobs-group-active" role="status">Target: <strong>${value.group}</strong></div>`}
     <div class="jobs-group-choices">
       ${groupRow('', 0, false)}
       ${items.map(({ name, depth, branch }) => groupRow(name, depth, branch))}
