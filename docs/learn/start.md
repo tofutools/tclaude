@@ -40,6 +40,9 @@ tclaude agent spawn hello --name alice --worktree alice \
 > **“Make a group called hello for ~/code/my-project, and start an agent there called alice,
 > in a worktree of its own. Ask it to tell me in three sentences what the project does.”**
 
+Open alice’s terminal with the eye in **Groups**. Look for the three-sentence
+summary. Ask a follow-up there, such as “Which file should I read first?”
+
 - **The terminal in Collab is the real session.** Type in it, as in any coding CLI. If it asks
   whether you trust the folder, answer it there.
 - **Your own files stay as they are.** In a git repository alice gets a checkout and a branch

@@ -13,34 +13,50 @@ theme:
     - 404.html
   # Every section of the menu (`nav`): its colour, and in a few words what is in it.
   sections:
-    Begin here: {colour: "#ff9a3d", about: "Five pages, in order"}
-    Learn: {colour: "#f3c98b", about: "Step by step"}
-    Dashboard: {colour: "#8fb7ff", about: "Every tab and panel"}
-    Everyday use: {colour: "#7fd8c0", about: "Sessions, worktrees, asking"}
-    Fleet operations: {colour: "#f0a08c", about: "Teams, boards, cost, rights"}
-    Federation: {colour: "#b9b5e6", about: "Several machines"}
-    Confinement: {colour: "#ffcf5c", about: "Sandbox, network, secrets"}
-    Automation: {colour: "#8fdc8f", about: "Processes and tasks"}
-    Reference: {colour: "#c3ccdc", about: "How it's made, and servers"}
-  # What one can point at on the first page of the docs: a room of the house (docs/theme/docs/doors.js)
-  # and the pages behind it. The search finds them by this name too.
+    Installation: {colour: "#ff9a3d", about: "Check prerequisites and open the dashboard"}
+    Learn: {colour: "#f3c98b", about: "Start one agent and build your first team"}
+    Work with agents: {colour: "#7fd8c0", about: "Give tasks, answer questions and resume work"}
+    Dashboard reference: {colour: "#8fb7ff", about: "Find a tab, control or keyboard shortcut"}
+    Automations: {colour: "#8fdc8f", about: "Schedule jobs and react to events"}
+    Teams and costs: {colour: "#f0a08c", about: "Manage groups, task boards and budgets"}
+    Access and sandbox: {colour: "#ffcf5c", about: "Control permissions, files and network access"}
+    Federation: {colour: "#b9b5e6", about: "Connect machines and share agents"}
+    Moving and backup: {colour: "#73cad8", about: "Back up, restore or transfer work"}
+    Reference: {colour: "#c3ccdc", about: "Look up harnesses, commands and internals"}
+    Running a server: {colour: "#e1a3c2", about: "Keep the daemon running on Linux or macOS"}
+    Legacy features: {colour: "#a5adb8", about: "Standalone sessions, conversations and task runner"}
+  # The four rooms on the docs landing page. Link straight to the relevant steps.
   doors:
     - room: webshop
       name: Run agents
-      about: Start one, open its terminal, and see what needs you.
-      pages: [spawning-and-lifecycle.md, sessions.md, dashboard-terminals.md, harnesses.md]
+      about: Open Groups to start an agent and follow its work.
+      pages:
+        - {label: Start your first agent, path: "learn/start.md#1-your-first-agent"}
+        - {label: Open an agent’s terminal, path: "dashboard-terminals.md#opening-a-terminal"}
+        - {label: Give two agents separate branches, path: learn/parallel-worktrees.md}
+        - {label: Find yesterday’s work, path: learn/find-work.md}
     - room: summer-sale
       name: Talk and plan
-      about: Every team has a channel, and a list of what it does next.
-      pages: [chat.md, taskboard-guide.md, working-with-agents.md, notifications.md]
+      about: Talk to the team in Chat or assign work on the group’s task board.
+      pages:
+        - {label: See who needs you, path: learn/who-needs-me.md}
+        - {label: Write to a team, path: "chat.md#write-to-your-team"}
+        - {label: Send a message to one agent, path: "dashboard-messages.md#writing-to-agents"}
+        - {label: Assign a task, path: "taskboard-guide.md#give-a-task-to-an-agent"}
     - room: search
-      name: What they may touch
-      about: Decide what your agents may do, reach and spend.
-      pages: [how-much-they-may-do.md, sandbox-guide.md, permissions-and-audit.md, proxies.md]
+      name: Set limits
+      about: Choose what an agent can access and how much it can spend.
+      pages:
+        - {label: Check an agent’s permissions, path: "how-much-they-may-do.md#what-may-it-do-in-tclaude"}
+        - {label: Inspect the sandbox, path: "sandbox-guide.md#what-may-this-agent-reach"}
+        - {label: Decide when an agent must ask, path: "how-much-they-may-do.md#before-what-does-it-ask"}
+        - {label: Set a spending limit, path: "usage-guide.md#set-a-limit"}
     - room: mobile-app
-      name: Pause a team
-      about: Switch a team off, wake it in autumn, or take it along to another machine.
-      pages: [learn/keep-agents-going.md, spawning-and-lifecycle.md, backup.md, paf.md]
+      name: Stop and wake a team
+      about: In Groups, expand your team. Under Agents, use 🛑 to stop running agents once work finishes. 🟢 wakes everyone offline, even agents already stopped.
+      pages:
+        - {label: Stop and wake a team, path: learn/stop-and-wake.md}
+        - {label: Stop or wake just one agent, path: "learn/keep-agents-going.md#3-stop-and-wake"}
 
 # The search is our own too (docs/theme/docs/search.js).
 plugins: []
@@ -63,26 +79,32 @@ markdown_extensions:
 # page can have a short name here, as its group is above it; elsewhere it goes by its own title.
 nav:
   - Home: index.md
-  - Begin here:
-      - Install: install.md
-      - "Start: one agent, then a team": learn/start.md
-      - Your organization changes: changing-organization.md
-      - Working with your agents: working-with-agents.md
-      - How much they may do: how-much-they-may-do.md
+  - Installation:
+      - Install tclaude: install.md
   - Learn:
       - Learning path: learn/index.md
+      - "Start: one agent, then a team": learn/start.md
       - Set up your team: learn/team-setup.md
+      - Your organization changes: changing-organization.md
+  - Work with agents:
+      - Everyday tasks: work-with-agents.md
+      - Who needs me?: learn/who-needs-me.md
+      - Give instructions and follow progress: working-with-agents.md
+      - Give two agents separate branches: learn/parallel-worktrees.md
+      - Find yesterday’s work: learn/find-work.md
+      - Stop and wake a team: learn/stop-and-wake.md
       - Keep agents going: learn/keep-agents-going.md
-      - Work in parallel with worktrees: learn/parallel-worktrees.md
-      - Link two machines: federation-setup.md
-  - Dashboard:
+      - Answer from your phone: phone-guide.md
+      - Notifications: notifications.md
+  - Dashboard reference:
       - The tabs:
-          - Tour: dashboard.md
+          - Tour and shortcuts: dashboard.md
           - Groups: dashboard-groups.md
           - Chat: chat.md
-          - Messages: dashboard-messages.md
+          - Collab and terminals: dashboard-terminals.md
           - Automations and Plugins: dashboard-automations.md
           - Access: dashboard-access.md
+          - Messages: dashboard-messages.md
           - Usage: dashboard-usage.md
           - Diagnostics: dashboard-diagnostics.md
           - Config: dashboard-config.md
@@ -91,26 +113,21 @@ nav:
           - External stewards: external-steward.md
       - Work together:
           - Library panel: dashboard-library.md
-          - Terminals and Collab: dashboard-terminals.md
           - Drawing boards: drawing-boards.md
           - Live pages: live-page.md
-          - Wheels of context: wheels.md
+          - Fleet UI: fleet-ui.md
       - More on the chat:
           - In the dashboard: chat-dashboard.md
           - Between machines: chat-machines.md
           - Reference: chat-reference.md
-      - Its look:
-          - Fleet UI: fleet-ui.md
-  - Everyday use:
-      - Harnesses: harnesses.md
-      - Sessions: sessions.md
-      - Conversations: conversations.md
-      - Ask from the shell: ask.md
-      - Git worktrees: worktrees.md
-      - Notifications: notifications.md
-  - Fleet operations:
+  - Automations:
+      - Cron jobs, triggers and standing orders: automations.md
+      - Processes: processes.md
+      - Wheels of context: wheels.md
+      - Portable Workflow Format: pwf.md
+  - Teams and costs:
       - Teams:
-          - Guide: groups-guide.md
+          - Manage groups: groups-guide.md
           - Agents and groups: agents-and-groups.md
           - Teams at scale: teams-at-scale.md
           - Pictures and status: about.md
@@ -120,20 +137,16 @@ nav:
       - Cost and usage:
           - Guide: usage-guide.md
           - Reference: usage-and-costs.md
-      - Starting agents:
-          - Spawning and lifecycle: spawning-and-lifecycle.md
-          - Launch resolution: launch-resolution.md
-          - Permissions and audit: permissions-and-audit.md
-      - Away from this machine:
-          - Answer from your phone: phone-guide.md
-          - Operating remotely: remote.md
-          - Portable Agent Format: paf.md
-          - Portable Workflow Format: pwf.md
-      - Under the hood:
-          - Group routes: group-routes.md
-          - Profiling agentd: profiling.md
+  - Access and sandbox:
+      - How much they may do: how-much-they-may-do.md
+      - Permissions and audit: permissions-and-audit.md
+      - Sandbox guide: sandbox-guide.md
+      - Sandbox reference: sandboxing.md
+      - Network filtering: network-filtering.md
+      - Credential proxies: proxies.md
   - Federation:
       - Set it up:
+          - Link two machines: federation-setup.md
           - Overview: federation.md
           - Running a hub: federation-hub.md
           - Connect and share: federation-peers.md
@@ -145,29 +158,36 @@ nav:
           - Content boards: federation-boards.md
       - Look up:
           - Reference: federation-reference.md
-  - Confinement:
-      - Sandbox:
-          - Guide: sandbox-guide.md
-          - Reference: sandboxing.md
-      - Network and logins:
-          - Network filtering: network-filtering.md
-          - Credential proxies: proxies.md
-  - Automation:
-      - Processes: processes.md
-      - Task runner: tasks.md
+  - Moving and backup:
+      - Move or back up a team: learn/move-team.md
+      - Backup: backup.md
+      - Portable Agent Format: paf.md
   - Reference:
-      - Look up:
+      - Running agents:
+          - Harnesses: harnesses.md
+          - Spawning and lifecycle: spawning-and-lifecycle.md
+          - Launch resolution: launch-resolution.md
+          - Ask from the shell: ask.md
+          - Git worktrees: worktrees.md
+      - Under the hood:
           - Architecture: architecture.md
           - Utilities: utilities.md
-          - Backup: backup.md
           - Host status: host.md
+          - Group routes: group-routes.md
+          - Profiling agentd: profiling.md
           - Codex permission registry: codex-native-permission-registry.md
           - Adding a harness: adding-a-harness.md
-      - On a server:
-          - Running on a server: server/index.md
-          - systemd: server/systemd.md
-          - macOS launchd: server/launchd.md
-          - Ansible: server/ansible.md
+  - Running a server:
+      - Server setup: server/index.md
+      - Operating remotely: remote.md
+      - systemd: server/systemd.md
+      - macOS launchd: server/launchd.md
+      - Ansible: server/ansible.md
+  - Legacy features:
+      - Standalone workflows: legacy.md
+      - Terminal sessions: sessions.md
+      - Conversations from the shell: conversations.md
+      - Task runner: tasks.md
 
 # The Go file that embeds these pages in the binary is not a page, nor is the theme.
 exclude_docs: |

@@ -1,7 +1,11 @@
 # Learn tclaude
 
-Short guides, and most of them you click through as you read. Begin with the first two; the others you can take
-when you need them. Or ask [the Steward](start.md#2-meet-your-guide), which knows all of this.
+[Install tclaude](../install.md) if you haven’t yet. Then [start your first agent](start.md)
+and ask it to describe a project you know. Try the steps in the interactive
+examples before using your own dashboard.
+
+Already have a team? [Work with agents](../work-with-agents.md) takes you straight
+to everyday tasks.
 
 ## Begin here
 
@@ -28,5 +32,5 @@ Nearly all that the dashboard does, `tclaude` does in the terminal too. It suits
 machines without a browser. `tclaude` alone starts an agent where you are, and `tclaude agent …`
 works with those you have. For most of them the terminal needs the
 [operator token](../install.md#the-operator-token), by which tclaude knows you from an agent. In the guides you find the commands under **Type it** or **With
-commands**. There is more in [Sessions](../sessions.md), [Conversations](../conversations.md) and
-[Spawning and lifecycle](../spawning-and-lifecycle.md).
+commands**. See [Spawning and lifecycle](../spawning-and-lifecycle.md) for agent commands.
+[Legacy features](../legacy.md) covers standalone sessions and the older task runner.

@@ -1,8 +1,7 @@
 # Conversations
 
-!!! tip "New to tclaude?"
-    Start with the tutorial [Keep agents going](learn/keep-agents-going.md#7-bring-back-earlier-work).
-
+!!! tip "Using the dashboard?"
+    To search and reopen an agent in the dashboard, see [Find yesterday’s work](learn/find-work.md).
 
 A conversation is the durable transcript behind a session, plus tclaude's
 index entry for it. Sessions are live tmux processes; conversations persist
