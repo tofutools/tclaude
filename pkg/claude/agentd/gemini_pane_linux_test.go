@@ -64,7 +64,6 @@ func TestGeminiPaneDelivery(t *testing.T) {
 	}
 	launch("--session-id")
 	messages := []string{"first line\nsecond line", "--leading-dash", "after resume"}
-	var transcript string
 	for i, msg := range messages {
 		if i == 2 {
 			tmux("kill-session", "-t", "worker")
@@ -88,19 +87,26 @@ func TestGeminiPaneDelivery(t *testing.T) {
 		}
 		require.NoError(t, json.Unmarshal([]byte(lines[i]), &event))
 		require.Equal(t, "AfterAgent", event.Event)
-		if i == 0 {
-			transcript = event.Transcript
-		}
-		require.Equal(t, transcript, event.Transcript)
 		require.Equal(t, id, event.ID)
 		require.Equal(t, msg, event.Prompt)
 		require.Equal(t, "PONG", event.Response)
+		// Gemini can change the timestamp in the filename across a
+		// minute boundary. Verify the resumed file by its full UUID and
+		// complete history so an empty replacement cannot pass.
+		require.Equal(t, messages[:i+1], geminiPaneUsers(t, event.Transcript, id))
 		t.Logf("turn %d %q %s %s", i, msg, event.ID, event.Transcript)
 	}
 
-	// Hooks alone would also pass if a restart overwrote the old turns.
+}
+
+func geminiPaneUsers(t *testing.T, transcript, id string) []string {
+	t.Helper()
 	data, err := os.ReadFile(transcript)
 	require.NoError(t, err)
+	var header struct{ SessionID string }
+	first, _, _ := strings.Cut(string(data), "\n")
+	require.NoError(t, json.Unmarshal([]byte(first), &header))
+	require.Equal(t, id, header.SessionID)
 	var users []string
 	for line := range strings.Lines(string(data)) {
 		var record struct {
@@ -123,5 +129,5 @@ func TestGeminiPaneDelivery(t *testing.T) {
 		}
 		users = append(users, prompt.String())
 	}
-	require.Equal(t, messages, users)
+	return users
 }
