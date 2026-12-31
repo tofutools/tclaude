@@ -1,0 +1,120 @@
+Start a reviewer in a project:
+  pages: [spawning-and-lifecycle.md, architecture.md, harnesses.md]
+  start: The crew group exists. You have a diff ready in the current directory.
+  steps:
+    - ["tclaude harness ls", "OpenCode available", "Check the local installation and sign in to the CLI before using it."]
+    - ['tclaude agent spawn crew --name reviewer --harness opencode --cwd . --initial-message "Review the current diff."', "reviewer started in crew", "The daemon starts the harness in a terminal session and registers the agent."]
+    - ["tclaude agent ls", "reviewer · working", "Open the reviewer’s terminal to follow the review."]
+Find out why a spawn is waiting:
+  pages: [host.md, spawning-and-lifecycle.md]
+  start: A new reviewer has not appeared in the group.
+  steps:
+    - ["tclaude agent queue ls", "One waiting spawn", "Compare the used and maximum capacity. In this example free memory is below the configured limit."]
+    - ["tclaude host status", "Free RAM · 1 GiB", "A large local build is finishing. Wait for it to release memory."]
+    - ["tclaude host status --no-cache", "Free RAM · 8 GiB", "This fresh sample clears the example threshold. Recheck the queue before resubmitting."]
+Check a cached host reading:
+  pages: [host.md, utilities.md]
+  start: A machine looks overloaded. Find out when the readings were taken.
+  steps:
+    - ["tclaude host status --json", "stale · 61 seconds old", "Check age_seconds before treating these numbers as current."]
+    - ["tclaude host status --no-cache", "Current sample", "A fresh read updates the cache. Use ordinary reads while the daemon samples in the background."]
+Apply a changed profile to a reviewer:
+  pages: [launch-resolution.md, spawning-and-lifecycle.md]
+  start: Two reviewers use the same profile. You changed their startup instructions.
+  steps:
+    - ["Save the profile", "Future spawns updated", "Existing agents have their own copies. Preview changes before applying them."]
+    - ["Open Running agents", "Two reviewers selected", "Check the changed fields. The model and directory stay fixed."]
+    - ["Apply to selected", "One idle agent restarted · one busy agent skipped", "Check Result. Retry the busy reviewer after its work and background shells finish."]
+Trace an old setting after resume:
+  pages: [launch-resolution.md]
+  start: A worker still uses a previous group environment after a restart.
+  steps:
+    - ["tclaude agent relaunch-policy show", "Global default · refresh", "An individual launch can override the default. Inspect the original request."]
+    - ["Inspect --relaunch-policy group_env=reuse", "Explicit override found", "The worker reuses its saved group environment. Check for settings that should have changed."]
+    - ["Review Changed since last launch", "Group environment changed", "Review inherited values before assigning more work. Reuse can delay restrictions."]
+Ask a follow-up:
+  pages: [ask.md]
+  start: You want to find where a request first reaches the project.
+  steps:
+    - ['tclaude ask "Where is the checkout handler?"', "Found checkout.go", "In this sample project the handler calls a separate validator."]
+    - ['tclaude ask "Which test covers it?"', "Found TestCheckout", "The same terminal and directory keep the conversation, so the question can refer to the handler."]
+    - ["tclaude ask -w", "One conversation ID", "Check which conversation is associated with this terminal and directory."]
+Switch to a new topic:
+  pages: [ask.md, harnesses.md]
+  start: Your earlier questions used the old default harness. You just changed the default.
+  steps:
+    - ["tclaude ask -w", "Existing thread found", "Continuing this thread would keep its recorded harness."]
+    - ['tclaude ask -n "Summarize the database package"', "Fresh conversation", "The new topic uses the current default. Your previous discussion is no longer the active thread here."]
+Make a separate branch without starting a session:
+  pages: [worktrees.md]
+  start: A change on main needs to stay undisturbed while you prepare a fix.
+  steps:
+    - ["tclaude worktree add fix/checkout -d", "Working tree created", "The new branch has its own directory. The -d option skips session creation."]
+    - ["tclaude worktree ls", "fix/checkout · separate path", "Check the path and base commit before pointing an agent at the directory."]
+Return to a feature after a hotfix:
+  pages: [worktrees.md]
+  start: You have an existing feature branch in a separate worktree.
+  steps:
+    - ["tclaude worktree add fix/urgent --from-branch main", "Hotfix session open", "The new worktree starts from main. Your unfinished feature files stay in place."]
+    - ["tclaude worktree ls", "Two branches listed alongside main", "Find the feature’s exact branch name."]
+    - ["tclaude worktree switch feat/checkout", "Back on feat/checkout", "Check the working directory before continuing the feature."]
+Compare a busy week with a full month:
+  pages: [utilities.md]
+  start: You want to see whether recent activity is typical.
+  steps:
+    - ["tclaude stats", "Seven-day view", "Notice the spike on Friday in this sample week."]
+    - ["tclaude stats -d 30", "Thirty-day view", "Other Fridays show similar bursts. Use token detail to investigate further."]
+    - ["tclaude stats -t", "Token breakdown", "Compare activity with provider limits using tclaude usage."]
+Share an API with the test agent:
+  pages: [group-routes.md]
+  start: Both agents and their group have route permissions. The API requires authentication.
+  steps:
+    - ["tclaude agent routes publish api -g dev-team -t tcp://127.0.0.1:43130", "backend/api published", "The backend agent shares its local service with dev-team."]
+    - ["tclaude agent routes open backend/api -g dev-team", "Consumer endpoint and lease returned", "On the test agent, point the client at the returned address. Save the lease ID."]
+    - ["tclaude agent routes close LEASE_ID", "Test lease closed", "The publisher’s route can remain available to other authorised consumers."]
+Open a development site only to the host:
+  pages: [group-routes.md]
+  start: The agent launched with routes.publish-host. You want a local browser preview.
+  steps:
+    - ["tclaude agent routes publish web --host -t tcp://127.0.0.1:8080", "Host route ready", "The host receives an endpoint without publishing a group route."]
+    - ["tclaude agent routes ls --host", "web · active", "Check the host endpoint and route ID."]
+    - ["tclaude agent routes close ROUTE_ID", "Preview closed", "The underlying server can keep running inside its sandbox."]
+Capture a slow dashboard action:
+  pages: [profiling.md]
+  start: Expanding a large group feels slow. The daemon is already running.
+  steps:
+    - ["Diagnostics › Performance › Profile daemon…", "30 s CPU · 5 s trace", "Keep the defaults for a first capture."]
+    - ["Press Enter and repeat the slow action", "Capture saved", "Compare daemon CPU with child CPU and subprocess starts."]
+    - ["Open the CPU flame graph", "Busy call paths visible", "Check which work occupied the capture window before changing the code."]
+Compare an idle daemon with a busy one:
+  pages: [profiling.md, utilities.md]
+  start: A local test daemon has its profiling endpoint enabled.
+  steps:
+    - ['tclaude agentd profile --seconds 120 --label "12 agents idle"', "Baseline saved", "Keep the agent count unchanged for the next run."]
+    - ['tclaude agentd profile --seconds 120 --label "12 agents building"', "Second capture saved", "Run the builds during this capture. Compare the same interval and distinguish child CPU from daemon CPU."]
+Check whether registry setup applies:
+  pages: [codex-native-permission-registry.md]
+  start: An administrator is preparing a Codex app-server launch with harness-builtin.
+  steps:
+    - ["Confirm drive and sandbox", "Registry setup applies", "Skip this setup for send-keys or an outer tclaude sandbox."]
+    - ["sudo ls -ld /etc/codex", "Existing directory found", "Stop here. Leave the existing policy in place and consult the administrator."]
+Verify a managed launch:
+  pages: [codex-native-permission-registry.md]
+  start: An administrator has already installed the managed link and started reviewer.
+  steps:
+    - ["readlink /etc/codex", "Expected absolute target", "The link must point directly to the configured catalog. Check ownership and modes as well."]
+    - ["tclaude agent codex-app-server status --target reviewer --json", "Drive diagnostic available", "Compare the launch profile with the administrator’s expected profile. Keep the private data directory inaccessible to the agent."]
+    - ["Agent · tclaude agent whoami", "reviewer identified", "The daemon API remains available through its separate socket."]
+Find a missing harness in the spawn dialog:
+  pages: [adding-a-harness.md]
+  start: A new adapter compiles but does not appear when starting an agent.
+  steps:
+    - ["go doc ./pkg/claude/harness Harness", "Descriptor located", "Check both Spawn and Models. In this sample only Spawn is present."]
+    - ["go doc ./pkg/claude/harness ModelCatalog", "Missing catalog identified", "Supply the model catalog, rebuild and verify that the registered descriptor resolves as spawnable."]
+    - ["Reopen the spawn dialog", "Harness available", "Start a new session and check the offered models."]
+Test resume support:
+  pages: [adding-a-harness.md]
+  start: The adapter can start a session. Now check that it can return to the same conversation.
+  steps:
+    - ["Start a test conversation", "First turn saved", "Ask a distinctive question and record the conversation ID."]
+    - ["Stop the session and resume it", "Same conversation ID", "Verify the earlier turn remains available. A new empty conversation would indicate a resume problem."]

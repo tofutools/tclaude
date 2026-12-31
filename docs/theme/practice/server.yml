@@ -1,0 +1,49 @@
+Reach a server over SSH:
+  pages: [server/index.md, server/systemd.md, server/launchd.md, remote.md]
+  start: The daemon listens on the server’s loopback port 7878. You’re at your laptop.
+  steps:
+    - ["ssh -L 7878:127.0.0.1:7878 you@server", "Tunnel open", "Keep this connection open. Run the next command in the remote shell as the daemon owner."]
+    - ["tclaude agent dashboard --print", "Private sign-in link ready", "Open the link on your laptop. Treat it as a credential."]
+    - ["Open the link", "Server dashboard", "The browser reaches the remote daemon through localhost. Close SSH when you finish."]
+Give a phone its own certificate:
+  pages: [remote.md, server/index.md]
+  start: The server has a managed service. Your phone can resolve server.example.net.
+  steps:
+    - ["tclaude remote-access setup --host server.example.net --client phone", "Setup prompts open", "Choose a dashboard passphrase and a separate bundle password. Check the bind address before proceeding. The default listens on all interfaces."]
+    - ["tclaude service restart", "Listener started", "Apply the settings on the host. A restart can briefly interrupt the dashboard."]
+    - ["tclaude remote-access status", "HTTPS · port 8443", "Install the certificate bundle privately on the phone and use the dashboard passphrase to sign in."]
+Keep Linux agents available after logout:
+  pages: [server/systemd.md, server/index.md]
+  start: A Linux user wants a headless dashboard on port 7878.
+  steps:
+    - ["tclaude service install -- --no-tray --dashboard-port 7878 --persist-operator-token", "User service installed", "The arguments after -- belong to the daemon."]
+    - ['sudo loginctl enable-linger "$USER"', "Lingering enabled", "The user service manager can stay up without a login session."]
+    - ["tclaude service status", "Running as the service user", "Disconnect SSH, then reconnect and check again to verify the service stayed up."]
+Start the dashboard at Mac login:
+  pages: [server/launchd.md]
+  start: You’re signed in as the Mac user who will run the agents.
+  steps:
+    - ["tclaude service install -- --no-tray --dashboard-port 7878 --persist-operator-token", "LaunchAgent installed", "The job belongs to this user’s desktop session."]
+    - ["Sign in to the desktop again", "LaunchAgent started", "An SSH connection alone does not provide the desktop login."]
+    - ["tclaude service status", "Service running", "Leave this account logged in when you disconnect SSH."]
+Find a missing CLI on a Mac:
+  pages: [server/launchd.md, harnesses.md]
+  start: Codex works in your terminal but is missing after desktop login.
+  steps:
+    - ["tclaude harness ls", "Codex absent", "Check the login environment used by the managed job."]
+    - ["time $SHELL -l -i -c true", "Login shell took 35 seconds", "The job falls back to the plist after 30 seconds. Fix the slow shell startup first."]
+    - ["tclaude service restart", "Environment reloaded", "Check the harness list again before assigning work."]
+Roll out a user unit:
+  pages: [server/ansible.md, server/systemd.md]
+  start: Two Linux hosts have the CLI and tmux. The service user is signed in to a harness.
+  steps:
+    - ["Set tclaude_path and tclaude_bin", "Host variables set", "Use paths the service account can read. Keep credentials out of the unit template."]
+    - ["Apply the play to one host", "User unit installed", "The play enables lingering and starts the service through the user manager."]
+    - ["Run the play again", "Unit unchanged", "The service stays started without a needless restart. Verify the dashboard before adding the second host."]
+Check an Ansible deployment:
+  pages: [server/ansible.md]
+  start: The play succeeded. Verify the dashboard as the tclaude service account.
+  steps:
+    - ["ssh -L 7878:127.0.0.1:7878 you@server", "Tunnel open", "The next two commands run on the server."]
+    - ["sudo -iu tclaude tclaude harness ls", "Harness available", "Checking as the service user catches differences in PATH and installation."]
+    - ["sudo -iu tclaude tclaude agent dashboard --print", "Sign-in link ready", "Open the private link on your laptop while the tunnel is running."]
