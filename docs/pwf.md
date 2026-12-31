@@ -12,14 +12,17 @@ reviewers `qa`.
 
 In the dashboard:
 
-1. In **Automations › Processes**, open the template and choose the share
-   button. Convert named agents to roles. Check the warnings before downloading.
+1. In **Automations › Processes**, choose **share** on the saved template.
+   Read the warnings. Choose **Use roles and share** to replace named agents
+   with roles in the exported file.
 2. On the other machine, open a new process in the receiving group and choose
    **↥ Import .pwf**. Read the [import review](#before-you-import).
-3. Map `reviewer` to `qa`. If a template conflicts with a local one, rename
-   the incoming copy to keep both. Confirm the import.
+3. Map `reviewer` to `qa`. If a local template has the same ID, choose
+   **Import under new IDs** to keep both. Check the destination group before confirming.
 4. Open the saved process in **Groups**. Check that the review step can find
    someone with the `qa` role.
+
+![Share a workflow and review the incoming roles and IDs](assets/workflow-share.png)
 
 <details markdown="1">
 <summary>With commands</summary>

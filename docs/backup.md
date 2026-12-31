@@ -34,6 +34,8 @@ In the dashboard:
 3. Switch on **Back up on schedule** and save. Look for the first run within
    a minute. Only the local operator can change these settings.
 
+![Review the backup location and password file before saving the schedule](assets/backup-setup.png)
+
 <details markdown="1">
 <summary>With commands</summary>
 

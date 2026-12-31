@@ -16,8 +16,11 @@ In the dashboard:
    and save the template to the group.
 3. Choose **Automations › ＋ › ▶ Run a process…** in the group. Pick your copy
    and enter a task such as “Add a test for an empty shopping basket.”
-4. Open the run, read the first question and give the go-ahead. When the
-   developer finishes, review the test and accept it or send it back.
+4. Open the run. Read the question and choose **go** to start work or **stop**
+   to end the run. When the developer finishes, review the test and accept it
+   or send it back.
+
+![Create Ask me first and open its first decision in the webshop group](assets/process-first.png)
 
 <details markdown="1">
 <summary>With commands</summary>

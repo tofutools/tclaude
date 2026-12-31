@@ -1,0 +1,120 @@
+{
+ "width": 1170,
+ "height": 900,
+ "frames": [
+  {
+   "say": "Find Ship feature. Share checks what the recipient would receive.",
+   "at": [
+    1056,
+    250,
+    48,
+    22
+   ]
+  },
+  {
+   "say": "The review names an agent. Export the role instead, so another team can run it.",
+   "at": [
+    654,
+    506,
+    146,
+    30
+   ],
+   "dialog": [
+    345,
+    344,
+    480,
+    213
+   ]
+  },
+  {
+   "say": "The file is ready. On the receiving side, open Groups.",
+   "at": [
+    24,
+    57,
+    80,
+    41
+   ]
+  },
+  {
+   "say": "Open webshop, the group that will receive the copy.",
+   "at": [
+    24,
+    204,
+    73,
+    19
+   ]
+  },
+  {
+   "say": "Open Automations to make a local copy.",
+   "at": [
+    74,
+    659,
+    41,
+    18
+   ]
+  },
+  {
+   "say": "Start a new process.",
+   "at": [
+    79,
+    859,
+    250,
+    41
+   ]
+  },
+  {
+   "say": "Choose Import .pwf. In the file picker, select ship-feature.pwf.",
+   "at": [
+    95,
+    874,
+    97,
+    26
+   ]
+  },
+  {
+   "say": "Read the review. Check commands and the signature, then map reviewer to the role used here.",
+   "at": [
+    625,
+    406,
+    166,
+    34
+   ]
+  },
+  {
+   "say": "Map reviewer to qa. This copy has the same ID as a saved workflow. Choose new IDs to keep both.",
+   "at": [
+    370,
+    544,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Check that qa is selected, the original stays in place and the imported copy goes to webshop. Import the reviewed file.",
+   "at": [
+    732,
+    647,
+    68,
+    30
+   ]
+  },
+  {
+   "say": "Open the group’s saved copy to check who will review it.",
+   "at": [
+    97,
+    685,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Check the Review the change step. It asks for any qa, so the team can use its own tester.",
+   "look": [
+    193,
+    846,
+    158,
+    40
+   ]
+  }
+ ]
+}

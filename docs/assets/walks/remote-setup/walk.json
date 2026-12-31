@@ -1,0 +1,44 @@
+{
+ "width": 1210,
+ "height": 838,
+ "frames": [
+  {
+   "say": "Open Daemon \u0026 network on the machine that runs the dashboard.",
+   "at": [
+    24,
+    560,
+    220,
+    30
+   ]
+  },
+  {
+   "say": "Under Remote access, enter the host name your phone will use.",
+   "at": [
+    298,
+    811,
+    858,
+    27
+   ],
+   "value": "server.example.net"
+  },
+  {
+   "say": "Give the certificate a device name you can recognize if you lose the phone.",
+   "at": [
+    298,
+    811,
+    858,
+    27
+   ],
+   "value": "phone"
+  },
+  {
+   "say": "Choose separate passwords for the dashboard and the device bundle. In your own setup, check Bind before you generate certificates.",
+   "look": [
+    298,
+    646,
+    858,
+    27
+   ]
+  }
+ ]
+}
