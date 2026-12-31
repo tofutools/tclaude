@@ -129,7 +129,9 @@ test('a per-node tab in a fused view names this node, with no primary to switch'
 
 test('machine tabs in a fused view stay on this node and offer each peer\'s own where it opens', async (t) => {
   const { harness, stateMod, island } = await load(t);
-  const activeTab = harness.signals.signal('access');
+  const { activitySubtab } = await harness.importDashboardModule('js/activity-state.js');
+  const activeTab = harness.signals.signal('diagnostics');
+  activitySubtab.value = 'access';
   const state = stateMod.createFleetState({ activeTab, search: '?nodes=all' });
   // forge grants this node unrestricted (we grant it restricted: peer.level
   // is our side); ci grants us restricted.
@@ -140,9 +142,11 @@ test('machine tabs in a fused view stay on this node and offer each peer\'s own 
   const c = mounted.container;
   const link = c.querySelector('.scope-peer-link');
   assert.equal(link.textContent.startsWith('forge'), true);
-  assert.equal(link.getAttribute('href'), '/access?wizard=1&node=inst_forge', "an unrestricted peer's Access opens on its own view, leaving the fused set");
+  assert.equal(link.getAttribute('href'), '/diagnostics/access?wizard=1&node=inst_forge', "an unrestricted peer's Access opens on its own view, leaving the fused set");
   const locks = [...c.querySelectorAll('.scope-peer-locked .lock-why')].map((l) => l.dataset.why);
   assert.deepEqual(locks.sort(), ['ci does not share its access with you (needs unrestricted trust from ci)', 'lab is offline']);
+  await harness.act(() => { activitySubtab.value = 'audit'; });
+  assert.equal(c.querySelector('.scope-peers'), null, 'Audit does not offer a permission link');
   await harness.act(() => { activeTab.value = 'usage'; });
   assert.equal(c.querySelector('.scope-peers'), null, 'other tabs keep the plain strip');
   await mounted.unmount(); state.dispose();
