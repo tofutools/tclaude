@@ -6,19 +6,21 @@ import (
 	"regexp"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
-type freshSteward struct {
-	name, dir string
-	launch    *durableRelaunchConfig
-	profiles  decodedSpawnCopy
+type selectedStewardLaunch struct {
+	onlineConv string
+	name, dir  string
+	launch     *durableRelaunchConfig
+	profiles   decodedSpawnCopy
 }
 
 var stewardBirthSuffix = regexp.MustCompile(`(?i)-[0-9a-f]{8}$`)
 
 // selectedSteward runs under scribeSummonMu. The caller can guard the seat,
 // but only the roster decides which launch to use, including for older clients.
-func selectedSteward(expected string) (*freshSteward, error) {
+func selectedSteward(expected string) (*selectedStewardLaunch, error) {
 	id, err := db.ActiveStewardAgent()
 	if err != nil {
 		return nil, err
@@ -43,7 +45,7 @@ func selectedSteward(expected string) (*freshSteward, error) {
 		if expected != "" {
 			return nil, errors.New("Stop the current Steward before starting fresh.")
 		}
-		return nil, nil
+		return &selectedStewardLaunch{onlineConv: conv}, nil
 	}
 	dir, _ := stewardDirectoryInfo(conv)
 	dir, err = resolveStewardDir(dir)
@@ -58,7 +60,7 @@ func selectedSteward(expected string) (*freshSteward, error) {
 	if name == "" {
 		return nil, errors.New("The current Steward has no recorded name.")
 	}
-	fresh := &freshSteward{name: name, dir: dir, launch: launch}
+	fresh := &selectedStewardLaunch{name: name, dir: dir, launch: launch}
 	layers, err := db.AgentLaunchLayersFor(id)
 	if err != nil {
 		return nil, err
@@ -87,7 +89,7 @@ func selectedSteward(expected string) (*freshSteward, error) {
 
 // Replay the recorded launch tiers, even when empty. Group membership,
 // permissions and the initial brief come from the new summons alone.
-func (s *freshSteward) apply(p *spawnParams) {
+func (s *selectedStewardLaunch) apply(p *spawnParams) {
 	p.defaultProfiles = &s.profiles.slots
 	p.managedProfile = s.profiles.caller
 	p.UsageSpawnProfile = s.profiles.caller
@@ -101,5 +103,9 @@ func (s *freshSteward) apply(p *spawnParams) {
 	p.SSHWorkaround, p.SSHWorkaroundSet = c.NormalSSHWorkaround, true
 	p.CodexAppServer, p.CodexAppServerSet = c.CodexAppServer, true
 	p.CopilotAPI, p.CopilotAPISet = c.CopilotAPI, true
+	p.CodexStateRoot, p.CodexStateRootSource = c.CodexStateRoot, c.CodexStateRootSource
+	p.FastMode, p.FastModeSet = c.FastMode == harness.FastModeOn, c.FastMode != ""
+	p.RemoteControl, p.AutoMemory, p.PeerMessaging = c.RemoteControl, c.AutoMemory, c.PeerMessaging
+	p.ContextFeatures, p.launchTogglesResolved = c.ContextFeatures, true
 	p.AskUserQuestionTimeout, p.AutoCompactWindow, p.ContextWindowMax = c.AskUserQuestionTimeout, c.AutoCompactWindow, c.ContextWindowMax
 }

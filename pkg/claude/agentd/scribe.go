@@ -434,7 +434,7 @@ var scribeSummonMu sync.Mutex
 // named agent in the shared pre-trusted workdir with birth-time grants. focus
 // says how the scribe's terminal surfaces.
 func summonScribe(name, titleBase, sourceID string, overrides map[string]db.PermissionOverride, brief string, exclusive bool, focus scribeFocus, scopeKey, taskURL, taskLabel, granter, spawnerConvID string) (*scribeOutcome, bool, *spawnFailure) {
-	var current *freshSteward
+	var current *selectedStewardLaunch
 	if name == stewardGroupName {
 		var err error
 		current, err = selectedSteward(sourceID)
@@ -455,9 +455,16 @@ func summonScribe(name, titleBase, sourceID string, overrides map[string]db.Perm
 	if g.Name != stewardGroupName {
 		pruneDeadScribes(g)
 	}
-	if scopeKey != "" && current == nil {
-		if reused, reuseFail := reuseScopedScribe(g, scopeKey, overrides, brief, taskURL, taskLabel, focus); reused != nil || reuseFail != nil {
+	if scopeKey != "" && (current == nil || current.onlineConv != "") {
+		onlyConv := ""
+		if current != nil {
+			onlyConv = current.onlineConv
+		}
+		if reused, reuseFail := reuseScopedScribe(g, scopeKey, onlyConv, overrides, brief, taskURL, taskLabel, focus); reused != nil || reuseFail != nil {
 			return reused, reused != nil, reuseFail
+		}
+		if current != nil {
+			return nil, false, &spawnFailure{Status: http.StatusConflict, Kind: "steward_source", Msg: "The current Steward is running and cannot be reused. Stop it before starting fresh."}
 		}
 	}
 
@@ -610,13 +617,16 @@ func storedMemberDescr(g *db.AgentGroup, descr string) string {
 // reuseScopedScribe returns the one alive, active, permission-compatible
 // scribe for scopeKey. The caller holds scribeSummonMu, making lookup plus
 // potential spawn idempotent across concurrent clicks.
-func reuseScopedScribe(g *db.AgentGroup, scopeKey string, overrides map[string]db.PermissionOverride, brief, taskURL, taskLabel string, focus scribeFocus) (*scribeOutcome, *spawnFailure) {
+func reuseScopedScribe(g *db.AgentGroup, scopeKey, onlyConv string, overrides map[string]db.PermissionOverride, brief, taskURL, taskLabel string, focus scribeFocus) (*scribeOutcome, *spawnFailure) {
 	members, err := db.ListAgentGroupMembers(g.ID)
 	if err != nil {
 		return nil, &spawnFailure{Status: http.StatusInternalServerError, Kind: "group", Msg: "list reusable scribes: " + err.Error()}
 	}
 	wantDescr := scribeScopeDescr(scopeKey)
 	for _, member := range members {
+		if onlyConv != "" && member.ConvID != onlyConv {
+			continue
+		}
 		if member.Descr != wantDescr || pickAliveSession(member.ConvID) == nil {
 			continue
 		}

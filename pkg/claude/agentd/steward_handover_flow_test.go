@@ -693,7 +693,7 @@ func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
 
 func TestStewardFreshFollowsStoppedSelection(t *testing.T) {
 	s := newStewardHandoverFlow(t)
-	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "simulated", Harness: harness.DefaultName})
+	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "simulated", Harness: harness.CodexName})
 	require.NoError(t, err)
 	dir := testutil.CanonicalTempDir(t)
 	saved := s.Post("/api/steward/alternatives", map[string]string{"name": "astra", "profile": "simulated", "dir": dir})
@@ -731,8 +731,18 @@ func TestStewardFreshFollowsStoppedSelection(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, launch)
 		require.Equal(t, dir, launch.Cwd)
+		require.Equal(t, harness.CodexName, launch.Harness)
 		require.Equal(t, 409, s.Post("/api/scribe", guard).Code)
 	}
+
+	s.F.MarkOffline(rowForStewardTest(t, conv))
+	guard["source_agent_id"] = s.AgentID(conv)
+	_, err = db.DeleteSpawnProfile("simulated")
+	require.NoError(t, err)
+	rec := s.Post("/api/scribe", guard)
+	require.Equal(t, 409, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "simulated")
+	require.Equal(t, s.AgentID(conv), activeOf(s.Roster()))
 }
 
 func rowForStewardTest(t *testing.T, conv string) string {

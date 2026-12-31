@@ -150,10 +150,14 @@ func TestSteward_AccessFromConfigAndAddress(t *testing.T) {
 	}
 	assert.Equal(t, 2, delivered, "the answer and the send")
 
-	sessions, err := db.FindSessionsByConvID(conv)
-	require.NoError(t, err)
-	require.NotEmpty(t, sessions)
-	f.MarkOffline(sessions[0].TmuxSession)
+	stop := func() {
+		t.Helper()
+		sessions, err := db.FindSessionsByConvID(conv)
+		require.NoError(t, err)
+		require.NotEmpty(t, sessions)
+		f.MarkOffline(sessions[0].TmuxSession)
+	}
+	stop()
 
 	setSteward(t, config.StewardReadsFleet, config.StewardWritesNone)
 	conv = summon()
@@ -161,10 +165,12 @@ func TestSteward_AccessFromConfigAndAddress(t *testing.T) {
 	assert.False(t, has(conv, agentd.PermUsageRead), "fleet-only reads")
 	assert.False(t, has(conv, agentd.PermMessageDirect), "no writes")
 
+	stop()
 	setSteward(t, "", config.StewardWritesWorkers)
 	conv = summon()
 	assert.True(t, has(conv, agentd.PermAgentSpawn))
 
+	stop()
 	// The operator's own prompt reaches a new Steward's brief.
 	cfg, err := config.Load()
 	require.NoError(t, err)
@@ -174,8 +180,22 @@ func TestSteward_AccessFromConfigAndAddress(t *testing.T) {
 	require.NoError(t, err)
 	require.NotEmpty(t, rows)
 	assert.Contains(t, rows[0].Body, "Standing instructions from the operator:\nReply in Swedish.")
+}
 
-	// A named Steward answers to that name as well, and keeps its address.
+func TestSteward_ConfigNamesTheFirstSeat(t *testing.T) {
+	f, _ := processAuthoringFlow(t)
+	stubScribeTerminal(t)
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	const worker = "stwd-aaaa-bbbb-cccc-000000000001"
+	f.HaveGroup("team")
+	f.HaveMember("team", worker)
+	f.HaveAliveSession(worker, "stwd", "tclaude-stwd", f.TestCwd("work"))
+	send := func(to string) int {
+		r := agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/messages", map[string]any{"to": to, "body": "done"}), worker)
+		return testharness.Serve(f.Mux, r).Code
+	}
+	cfg, err := config.Load()
+	require.NoError(t, err)
 	cfg.Steward = &config.StewardConfig{Name: "Jeeves"}
 	require.NoError(t, config.Save(cfg))
 	named := testharness.Serve(f.Mux, agentd.AsHumanPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/scribe", map[string]any{
@@ -184,11 +204,13 @@ func TestSteward_AccessFromConfigAndAddress(t *testing.T) {
 	require.Equalf(t, http.StatusOK, named.Code, "summon body=%s", named.Body.String())
 	resp := decodeScribeResp(t, named)
 	assert.True(t, strings.HasPrefix(strings.ToLower(resp.Name), "jeeves-"), resp.Name)
-	rows, err = db.ListAgentMessagesForConv(resp.ConvID, 10)
+	rows, err := db.ListAgentMessagesForConv(resp.ConvID, 10)
 	require.NoError(t, err)
 	require.NotEmpty(t, rows)
 	assert.Contains(t, rows[0].Body, "Keep using your own agent name.")
 	assert.NotContains(t, rows[0].Body, "calls you Jeeves")
+	asked := testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/messages", map[string]any{"to": worker, "body": "Please reply."}), resp.ConvID))
+	require.Less(t, asked.Code, 300, asked.Body.String())
 	assert.Less(t, send("jeeves"), 300)
 	assert.Less(t, send("steward"), 300)
 }
