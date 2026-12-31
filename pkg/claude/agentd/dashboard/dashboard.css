@@ -20502,7 +20502,6 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 
 /* Automations share a target selector across the paged lists. The pinned
    picker becomes a rail only where the table still has room. */
-.jobs-browser { --jobs-line: #303946; --jobs-panel: #161b22; }
 .jobs-results { min-width: 0; flex: 1; }
 .jobs-results #jobs-list { overflow-x: auto; }
 .jobs-filters, .jobs-tree-tools { display: flex; align-items: center; gap: 8px; }
@@ -20514,8 +20513,8 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   width: 236px;
   max-width: calc(100vw - 42px);
   padding: 10px;
-  background: var(--jobs-panel);
-  border: 1px solid var(--jobs-line);
+  background: #161b22;
+  border: 1px solid #303946;
   border-radius: 7px;
 }
 .jobs-picker .jobs-groups {
@@ -20547,7 +20546,7 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
   color: inherit;
   cursor: pointer;
 }
-.jobs-group-fold:hover { background: #283849; }
+.jobs-group-fold:hover { color: #58a6ff; }
 .jobs-group-fold:focus-visible { outline: 2px solid #58a6ff; outline-offset: -2px; }
 .jobs-group-choice {
   min-width: 0;
