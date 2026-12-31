@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
@@ -262,4 +263,49 @@ func exerciseSwitch(t *testing.T, failNote bool) {
 			require.Equal(t, []string{current}, recipients, body)
 		}
 	}
+}
+
+func TestStewardSwitch_RunningRosterAssignment(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	previous := s.Summon()
+	id := s.AgentID(handoverWorker)
+	preview := func() map[string]any {
+		t.Helper()
+		rec := testharness.Serve(s.Dash, testharness.JSONRequest(t, http.MethodGet, "/api/steward/handover?agent="+id+"&manual=true", nil))
+		require.Equal(t, 200, rec.Code, rec.Body.String())
+		var info map[string]any
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info))
+		return info
+	}
+	require.NotEmpty(t, preview()["blocked_reason"])
+	rec := s.Post("/api/steward/alternatives", map[string]string{"agent_id": id})
+	require.Equal(t, 201, rec.Code, rec.Body.String())
+	review := preview()
+	require.Empty(t, review["blocked_reason"])
+	require.Equal(t, true, review["manual"])
+	require.Equal(t, true, review["online"])
+	require.Equal(t, "unchecked", review["readiness"])
+	body := map[string]any{"agent": id, "review_token": review["review_token"], "accept_extra": true}
+	require.Equal(t, 409, s.Post("/api/steward/switch", body).Code)
+	body["manual"] = true
+	body["offline"] = true
+	require.Equal(t, 400, s.Post("/api/steward/switch", body).Code)
+	delete(body, "offline")
+	pane := rowForStewardTest(t, handoverWorker)
+	s.F.MarkOffline(pane)
+	require.Equal(t, 409, s.Post("/api/steward/switch", body).Code)
+	require.Equal(t, s.AgentID(previous), activeOf(s.Roster()))
+	s.F.World.Tmux.MarkAlive(pane)
+	row, err := db.FindSessionByConvID(handoverWorker)
+	require.NoError(t, err)
+	require.NotNil(t, row)
+	row.CreatedAt = row.CreatedAt.Add(time.Minute)
+	require.NoError(t, db.SaveSession(row))
+	require.Equal(t, 409, s.Post("/api/steward/switch", body).Code)
+	body["review_token"] = preview()["review_token"]
+	rec = s.Post("/api/steward/switch", body)
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	require.Equal(t, id, activeOf(s.Roster()))
+	require.Equal(t, pane, rowForStewardTest(t, handoverWorker))
+	require.Equal(t, 409, s.Post("/api/steward/switch", body).Code)
 }

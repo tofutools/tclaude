@@ -11,11 +11,21 @@ import { SwitchReview, SaveAlternative, RemoveSteward } from './steward-switch-d
 export { useStewardRoster };
 const html = htm.bind(h);
 
+function Created({ agent }) {
+  const at = new Date(agent.created_at);
+  const label = agent.agent_id ? 'Created' : 'Saved';
+  if (!Number.isFinite(at.getTime())) return html`<small class="st-switch-created">${label} · unknown</small>`;
+  return html`<small class="st-switch-created">${label} · <time datetime=${at.toISOString()} title=${at.toUTCString()}>${at.toLocaleString(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  })}</time></small>`;
+}
+
 function Person({ agent, status, children }) {
   const limit = stewardLimit(agent);
   return html`<div class="st-switch-person">
     <div><strong>${agent.name}</strong> <span class="st-switch-tag">${agent.harness || agent.profile}</span>
       <small>${[agent.profile !== agent.harness && agent.profile, agent.agent_id].filter(Boolean).join(' · ')}</small>
+      <${Created} agent=${agent}/>
     </div>
     <span class="st-switch-status">${status}</span>
     ${agent.dir && html`<small class="st-switch-dir" title=${agent.dir}>${agent.agent_id ? 'Working directory' : 'Start directory'} · ${agent.dir}</small>`}
@@ -96,21 +106,22 @@ function Alternative({ agent, model, review, remove, compact, manage }) {
   const status = !agent.agent_id ? 'Saved profile' : !agent.online ? 'Offline' : verified ? 'Ready' : waiting ? 'Checking…' : 'On standby';
   const offline = agent.online === false && !!agent.agent_id;
   const locked = !!busy || !model.active || !!model.retained.length;
-  const label = !compact && verified ? 'Make current' : !agent.online ? 'Start and check' : verified ? 'Review switch to' : waiting ? 'Waiting for reply…' : 'Check readiness';
-  const action = !agent.online ? start : verified ? review : () => run(() => verify(agent.agent_id));
+  const label = !agent.online ? 'Start and check' : verified ? 'Review switch to' : waiting ? 'Waiting for reply…' : 'Check readiness';
+  const action = !agent.online ? start : verified ? () => review(false) : () => run(() => verify(agent.agent_id));
   return html`<${Person} agent=${agent} status=${status}>
     <p>${offline ? 'Make current moves the role and leaves the agent offline. Start only resumes its conversation.'
       : !agent.online && !compact ? 'Start once to create an agent. Then you can make it current.'
       : !agent.online ? 'No session yet. Start an ordinary agent without Steward access. The check sends a short request that may use tokens.'
       : verified ? 'Replied to a check. Future requests may still hit a limit.'
       : waiting ? html`<${Waiting} expires=${model.checks[agent.agent_id].expires_at}/>`
-      : check === 'expired' ? 'The last check expired. Check again before switching.' : 'Send a short request to check for a reply. This can use tokens.'}</p>
+      : check === 'expired' ? (compact ? 'The last check expired. Check again before switching.' : 'The last check expired. You can make this agent current now or check again.')
+      : compact ? 'Send a short request to check for a reply. This can use tokens.' : 'Make current keeps this session running. Check readiness first if you want to test a reply. The check can use tokens.'}</p>
     ${error && html`<p role="alert" class="st-switch-warn">${error}</p>`}
     ${agent.error && (compact || agent.online) && html`<p class="st-switch-warn">${agent.error}</p>`}
     <div class="st-switch-actions">
-      ${offline && model.active && html`<${Button} size="sm" variant="primary" disabled=${locked} onClick=${review}>Make current<//>`}
+      ${(offline || (!compact && agent.online)) && model.active && html`<${Button} size="sm" variant="primary" disabled=${locked || !!agent.error} onClick=${() => review(!offline && !verified)}>Make current<//>`}
       ${!compact && html`<${SessionActions} agent=${agent} model=${model} operation=${operation} manage=${manage}/>`}
-      ${(compact || agent.online) && html`<${Button} size="sm" variant=${offline ? '' : 'primary'} disabled=${locked || !!agent.error || waiting} onClick=${action}>${busy || label} ${!busy && (compact || !verified) && agent.name}<//>`}
+      ${(compact || (agent.online && !verified)) && html`<${Button} size="sm" variant=${compact && !offline ? 'primary' : ''} disabled=${locked || !!agent.error || waiting} onClick=${action}>${busy || label} ${!busy && compact && agent.name}<//>`}
       ${!compact && !agent.removal_error && agent.removal_token && html`<${Button} size="sm" variant="ghost" disabled=${!!busy} onClick=${remove}>Remove from roster<//>`}
       ${!compact && agent.removal_error && html`<span class="st-switch-warn">${agent.removal_error}</span>`}
     </div>
@@ -156,7 +167,7 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
       <${Button} disabled=${!model.active} onClick=${() => review({ cleanup: agent })}>Review access<//>
     <//>`)}
     ${model.alternatives.map((agent) => html`<${Alternative} key=${agent.id || agent.agent_id} agent=${agent} model=${model}
-      compact=${compact} manage=${review} review=${() => review({ target: agent })} remove=${() => review({ remove: agent })} />`)}
+      compact=${compact} manage=${review} review=${manual => review({ target: agent, manual })} remove=${() => review({ remove: agent })} />`)}
     ${!model.alternatives.length && html`<p>Save a profile or choose a running agent for when the current Steward reaches a limit.</p>`}
     ${receipt && receipt.agent_id === model.active?.agent_id && html`<div role="status"><strong>${receipt.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
       ${receipt.offline && !model.active.online && html`<p>Offline. Start ${receipt.name} when you want a reply.</p>`}

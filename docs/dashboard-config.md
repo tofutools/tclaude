@@ -133,8 +133,12 @@ from the local list keeps its name, conversation and working folder.
 ### Choose the current Steward
 
 **Start** opens a session. **Make current** assigns the role. Start a saved
-profile once to create its agent. For a running agent, choose **Check readiness**
-and wait for its [reply](companion.md#one-active-steward-and-the-roster).
+profile once to create its agent. **Created** shows the agent’s original
+creation time in your local time zone. Restarting or switching keeps that date.
+
+For a running agent, choose **Make current** and review the switch. The session
+keeps running. **Check readiness** is optional in Config. Use it first if you
+want to [test a reply](companion.md#one-active-steward-and-the-roster).
 
 You can make an existing stopped agent current even when both agents are
 offline. Review access and scheduled work, then confirm. The new Steward

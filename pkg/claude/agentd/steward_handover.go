@@ -751,7 +751,7 @@ func handleStewardHandoverPreview(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/steward/handover" {
 		scribeSummonMu.Lock()
 		defer scribeSummonMu.Unlock()
-		review, err := reviewStewardSwitch(cfg, res, r.URL.Query().Get("offline") == "true")
+		review, err := reviewStewardSwitch(cfg, res, r.URL.Query().Get("offline") == "true", r.URL.Query().Get("manual") == "true")
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, "io", err.Error())
 			return

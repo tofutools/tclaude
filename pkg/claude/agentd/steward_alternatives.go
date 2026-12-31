@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -22,6 +23,7 @@ import (
 // A saved choice is deliberately outside steward_roster: it conveys no
 // membership, job suspension, access or entitlement to the seat.
 type stewardAlternative struct {
+	CreatedAt    string `json:"created_at,omitempty"`
 	RemovalToken string `json:"removal_token,omitempty"`
 	RemovalError string `json:"removal_error,omitempty"`
 	ID           string `json:"id"`
@@ -99,8 +101,16 @@ func stewardMissingLaunch(id string) string {
 
 func stewardAgentInfo(id string) stewardAlternative {
 	out := stewardAlternative{AgentID: id}
-	conv, err := db.CurrentConvForAgent(id)
-	if err != nil || conv == "" {
+	actor, err := db.GetAgent(id)
+	if err != nil || actor == nil {
+		out.Error = stewardMissingLaunch(id)
+		return out
+	}
+	if !actor.CreatedAt.IsZero() {
+		out.CreatedAt = actor.CreatedAt.UTC().Format(time.RFC3339)
+	}
+	conv := actor.CurrentConvID
+	if conv == "" {
 		out.Error = stewardMissingLaunch(id)
 		return out
 	}
@@ -378,6 +388,7 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 404, "profile", "unknown profile")
 			return
 		}
+		c.CreatedAt = time.Now().UTC().Format(time.RFC3339)
 		c.Profile, c.ProfileID, c.Harness = p.Name, p.ID, p.Harness
 		if _, err := checkedAlternativeProfile(c); err != nil {
 			writeError(w, 400, "profile", err.Error())

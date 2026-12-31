@@ -48,6 +48,8 @@
 }
 .st-switch-person > :nth-child(n+3) { grid-column: 1 / -1; }
 .st-switch-person small { display: block; color: var(--ui-muted-text); font: 11px var(--mono, monospace); margin-top: 4px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.st-switch.compact .st-switch-created { display: none; }
+.st-switch-person .st-switch-created { white-space: normal; font-family: inherit; }
 .st-switch-tag { font-size: 12px; color: var(--ui-muted-text); margin-left: 4px; }
 .st-switch-status { color: #a4c7f3; font-size: 12px; }
 .st-switch-person:first-child .st-switch-status { color: #66d197; }

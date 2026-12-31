@@ -45,6 +45,9 @@ func TestStewardAlternativesSaveAndForgetLocalAgent(t *testing.T) {
 	var choice stewardAlternative
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &choice))
 	require.Equal(t, id, choice.AgentID)
+	actor, err := db.GetAgent(id)
+	require.NoError(t, err)
+	require.Equal(t, actor.CreatedAt.UTC().Format(time.RFC3339), choice.CreatedAt)
 	require.NotEmpty(t, choice.ID)
 	require.Equal(t, 409, alternativeCall(t, "POST", "alternatives", body).Code)
 	w = alternativeCall(t, "GET", "alternatives", "")
@@ -70,6 +73,8 @@ func TestStewardAlternativesPlanLocalProfile(t *testing.T) {
 	var c stewardAlternative
 	require.NoError(t, json.Unmarshal(w.Body.Bytes(), &c))
 	require.Equal(t, id, c.ProfileID)
+	_, err = time.Parse(time.RFC3339, c.CreatedAt)
+	require.NoError(t, err)
 	require.Empty(t, c.AgentID)
 	fallback, ok := scribeWorkdir()
 	require.True(t, ok)

@@ -292,3 +292,39 @@ test('a failed Start belongs only to the current identity at the time of the req
   await refresh(target);
   assert.doesNotMatch(container.textContent, /First failed/);
 });
+
+test('running standby can be made current without a provider request, after explicit review', async t => {
+  const calls = [];
+  const { click, container, harness } = await roster(t, async (url, init = {}) => {
+    calls.push([url, init.body && JSON.parse(init.body)]);
+    return Response.json({ previous: active, agent_id: target.agent_id, online: true, manual: true, review_token: 'running' });
+  }, { checks: {}, alternatives: [{ ...target, created_at: '2026-03-08T12:34:56Z' }] });
+  const row = container.querySelectorAll('.st-switch-person')[1];
+  assert.equal(row.querySelector('button').textContent.trim(), 'Make current');
+  assert.match(row.textContent, /Check readiness/);
+  assert.match(row.textContent, /Created · .*2026/);
+  assert.equal(row.querySelector('time').getAttribute('datetime'), '2026-03-08T12:34:56.000Z');
+  await click('Make current');
+  assert.match(harness.document.body.textContent, /without a confirmed reply/);
+  assert.equal(calls.length, 1);
+  await click('Switch to Astra');
+  assert.deepEqual(calls, [
+    ['/api/steward/handover?agent=agt_2&manual=true', undefined],
+    ['/api/steward/switch', { agent: 'agt_2', manual: true, review_token: 'running' }],
+  ]);
+});
+
+test('an expired check stays optional in Settings', async t => {
+  const { container } = await roster(t, assert.fail, { checks: { agt_2: { state: 'expired' } } });
+  const row = container.querySelectorAll('.st-switch-person')[1];
+  assert.match(row.textContent, /make this agent current now or check again/);
+  assert.equal(row.querySelector('button').disabled, false);
+});
+
+test('a running assignment cannot confirm a stopped or unsupported preview', async t => {
+  const { click, harness } = await roster(t, async () => Response.json({
+    previous: active, agent_id: target.agent_id, offline: true, review_token: 'stopped',
+  }), { checks: {} });
+  await click('Make current');
+  assert.match(harness.document.body.textContent, /Review again/);
+});

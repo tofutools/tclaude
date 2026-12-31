@@ -40,7 +40,7 @@ function Access({ preview }) {
   </section>`;
 }
 
-export function SwitchReview({ model, target, cleanup, close, onResult }) {
+export function SwitchReview({ model, target, cleanup, manual = false, close, onResult }) {
   const [preview, setPreview] = useState(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -56,22 +56,25 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
     setPreview(null);
     setError('');
     setAck(false);
-    loadStewardHandover(model.fetchImpl, id, offline)
+    loadStewardHandover(model.fetchImpl, id, offline, manual)
       .then((result) => { if (live) setPreview(result); })
       .catch((cause) => { if (live) setError(cause.message); });
     return () => { live = false; };
-  }, [model.fetchImpl, id, offline, revision]);
+  }, [model.fetchImpl, id, offline, manual, revision]);
 
   const old = cleanup && preview?.retained_access?.find((item) => item.agent_id === cleanup.agent_id);
   const risk = !cleanup && (holdsMoreThanSteward(preview) || preview?.grants_power?.length);
+  const matchingMode = offline ? preview?.offline
+    : manual ? preview?.manual && preview?.online
+    : !preview?.offline && !preview?.manual && preview?.readiness === 'ready';
   const blocked = cleanup ? !old || !preview?.already_active
-    : preview?.blocked_reason || preview?.refused || (offline ? !preview?.offline : preview?.offline || preview?.readiness !== 'ready') || preview?.previous?.agent_id !== model.active?.agent_id;
+    : preview?.blocked_reason || preview?.refused || !matchingMode || preview?.previous?.agent_id !== model.active?.agent_id;
   const disabled = busy || !preview?.review_token || preview.agent_id !== id || blocked || (risk && !ack) || (include && !note.trim());
   const submit = async () => {
     if (disabled) return;
     setBusy(true);
     try {
-      const body = cleanup ? { agent: cleanup.agent_id, active_agent: id } : { agent: id, ...(offline && { offline: true }), ...(risk && { accept_extra: ack }), ...(include && { note: note.trim() }) };
+      const body = cleanup ? { agent: cleanup.agent_id, active_agent: id } : { agent: id, ...(offline && { offline: true }), ...(manual && { manual: true }), ...(risk && { accept_extra: ack }), ...(include && { note: note.trim() }) };
       const result = await stewardPost(model.fetchImpl, cleanup ? '/api/steward/switch/cleanup' : '/api/steward/switch',
         { ...body, review_token: preview.review_token });
       onResult(result);
@@ -98,6 +101,7 @@ export function SwitchReview({ model, target, cleanup, close, onResult }) {
         <${Work} jobs=${old.jobs}/></section>` : html`
         <div class="st-switch-route"><strong>${model.active?.name} · ${model.active?.harness}</strong> → <strong>${agent.name} · ${agent.harness}</strong></div>
         ${limit && html`<p class="st-switch-warn">${limit.hint}</p>`}
+        ${manual && html`<p>${agent.name} is running. You’re assigning the role without a confirmed reply. The session will stay open.</p>`}
         ${offline && html`<p>${agent.name} will stay offline. Start it to receive replies. The role brief and any handoff note will wait in its inbox.</p>`}
         <section><b>Messages and context</b>
           <p><code>steward</code>${preview.alias && html` and <code>${preview.alias}</code>`} will reach ${agent.name}.
