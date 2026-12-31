@@ -2,16 +2,16 @@
 
 <a id="work-in-parallel-with-worktrees"></a>
 
-Two agents in one folder trip over each other: both edit the same file, or one switches the
-branch under the other. With a **git worktree**, each has a folder of its own, on its own branch
-of the same repository.
+Let one agent edit the README while another writes tests. A **git worktree**
+gives each agent a folder and branch of its own. Switching branches in
+one folder leaves the other agent’s files alone.
 
 **You need:** the group `hello` from [Start: one agent, then a team](start.md), in a git
 repository with at least one commit.
 
 ## 1. Start an agent on its own branch
 
-Let's have `greeter` edit the README while `checker` writes tests. Start both from `main`.
+Start both branches from `main`.
 
 > **You, to the Steward:**
 > **“Start greeter in hello, in a worktree of its own. It should add a short greeting to the
@@ -83,7 +83,8 @@ it to, as alice does in [Start](start.md#3-a-team).
 
 ## 3. Clean up
 
-Is a branch merged? Then retire its agent, and the worktree that was made for it goes too.
+Before retiring an agent, check that its branch has merged and its worktree
+has no edits you need. Retirement normally removes the worktree.
 
 > **You, to the Steward:**
 > **“greeter's branch is merged. Retire it, with its worktree.”**
@@ -135,9 +136,8 @@ tclaude worktree rm fix/readme -D    # removes it, and its merged branch
 
 </details>
 
-[Worktrees](../worktrees.md) and
-[Spawning an agent](../spawning-and-lifecycle.md#spawning-an-agent) have all of it, also for a
-repository with many projects.
+See [Worktrees](../worktrees.md) for cleanup options and
+[Spawning an agent](../spawning-and-lifecycle.md#spawning-an-agent) for branch selection.
 
 **Next:** [Link two machines](../federation-setup.md), or the
 [Dashboard](../dashboard.md) with all its tabs.

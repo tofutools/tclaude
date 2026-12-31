@@ -79,141 +79,29 @@ login…**
 
 ### Ways to install
 
-There are three ways to install tclaude. They differ mostly in how it is
-updated later; [Keep tclaude updated](#keep-tclaude-updated) covers that.
+Choose one method in [step 1](#1-install-tclaude). To skip compilation, download
+the CLI archive for Linux amd64/arm64 or macOS arm64 from
+[Releases](https://github.com/tofutools/tclaude/releases), extract it and place
+`tclaude` on your `PATH`. Install tmux separately.
 
-=== "From source"
-
-    Requires Go 1.27+ and tmux:
-
-    ```bash
-    go install github.com/tofutools/tclaude@latest
-    ```
-
-    The daemon is built into that binary as `tclaude agentd serve`. It also
-    ships as a standalone `tclaude-agentd` binary, which is a separate
-    package path and therefore a separate install:
-
-    ```bash
-    go install github.com/tofutools/tclaude/cmd/tclaude-agentd@latest
-    ```
-
-    From a source checkout, `go install . ./cmd/...` installs both at once,
-    plus the `tclaude-hub` [federation](federation.md) relay.
-
-    **Updates:** tclaude's own updater, once you opt in. `go_install`
-    rebuilds a `go install` build at the new release. `source_checkout`
-    fetches your checkout and rebuilds it, at the release tag or following a
-    branch such as `main`.
-
-=== "Release binary"
-
-    Download a Linux amd64/arm64 or macOS arm64 archive from the
-    [Releases page](https://github.com/tofutools/tclaude/releases), extract
-    it, and move `tclaude` onto your `PATH`. Each binary and platform gets
-    its own archive, named after the build that produced it: take a
-    `tclaude-no-cgo_linux_*` or `tclaude-darwin_*` archive for the CLI, and
-    the matching `tclaude-agentd-*` one if you also want the standalone
-    daemon. The two are never packed together, so put both binaries on your
-    `PATH` — that is how the daemon finds `tclaude`.
-
-    **Updates:** tclaude's own updater, once you opt in. `release` downloads
-    the new archives and checks them against the release's SHA-256
-    checksums.
-
-=== "Homebrew"
-
-    On macOS or Linux:
-
-    ```bash
-    brew install tofutools/tap/tclaude
-    ```
-
-    The formula installs tmux and builds tclaude from source. It builds only
-    the `tclaude` binary; if you also want the standalone `tclaude-agentd`
-    daemon, add it through the Go or prebuilt path.
-
-    **Updates:** `brew upgrade tofutools/tap/tclaude`. tclaude never writes
-    into Homebrew's Cellar. It can tell you when a release is out, or run
-    `brew upgrade` for you if you allow it.
-
-**Other methods.** tclaude also recognizes installs owned by Nix, mise, asdf,
-dpkg (apt) or rpm (dnf). Like Homebrew, the package manager updates those.
+The CLI includes the daemon. If you also need a standalone `tclaude-agentd`,
+download its matching archive or run `go install github.com/tofutools/tclaude/cmd/tclaude-agentd@latest`.
+Keep both binaries on your `PATH`.
 
 ### What setup does
 
-For the standard integration plus the coordination skills and permissions:
+Setup checks tmux, installs hooks for supported [coding CLIs](harnesses.md)
+and offers desktop notifications. New installations default to sandboxing agents.
+The flags in [step 2](#2-run-setup) add coordination skills and default agent permissions.
 
-```bash
-tclaude setup --install-agent-skills --install-default-agent-permissions
-```
+<details markdown="1">
+<summary>Check or repair an integration</summary>
 
-The baseline setup (always runs):
+Run `tclaude setup --check` to see what's missing. To repair Codex hooks,
+run `tclaude setup --harness codex`. See `tclaude setup --help` for optional
+skills and sandbox settings.
 
-- checks for tmux;
-- installs Claude Code hooks in `~/.claude/settings.json` and offers the
-  command-backed Claude Code status bar;
-- when Codex is on `PATH`, installs and trusts its hooks and offers a curated
-  Codex status line — no flag needed on a machine that has Codex;
-- when Copilot CLI is on `PATH`, installs its hooks and offers enabling its
-  copy-on-select clipboard bridging;
-- when Gemini CLI is on `PATH`, installs its hooks in `~/.gemini/settings.json`
-  and offers its alternate-screen renderer so the mouse wheel scrolls;
-- offers Claude Code's fullscreen TUI, unless `settings.json` already sets `tui`;
-- offers to set a timeout for Claude Code's AskUserQuestion (never under
-  `--yes`, since it affects all your sessions);
-- on macOS, offers to install `terminal-notifier` with Homebrew, for clickable
-  notifications;
-- on a new install, makes tclaude's own sandbox the default for new agents;
-- registers the `tclaude://` protocol handler on WSL for clickable
-  notifications; and
-- asks once, on first run only, whether desktop notifications should be
-  enabled.
-
-`tclaude setup --harness codex` installs or repairs Codex hooks explicitly
-(useful for scripted installs); the flag accepts any harness with a hook
-installer (`claude`, `codex`, `copilot`, `gemini`). OpenCode has no hook
-installer, pi needs none (tclaude loads its own extension per launch), and the baseline already installs hooks for every hook-capable
-harness found on `PATH`. See [Harnesses](harnesses.md) for per-harness setup details.
-
-Optional extras are additive and idempotent:
-
-| Flag | Adds |
-|---|---|
-| `--install-agent-skills` | Bundled skills (`agent-*`, `human-*`, `process-templates`, `process-runs`, `taskboard`, `present-pr-to-operator`, `reincarnate`, `tclaude-setup`, `tclaude-fleet`) for every coding harness through Claude Code, shared `~/.agents/skills`, and Codex home directories |
-| `--install-chat-skills` | The [chat](chat.md)'s skill (`agent-chat`), for the same places. It does not turn the chat on, and can be installed before. `--install-agent-skills` and `--install-all` include it too, unless the chat is switched off (`features.chat: false`) and the skill is not installed yet |
-| `--install-proxy-skills` | Skills for the configured [credential proxies](proxies.md) (`proxy-git`, `proxy-linear`, `proxy-awb` and `proxy-http`); not included by `--install-all` |
-| `--install-utility-skills` | Optional utility skills from the repo's `skills/` directory, such as `demo-recording` (record a narrated demo video of a feature built end to end and send it to the operator); not included by `--install-all` |
-| `--install-default-agent-permissions` | Low-risk permission slugs the bundled skills exercise, as agent defaults in `~/.tclaude/data/config.json` |
-| `--install-sandbox-hardening` | Append-only sandbox and deny entries in `~/.claude/settings.json` that protect agentd's private state |
-| `--install-resume-threshold-override` | A `claude_resume.threshold_minutes` override that suppresses Claude Code's interactive resume-from-summary prompt for scripted resumes |
-| `--install-all` | All standard extras above, excluding `--install-proxy-skills` and `--install-utility-skills`; the chat's skill as its row says |
-
-Proxy skills require explicit opt-in even under `--install-all`, so agents
-are not shown proxy capabilities on installations where those services are
-not configured. Utility skills are opt-in too: they are workflows you choose
-to give your agents, not part of the baseline.
-
-To prepare hooks before installing the harness CLIs, add `--all-harnesses`.
-It creates missing configuration directories for every harness with a hook
-installer (Claude Code, Codex, Copilot and Gemini CLI); `--install-all` alone
-keeps the usual harness detection. Codex hook trust still needs its CLI:
-after installing Codex, rerun `tclaude setup --harness codex -y` to grant it.
-
-```bash
-tclaude setup --install-all --all-harnesses -y
-```
-
-!!! note "Skills do not start the daemon"
-    The extras install skills and permissions. To use `tclaude agent`, also
-    start the daemon; see [Run the daemon](#run-the-daemon).
-
-Verify the installation whenever you upgrade or change harness versions:
-
-```bash
-tclaude setup --check
-tclaude setup --check --harness codex
-```
+</details>
 
 ### Run the daemon
 
@@ -232,76 +120,27 @@ in a terminal outside any sandbox. There are four ways to keep it running:
   command to run.
   See [systemd](server/systemd.md#let-tclaude-write-the-unit) and
   [launchd](server/launchd.md).
-- **App launcher.** `tclaude service launcher install` adds tclaude to your
-  desktop's app menu (a `.desktop` entry on Linux, `~/Applications/tclaude.app`
-  on macOS). Picking it starts agentd if it is not running, through the login
-  unit when there is one, and opens the dashboard. Without a unit it runs
-  `tclaude agentd serve` with the launch profile's flags, or by default
-  `--persist-operator-token --dashboard-port=<port> --no-print-human-token`
-  (the running daemon's fixed port, or 7878); `install --serve-args "…"`
-  sets your own. To sign you in, it needs a persisted operator token, in the file or
-  the keychain (see [The operator token](#the-operator-token)).
-  `tclaude service launcher status` and `install` warn when the running
-  daemon's token is not persisted, or when the launcher's flags lack
-  `--persist-operator-token`. See
-  [App launcher](dashboard-config.md#app-launcher).
+
+- **App menu.** Run `tclaude service launcher install` with a persisted token.
+  The [launcher](dashboard-config.md#app-launcher) starts the daemon if needed and opens the dashboard.
+
 - **A service on a server.** For a headless machine, see
   [Running tclaude on a server](server/index.md).
 
-**Useful flags.** For a daemon that starts on its own, a fixed port and a persisted
-token help:
-
-```bash
-tclaude agentd serve --dashboard-port 7878 --persist-operator-token --no-print-human-token
-```
-
-| Flag | Config key | What it does |
-|---|---|---|
-| `--dashboard-port 7878` | `agent.dashboard_port` | A fixed dashboard port, so bookmarks and SSH tunnels keep working. The default picks a new free port each start. A port already in use fails startup. |
-| `--persist-operator-token` (`-p`) | `agent.persist_operator_token` | Keeps the same operator token across restarts, in a 0600 file the CLI reads itself. The default mints a new one each start. |
-| `--persist-operator-token-keychain` | `agent.persist_operator_token_keychain` | Keeps it in the OS keychain instead of the file. Terminal commands do not read the keychain; only the app launcher does. |
-| `--no-print-human-token` | | Does not print the token at startup. It is still minted and accepted. The default, `--print-human-token=auto`, prints it only when stdout and stderr are terminals. Never use `always` under a supervisor: it writes the token to the journal or log file. |
-| `--no-tray` (`-n`) | `agent.disable_tray` | No system tray icon, for headless hosts. On a desktop, the tray's **Open dashboard** is a way in that needs no token. |
-| `--dashboard-bind <host>` | `agent.dashboard_bind` | Also serves the dashboard on another interface. The default is loopback only. Its only gate is a cookie plus the operator token, so bind only to a network you trust; see [Operating remotely](remote.md). |
-
-The config keys are set in **Config › Daemon & network** and apply however
-agentd is started. To pin the flags and environment that the login unit and
-the app launcher start agentd with, set a **launch profile** in **Config ›
-Installation** (**Use what's running now** fills it from the running daemon),
-or with `tclaude service launch`. See
-[Launch profile](server/systemd.md#launch-profile).
-
-The limits on stored `notify-human` attachments have flags and environment
-variables of their own; see
-[Attachment storage limits](agents-and-groups.md#attachment-storage-limits).
-
 ### The operator token
 
-The operator token (`tclo_…`) is how agentd knows that a command comes from
-you, the operator, and not from an agent. The daemon mints it at startup.
-Sandboxed agents cannot read your environment or `~/.tclaude/data`, and a
-caller running under a harness is never treated as you, even if it has the
-token.
+Treat this token like a password. It gives you operator access to the dashboard
+and commands that manage permissions, services and updates.
 
-**When you need it:**
+**Dashboard link expired?** Run `tclaude agent dashboard` again in your own terminal.
+Use `--print` to get a one-time link for another browser.
 
-- for `tclaude agent dashboard` and every other operator command you run in
-  a terminal, such as granting permissions, `tclaude service` and
-  `tclaude update`;
-- to sign in in a browser without a one-time link: a bookmark, another
-  browser, or an expired link shows a sign-in page that asks for it;
-- for the [TUI dashboard](dashboard.md#the-tui-dashboard) against a running
-  daemon (`tclaude agent tui-dashboard --connect-to …`), which takes
-  `--operator-token`, reads it over ssh with `--remote-operator-token`, or
-  uses the local one;
-- for the dashboard on another machine, over `--dashboard-bind` or an SSH
-  tunnel.
+**Command refused?** Check which token your shell uses. An old
+`TCLAUDE_HUMAN_TOKEN` overrides the saved token. If you followed step 3,
+run `unset TCLAUDE_HUMAN_TOKEN` and retry.
 
-You don't need it for the tray's **Open dashboard**, for
-`--auto-launch-dashboard`, or for `tclaude agentd serve --tui`, which shows it
-inside the UI.
-
-**How to get it:**
+<details markdown="1">
+<summary>Find or replace a token</summary>
 
 - **From the startup banner.** In a terminal, `tclaude agentd serve` prints
   `export TCLAUDE_HUMAN_TOKEN="tclo_…"`. Run that line in the shell you work
@@ -325,53 +164,34 @@ inside the UI.
     If the keychain cannot be reached, agentd logs an error and uses a fresh
     token for that run.
 
-Once the CLI has the token, `tclaude agent dashboard` opens the dashboard
-already signed in, through a one-time link that expires in about a minute.
-`--print` prints the link instead.
-
 **Rotating it.** Without persistence, restarting agentd mints a new token.
 With the file, delete `~/.tclaude/data/operator_token` and restart agentd;
 with the keychain, delete the `tclaude` / `operator_token` entry and restart.
 Then export the new token wherever you exported the old one.
 
+</details>
+
 ### Keep tclaude updated
 
-tclaude's updater is opt-in. Nothing updates on its own until you choose an
-update method and turn on a schedule or updating when agentd starts. Set it
-in **Config › Installation › Updates**, or with the CLI:
+For Homebrew, run `brew upgrade tofutools/tap/tclaude`. For other package managers,
+use their upgrade command.
+
+For Go and release builds, open **Config › Installation › Updates**. Choose
+a method, click **Test method**, then **Update now**. Automatic updates are
+opt-in. Choose **Wait while agents are working** to defer a scheduled restart.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
-tclaude update config show                  # how tclaude was installed, and the method it recommends
-tclaude update config set method release    # or go_install, source_checkout, …
-tclaude update config set schedule daily    # or weekly, with weekday and window
-tclaude update config set update-on-start true
-tclaude update config set post-setup on     # rerun tclaude setup with the new version
-tclaude update --dry-run                    # test the saved method; installs nothing
-tclaude update --apply                      # update now
+tclaude update config show
+tclaude update --dry-run
+tclaude update --apply
 ```
 
-The Updates part has the same Check now, Test method and Update now
-buttons.
+Use `tclaude update --rollback` to restore the previous binaries.
 
-An update replaces the binaries, checks that they report the expected
-version, and restarts agentd gracefully. Agents keep running in tmux.
-`tclaude update` checks for a release by hand, `--apply` installs it, and
-`--rollback` restores the previous binaries. With a schedule, **Wait while
-agents are working** (`defer-while-working`) holds a run until your agents
-are idle.
-
-**Package-manager installs.** tclaude never writes into a package manager's
-tree (`/usr`, `/nix`, a Homebrew Cellar, mise and asdf installs). For those
-installs you can:
-
-- update with the package manager yourself, and pick `manual` to have
-  tclaude tell you when a release is out;
-- let tclaude run the package manager's command (`homebrew`, `nix_profile`,
-  `mise`, `apt`, `dnf`), which you confirm with `--confirm-package-manager`;
-  `apt` and `dnf` need passwordless `sudo -n`;
-- install tclaude's own build next to it, in `~/.local/bin` by default, after
-  acknowledging that the package manager still owns its copy. Untrack that
-  copy, or put `~/.local/bin` first on `PATH`.
+</details>
 
 [How tclaude updates itself](federation-admin.md#how-tclaude-updates-itself)
 covers detection, every method, the schedule and rollback.

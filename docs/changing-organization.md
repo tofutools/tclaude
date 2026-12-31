@@ -1,20 +1,10 @@
 # Your organization changes
 
-You don't plan your teams before you begin. You start with one agent, and change
-the organization when the work asks for it: more people, a team of its own for
-something that has grown, a few extra hands for a week, and fewer again when it's
-done.
+The webshop starts with ada. By summer, search has its own team and
+the sale needs a load test. By autumn, one developer returns to checkout.
 
-There are two ways to make each change:
-
-- **Say it.** Describe what you want to an agent, and it sets it up, as far as you've
-  allowed it to. The [Steward](learn/start.md#2-meet-your-guide) is made for this: it looks at what you
-  have, shows you a plan, and asks for the rights it lacks.
-- **Do it by hand,** in the [dashboard](dashboard-groups.md) or with a command.
-
-This page follows one example, a small webshop, from one agent to several teams
-and back. It isn't a recipe: your teams will look different, and you can begin with
-any of the steps.
+Pick a change below. You can ask the [Steward](learn/start.md#2-meet-your-guide)
+to propose it or try the steps in **Groups** yourself.
 
 ## One agent
 
@@ -32,9 +22,6 @@ In the dashboard:
 3. Name the agent `ada`, write what it should do first, and click **Spawn**.
 
 ![A new group, webshop, for the project in ~/git/webshop](assets/org-one.png)
-
-You tell ada what you want in its terminal, and read what it does. That's all there is to
-begin with.
 
 ada works in a folder of its own, `webshop-ada`: a [worktree](learn/parallel-worktrees.md), so it
 doesn't get in your way. [Start](learn/start.md) tells more about the first agent, also what to
@@ -54,7 +41,7 @@ tclaude agent spawn webshop --name ada --worktree ada \
 
 ## A team
 
-There's more to do than ada gets done.
+Give ada two colleagues so ben can change checkout while cleo reviews.
 
 > **You, to the Steward:**
 > **“ada needs help in the webshop. One more developer, ben, and cleo, who only reviews
@@ -62,13 +49,10 @@ There's more to do than ada gets done.
 
 ![webshop now has three agents: ada, the lead, and two new ones, ben the developer and cleo the reviewer](assets/org-step-team.svg)
 
-A lead is an agent that owns the group. From now on ada can start and retire agents
-in `webshop` itself, and in no other group. So the next time, you tell the team, in its
-[channel](chat.md):
+Making ada an owner lets it start and retire agents in `webshop`.
+Try this in the [team channel](chat.md).
 
-> **You, in #webshop:**
-> **“@ada the checkout has too many steps. Get it done, and take on somebody if you need
-> to.”**
+> **“@ada Find a checkout step we can remove. Ask ben to prototype it and cleo to review it.”**
 
 You can still open any agent's terminal and work with it directly. For cleo you need
 [Codex](harnesses.md) on your machine; without it, let cleo run on what the others use.
@@ -96,8 +80,8 @@ tclaude agent groups update-member webshop ada --role lead
 
 ## A team of its own
 
-Search has become a subject of its own. eli, who joined later, does nothing else,
-and ada knows the most about it.
+Start another developer named eli in `webshop` for search. When search needs a team, clone ada so the new lead, dora, starts
+with ada’s conversation.
 
 > **You, to the Steward:**
 > **“Search needs a team of its own, under the webshop. Clone ada to lead it, call the
@@ -106,14 +90,9 @@ and ada knows the most about it.
 
 ![webshop has a new subgroup, search, with dora, its new lead, and eli](assets/org-step-split.svg)
 
-A clone begins with a copy of the conversation, so dora knows what ada has learned so
-far. eli keeps its conversation, its role and the rights that are its own; the rights that
-come from a group change with the group.
-
-There's no single button that splits a team: whoever does it, you or the Steward, makes
-the new group and moves the agents one by one. And a subgroup is a group of its own: it
-doesn't share the members or rights of the group around it, and what you change there later
-doesn't reach it.
+When you move eli, its own permissions travel with it. Group permissions
+change with membership. The subgroup has its own members and permissions,
+so add a link for cross-team messages.
 
 In the dashboard:
 
@@ -147,17 +126,13 @@ tclaude agent groups link add webshop search
 
 ## Extra hands for a while
 
-The summer sale is in two weeks. It needs a load test and new banners, and after that
-nobody needs a sale team.
+Use a **task force** for a short job. Create a `sale-team` template with a tester and a developer in the [library](dashboard-library.md). [Stand the team down](#smaller-again) after the sale.
 
 > **You, to the Steward:**
 > **“I need a small team for the summer sale: one who tests the load, and one developer for
 > prices and banners. Two weeks, then they go.”**
 
 ![webshop has a second subgroup, summer-sale, with a tester and a developer](assets/org-step-sale.svg)
-
-That's a **task force**: a team with one mission, made from a template. tclaude brings
-three templates to begin with, and you can change them or make your own.
 
 In the dashboard:
 
@@ -189,7 +164,7 @@ reinforce` puts a template's agents into it.
 
 ## A second project
 
-You begin on an app, and the way the webshop's team works suits you.
+Reuse the shop’s roles and permissions for a mobile app.
 
 > **You, to the Steward:**
 > **“Start a team for the app in ~/git/mobile-app, set up like the webshop's, with a lead
@@ -197,11 +172,8 @@ You begin on an app, and the way the webshop's team works suits you.
 
 ![Beside webshop there's a second group, mobile-app, with two new agents, and cleo, who is in both](assets/org-step-app.svg)
 
-A team can be kept as a template: its roles, owners, rights and context. The agents
-made from it know nothing of what the first ones have learned. If you want the
-knowledge too, clone the whole group instead.
-
-This is how it looks in the dashboard now:
+A template starts fresh conversations. Clone the group if you also need
+its history.
 
 ![The Groups page: mobile-app, and webshop with its subgroups search and summer-sale, each with its agents, what they are doing, their branches and pull requests](assets/org-teams.png)
 
@@ -234,9 +206,6 @@ isn't needed here.
 </details>
 
 ## Smaller again
-
-The sale is over, the checkout is done, search is fast, and the app has to wait until
-autumn.
 
 > **You, to the Steward:**
 > **“The sale is over, so the sale team can go. ben and eli are done too. The app waits
@@ -281,8 +250,6 @@ force and keeps the worktrees;
 
 ## And back
 
-In autumn the app goes on, and the checkout needs ben again, who built it.
-
 > **You, to the Steward:**
 > **“Wake the app's team. And bring ben back to the webshop.”**
 
@@ -315,23 +282,15 @@ tclaude agent resume ben
 
 ## How far an agent may go
 
-An agent changes your organization only as far as you let it:
-
-- **The Steward** can always look. For most changes it asks you first: a card with the plan,
-  the rights it needs and for how long, and **Approve** or **Deny**.
-  [What the Steward may do](companion.md#what-the-steward-may-do) is yours to set.
-- **An agent that owns a group** starts and retires agents in that group without asking,
-  within [limits](spawning-and-lifecycle.md#the-seven-spawn-guardrails). An agent that is
-  also in another team, as cleo is, it can retire only if it owns that one too. For
-  anything beyond, such as a new group, it asks you, or you give it the right once and for all.
-- **Any other agent** has only the rights that you, or its group, gave it.
+Check the plan and the duration of any permission before you approve a
+[Steward request](companion.md#what-the-steward-may-do). A group owner
+can [start and retire agents](spawning-and-lifecycle.md#the-seven-spawn-guardrails)
+in its group. To retire a shared reviewer like cleo, it needs ownership
+of every group cleo belongs to.
 
 Or show it instead of saying it: the Steward can draw your teams as a map on a
 [drawing board](drawing-boards.md#mapping-the-fleet). Drag an agent to another team or
 delete its card, and the Steward reads that as a proposal and carries it out once you agree.
-
-No team reorganizes itself unasked: somebody, you or an agent that you allowed to,
-decides on each step.
 
 ## Go deeper
 

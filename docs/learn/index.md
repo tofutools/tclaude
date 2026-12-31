@@ -1,36 +1,27 @@
 # Learn tclaude
 
-[Install tclaude](../install.md) if you haven’t yet. Then [start your first agent](start.md)
-and ask it to describe a project you know. Try the steps in the interactive
-examples before using your own dashboard.
+Start with a project you know. Ask one agent to explain it, then have
+two agents work on separate branches while you follow their progress in Chat.
 
-Already have a team? [Work with agents](../work-with-agents.md) takes you straight
-to everyday tasks.
+Already running agents? [Check who needs you](who-needs-me.md) or
+[jump to everyday tasks](../work-with-agents.md).
 
 ## Begin here
 
-| Guide | You will |
-|---|---|
-| [Install](../install.md) | Install tclaude, start its daemon, and open the dashboard |
-| [Start: one agent, then a team](start.md) | Start alice, meet the Steward, your guide, and follow a small team in the chat |
-| [Your organization changes](../changing-organization.md) | See how a team of agents grows and changes over time, with one example all the way |
-| [Working with your agents](../working-with-agents.md) | See what needs you, say what you want, and step in when an agent goes the wrong way |
-| [How much they may do](../how-much-they-may-do.md) | Decide what an agent may do and touch, when it asks you, and what it may cost |
+1. [Install tclaude](../install.md) and open the dashboard.
+2. [Start alice](start.md#1-your-first-agent) and ask which file to read first.
+3. [Give two agents separate branches](parallel-worktrees.md) and check their worktrees.
 
 ## When you need it
 
-| Guide | You will |
-|---|---|
-| [Set up your team](team-setup.md) | Tell each new agent in a group what it should know, and save how your agents start |
-| [Keep agents going](keep-agents-going.md) | Make room when an agent's context fills up, have it check in, stop and wake it, copy it, change its model, and bring one back |
-| [Work in parallel with worktrees](parallel-worktrees.md) | Give each agent a folder and a branch of its own, and tidy up after it |
-| [Link two machines](../federation-setup.md) | Let agents on your laptop and your desktop write to each other |
+- **Repeating instructions?** [Set up a shared brief and save a profile](team-setup.md).
+- **Conversation getting long?** [Make room or hand off the task](keep-agents-going.md).
+- **Ready to delegate?** [Follow a shop through a summer sale](../changing-organization.md)
+  or [set limits on access and spending](../how-much-they-may-do.md).
+- **Working across computers?** [Link two machines](../federation-setup.md).
 
 ## In the terminal
 
-Nearly all that the dashboard does, `tclaude` does in the terminal too. It suits scripts, and
-machines without a browser. `tclaude` alone starts an agent where you are, and `tclaude agent …`
-works with those you have. For most of them the terminal needs the
-[operator token](../install.md#the-operator-token), by which tclaude knows you from an agent. In the guides you find the commands under **Type it** or **With
-commands**. See [Spawning and lifecycle](../spawning-and-lifecycle.md) for agent commands.
-[Legacy features](../legacy.md) covers standalone sessions and the older task runner.
+Look for **With commands** in the tutorials. For scripts, see
+[agent commands](../spawning-and-lifecycle.md) and the
+[operator token](../install.md#the-operator-token).

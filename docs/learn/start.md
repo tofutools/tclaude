@@ -1,7 +1,7 @@
 # Start: one agent, then a team
 
-You begin with one agent in a project of yours. Then you meet the Steward, your guide
-through tclaude. Then your one agent gets a team, and you follow the work in the chat.
+Ask alice to explain your project. Once you’ve read the answer, you can
+ask a follow-up in the same terminal or invite other agents to help.
 
 **You need:** [tclaude installed](../install.md), its dashboard open, and a git
 repository to try things in. Here it's `~/code/my-project`.
@@ -40,17 +40,13 @@ tclaude agent spawn hello --name alice --worktree alice \
 > **“Make a group called hello for ~/code/my-project, and start an agent there called alice,
 > in a worktree of its own. Ask it to tell me in three sentences what the project does.”**
 
-Open alice’s terminal with the eye in **Groups**. Look for the three-sentence
-summary. Ask a follow-up there, such as “Which file should I read first?”
+Click the **eye** beside alice in **Groups**. If the coding CLI asks you to
+trust the folder, answer in the terminal. Once the summary appears, try
+“Which file should I read first?”
 
-- **The terminal in Collab is the real session.** Type in it, as in any coding CLI. If it asks
-  whether you trust the folder, answer it there.
-- **Your own files stay as they are.** In a git repository alice gets a checkout and a branch
-  of its own. From the dialog, they begin at the newest state on the remote, without what you
-  haven't pushed.
-- **alice's row in Groups** shows whether it works, waits for you, or is done. The **eye** opens
-  its terminal, the **dot** switches it off and wakes it again with its whole conversation, and
-  **⚙** has [everything else](../dashboard-groups.md#the-member-row).
+Check the branch before asking for changes. By default the dialog creates
+a separate git worktree from the remote base branch. For a local-only
+repository, clear **Fetch latest worktree base** before spawning.
 
 <details markdown="1">
 <summary>alice doesn't start?</summary>
@@ -84,8 +80,8 @@ Some more things to say to it:
 
 ## 3. A team
 
-Make alice the lead, and it takes on whom it needs: an owner of a group may start and retire
-agents in it.
+Only grant ownership if you want alice to **start and retire agents** in
+`hello`. Choose one way to grant it.
 
 > **You, to the Steward:**
 > **“Make alice an owner of hello.”**
@@ -106,9 +102,9 @@ tclaude agent groups grant-owner hello alice
 
 </details>
 
-Then tell it what there is to do. You can do that in its terminal, as before. Here you use the
-[chat](../chat.md), where you can follow the whole team. For the pull requests, the project has to be on
-GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and logged in.
+For this [chat](../chat.md) example, use a GitHub repository with the
+[GitHub CLI](https://cli.github.com/) installed and signed in. Adapt the
+tasks to your project.
 
 1. Open **Chat**, and click the channel `hello`.
 2. Write what you want done, and click **Send**:
@@ -123,8 +119,9 @@ GitHub, with the [GitHub CLI](https://cli.github.com/) (`gh`) installed and logg
 ![The chat: in the channel hello you asked alice for two things. In the thread, alice says that bob and carol are on it, and later that both pull requests are up, and asks with two buttons whether to retire them once they're merged](../assets/learn-chat-team.png)
 
 All questions to you are under **Waiting for you**, at the top of the chat's list, also on your
-phone. And if you want to see for yourself: in **Groups**, bob and carol have rows like alice,
-with their branch, their pull request and its checks.
+
+Open **Chat › Waiting for you** to answer questions. In **Groups**, look
+for bob and carol and check the branch and pull request on each row.
 
 <details markdown="1">
 <summary>No answer?</summary>
