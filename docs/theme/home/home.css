@@ -90,12 +90,13 @@ footer span { margin-right: auto; }
 
 /* The house takes the clicks beside the text. */
 main { position: relative; z-index: 5; pointer-events: none; }
-.step { position: relative; height: 165vh; }
-#one { height: 125vh; }
-#closer { height: 440vh; }
+.step { position: relative; height: 140vh; height: 140svh; }
+#one { height: 112vh; height: 112svh; }
+#closer { height: 340vh; height: 340svh; }
 .pin {
   position: sticky;
   top: 0;
+  translate: 0 var(--drift, 0px);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -178,7 +179,6 @@ main { position: relative; z-index: 5; pointer-events: none; }
   #found a { padding: 12px 8px; }
   #found span { display: none; }
 
-  #closer { height: 380vh; }
   .pin { justify-content: flex-end; padding: 0 20px 82px; }
   .pin > .lead { margin: 16px 0 20px; font-size: 18px; }
   .hint, .rail, #team .extra { display: none; }

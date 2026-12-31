@@ -5,7 +5,7 @@ import { $, $$, clamp, isPhone, lerp, smooth, still } from '../house/base.js';
 import { agents, neededWidth, rooms, seat } from '../house/world.js';
 import { along, at, project, turn, view } from '../house/stage.js';
 import { SCREEN } from '../house/rooms.js';
-import { ASK, CLOSER, LESS, steps, story } from './state.js';
+import { ASK, CLOSER, LESS, pins, steps, story } from './state.js';
 import { hide, inner, sayWayOut, show, terminal } from './terminal.js';
 
 const TABLE = .58;
@@ -17,6 +17,7 @@ export const camera = { toRoom: 0, toScreen: 0, aim: { ...story.focus }, onScree
 const { exp, log, min, max, abs } = Math;
 const between = (from, to, part) => exp(lerp(log(from), log(to), part)); // for sizes: as fast at any size
 const stops = $$('.stop');
+const readingCentres = [.12, .5, .92]; // in the pauses before, between and after the two zooms
 
 export function zoom(agent) {
   story.zoomed = !!agent;
@@ -28,7 +29,7 @@ export function zoom(agent) {
 export function approach(ease) {
   let room = story.zoomed ? 1 : 0, screen = room, speed = 2.6;
   if (story.step === CLOSER) {
-    const { top, height } = steps[CLOSER].getBoundingClientRect(), part = -top / (height - view.height);
+    const { top, height } = steps[CLOSER].getBoundingClientRect(), part = -top / (height - pins[CLOSER].offsetHeight);
     const scrolledToRoom = smooth((part - .19) / .23), scrolledToScreen = smooth((part - .59) / .33); // it rests where the arrows stop (steps.js)
     if (scrolledToRoom > 0) {
       if (story.zoomed) { zoom(null); room = screen = 0; }
@@ -37,7 +38,7 @@ export function approach(ease) {
     }
     room = max(room, still ? Math.round(scrolledToRoom) : scrolledToRoom);
     screen = max(screen, still ? Math.round(scrolledToScreen) : scrolledToScreen);
-    showStop();
+    showStop(part);
   }
   // From one agent to another it goes out first.
   if (camera.aim.agent !== story.focus.agent) {
@@ -50,13 +51,19 @@ export function approach(ease) {
 }
 const towards = (from, to, part) => { const value = lerp(from, to, part); return abs(to - value) < .0006 ? to : value; };
 
-// showStop shows the words for where it is. They rest while the camera moves.
-function showStop() {
+// showStop shows the words for where it is. They fade while the camera moves.
+function showStop(part) {
   const { toRoom, toScreen } = camera;
   [1 - toRoom * 5, min(toRoom * 5 - 4, 1 - toScreen * 6), toScreen * 9 - 8].forEach((value, i) => {
     const opacity = clamp(value, 0, 1);
     stops[i].classList.toggle('gone', opacity <= 0);
     stops[i].style.opacity = opacity;
+    // Each caption travels a little while the camera holds its view.
+    if (!still) {
+      const centre = readingCentres[i];
+      const drift = min(centre - part, isPhone() ? 0 : .18);
+      stops[i].style.translate = `0 ${max(-.18, drift) * 55}svh`;
+    }
   });
 }
 for (const stop of stops.slice(1)) { stop.classList.add('gone'); stop.style.opacity = 0; }

@@ -62,6 +62,8 @@
 .where input:focus-visible + span { outline: 3px solid var(--amber); outline-offset: 2px; }
 
 @media (min-width: 821px) {
+  /* Keep the answer controls attached to the screen in the illustration. */
+  #question { translate: 0 calc(-1 * var(--drift, 0px)); }
   #ask[data-where=desk] .in-bed, #ask[data-where=phone] .at-desk { display: none; }
 
   #question.phone {

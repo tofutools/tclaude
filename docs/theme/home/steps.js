@@ -5,7 +5,7 @@ import { $, $$, clamp, still } from '../house/base.js';
 import { CLOSER, NIGHT, pins, steps } from './state.js';
 
 // Where in a step it stops, as parts of its height.
-const STOPS = { 0: [0], [CLOSER]: [.12, .42, .74], [NIGHT]: [0] };
+const STOPS = { 0: [0], [CLOSER]: [.09, .35, .65], [NIGHT]: [0] };
 const stopsOf = (i) => STOPS[i] || [.2];
 const topOf = (element) => element.getBoundingClientRect().top + scrollY;
 const end = $('#end');
@@ -20,9 +20,9 @@ function glideTo(to, fromList = false) {
   // Into a screen and out again is the longest way. From the list it is often past several steps,
   // where a soft start would feel like a wait. So it does when one presses again on the way.
   const top = topOf(steps[CLOSER]), height = steps[CLOSER].offsetHeight;
-  const intoScreen = !fromList && Math.min(from, to) < top + height * .7 && Math.max(from, to) > top + height * .5;
-  const takes = intoScreen ? 2800 : fromList ? clamp(700 + pages * 200, 800, 1500) : clamp(700 + pages * 330, 700, 1700);
-  const ease = fromList || glide ? (p) => 1 - (1 - p) ** 3 : (p) => (p < .5 ? 4 * p ** 3 : 1 - (2 - 2 * p) ** 3 / 2);
+  const intoScreen = !fromList && Math.min(from, to) < top + height * .65 && Math.max(from, to) > top + height * .5;
+  const takes = intoScreen ? 1850 : fromList ? clamp(700 + pages * 200, 800, 1500) : clamp(540 + pages * 240, 600, 1300);
+  const ease = fromList || glide ? (p) => 1 - (1 - p) ** 3 : (p) => p * p * (3 - 2 * p);
   const mine = glide = { to };
   let began = 0;
   const move = (time) => {
