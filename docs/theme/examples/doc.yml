@@ -1,0 +1,154 @@
+'changing-organization.md#one-agent':
+  reply: "I started ada in a separate worktree. She’s tracing checkout from the cart to payment."
+  steps:
+    - ["tclaude agent groups create webshop", "webshop created", "Start with an empty group."]
+    - ["tclaude agent groups set-default-dir webshop ~/git/webshop", "Default directory: ~/git/webshop", "New members inherit this repository."]
+    - ["tclaude agent spawn webshop --name ada --worktree ada  --initial-message \"Look at the shop, and tell me what the checkout does.\"", "ada · starting", "Check the name and worktree before following the new agent."]
+'changing-organization.md#a-team':
+  reply: "Ben joined as developer and cleo as reviewer on Codex. Ada now owns the group and has the lead role."
+  steps:
+    - ["tclaude agent spawn webshop --name ben --role developer --worktree ben", "ben · developer", "Check the name and worktree before following the new agent."]
+    - ["tclaude agent spawn webshop --name cleo --role reviewer --worktree cleo --harness codex", "cleo · reviewer · Codex", "Check the name and worktree before following the new agent."]
+    - ["tclaude agent groups grant-owner webshop ada", "ada · owner", "Ownership lets this agent manage the group."]
+    - ["tclaude agent groups update-member webshop ada --role lead", "ada · lead", "Give ada a team."]
+'changing-organization.md#a-team-of-its-own':
+  reply: "Dora leads search under webshop. Eli moved there too. I linked both groups for messages."
+  steps:
+    - ["tclaude agent groups create search", "search created", "Start with an empty group."]
+    - ["tclaude agent groups nest search --under webshop", "webshop → search", "The first name identifies the child group."]
+    - ["tclaude agent groups set-default-dir search ~/git/webshop", "Default directory: ~/git/webshop", "New members inherit this repository."]
+    - ["tclaude agent clone --target ada", "ada-c-1", "Use the generated name from your own output."]
+    - ["tclaude agent rename --target ada-c-1 dora", "ada-c-1 → dora", "Keep using the new name in later steps."]
+    - ["tclaude agent groups move webshop dora search", "dora → search", "The source comes first and the destination last."]
+    - ["tclaude agent groups move webshop eli search", "eli → search", "The source comes first and the destination last."]
+    - ["tclaude agent groups grant-owner search dora", "search · owner dora", "Ownership lets this agent manage the group."]
+    - ["tclaude agent groups link add webshop search", "webshop ↔ search", "Split out search."]
+'changing-organization.md#extra-hands-for-a-while':
+  reply: "The summer-sale team is under webshop. I started a load tester and a developer. We can stand them down after the sale."
+  steps:
+    - ["tclaude agent task-force deploy sale-team --group summer-sale  --cwd ~/git/webshop --mission \"Get the shop ready for the summer sale\"", "summer-sale · 2 agents", "Staff the sale."]
+    - ["tclaude agent groups nest summer-sale --under webshop", "webshop → summer-sale", "The first name identifies the child group."]
+'changing-organization.md#a-second-project':
+  reply: "I set up mobile-app from the shop template. Cleo reviews both projects and the extra reviewer is retired."
+  steps:
+    - ["tclaude agent templates from-group webshop shop-team", "shop-team saved", "Save the roster so you can reuse it elsewhere."]
+    - ["tclaude agent templates instantiate shop-team  --group mobile-app --cwd ~/git/mobile-app", "mobile-app · 3 agents", "Start the app."]
+    - ["tclaude agent groups add mobile-app cleo --role reviewer", "cleo · reviewer", "The reviewer uses the selected harness."]
+    - ["tclaude agent retire mobile-app-cleo", "mobile-app-cleo retired", "Make sure any work is committed before retirement."]
+'changing-organization.md#smaller-again':
+  reply: "I stood down the sale team, removed its group and retired ben and eli. The app’s two agents are offline. Their group is still there."
+  steps:
+    - ["tclaude agent task-force stand-down summer-sale", "summer-sale stood down", "Let the temporary agents finish before removing their group."]
+    - ["tclaude agent groups rm summer-sale", "summer-sale removed", "Check the group is empty before deleting it."]
+    - ["tclaude agent retire ben", "ben retired", "Make sure any work is committed before retirement."]
+    - ["tclaude agent retire eli", "eli retired", "Make sure any work is committed before retirement."]
+    - ["tclaude agent stop mobile-app-ada", "mobile-app-ada stopped", "The conversation is available to resume later."]
+    - ["tclaude agent stop mobile-app-ben", "mobile-app-ben stopped", "The conversation is available to resume later."]
+'changing-organization.md#and-back':
+  reply: "Both app agents are online. I reinstated ben, added him to webshop as a developer and resumed his session."
+  steps:
+    - ["tclaude agent groups resume mobile-app", "mobile-app · 2 resumed", "Return to work."]
+    - ["tclaude agent reinstate ben", "ben reinstated", "Restore the agent before adding it back to the group."]
+    - ["tclaude agent groups add webshop ben --role developer", "webshop · ben · developer", "An existing agent can belong to several groups."]
+    - ["tclaude agent resume ben", "ben resumed", "Return to work."]
+'phone-guide.md#let-your-phone-in':
+  steps:
+    - ["tclaude remote-access setup", "Passphrase: [hidden]\nKey file password: [hidden]\nFiles generated", "Keep the password separate from the key file."]
+    - ["tclaude remote-access status", "Remote access configured · restart required", "Restart agentd before connecting from the phone."]
+'working-with-agents.md#what-needs-you':
+  reply: "Ada needs a decision on the address form. Ben is waiting for a test account."
+  steps:
+    - ["tclaude agent chat waiting --on me", "ada · Keep the second address line?\nben · Can I have a test account?", "Catch up."]
+'working-with-agents.md#say-what-you-want':
+  steps:
+    - ["tclaude agent chat post ch:webshop/main --ask ada  \"Customers leave at the address form. Find out why, and ask me before you change anything they see.\"", "webshop/main · waiting for ada", "Ask before editing."]
+'working-with-agents.md#step-in-and-out-again':
+  steps:
+    - ["tclaude session ls", "17   ada   attached", "Use the ID for the session you want to open."]
+    - ["tclaude session attach 17", "Attached to ada’s terminal", "Press Ctrl+B then D to detach."]
+'working-with-agents.md#each-project-as-it-needs-it':
+  steps:
+    - ["tclaude agent groups show webshop", "webshop · Ask before deploying", "Read existing instructions before replacing them."]
+    - ["tclaude agent groups set-context webshop  \"Ask me before anything changes that customers see. cleo reviews each pull request.\"", "webshop · context updated", "This replaces the whole startup context."]
+    - ["tclaude agent groups set-context prototype  \"Go ahead without asking. Write to me when there's something to try.\"", "prototype · context updated", "This replaces the whole startup context."]
+'working-with-agents.md#what-comes-next':
+  steps:
+    - ["tclaude agent taskboard add webshop \"Faster search\"", "tk_4f0a   Faster search", "Keep the card ID for later updates."]
+    - ["tclaude agent taskboard ls webshop", "tk_4f0a   Faster search   unassigned", "Queue a task."]
+'working-with-agents.md#what-happens-by-itself':
+  steps:
+    - ["tclaude agent cron ls", "17   check-on-workers   enabled", "Check the saved job name and target."]
+    - ["tclaude agent cron disable 17", "17   disabled", "Future runs are paused until you enable the job again."]
+'learn/keep-agents-going.md#1-watch-the-context':
+  reply: "I asked alice to compact and continue. Check the context meter again once she finishes."
+  steps:
+    - ["tclaude agent context-info -g hello", "alice   92% used", "Check remaining room before assigning more work."]
+    - ["tclaude agent compact -t alice \"Continue where you left off.\"", "alice   compaction requested", "Recover room."]
+'learn/keep-agents-going.md#2-schedule-check-ins':
+  reply: "I scheduled check-on-workers every hour. Alice will follow up with quiet workers and flag anyone stuck in Chat."
+  steps:
+    - ["tclaude agent cron add --target alice --interval 1h --name check-on-workers  --body \"Check on your workers. Remind those who have gone quiet, and tell me in the chat if one is stuck.\"", "check-on-workers created", "Schedule a check-in."]
+    - ["tclaude agent cron ls", "check-on-workers   alice   1h   enabled", "Check the saved job name and target."]
+'learn/keep-agents-going.md#3-stop-and-wake':
+  reply: "I stopped alice and then resumed her when you asked the next day."
+  steps:
+    - ["tclaude agent stop alice", "alice stopped", "The conversation is available to resume later."]
+    - ["tclaude agent resume alice", "alice resumed", "Take a break."]
+'learn/keep-agents-going.md#4-make-a-copy':
+  reply: "I asked alice to clone herself. The copy is checking the dependencies while alice keeps working."
+  steps:
+    - ["tclaude agent clone -t alice \"List the project's dependencies.\"", "alice-c-1   starting", "Use the generated name from your own output."]
+'learn/keep-agents-going.md#5-start-fresh':
+  reply: "I sent alice the handoff. Her fresh session will pick up the config loader questions in NOTES.md."
+  steps:
+    - ["tclaude agent reincarnate -t alice \"Go on with the config loader. The open questions are in NOTES.md.\"", "alice   restart requested", "Hand off questions."]
+'learn/keep-agents-going.md#6-change-the-model':
+  reply: "I’ll wait for alice to go idle before switching her to deep-thinker."
+  steps:
+    - ["tclaude agent morph alice --profile deep-thinker --dry-run", "alice   current → deep-thinker   preview", "Preview the new settings before switching."]
+    - ["tclaude agent morph alice --profile deep-thinker", "alice   deep-thinker", "Apply the profile while the agent is idle."]
+    - ["tclaude agent morph alice --back", "alice   previous profile restored", "Undo the most recent switch."]
+'learn/keep-agents-going.md#7-bring-back-earlier-work':
+  reply: "Bob is back in hello. I resumed his earlier session."
+  steps:
+    - ["tclaude agent reinstate bob", "bob reinstated", "Restore the agent before adding it back to the group."]
+    - ["tclaude agent groups add hello bob", "hello   bob added", "An existing agent can belong to several groups."]
+    - ["tclaude agent resume bob", "bob resumed", "Recover an agent."]
+'learn/parallel-worktrees.md#1-start-an-agent-on-its-own-branch':
+  reply: "Greeter is working on the greeting on a new branch from main."
+  steps:
+    - ["tclaude agent spawn hello --name greeter --worktree greeter --worktree-base main  --initial-message \"Add a short greeting to the README and commit it.\"", "greeter   worktree greeter   base main", "Check the name and worktree before following the new agent."]
+'learn/parallel-worktrees.md#3-clean-up':
+  reply: "I retired greeter after the merge. Its worktree is gone."
+  steps:
+    - ["tclaude agent retire greeter", "greeter retired", "Make sure any work is committed before retirement."]
+'learn/start.md#1-your-first-agent':
+  reply: "I started alice in hello. She’s reading the project and will give you a three-sentence summary."
+  steps:
+    - ["tclaude agent groups create hello", "hello created", "Start with an empty group."]
+    - ["tclaude agent groups set-default-dir hello ~/code/my-project", "Default directory: ~/code/my-project", "New members inherit this repository."]
+    - ["tclaude agent spawn hello --name alice --worktree alice  --initial-message \"Read this project and tell me in three sentences what it does.\"", "alice   starting", "Check the name and worktree before following the new agent."]
+'learn/start.md#3-a-team':
+  reply: "Alice now owns hello and can manage its membership."
+  steps:
+    - ["tclaude agent groups grant-owner hello alice", "hello   owner alice", "Ownership lets this agent manage the group."]
+'learn/stop-and-wake.md#stop-the-group':
+  steps:
+    - ["tclaude agent groups stop hello", "hello   2 stopped", "Close the terminals."]
+'learn/stop-and-wake.md#wake-the-team':
+  steps:
+    - ["tclaude agent groups resume hello", "hello   2 resumed", "Continue the project."]
+'learn/team-setup.md#1-give-the-group-a-startup-context':
+  reply: "I saved the Go project instructions for hello. New agents will see the branch, test and pull request requirements."
+  steps:
+    - ["tclaude agent groups set-context hello --file brief.md", "hello   startup context updated", "This replaces the whole startup context."]
+'learn/team-setup.md#2-save-a-spawn-profile':
+  reply: "I saved worker with Claude Code and high effort."
+  steps:
+    - ["echo '{\"name\": \"worker\", \"harness\": \"claude\", \"effort\": \"high\"}' > worker.json", "worker.json", "Save the settings in a file first."]
+    - ["tclaude agent profiles create --file worker.json", "worker created", "The saved name is available at launch."]
+    - ["tclaude agent profiles ls", "worker   claude   high", "Check the harness and effort."]
+'learn/team-setup.md#3-start-an-agent-from-the-profile':
+  reply: "Dave is reviewing the TODO comments in his own worktree. He’ll report which ones matter."
+  steps:
+    - ["tclaude agent spawn hello --profile worker --name dave --worktree dave  --initial-message \"Go through the TODO comments and tell me which ones matter.\"", "dave   hello   worker   starting", "Check the name and worktree before following the new agent."]
