@@ -22,6 +22,8 @@ func alternativeCall(t *testing.T, method, path, body string) *httptest.Response
 	switch path {
 	case "check":
 		handleStewardCheck(w, r)
+	case "remove":
+		handleStewardRemove(w, r)
 	case "start":
 		handleStewardStart(w, r)
 	default:
@@ -195,4 +197,13 @@ func TestStewardAlternativesEditDirectoryBeforeLaunch(t *testing.T) {
 	require.DirExists(t, resolved)
 	require.FileExists(t, file)
 	require.NoDirExists(t, filepath.Join(selected, "missing"))
+}
+
+func TestStewardRemoveRequiresHumanAndSelection(t *testing.T) {
+	setupTestDB(t)
+	req := httptest.NewRequest("POST", "/api/steward/remove", strings.NewReader("{}"))
+	out := httptest.NewRecorder()
+	handleStewardRemove(out, AsAgentPeer(req, "conv-not-operator"))
+	require.Equal(t, 403, out.Code)
+	require.Equal(t, 400, alternativeCall(t, "POST", "remove", `{"agent_id":"id"}`).Code)
 }

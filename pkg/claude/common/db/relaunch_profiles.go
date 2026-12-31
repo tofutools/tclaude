@@ -987,6 +987,7 @@ func BackfillDurableRelaunchProfilesFromLatestSession(convID string) error {
 // migration. It is called in the same transaction as launch/status/toggle
 // writes, so pruning can never expose an older durable value.
 type relaunchProjectionOptions struct {
+	LaunchFolder      bool // only the explicit post-launch provenance write
 	RemoteControl     bool
 	AutoMemory        bool
 	PeerMessaging     bool
@@ -1128,9 +1129,11 @@ func projectSessionRelaunchProfilesTx(q dbExecQuerier, sessionID string, opts re
 	}
 	if existingConversation != nil && existingConversation.Harness == harnessName {
 		conversation.ExplicitResumeDir = existingConversation.ExplicitResumeDir
-		// A late update from the stopped pane describes the launch before
-		// the edit. Only the next session may project a new start folder.
-		if conversation.ExplicitResumeDir && existingConversation.SourceSessionCreatedAt == createdAt && existingConversation.SourceSessionRowID == rowID {
+		// Resumes reuse the session ID. Even a new generation's first
+		// SaveSession can still carry the previous launch's provenance
+		// because UPSERT leaves it intact. Keep the operator's directory
+		// and physical identity together until the pane confirms its cwd.
+		if conversation.ExplicitResumeDir && !opts.LaunchFolder {
 			conversation.Cwd = existingConversation.Cwd
 			conversation.ResumeProvenance = existingConversation.ResumeProvenance
 		}

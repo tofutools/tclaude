@@ -55,7 +55,7 @@ test('a switch reviews the actual work and requires confirmation with a fresh to
       readiness: 'ready', jobs: { pause: [{ kind: 'cron', id: 1, name: 'Morning' }] },
     }));
   });
-  await click('Review switch');
+  await click('Make current');
   assert.equal(calls.length, 1);
   assert.match(harness.document.body.textContent, /Morning/);
   await click('Switch to Astra');
@@ -75,7 +75,7 @@ test('retained permissions require acknowledgement before sending the reviewed s
     return Response.json({ review_token: 'fresh', agent_id: target.agent_id, name: target.name,
       previous: active, readiness: 'ready', extra: { standing: ['repo.update'] } });
   });
-  await click('Review switch');
+  await click('Make current');
   await click('Switch to Astra');
   assert.equal(posts.length, 0);
   assert.match(harness.document.body.textContent, /repo.update/);
@@ -137,7 +137,7 @@ test('unsupported directory changes explain the restriction before any stop', as
   await click('Edit');
   const dialog = harness.document.querySelector('#steward-session');
   assert.match(dialog.textContent, /Resume only in the original folder/);
-  assert.match(dialog.textContent, /Add alternative/);
+  assert.match(dialog.textContent, /Add Steward/);
   assert.equal(dialog.querySelector('input'), null);
 });
 
@@ -164,4 +164,109 @@ test('edits use the agent ID after binding, and the saved key before any launch'
     ['/api/steward/directory', 'POST', { agent_id: active.agent_id, dir: '/new' }],
     ['/api/steward/alternatives/alternative', 'PATCH', { dir: '~/git' }],
   ]);
+});
+
+test('Make current reviews an offline agent without starting it or polling its provider', async (t) => {
+  const calls = [];
+  const { click, harness } = await roster(t, async (url, init = {}) => {
+    calls.push([url, init.body && JSON.parse(init.body)]);
+    return Response.json({ previous: active, agent_id: target.agent_id, offline: true, review_token: 'offline' });
+  }, { active: { ...active, online: false }, alternatives: [{ ...target, online: false }] });
+  await click('Make current');
+  assert.match(harness.document.body.textContent, /will stay offline/);
+  await click('Make current', 1);
+  assert.deepEqual(calls, [
+    ['/api/steward/handover?agent=agt_2&offline=true', undefined],
+    ['/api/steward/switch', { agent: 'agt_2', offline: true, review_token: 'offline' }],
+  ]);
+});
+
+test('a live preview cannot confirm a stopped selection', async (t) => {
+  const { click, harness } = await roster(t, async () => Response.json({
+    previous: active, agent_id: target.agent_id, readiness: 'ready', review_token: 'online',
+  }), { alternatives: [{ ...target, online: false }] });
+  await click('Make current');
+  assert.match(harness.document.body.textContent, /Review again/);
+});
+
+test('removing a former Steward needs confirmation and discards a stale token', async (t) => {
+  const calls = [];
+  let reloads = 0;
+  const { click, harness } = await roster(t, async (url, init) => {
+    calls.push([url, JSON.parse(init.body)]);
+    return Response.json({ error: 'Roster changed' }, { status: 409 });
+  }, { alternatives: [{ ...target, online: false, removal_token: 'reviewed' }], reload: async () => { reloads++; } });
+  await click('Remove from roster');
+  assert.equal(calls.length, 0);
+  assert.match(harness.document.body.textContent, /conversation, files and jobs/);
+  await click('Remove from roster', 1);
+  assert.deepEqual(calls, [['/api/steward/remove', { agent_id: target.agent_id, removal_token: 'reviewed' }]]);
+  assert.equal(reloads, 1);
+  assert.match(harness.document.body.textContent, /Roster changed/);
+  assert.ok(harness.document.querySelector('#steward-remove button.ui-btn-primary').disabled);
+});
+
+test('removal handles a bound choice and a never-started saved profile by their matching keys', async (t) => {
+  const calls = [];
+  const { click } = await roster(t, async (url, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({ removed: true });
+  }, { alternatives: [
+    { ...target, id: 'a', removal_token: 'both' },
+    { name: 'Backup', id: 'b', removal_token: 'profile' },
+  ] });
+  await click('Remove from roster');
+  await click('Remove from roster', 2);
+  await click('Remove from roster', 1);
+  await click('Remove from roster', 2);
+  assert.deepEqual(calls, [
+    { agent_id: target.agent_id, id: 'a', removal_token: 'both' },
+    { id: 'b', removal_token: 'profile' },
+  ]);
+});
+
+test('a slow Start blocks only that row and a failure leaves the roster usable', async t => {
+  let finish;
+  const pending = new Promise(resolve => { finish = resolve; });
+  let calls = 0;
+  const { click, container, harness } = await roster(t, () => { calls++; return pending; }, {
+    active: { ...active, online: false }, alternatives: [{ ...target, online: false }],
+  });
+  const [first, second] = container.querySelectorAll('.st-switch-person');
+  await click('Start', 1);
+  assert.match(second.textContent, /Starting…/);
+  assert.equal(first.querySelector('button').disabled, false);
+  assert.equal(second.querySelector('button').disabled, true);
+  await click('Refresh');
+  assert.equal(calls, 1);
+  await harness.act(async () => {
+    finish(Response.json({ message: 'Cannot resume' }, { status: 409 }));
+    await new Promise(resolve => setImmediate(resolve));
+  });
+  assert.match(second.textContent, /Cannot resume/);
+  assert.equal(second.querySelector('button').disabled, false);
+});
+
+test('the fresh roster wins over a stale dashboard snapshot after switch or removal', async t => {
+  const harness = await createPreactHarness(t);
+  const { stewardPeople } = await harness.importDashboardModule('js/steward-switch-model.js');
+  const stale = [{ ...active, seat: 'active' }, { ...target, seat: 'standby' }];
+  const current = { ...target, seat: 'active' };
+  const data = { active: target, agents: { agt_1: active, agt_2: target }, roster: [current, { ...active, seat: 'standby' }] };
+  assert.deepEqual(stewardPeople(data, stale).alternatives.map(a => a.name), ['Stewie']);
+  assert.deepEqual(stewardPeople({ ...data, roster: [current] }, stale).alternatives, []);
+});
+
+test('Start and check posts the started agent ID and waits without holding the other rows', async t => {
+  const calls = [];
+  const { click, container } = await roster(t, async (url, init) => {
+    calls.push([url, JSON.parse(init.body)]);
+    return Response.json(url.endsWith('/start') ? target : { state: 'waiting' });
+  }, { compact: true, checks: {}, alternatives: [{ ...target, online: false }] });
+  await click('Start and check');
+  assert.deepEqual(calls, [
+    ['/api/steward/start', { agent_id: target.agent_id }],
+    ['/api/steward/check', { agent_id: target.agent_id }],
+  ]);
+  assert.equal(container.querySelector('[role=alert]'), null);
 });

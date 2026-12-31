@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -21,13 +22,15 @@ import (
 // A saved choice is deliberately outside steward_roster: it conveys no
 // membership, job suspension, access or entitlement to the seat.
 type stewardAlternative struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	AgentID   string `json:"agent_id,omitempty"`
-	Profile   string `json:"profile,omitempty"`
-	ProfileID int64  `json:"profile_id,omitempty"`
-	Harness   string `json:"harness,omitempty"`
-	Dir       string `json:"dir,omitempty"`
+	RemovalToken string `json:"removal_token,omitempty"`
+	RemovalError string `json:"removal_error,omitempty"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	AgentID      string `json:"agent_id,omitempty"`
+	Profile      string `json:"profile,omitempty"`
+	ProfileID    int64  `json:"profile_id,omitempty"`
+	Harness      string `json:"harness,omitempty"`
+	Dir          string `json:"dir,omitempty"`
 	// Earlier versions wrote an automatic per-profile path in Dir. Only an
 	// explicit operator override should pin a new launch to that field.
 	CustomDir      bool   `json:"custom_dir,omitempty"`
@@ -164,6 +167,7 @@ func setStewardChoiceDir(c *stewardAlternative, raw string) error {
 }
 
 func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[string]any {
+	saved := slices.Clone(choices)
 	agents := map[string]stewardAlternative{}
 	checks := map[string]stewardCheck{}
 	var active *stewardAlternative
@@ -175,7 +179,8 @@ func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[str
 		agents[id] = a
 		return a
 	}
-	for _, seat := range stewardRosterView() {
+	roster := stewardRosterView()
+	for _, seat := range roster {
 		a := add(seat.AgentID)
 		if seat.Seat == "active" {
 			a.Alias = cfg.StewardName()
@@ -222,7 +227,8 @@ func stewardChoiceView(cfg *config.Config, choices []stewardAlternative) map[str
 			checks[id] = currentStewardCheck(conv, id)
 		}
 	}
-	return map[string]any{"default_dir": defaultDir, "active": active, "agents": agents, "alternatives": choices, "checks": checks}
+	decorateStewardRemovals(saved, choices, agents)
+	return map[string]any{"roster": roster, "default_dir": defaultDir, "active": active, "agents": agents, "alternatives": choices, "checks": checks}
 }
 
 func checkedAlternativeProfile(c stewardAlternative) (*db.SpawnProfile, error) {
@@ -261,6 +267,15 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeError(w, 500, "io", err.Error())
 		return
+	}
+	if r.Method == http.MethodDelete {
+		if !stewardStartMu.TryLock() {
+			writeError(w, 409, "busy", "wait for the pending Steward operation")
+			return
+		}
+		defer stewardStartMu.Unlock()
+		scribeSummonMu.Lock()
+		defer scribeSummonMu.Unlock()
 	}
 	stewardChoicesMu.Lock()
 	defer stewardChoicesMu.Unlock()
@@ -307,6 +322,12 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 		for i, c := range choices {
 			if c.ID != r.PathValue("id") {
 				continue
+			}
+			// A saved launch can become bound after an older browser drew it.
+			seat, err := removableStewardSeat(c.AgentID)
+			if err != nil || seat.AgentID != "" || (c.AgentID != "" && c.ProfileID != 0) {
+				writeError(w, 409, "bound", "refresh the roster before removing a bound agent")
+				return
 			}
 			if err := writeStewardChoices(path, append(choices[:i], choices[i+1:]...)); err != nil {
 				writeError(w, 500, "io", err.Error())

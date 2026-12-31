@@ -64,7 +64,7 @@ export function SessionDialog({ model, agent, action, close, setup }) {
   const active = bound && model.active?.agent_id === agent.agent_id;
   return html`<${Dialog} id="steward-session" title=${stop ? 'Stop ' + agent.name + '?' : 'Edit ' + agent.name}
     onClose=${close} busy=${busy} error=${error} cancel="Cancel"
-    footer=${refused && !stop ? html`<${Button} variant="primary" onClick=${setup}>Add alternative<//>`
+    footer=${refused && !stop ? html`<${Button} variant="primary" onClick=${setup}>Add Steward<//>`
       : html`<${Button} variant=${stop ? 'danger' : 'primary'} disabled=${!!disabled} onClick=${submit}>${stop ? 'Stop session' : 'Save directory'}<//>`}>
     <div class="st-switch-review">
       <strong>${agent.name} · ${agent.harness || agent.profile}</strong>

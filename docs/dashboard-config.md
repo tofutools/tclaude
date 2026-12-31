@@ -121,16 +121,28 @@ summarize work.
 
 If your Steward uses Claude, keep a Codex profile ready for when you hit a limit.
 
-1. Choose **Add alternative**. Under **Saved profile**, give the agent a name and select its profile. Or choose **Running local agent** to use an existing session.
+1. Choose **Add Steward**. Under **Saved profile**, give the agent a name and select its profile. Or choose **Running local agent** to use an existing session.
 2. For a saved profile, enter a **Start directory** or use **Browse**. Leave it blank to follow the Steward default until the first start.
-3. Choose **Save alternative**. This saves immediately. A saved profile starts no session and leaves the current Steward in place.
+3. Choose **Add Steward**. This saves immediately. A saved profile starts no session and leaves the current Steward in place.
 
 ![Save a Codex profile for the Steward](assets/steward-alternative.png)
 
 A new agent gets a short suffix, for example `astra-7f28bc40`. An agent you pick
 from the local list keeps its name, conversation and working folder.
 
-When you need it, [check the agent and switch](companion.md#one-active-steward-and-the-roster).
+### Choose the current Steward
+
+**Start** opens a session. **Make current** assigns the role. Start a saved
+profile once to create its agent. For a running agent, choose **Check readiness**
+and wait for its [reply](companion.md#one-active-steward-and-the-roster).
+
+You can make an existing stopped agent current even when both agents are
+offline. Review access and scheduled work, then confirm. The new Steward
+stays offline until you choose **Start**. To tidy the list, use **Remove from
+roster** on the spare entry. Its files and conversation stay intact.
+
+![Choose a stopped Steward and remove the previous entry](assets/steward-roster.png)
+
 The current Steward stays selected when stopped. **Resume** continues that conversation. **Start fresh** opens a new one with the same harness and working directory. The configured spawn profile applies when there is no current Steward.
 
 ### Change a start directory
@@ -145,7 +157,7 @@ conversation. Files stay where they are.
 
 Stopping the active Steward leaves it in charge but unable to answer. Switch to
 another agent first if you need continuous coverage. For the Codex app server
-and other setups without a verified way to resume elsewhere, **Add alternative**
+and other setups without a verified way to resume elsewhere, **Add Steward**
 lets you set up a separate conversation.
 
 ### External access

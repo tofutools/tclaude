@@ -1012,7 +1012,7 @@ func UpdateSessionLastHook(id string, t time.Time) error {
 // session. Unlike SaveSession's hook-safe UPSERT, this explicit write belongs
 // to the managed launch boundary that captured the metadata.
 func SetSessionResumeProvenance(id, provenance string) error {
-	return execSessionUpdateAndProject(id, relaunchProjectionOptions{},
+	return execSessionUpdateAndProject(id, relaunchProjectionOptions{LaunchFolder: provenance != ""},
 		`UPDATE sessions SET resume_provenance = ? WHERE id = ?`, provenance, id)
 }
 
