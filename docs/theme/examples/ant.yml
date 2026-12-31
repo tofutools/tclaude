@@ -42,10 +42,12 @@ sandbox-guide.md#what-may-this-agent-reach:
 sandbox-guide.md#something-is-blocked-open-just-that-path:
   reply: "I kept the existing denial and made ~/Documents/prices readable. Ben was idle, so I restarted the session and checked the plan."
   steps:
-    - ["cat > private-folders.json <<'EOF'\n{\n  \"name\": \"private-folders\",\n  \"filesystem\": [{\"path\": \"~/Documents\", \"access\": \"deny\"},\n                 {\"path\": \"~/Documents/prices\", \"access\": \"read\"}]\n}\nEOF", "private-folders.json saved", "This example starts with one deny rule. Preserve all existing rules in the replacement file."]
+    - ["tclaude agent sandbox-profiles show private-folders --json > current.json", "Saved current.json", "Start with the complete profile. Keep the file private and check which agents share it."]
+    - ["jq '.filesystem += [{\"path\":\"~/Documents/prices\",\"access\":\"read\"}]' current.json > private-folders.json", "Updated copy saved", "Keep the Documents denial and add one read exception. Review the diff before replacing the shared profile."]
     - ["tclaude agent sandbox-profiles edit private-folders --file private-folders.json", "private-folders updated", "Every agent on this profile will pick up the exception on its next start."]
     - ["tclaude agent stop ben", "ben stopped", "Wait until ben is idle and has saved its work before stopping it."]
     - ["tclaude agent resume ben", "ben resumed · private-folders", "Check that prices is readable while the rest of Documents stays closed."]
+    - ["tclaude agent sandbox-profiles plan --agent ben", "~/Documents          deny\n~/Documents/prices   read", "Verify the exception covers only the folder you meant to open."]
 sandbox-guide.md#give-a-running-agent-another-sandbox:
   reply: "Cleo was idle. I restarted the agent in the tclaude sandbox and verified the session is online."
   steps:
