@@ -108,10 +108,10 @@
    ]
   },
   {
-   "say": "Check the Review the change step. It asks for any qa, so the team can use its own tester.",
+   "say": "Review the change now asks for any qa. The team can assign its own tester.",
    "look": [
     193,
-    846,
+    527,
     158,
     40
    ]
