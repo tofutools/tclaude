@@ -33,7 +33,7 @@ and refuses to overwrite a binary changed outside the updater.
 
 ## How tclaude updates itself
 
-Choose a method in **Config → Installation → Updates**, test it, then enable a schedule
+In the dashboard: Choose a method in **Config → Installation → Updates**, test it, then enable a schedule
 or an update on start. To let a peer change the schedule, review `node.update.settings`
 separately.
 

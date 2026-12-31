@@ -1,50 +1,20 @@
+import { addCopy } from './copy.js';
 // Practice on sample data. The ordered list is also the script-free version.
 import { $, $$, still } from '../house/base.js';
 
 for (const box of $$('.practice .exercise')) {
   const steps = $$('li', box).map(row => ({
-    action: $('code', row).textContent,
+    action: $('code', row).textContent.split(' · ').at(-1),
+    shell: $('code', row).textContent.split(' · ').slice(0, -1).join(' · ') || 'Terminal',
     result: $('strong', row).textContent,
     note: $('span', row).textContent,
   }));
-  if (box.hasAttribute('data-terminal')) {
-    terminal(box, steps);
-    continue;
-  }
-  const start = $('.starting', box).textContent;
-  box.innerHTML = `
-    <div role="status" aria-atomic="true">
-      <small></small>
-      <strong></strong>
-      <span></span>
-    </div>
-    <div class="controls">
-      <button type="button" class="back">Back</button>
-      <button type="button" class="perform"></button>
-    </div>`;
-  const perform = $('.perform', box);
-  const back = $('.back', box);
-
-  function show(index) {
-    const previous = steps[index - 1];
-    const next = steps[index];
-    $('small', box).textContent = next ? `Step ${index + 1} of ${steps.length}` : 'Complete';
-    $('strong', box).textContent = previous?.result ?? start;
-    $('span', box).textContent = previous?.note ?? 'Choose the action below to see what happens.';
-    perform.textContent = next?.action ?? 'Start over';
-    back.disabled = !previous;
-    perform.onclick = () => show(next ? index + 1 : 0);
-    back.onclick = () => {
-      show(index - 1);
-      if (back.disabled) perform.focus();
-    };
-  }
-  show(0);
+  terminal(box, steps);
 }
 
-// The installation demo types only the selected command. No shell is connected.
+// Only the selected example is typed. No shell is connected.
 function terminal(box, steps) {
-  const details = box.closest('details');
+  const details = box.parentElement.matches('details') ? box.parentElement : null;
   const intro = $('.starting', box).textContent;
   box.innerHTML = `
     <div class="console">
@@ -63,24 +33,27 @@ function terminal(box, steps) {
   const caption = $('.caption', box);
   let index = 0;
   let timer;
+  addCopy($('.console-title', box), () => steps[index].action);
+  if (steps.length === 1) back.hidden = true;
 
   function show(animate) {
     clearTimeout(timer);
     const step = steps[index];
     const last = index === steps.length - 1;
-    const label = last ? 'Terminal 2' : 'Terminal 1';
+    const label = step.shell;
     $('b', box).textContent = label;
     $('small', box).textContent = `Sample output · ${index + 1} / ${steps.length}`;
     back.disabled = index === 0;
-    next.textContent = last ? 'Replay' : index === steps.length - 2 ? 'Open Terminal 2' : 'Next command';
+    const target = steps[index + 1]?.shell;
+    next.textContent = last ? 'Replay' : target !== label ? `Switch to ${target}` : 'Next command';
     typed.textContent = '';
     output.textContent = '';
-    caption.textContent = index === 0 ? intro : '';
+    caption.textContent = intro;
     let length = animate && !still ? 0 : step.action.length;
     function type() {
       typed.textContent = step.action.slice(0, ++length);
       if (length < step.action.length) {
-        timer = setTimeout(type, 24);
+        timer = setTimeout(type, Math.min(24, 1800 / step.action.length));
         return;
       }
       output.textContent = step.result;
@@ -93,7 +66,7 @@ function terminal(box, steps) {
     type();
   }
 
-  details.addEventListener('toggle', () => {
+  details?.addEventListener('toggle', () => {
     if (details.open) show(true);
     else clearTimeout(timer);
   });
@@ -106,5 +79,15 @@ function terminal(box, steps) {
     show(false);
     if (back.disabled) next.focus();
   };
-  if (details.open) show(true);
+  if (details?.open) show(true);
+  if (!details) {
+    // Don't start typing in a hidden Type it panel or below the fold.
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      show(true);
+    });
+    observer.observe(box);
+    show(false);
+  }
 }

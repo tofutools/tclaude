@@ -15,6 +15,9 @@ machine? Restore the team, including its conversations and schedules.
 Store the password somewhere you can reach if this machine fails.
 Save unpushed work separately or [include the working folders](../backup.md#what-is-in-it).
 
+> **You, to the Steward:**
+> **“What else should I save before replacing the old machine?”**
+
 In the dashboard:
 
 1. In **Config › Backups**, check the time of the last successful backup.
@@ -44,6 +47,9 @@ working folders and check conversations and schedules in **Groups**.
 Both copies have the same federation identity and would run the same jobs.
 
 ## Copy a group or agent
+
+> **You, to the Steward:**
+> **“How can I try a second copy of this group without replacing my team?”**
 
 An [agent file](../paf.md) gives the copy a new identity. Bring the code
 separately, including any local changes the agent needs.
@@ -75,10 +81,24 @@ For one agent, see [preview and import](../paf.md#exporting-and-importing-an-age
 
 ## Move an agent between machines
 
-On linked machines, choose **Groups › ⚙ › move to…** on the agent.
+In the dashboard: On linked machines, choose **Groups › ⚙ › move to…** on the agent.
 Pick a receiving group and follow the [move instructions](../federation-moving.md#moving-an-agent)
 to preview and accept the offer. Work and messages received after the offer
 stay on the source.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+# Source
+tclaude federation move-agent worker peer-name --group receiving-group
+# Destination: inspect the offer before applying
+tclaude federation offers import OFFER_ID --cwd /local/project
+# Check the source after accepting on the destination
+tclaude federation moves show OFFER_ID
+```
+
+</details>
 
 Run `tclaude federation moves show OFFER_ID` on the source. Check that the
 destination is running and the source has retired. To keep both, choose

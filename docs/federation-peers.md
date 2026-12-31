@@ -11,8 +11,12 @@ paired? Start with [Bob's grant](#peer-grants-what-a-peer-may-see-and-do).
 Get a join code from the hub admin. **Keep it private.** It can admit a machine and set
 the certificate it trusts. Check the hub and certificate before committing.
 
-In the dashboard: Open **Fleet → Setup guide**, paste the code and check the preview.
-Choose **Join hub…** and confirm.
+In the dashboard:
+
+1. Open **Fleet → Setup guide** and paste your private join code.
+2. Compare the hub and certificate with the sender. If they match, choose **Join hub…** and confirm.
+
+![Preview the hub before joining](assets/link-join.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -30,6 +34,13 @@ tclaude federation status
 
 Machines in the same hub space can discover one another. Each operator compares
 fingerprints over a separate channel before trusting the other machine.
+
+In the dashboard:
+
+1. In **Fleet → Setup guide → Trust your peers**, choose **Trust…** next to the desktop.
+2. Compare the complete fingerprint with the one shown on the desktop. Confirm only if they match.
+
+![Compare the desktop fingerprint](assets/link-trust.png)
 
 Start with restricted trust. **Unrestricted** gives a peer operator control over most of
 your dashboard, including permissions, sudo and your human inbox. Reserve it for
@@ -52,8 +63,12 @@ tclaude federation untrust bob
 On **Bob's machine**, let Alice's node send mail to `builders`. Share the roster if
 Alice should see names and presence if she needs to see who's online.
 
-In the dashboard: Open **Fleet → ⚙ Fleet config**, select Alice under **Peers** and
-share the group for mail. Review the group and permissions before saving.
+In the dashboard:
+
+1. Open **Fleet → ⚙ Fleet config → Peers** and select Alice.
+2. Share **builders** for mail. Review the group and permissions before saving. The demo uses **hello** and **desktop**.
+
+![Choose a group to share for mail](assets/link-share.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -113,8 +128,12 @@ from its own session.
 > **You, to the Steward:**
 > **“Check what Bob shares with us and whether lead can write to group:builders@bob. Tell me what's missing before changing anything.”**
 
-In the dashboard: Open the local agent's permissions and check the peer and group on its
-messaging grant.
+In the dashboard:
+
+1. Open the local agent’s permissions and check the peer and group on its messaging grant.
+2. For a group, use **Let agents use peers** in the setup guide. Check who will get access before confirming.
+
+![Give a group access to a peer](assets/link-use.png)
 
 <details markdown="1">
 <summary>With commands</summary>

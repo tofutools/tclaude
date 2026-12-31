@@ -12,14 +12,20 @@ listener. You'll need both a device certificate and a passphrase.
 
 ### Setup
 
-In **Config › Daemon & network › Remote access**, choose setup, or run this
-on the host. Replace the hostname with the one your phone will use.
+In the dashboard: Open **Config › Daemon & network › Remote access**, choose setup and enter the hostname your phone will use.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+Run on the host. Replace the hostname with the one your phone will use.
 
 ```bash
 tclaude remote-access setup --host server.example.net --client phone
 tclaude service restart
 tclaude remote-access status
 ```
+
+</details>
 
 1. Choose a dashboard passphrase and a separate password for the phone's
    `.p12` certificate bundle. The default listener uses all interfaces on

@@ -1,3 +1,4 @@
+import { addCopy } from './copy.js';
 // docs.js -- what every page of the docs can do: the menu, light or dark, copying, and where one is.
 
 import { $, $$ } from '../house/base.js';
@@ -80,20 +81,6 @@ for (const link of $$('a', folded ?? document.createElement('i'))) link.addEvent
 
 // ---- copying commands, and what one says
 
-function addCopy(place, text) {
-  const button = document.createElement('button');
-  Object.assign(button, { type: 'button', className: 'copy', textContent: 'Copy' });
-  button.addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(text());
-      button.textContent = 'Copied';
-    } catch {
-      button.textContent = 'Select and copy';
-    }
-    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
-  });
-  place.append(button);
-}
 for (const block of $$('.highlight')) addCopy(block, () => $('code', block).textContent.trimEnd());
 for (const quote of $$('.said')) {
   const said = $$('p', quote).map((p) => [...p.childNodes].filter((node) => !node.classList?.contains('to')).map((node) => node.textContent).join('')).join('\n');

@@ -215,7 +215,10 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
   .has-scenes .scene canvas { display: none; }
 }
 
-/* Interactive examples, including the script-free steps. */
+/* Terminal demos also appear in Type it panels, nested inside the article. */
+article .practice details { margin: 0; padding: 0; background: none; border-radius: 0; }
+article .practice details > summary { margin: 0; }
+article .practice:first-child { margin-top: 0; }
 .practice {
   margin: 20px 0 24px;
   border: 1px solid var(--line);
@@ -233,8 +236,8 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
 }
 .practice-title { flex-wrap: wrap; gap: 3px 12px; color: var(--amber); font-weight: 700; }
 .practice-title span { margin-left: auto; font-size: 14px; font-weight: 400; color: var(--soft); }
-.practice details { border-top: 1px solid var(--line); }
-.practice summary { list-style: none; color: var(--strong); cursor: pointer; font-weight: 600; }
+.practice > details { border-top: 1px solid var(--line); }
+.practice > details > summary { list-style: none; color: var(--strong); cursor: pointer; font-weight: 600; }
 .practice summary::-webkit-details-marker { display: none; }
 .practice summary::before { content: '▷'; color: var(--green); }
 .practice details[open] summary::before { transform: rotate(90deg); }
@@ -275,3 +278,16 @@ article .in-words summary { color: var(--soft); font-weight: 400; }
   .practice .transcript { padding: 12px; font-size: 12px; min-height: 16em; }
   .practice .console-title { font-size: 14px; }
 }
+
+.practice.inline { padding-top: 14px; }
+.practice .console-title { flex-wrap: wrap; }
+.practice .console-title .copy { position: static; opacity: 1; background: #101a39; color: #e6edff; }
+.practice .transcript { overflow-wrap: anywhere; }
+.way.ask .said { margin-bottom: 12px; }
+.way.ask .copy { opacity: 1; }
+.way.ask .sample-dm { padding: 0; border: 0; }
+.sample-dm summary { color: var(--link); }
+.sample-dm summary span { display: inline-block; margin-left: 10px; font-size: 14px; font-weight: 400; color: var(--soft); }
+.sample-dm .answer { position: relative; margin-left: 18px; padding: 14px 18px 16px 64px; border-radius: 12px; background: var(--well); overflow-wrap: anywhere; }
+.answer b { display: block; color: var(--green); }
+.sample-dm .answer::before { content: '✦'; position: absolute; top: 16px; left: 14px; border-radius: 9px; width: 36px; line-height: 36px; text-align: center; background: var(--green); color: #10211a; }

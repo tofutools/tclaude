@@ -24,6 +24,49 @@ needs a listening port. Each operator decides what to share.
 | Do all this in the browser | [Fleet UI](fleet-ui.md) |
 | Look up an API contract | [Federation reference](federation-reference.md) |
 
+## Join a hub
+
+Use a separate invitation for each machine. Keep each code private.
+
+In the dashboard:
+
+1. Open **Fleet → Setup guide** and paste your private join code.
+2. Compare the hub and certificate with the sender. If they match, choose **Join hub…** and confirm.
+
+![Preview the hub before joining](assets/link-join.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude federation join --code-stdin --name laptop --preview
+tclaude federation join --code-stdin --name laptop
+tclaude federation status
+```
+
+</details>
+
+## Compare fingerprints
+
+In the dashboard:
+
+1. In **Fleet → Setup guide → Trust your peers**, choose **Trust…** next to the desktop.
+2. Compare the complete fingerprint with the one shown on the desktop. Confirm only if they match.
+
+![Compare the desktop fingerprint](assets/link-trust.png)
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+# On the desktop
+tclaude federation identity
+# On the laptop
+tclaude federation peers
+```
+
+</details>
+
 ## Trust model
 
 The hub routes; it is never the authority over what an agent may do.

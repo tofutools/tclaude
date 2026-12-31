@@ -23,6 +23,7 @@ from pathlib import Path
 from xml.etree import ElementTree as etree
 
 import yaml
+from jinja2 import Template
 from markdown import Extension
 from markdown.treeprocessors import Treeprocessor
 from mkdocs.exceptions import PluginError
@@ -41,24 +42,43 @@ def on_config(config):
 
 
 practice = {}
+tab_examples = {}
+
+
+def checked_steps(steps, where):
+    if not (isinstance(steps, list) and steps and all(
+        isinstance(step, list) and len(step) == 3 and
+        all(isinstance(part, str) and part.strip() for part in step) for step in steps
+    )):
+        raise PluginError(f"{where}: expected a list of [command, sample output, explanation]")
 
 
 def on_files(files, config):
     practice.clear()
+    tab_examples.clear()
     files.append(File.generated(config, FIRST_PAGE, content="# tclaude docs\n"))
     for path in sorted((THEME / "practice").glob("*.yml")):
         for title, demo in yaml.safe_load(path.read_text(encoding="utf-8")).items():
-            steps = demo["steps"]
-            if not (demo["pages"] and len(steps) >= 2 and all(
-                isinstance(step, list) and len(step) == 3 and
-                all(isinstance(part, str) and part.strip() for part in step) for step in steps
-            )):
-                raise PluginError(f"{path.name}: {title}: supply pages and at least two [action, result, explanation] steps")
+            checked_steps(demo["steps"], f"{path.name}: {title}")
             for name in demo["pages"]:
-                file = files.get_file_from_path(name)
-                if file is None:
+                if files.get_file_from_path(name) is None:
                     raise PluginError(f"{path.name}: {title}: missing page {name}")
                 practice.setdefault(name, []).append((title, demo))
+    for path in sorted((THEME / "examples").glob("*.yml")):
+        for key, example in yaml.safe_load(path.read_text(encoding="utf-8")).items():
+            name, _, section = key.partition("#")
+            if not section or files.get_file_from_path(name) is None:
+                raise PluginError(f"{path.name}: expected page.md#section, got {key}")
+            if not example or example.keys() - {"steps", "reply"}:
+                raise PluginError(f"{key}: supply steps or reply or both")
+            if "steps" in example:
+                checked_steps(example["steps"], key)
+            if "reply" in example and not isinstance(example["reply"], str):
+                raise PluginError(f"{key}: expected a sample Steward reply")
+            by_section = tab_examples.setdefault(name, {})
+            if section in by_section:
+                raise PluginError(f"{key}: duplicate example")
+            by_section[section] = example
     return files
 
 
@@ -76,17 +96,32 @@ def on_page_markdown(markdown, page, config, files):
         page.meta["template"] = "docs.html"
 
 
+terminal = Template((THEME / "terminal.html").read_text(encoding="utf-8"), autoescape=True)
+
+
 def on_page_content(html, page, config, files):
     # The template has the title, and puts the list of sections between it and the text.
     title = re.match(r'\s*<h1(?: id="([^"]*)")?[^>]*>(.*?)</h1>', html, flags=re.S)
     if title:
         html = html[title.end():]
     page.meta["heading"] = plain(title[2]) if title else page.title
-    page.meta["practice"] = practice.get(page.file.src_uri, [])
     page.meta["heading_id"] = title[1] if title else ""
     if page.ancestors:
         searched[page.url] = (page, html)
-    return html
+    # Keep search focused on the instructions, without indexing sample transcripts.
+    name = page.file.src_uri
+    if name in practice:
+        html = terminal.render(examples=practice[name]) + html
+    for section, example in tab_examples.get(name, {}).items():
+        for key, way in (("steps", "type"), ("reply", "ask")):
+            if key not in example:
+                continue
+            target = f"{section}-{way}"
+            marker = f'<span data-example="{target}"></span>'
+            if marker not in html:
+                raise PluginError(f"{name}#{section}: missing {way} tab for {key}")
+            html = html.replace(marker, terminal.render(**{key: example[key]}))
+    return re.sub(r'<span data-example="[^"]+"></span>', '', html)
 
 
 def door_pages(door):
@@ -305,6 +340,7 @@ def three_ways(root):
             root.remove(element)
             element.tail = None
             if way == "type":
+                etree.SubElement(pane, "span", {"data-example": name})
                 element.remove(element.find("summary"))
                 pane.extend(list(element))
                 continue
@@ -321,6 +357,8 @@ def three_ways(root):
                     root.remove(element)
                     element.tail = None
             pane.append(element)
+            if way == "ask":
+                etree.SubElement(pane, "span", {"data-example": name})
             if element.tag == "ol":  # and a picture of them
                 after = elements[elements.index(element) + 1:][:1]
                 if after and after[0].find("img") is not None and not text_of(after[0]):
