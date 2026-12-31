@@ -103,8 +103,11 @@ Tick **Background** under **Filter ▾** to see how long each session has been
 idle. Choose **Attach** to inspect one. **Kill session…** ends the session and
 can discard unsaved work.
 
-For a drawing board, **End agents' sessions…** leaves the
-[board](drawing-boards.md#drawing-board-sessions) in place.
+Under **Other sessions**, hover over a session the dashboard cannot attach
+to find its tmux command. Check why it is locked before connecting.
+
+For a drawing board, **End agents' sessions…** keeps the
+[board](drawing-boards.md#drawing-board-sessions).
 
 ## Terminals on other nodes
 

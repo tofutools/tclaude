@@ -121,8 +121,9 @@ A lock blocks agent edits even with a write grant.
 
 ## Agent commands
 
-Use `tclaude agent drawing-board ls` to get the board ID, then
-`tclaude agent drawing-board show plan` to find the shape IDs.
+Use `tclaude agent drawing-board ls` to find the board, then
+`tclaude agent drawing-board show plan` to find the shape IDs from the
+[release plan](#in-the-dashboard). Try adding a backup and renaming it.
 
 ```bash
 tclaude agent drawing-board add plan rectangle --right-of db --link --text Backup --id backup
@@ -131,49 +132,27 @@ tclaude agent drawing-board show plan --json
 ```
 
 <details markdown="1">
-<summary>More examples for positioning, editing and exporting</summary>
+<summary>Find recent edits, lay boxes out and remove a shape</summary>
 
 ```bash
-tclaude agent drawing-board ls
-tclaude agent drawing-board create plan --title "Release plan"
-tclaude agent drawing-board show plan                 # one line per live element, plus the version
-tclaude agent drawing-board show plan --since 12      # only what changed after version 12, deletions included
-tclaude agent drawing-board show plan --json          # the elements as Excalidraw JSON
-tclaude agent drawing-board show plan --view          # only what the operator has on screen
-tclaude agent drawing-board snapshot plan -o plan.png # the dashboard's latest rendering
-tclaude agent drawing-board snapshot plan --region 3 -o change.png  # the image a drawing board event named
-tclaude agent drawing-board export plan -o plan.png   # the drawing board as it is now, no dashboard needed
-tclaude agent drawing-board export plan --elements api,db -o part.svg  # those elements, their text and the lines between
-tclaude agent drawing-board export plan --region 0,0,400,300 -o area.png  # what meets the box, cropped to it
-tclaude agent drawing-board open plan                 # start your drawing board session again, coming back later
-tclaude agent drawing-board close plan                # end your drawing board session
-
-tclaude agent drawing-board add plan rectangle --x 100 --y 80 --w 160 --h 80 --text API
-tclaude agent drawing-board add plan text --x 100 --y 200 --text "Owned by the platform team"
-tclaude agent drawing-board add plan text --x 100 --y 40 --text Roadmap --font-size 48 --font sans --style bold
-tclaude agent drawing-board add plan arrow --from <elemA> --to <elemB>
-tclaude agent drawing-board add plan arrow --from api --from-side right --to db --to-side left --routing elbow --text calls
-tclaude agent drawing-board add plan rectangle --right-of api --link --text DB --id db   # beside api, with an arrow from it
-tclaude agent drawing-board move plan <elem> --x 300 --y 80   # its text and attached lines follow; a moved line detaches
-tclaude agent drawing-board layout plan    # arrange the shapes along their arrows
-tclaude agent drawing-board from-process flow review          # draw process template "review" as a flowchart
-tclaude agent drawing-board from-fleet fleet                  # draw the fleet: a column per group, a card per agent
-tclaude agent drawing-board fleet-changes fleet               # read the operator's edits on that map as staffing proposals
-tclaude agent drawing-board text plan <elem> --text "API v2"   # any element; adds attached text if it has none
-tclaude agent drawing-board text plan <elem> --font-size 32 --font mono --style italic   # style only; any of the three
-tclaude agent drawing-board connect plan <line> --routing curved
-tclaude agent drawing-board connect plan <line> --to cache --to-side top   # or --free-to, --free-from
-tclaude agent drawing-board rm plan <elem> [<elem>...]         # attached text goes too; lines stay, free at that end
-tclaude agent drawing-board patch plan --file elements.json   # - reads stdin
+tclaude agent drawing-board show plan --since 12
+tclaude agent drawing-board show plan --view
+tclaude agent drawing-board layout plan --direction down
+tclaude agent drawing-board rm plan backup
 ```
+
+Replace `12` with the version printed by `show`. Removing a shape also
+removes its label. Check the loose ends of any arrows left behind.
+An agent has no undo. For a risky edit, [save a copy](#export) first.
 
 </details>
 
 ## Drawing board sessions
 
-An agent can keep working when you close the tab. Look for a green dot in the list. It marks a session. Choose **End** in
-[Collab](dashboard-terminals.md#background-sessions) to clear the sessions
-and keep the board. The next edit starts a new session.
+Closing the tab leaves agent sessions running. To see the names, open the
+[background list](dashboard-terminals.md#background-sessions) in Collab.
+Choose **Open** to return to the board. **End** closes all agent sessions on
+that board. The drawing stays and the next edit starts a new session.
 
 An agent uses `tclaude agent drawing-board open plan` to join and
 `tclaude agent drawing-board close plan` to end just its own session.
@@ -181,14 +160,15 @@ Participants can still get [activity mail](#drawing-board-activity).
 
 ## Export
 
-Use **File → Export → Export PNG** for an image or **Export SVG** for a diagram
-you can enlarge. Clear the selection to export the whole board. **File → Download .excalidraw** gives you an editable copy.
+Select shapes to export a detail or clear the selection for the entire board.
+Use **File → Export PNG** for an image or **Export SVG** to enlarge a diagram.
+Choose **File → Download .excalidraw** for a copy you can edit.
 Use **Import…** in the board list to restore it as a new board. Unsupported
 elements such as images can be skipped. Check the result before deleting
 the original. **Delete drawing board…** is permanent.
 
-For a current rendering, export directly. A snapshot shows the last rendering
-the dashboard uploaded, which can be older.
+Use `export` for a current rendering. A snapshot shows the last rendering
+uploaded by the dashboard and may be stale.
 
 ```bash
 tclaude agent drawing-board export plan -o plan.png
@@ -198,10 +178,10 @@ tclaude agent drawing-board export plan --elements api,db -o detail.svg
 ### Putting a drawing on a task
 
 Choose **File → Attach to a task…** and search by title or ID.
-Review the preview before attaching it. Attaching the same view to the same
-task updates its file. Select **Post it as a new comment** for a separate record. Reattaching the same view can update its existing file.
-Anyone who can read the task may see
-what's in the picture. **Edit in drawing board** returns you to the source.
+Attaching the same view to the same task updates the file. Select **Post it
+as a new comment** for a separate record.
+Anyone with task access can see the image. **Edit in drawing board** opens the source.
+A peer board has no attachment dialog. Export a reviewed copy first.
 
 ```bash
 tclaude agent drawing-board export plan --attach-to tk_4f0a --comment "Review the API flow"
@@ -263,7 +243,7 @@ what would change. This lets you discuss a staffing change before making it.
 
 In the dashboard:
 
-1. Press Ctrl K (⌘ K on Mac) and create a drawing board for your team.
+1. Open the board you want to use in Collab.
    Ask the Steward to draw the fleet on that board. Move a card or draw an arrow to another group.
 2. Ask the Steward to read your proposals. Check the list before approving
    any changes to the team.
@@ -302,8 +282,9 @@ while you stay there. If the view expires, move the canvas and ask again.
 
 ## Storage
 
-The daemon saves the board and undo history. Keep a portable editable copy
-with [Download .excalidraw](#export). You need the editable copy to restore shapes and connections.
+The daemon keeps the board and undo history. Choose
+[Download .excalidraw](#export) for an editable copy. A PNG keeps just
+the picture.
 
 ## HTTP routes
 

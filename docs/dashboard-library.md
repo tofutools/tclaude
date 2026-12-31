@@ -64,10 +64,15 @@ before sending.
 
 ### Where prompts come from
 
-The first choice wins. Check the chips in the spawn dialog first, then the
-selected profile, the group settings and finally the global default profile.
-Clear all chips to start without prompts. A non-interactive spawn uses only
-the prompts it names.
+Check the prompt chips before spawning. The first level to name prompts wins.
+
+1. What you picked for this agent
+2. The selected profile or the group's default profile
+3. The group's saved prompts
+4. The global default profile
+
+Clear all chips to start without prompts. Keep the text within 16,384 bytes.
+Non-interactive spawns use only the prompts they name. Shell spawns use none.
 
 ### Managing prompts
 

@@ -12,8 +12,9 @@ Use the [tab directory](#the-tabs) to look up a control. Press **Ctrl K**
 
 ## Opening it
 
-Run `tclaude agent dashboard` on the machine with your agents. If the
-browser doesn't open, run `tclaude agent dashboard --print` and open the
+The dashboard listens on `127.0.0.1` by default. Run `tclaude agent dashboard`
+on the machine with the agents. If the browser stays closed, run
+`tclaude agent dashboard --print` and use the
 one-time link right away. Treat it as a password.
 
 With the default settings a restart can change the port. Run the command again for a fresh link.
@@ -31,12 +32,13 @@ for a tour.
 ## The header
 
 Click an activity bot to see who needs help. **By activity** puts questions
-first. Pick a name to open the agent. Use **windows…** to manage native windows by team or role. The bell controls [notifications](notifications.md),
+first. Pick a name to open the agent. Use **windows…** to manage native windows by team or
+role. The bell controls [notifications](notifications.md),
 the usage bars open [Usage](dashboard-usage.md), and `live` shows the connection.
 
-**power on all** wakes every offline agent. **shutdown all** interrupts
-everyone running and can force agents to exit after a short wait. For one project use the
-[controls on its Agents line](learn/stop-and-wake.md).
+**power on all** wakes all offline agents. **shutdown all** interrupts
+running agents and can force them to exit after a short wait. For one group,
+use the [controls on its Agents line](learn/stop-and-wake.md).
 
 ## The tabs
 
@@ -138,6 +140,7 @@ Back closes a library manager or notification before leaving its tab.
 
 ## How it stays current
 
+Refreshes happen every two seconds, or every ten in a hidden tab.
 If you see **Disconnected from agentd**, check that the daemon is running.
 The overlay clears on reconnection. After an upgrade, copy any unsent terminal
 input before accepting a reload.
@@ -162,15 +165,15 @@ For secure access away from home, start with [Operating remotely](remote.md).
 
 ### Installing it as an app
 
-Use a secure address. In Chrome on Android, choose **⋮ → Add to home screen →
+Use HTTPS. The app needs the daemon online every time you open it. In Chrome on Android, choose **⋮ → Add to home screen →
 Install**. In Safari on iPhone, use **Share → Add to Home Screen** and open
 the new icon before turning on push.
 
 ### Phone push
 
 Open **More → Phone push → This device** and allow notifications. Use
-**Send test** to check delivery. For another phone, open **Devices → Test**. Pick alerts in
-**Push me when…**. Choose **Content-free** to hide the details on the lock screen.
+**Send test** to check delivery. For another phone, use
+**Devices → Test**. Pick alerts in **Push me when…**. Choose **Content-free** to hide the details on the lock screen.
 
 If the switch is disabled, check the reason below it. A peer view has no push settings. Use HTTPS and check the
 site's notification permission. See [Phone push](notifications.md#push-to-your-phone-web-push).
@@ -211,18 +214,18 @@ Use a wide screen for drawing boards and editing processes.
 
 ## Themes
 
-Click the header icon to switch between regular and wizard mode. If you see
-**Parties** where you expected **Groups**, switch back to follow the guides.
-See [Appearance](dashboard-config.md#appearance) for the other themes.
+If you see **Parties** where you expected **Groups**, wizard mode is on.
+Use the icon in the header to switch back. See
+[Appearance](dashboard-config.md#appearance) for the other themes.
 
 ## The TUI dashboard
 
-For a list of agents in a terminal, start a new daemon with
-`tclaude agentd serve --tui`. Pass a dashboard flag if you need the web UI too.
-To connect separately, run `tclaude agent tui-dashboard --connect-to <host:port>`.
-Keep the operator token private. The standalone client uses the ordinary
-dashboard listener. For network access use a VPN or your own authentication.
-The mTLS listener doesn't accept TUI connections. See [Operating remotely](remote.md).
+Use `tclaude agentd serve --tui` to start a terminal dashboard. Add a dashboard
+flag if you also need the web interface.
+
+To connect to a running daemon, replace `8123` with the dashboard port in
+`tclaude agent tui-dashboard --connect-to 127.0.0.1:8123`. Keep the operator
+token private.
 
 | Key | Action |
 |---|---|
@@ -244,7 +247,7 @@ harness default. Text fields take your terminal's paste (`ctrl+shift+v`, `cmd+v`
 tmux's `prefix ]`). `ctrl+v` is deliberately not bound, because the console can be a
 pane an agent drives through tmux `send-keys`.
 
-The TUI can only spawn, resume, stop, retire and create worktrees. It can't connect
-through the remote-access mTLS listener, so over a network, use the plain dashboard
-listener (`--dashboard-bind`) behind your own auth or VPN. See
+The TUI can spawn, resume, stop, retire and create worktrees. It needs the
+regular dashboard listener. The remote mTLS listener only serves the browser.
+Over a network, put authentication or a VPN in front of the dashboard. See
 [Operating remotely](remote.md).

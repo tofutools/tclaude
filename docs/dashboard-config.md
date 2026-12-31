@@ -30,7 +30,7 @@ Check the node name before editing. The peer needs to grant `node.config.read`
 for the tab to appear. A read-only row explains which grant you need or
 says **Change on the node itself**. Backups and shell commands are local.
 
-Secrets show only **set** or **unset**. **Replace** supplies a new value,
+Secrets show only **set** or **not set**. **Replace** supplies a new value,
 **Clear** removes it. Check the names in the save dialog.
 See [Remote Config tab](federation-admin.md#remote-config-tab).
 
@@ -47,9 +47,9 @@ If the Groups table is crowded, try **Horizontal scroll**. Turn on
 
 ## Terminals & windows
 
-Pick a default terminal and choose how windows tile. Turn on **Stay after
-last close** to keep [Collab](dashboard-terminals.md) open after closing
-the final tab.
+Choose **Default terminal** to decide what opens when you focus an agent.
+Enable **Stay after last close** to keep [Collab](dashboard-terminals.md)
+open when you close the last tab.
 
 ## Keyboard
 
@@ -58,8 +58,8 @@ Use **Reset** to recover an editable binding. See [Default keys](dashboard.md#ke
 
 ## Voice
 
-Choose distinct wake phrases for the agent and the Steward. Check the send phrase
-before enabling [hands-free dictation](companion.md#voice-and-dictation).
+Pick distinct wake phrases for the agent and the Steward. Check what
+phrase sends a draft before enabling [hands-free dictation](companion.md#voice-and-dictation).
 
 ## Notifications
 
@@ -102,8 +102,8 @@ how far back you can [search](learn/find-work.md).
 
 ## Usage & costs
 
-Turn on **Show cost on subscription** for an API price estimate.
-Use **Open usage limits & budgets…** to decide when to intervene.
+Turn on **Show cost on subscription** to estimate what a subscription would cost at API prices.
+Choose **Open usage limits & budgets…** to set a spending cap.
 Check the result in [Usage](dashboard-usage.md).
 
 ## Ask & scribe
@@ -118,21 +118,23 @@ before asking it to manage a team. Disabling it removes its dashboard button.
 
 ## Chat
 
-Fold long posts in [Chat](chat.md) or change how long you have to undo
-a picked answer. If the tab is missing, check the Chat switch under
+Fold long posts in [Chat](chat.md) or change how long you can undo an
+answer. If the tab is missing, search for `features.chat` in
 [Experimental](#experimental).
 
 ## Git & forges
 
-Review **Allowed remotes** and **Protected branches** before granting
-[credential proxy](proxies.md) access. Changes apply on the next proxy call.
+Review **Allowed remotes** and **Protected branches** under the
+[credential proxy](proxies.md). Changes apply on the next proxy call.
 
 - **Default** protects `main` and `master`. **None** turns protection off.
-- When you add a custom GitLab instance, include `gitlab.com` too if you
-  still use it. If Save fails, fix the row the form names. A bad entry can
-  prevent saves in unrelated sections.
+  **Custom** requires at least one branch.
+- Adding a custom GitLab instance removes the built-in `gitlab.com` entry.
+  Include it too if you still use it. If Save fails, fix the row the form names.
+  An invalid entry can prevent saves in unrelated sections.
 
-**Hooks and filters of repositories** lists code that could run on checkout.
+Review code that could run during checkout under **Hooks and filters of
+repositories**.
 Inspect it under **Look and allow** and use **Take back** to withdraw trust.
 The switch to run hooks and filters without asking acts immediately.
 Leave it off to review repositories individually. See [Repository hooks](worktrees.md#hooks-and-filters-of-the-repository).
@@ -144,10 +146,9 @@ port**. If the port is taken the daemon can't start. Leave the local bind
 address alone for normal use. Follow [Operating remotely](remote.md) to
 reach the dashboard from your phone.
 
-## Installation
-
-Open **Show details** for an installation status. Launch and service actions
-can apply immediately. Update preferences use **Save changes…**.
+Expand **Show details** for the installation status. Review the proposed
+command before installing anything. Service buttons take effect immediately.
+Update preferences go through **Save changes…**.
 
 ### Start automatically
 
@@ -163,21 +164,20 @@ If the flags are read-only, change them in the launch profile.
 ### Updates
 
 Choose **Notify me** if a package manager owns your installation. Automatic
-updates are opt-in. The update buttons edit the form. Confirm with **Save
-changes…**. **Turn off** keeps the method but stops automatic updates.
+updates are opt-in. The update buttons edit the form. Confirm with **Save changes…**. **Turn off** keeps the method but stops automatic updates.
 
-Before scheduling an update, choose **Wait while agents are working** if you
-want to avoid interrupting them. Check the running version after the next restart.
+To reduce interruptions, select **Wait while agents are working**.
+After a restart, check the installed version.
 
 ## Backups
 
 Check the time of the last successful [backup](backup.md) before changing
-machines. The Git copy is readable by anyone who can read that repository.
+machines. Anyone with read access to the Git repository can read that copy.
 Use the encrypted backup for confidential data. Edit these settings locally.
 
 ## Logs & housekeeping
 
-Raise **Log level** for a short investigation, then restore it. Check file
+Increase **Log level** for a short investigation, then restore it. Check file
 size and retention before enabling verbose hook recording. Review retired
 agents before scheduling cleanup.
 

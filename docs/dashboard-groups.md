@@ -107,9 +107,9 @@ it. Drag from **Retired** into a group to bring someone back.
 
 ## The member row
 
-Click the status dot to stop an online agent or wake an offline one. Hover
-before clicking if you only need to check its state. Read across the row to check **State**, **CWD** and **Branch** before you
-open a terminal. Hover over the model to check the harness and effort.
+Hover over the status dot to check the agent. Clicking it stops a running
+agent or wakes an offline one. Read across the row for **State**, **CWD** and
+**Branch** before you open a terminal.
 If a row looks stale, look for a [refused callback](#badge-glossary).
 
 ### The agent ⚙ menu
@@ -127,8 +127,6 @@ use the gear on its [terminal tab](dashboard-terminals.md#working-with-tabs).
 | Restart | `compact` (where the harness can), `reincarnate`, `↻ restart`, `⚠ restart without sandbox` / `🔒 restore sandbox + restart`, `🧩 sandbox implementation / profile…` |
 | Send elsewhere | `move to…`, `teleport to…`, `clone to…` (`clone…` without a fleet), `📸 snapshot…`, `⤓ export (PAF)…`, `morph…`, `⌂ recall home…` (when visiting) |
 | Remove | In a group: `remove`, `retire`. Ungrouped: `retire`, `delete`. |
-
-
 
 </details>
 
@@ -173,8 +171,6 @@ use [Logs](dashboard-diagnostics.md#logs) for 🚫.
 | ◆ | Running on a subscription sent from another node |
 | ⌂ | Visiting from another node, or back home |
 | `⇢ morph` | A morph is in progress |
-
-
 
 </details>
 
@@ -257,8 +253,7 @@ In the dashboard:
    `alice` and enter “Read the README and list the steps to run the tests.”
 2. Check the directory, **Worktree**, harness and model. Review the
    [profile and prompts](dashboard-library.md) the group supplied.
-3. Click **Spawn**, then find alice's row. If you need a separate folder,
-   [create a worktree](learn/parallel-worktrees.md) before spawning.
+3. Click **Spawn**, then find alice's row. Check the directory on the new row.
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -286,28 +281,30 @@ A manual draft saved with **Add to queue** waits for you to start it manually.
 
 ### Task forces
 
-A group deployed from a template with a mission shows a task force card: **🎯
+A group deployed from a template with a mission shows a task force card. **🎯
 hide info** folds it, and **↻ re-brief**, **⏻ stand down** and any **▸ advance**
 for phases act on the whole team. See
 [Teams at scale](teams-at-scale.md).
 
 ## Agents and processes
 
-Hover over an agent to see which process steps it handles. Hover over a
-step to see the agents responsible. Open **Automations** for a saved process or its runs. Click a process light
-to start a run. Removing a process from a group keeps the template.
+Hover over an agent to see which steps it handles. Hover over a step
+to see who's responsible. Under **Automations**, use **＋ → New process**
+to sketch a workflow. Check the [process](processes.md#in-the-dashboard)
+and its inputs before starting a run.
 
 ### Resources
 
 Click **＋** on **Resources** for a [drawing board](drawing-boards.md),
-[live page](live-page.md) or shell. Use the row's open action to bring it into Collab. If a
-page is closed, choose **Reopen** after checking its server is running.
+[live page](live-page.md) or shell. Use its open action to bring it into Collab.
+If a page is closed, choose **Reopen** after checking its server is running.
 
-For a board, page or process, click the lock to switch from **agents can edit** to **agents: read-only**.
-Agents with `groups.resources.lock` can still change a locked resource.
-Moving a page changes its audience and clears earlier marks. A shell's
-kill action ends the session and can discard work. See
-[background sessions](dashboard-terminals.md#background-sessions).
+For a board, page or process, click the lock to switch from **agents can edit**
+to **agents: read-only**. Agents with `groups.resources.lock` can still change
+the locked item.
+
+Check a shell before ending it. Killing the session can discard unsaved work.
+See [background sessions](dashboard-terminals.md#background-sessions).
 
 ## Moving and saving agents
 
@@ -352,9 +349,8 @@ repositories…** and **↻ sync repositories…**.
 **Pull** fetches and fast-forwards. **Sync** also prunes stale remote-tracking
 references. Neither ever pushes, rebases or merges diverged history.
 
-Review the default-branch checkouts in the preview. The branch switch starts
-on. Clear it to pull the current branch’s upstream. Only select
-repositories you trust. Leave **Discard uncommitted changes** off to skip
+Review the default-branch checkouts in the preview. Clear **Switch to default
+branch first** to pull the current branch's upstream. Select only repositories you trust. Leave **Discard uncommitted changes** off to skip
 dirty checkouts. Turning it on resets tracked edits and removes untracked
 files with `git clean -fd`.
 

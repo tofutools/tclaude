@@ -69,4 +69,5 @@ where the time went.
 
 If the dashboard feels slow, check which requests have high latency.
 **⏱ Profile daemon…** records a trace and profiles you can inspect, download
-as a zip or share with an agent. See [Profiling agentd](profiling.md).
+as a zip or share with an agent. Inspect a capture for sensitive data before
+sharing it. See [Profiling agentd](profiling.md).

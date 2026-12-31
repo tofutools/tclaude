@@ -22,13 +22,12 @@ In the dashboard:
 <details markdown="1">
 <summary>With commands</summary>
 
-Run one of these in the agent's session. Use `--private` for a review between
-that agent and the operator.
+Run this from the agent's session after building the checkout site. `--private` keeps other agents out of the preview.
+An agent with one group automatically shares the page there if you omit
+this flag. For a folder, check that every file in it is safe to show.
 
 ```bash
 tclaude agent show ./dist --name checkout --private
-tclaude agent show ./mock.html --name checkout --private
-tclaude agent show :5173/cart --name checkout --private
 ```
 
 </details>
@@ -39,15 +38,16 @@ the agent can still read the files. See [Page sources](#page-sources).
 
 When you're done, close it from the dashboard or run
 `tclaude agent page close checkout`. To check for a saved copy use
-`tclaude agent page ls --all`. **Delete permanently removes the saved
-marks and patches.** Use `tclaude agent page rm checkout` only after you've
+`tclaude agent page ls --all`. Deleting a page permanently removes its marks and patches. Use `tclaude agent page rm checkout` only after you've
 kept everything you need.
 
 ### Sharing a page with the group
 
 An agent with one group shares there by default. With several groups, name
 one explicitly. Check the audience printed by `show` before adding notes.
-Changing the audience removes previous marks.
+Changing the audience removes previous marks. Lock the preview under **Resources**
+to stop agents replacing or adopting it. A member with lock rights can still
+change the lock.
 
 ```bash
 tclaude agent show :5173 --name app --group web
@@ -133,30 +133,33 @@ Check the result again after the patch is cleared.
 
 Treat the frame address like a password. Anyone with the token and network
 access to the regular listener can reach the page until it closes. Keep the
-frame URL out of screenshots, logs and chat. If it leaks, **close the page**,
-then reopen it to get a new token. Reloading alone keeps the address.
+frame URL out of screenshots, logs and chat. If it leaks, **close the page**.
+Show it again to get a new token. Reloading alone keeps the address.
+The remote-access listener also requires a client certificate.
 
 ### Viewing pages from another machine
 
-Open the dashboard on the other device and choose the page there. A local
-`*.ui.localhost` link points back to the device opening it. Use a DNS name or
-IPv4 address for the dashboard. A bare IPv6 address won't work here.
+Open the dashboard on the second device. A `*.ui.localhost` link points back
+to the device opening it. For remote viewing, use a DNS name or IPv4 address
+for the dashboard. Bare IPv6 addresses cannot load the frame.
 
 <details markdown="1">
 <summary>When the HTML loads but the JavaScript or styles are missing</summary>
 
 Read the base path printed by `tclaude agent show`. A dev server that uses
-absolute paths needs the remote prefix. For Vite, use the `--base` path the agent sees. Replace the placeholder
+absolute paths needs the remote prefix. For Vite, replace the placeholder
 locally and keep the token private.
 
 ```bash
-vite --base /p/<remote-token>/
+vite --base /p/TOKEN/
 ```
 
-Show the same name again at the path printed by `show`. The prefix stays
-valid while the page keeps the same kind of source.
-A static build with relative links needs no server flag. Keep the original `Host` when proxying the dashboard.
-If the page is blocked after a redirect, remove `..` from the start path. For a proxy with its own login, see below.
+Show the server again with the same name at `:5173/p/TOKEN/`. The token stays
+valid while the page keeps the same kind of source. Use relative asset paths
+for a static build. With a reverse proxy, preserve the dashboard's `Host`
+header and check that redirects stay under that prefix.
+
+Check redirects and remove dot segments from the start path.
 
 </details>
 
@@ -173,6 +176,11 @@ or a VPN.
 
 ## Page sources
 
+The agent can serve static files from its worktree or point to its own
+HTTP server on loopback. Keep the source small and bundle the assets locally.
+A site that relies on another host, cookies or external fonts can look broken
+inside the frame.
+
 | If you have | Show | If it fails |
 |---|---|---|
 | A self-contained mockup | `./mock.html` | For separate styles and images, serve the folder |
@@ -181,15 +189,16 @@ or a VPN.
 
 Keep files in the agent's startup directory. Hidden paths and symlinks are
 refused. For a single file, keep its styles and scripts inline.
-The daemon checks the server belongs to the agent. A server listening only
-on `::1` or one started by someone else can fail that check.
+The daemon checks the server belongs to the agent on each connection.
+A server listening only on `::1` or one started by another user can fail that
+check. Try an HTTP server started from the agent’s terminal on `127.0.0.1`.
 
 ## The stage: how a page is kept away from the dashboard
 
-Hover over **sandboxed** to see the rules. Page scripts run in
-a restricted frame. The dashboard keeps its cookies and API away from them.
-Pop-ups, downloads, navigation away from the page and external resources can
-fail. Check the message below the frame, bundle any missing assets and try again.
+Hover over **sandboxed** for the rules. Page scripts run in a frame that
+keeps dashboard cookies, storage and API access separate. Pop-ups, downloads,
+navigation outside the preview and external requests can fail. Check the
+message below the frame and bundle missing resources.
 
 **The agent serving the page can read what you enter.** Group members with
 read access can also inspect the page. Use sample credentials and check
@@ -206,10 +215,11 @@ tclaude agent page snapshot checkout -o checkout.png
 tclaude agent page dom checkout 'button.pay' --text
 ```
 
-A snapshot renders the page again in Chrome. It includes the latest marks.
-Use `--no-marks` for a clean copy. Use an installed Chrome or Chromium browser.
-If detection fails, set `TCLAUDE_CHROME` to the browser executable. DOM reads require an open view. Ask the operator to
-open the tab if the agent sees no view.
+A snapshot loads a new copy in Chrome at the last viewport and scroll
+position with the latest marks. Unsaved form input may differ.
+Use `--no-marks` for a clean copy. Install Chrome or Chromium on the host.
+If needed, set `TCLAUDE_CHROME` to the browser executable. For a DOM read,
+ask the operator to keep the preview open.
 
 If static files appear but reads fail, check the sandbox. Without a verified
 view of those files, the agent receives your marks and note but loses DOM
@@ -217,6 +227,9 @@ details and snapshot access. Try a server started by the agent. Keep your
 sandbox enabled.
 
 ## Live patches for the agent
+
+Patches change what everyone looking at the page sees. Tell the operator
+what you plan to try first.
 
 Try a larger button and a clearer label in every view of the page.
 
@@ -232,6 +245,6 @@ Review scripts before granting permission.
 
 Copy the approved change into the project files. Use
 `tclaude agent page patches checkout --reset 2` to remove just patch 2 or
-omit the number to clear all patches after review. A saved group page can
-bring its patches back on reopen. Verify the header says **source** and
+omit the number to clear all patches after review. Check before resetting, as changes affect every open view.
+Saved group pages can bring patches back on reopen. Verify the header says **source** and
 test the real build again.
