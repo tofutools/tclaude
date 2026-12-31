@@ -5,7 +5,7 @@
   {
    "say": "Open the arrow beside the Steward. Here astra is already running on Codex.",
    "at": [
-    927,
+    926,
     774,
     24,
     23
@@ -14,7 +14,7 @@
   {
    "say": "Send astra a short check. A reply is required before switching.",
    "at": [
-    580,
+    579,
     666,
     356,
     22
@@ -23,7 +23,7 @@
   {
    "say": "Astra answered. Review the change before granting access.",
    "at": [
-    580,
+    579,
     666,
     356,
     22
@@ -45,9 +45,9 @@
    ]
   },
   {
-   "say": "Astra now receives messages to steward. Check the first agent again to switch back.",
+   "say": "The dock now says astra. Messages to steward and pilot both reach astra.",
    "look": [
-    565,
+    566,
     681,
     384,
     20

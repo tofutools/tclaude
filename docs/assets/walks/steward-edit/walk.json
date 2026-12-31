@@ -1,0 +1,73 @@
+{
+ "width": 1120,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Stop astra before changing its folder. The other agent stays in charge.",
+   "at": [
+    298,
+    573,
+    43,
+    22
+   ]
+  },
+  {
+   "say": "Confirm that the session can stop. Files and the conversation stay in place.",
+   "at": [
+    755,
+    475,
+    102,
+    30
+   ],
+   "dialog": [
+    240,
+    276,
+    640,
+    249
+   ]
+  },
+  {
+   "say": "With astra offline, open Edit.",
+   "at": [
+    350,
+    573,
+    39,
+    22
+   ]
+  },
+  {
+   "say": "Use an existing folder on this machine.",
+   "at": [
+    263,
+    381,
+    505,
+    34
+   ],
+   "value": "~/git"
+  },
+  {
+   "say": "Save the start directory for the next session.",
+   "at": [
+    745,
+    512,
+    112,
+    30
+   ],
+   "dialog": [
+    240,
+    239,
+    640,
+    322
+   ]
+  },
+  {
+   "say": "Check the new path. Start resumes astra without changing who holds the role.",
+   "look": [
+    283,
+    458,
+    798,
+    153
+   ]
+  }
+ ]
+}

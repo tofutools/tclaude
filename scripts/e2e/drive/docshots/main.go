@@ -501,7 +501,12 @@ const pinHome = `() => {
   const pin = (s) => s.replace(/[^\s"']*TestDocShotsServe\d+\/\d+|…[^\s"'\/]*\d{6,}\/\d+/g, '/home/dev');
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   while (texts.nextNode()) { const n = texts.currentNode, to = pin(n.data); if (to !== n.data) n.data = to; }
-  for (const e of document.querySelectorAll('input, textarea')) { const to = pin(e.value); if (to !== e.value) { e.dataset.real = e.value; e.value = to; } }
+  for (const e of document.querySelectorAll('input, textarea')) {
+    const to = pin(e.value);
+    if (to !== e.value) { e.dataset.real = e.value; e.value = to; }
+    // A blank field can show the resolved default folder as its placeholder.
+    if (e.placeholder) e.placeholder = pin(e.placeholder);
+  }
 }`
 
 // captureWalk goes through a walk and writes its pictures and walk.json into dir.

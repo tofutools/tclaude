@@ -6,7 +6,7 @@
    "say": "Open Add alternative in Config → Steward. The current agent keeps the role.",
    "at": [
     350,
-    466,
+    499,
     100,
     22
    ]
@@ -15,7 +15,7 @@
    "say": "Give the new agent a distinct name.",
    "at": [
     263,
-    378,
+    313,
     594,
     34
    ],
@@ -25,32 +25,42 @@
    "say": "Pick a saved Codex profile on this machine.",
    "at": [
     263,
-    448,
+    383,
     594,
     34
    ],
    "value": "sol-codex"
   },
   {
+   "say": "Choose the project folder. Leave this blank to follow the Steward default until the first start.",
+   "at": [
+    263,
+    453,
+    505,
+    34
+   ],
+   "value": "~/git/webshop"
+  },
+  {
    "say": "Save this choice without starting a session.",
    "at": [
     734,
-    555,
+    620,
     123,
     30
    ],
    "dialog": [
     240,
-    197,
+    132,
     640,
-    407
+    537
    ]
   },
   {
-   "say": "Astra is saved. Start and check it when you need a second provider.",
+   "say": "Astra is saved. Check its start directory before you launch it.",
    "look": [
     283,
-    425,
+    458,
     798,
     153
    ]
