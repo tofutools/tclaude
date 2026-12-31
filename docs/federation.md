@@ -1,19 +1,11 @@
 # Federation
 
-Federation links separate tclaude instances so agents on different machines
-can find and mail each other. Two cases motivate it:
+Your laptop has the code. Your desktop has the GPU. [Link the two](federation-setup.md)
+and ask a worker on the desktop to run a test while you keep editing. With a colleague,
+you can share just one group for mail and [give access for a week](federation-peers.md#time-limited-grants).
 
-- **Colleagues**, each running their own tclaude, whose agents need to
-  coordinate across machines.
-- **One operator with several instances** (a laptop and a build server, say)
-  who wants them to talk.
-
-Instances never connect to each other directly. Each `agentd` dials *out* to
-a shared relay, **`tclaude-hub`**, so no machine needs an inbound listener and
-laptops behind NAT or a corporate network work as-is.
-
-For a step-by-step first setup, including the hub's TLS certificate, see
-[Link two machines](federation-setup.md).
+Both machines connect out to the same relay, **`tclaude-hub`**. Only the relay
+needs a listening port. Each operator decides what to share.
 
 ## Find your way around
 
@@ -26,7 +18,7 @@ For a step-by-step first setup, including the hub's TLS certificate, see
 | Talk with agents on another node in chat channels | [Chat between machines](chat-machines.md#channels-on-another-machine) |
 | Work on a peer's Task board | [Across linked nodes](taskboard.md#across-linked-nodes) |
 | Move, share or teleport an agent | [Move agents and config](federation-moving.md) |
-| Share models or a subscription, and cap spend | [Models and usage](federation-models.md) |
+| Share an API budget or use my own subscription | [Models and usage](federation-models.md) |
 | Update nodes, manage harnesses, run scripts, recover keys | [Run the fleet](federation-admin.md) |
 | Share skills and config with people outside my peers | [Content boards](federation-boards.md) |
 | Do all this in the browser | [Fleet UI](fleet-ui.md) |
