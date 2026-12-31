@@ -240,15 +240,19 @@ then reopen. A disconnected peer can leave the last copy on screen.
 
 ## Mapping the fleet
 
-Ask the Steward to draw the team. Move a card into another column and ask
-what would change. This lets you discuss a staffing change before making it.
+Would search go faster with ben’s help? Sketch the idea before changing
+anyone’s group.
 
 In the dashboard:
 
-1. Open the board you want to use in Collab.
-   Ask the Steward to draw the fleet on that board. Move a card or draw an arrow to another group.
-2. Ask the Steward to read your proposals. Check the list before approving
-   any changes to the team.
+1. Ask the Steward to draw the fleet on a board called `staffing`.
+2. In **Collab**, open **Filter** in the side panel. Include **Closed**
+   and **Drawing boards**, then open **Staffing**.
+3. Choose **Arrow** and drag from ben’s card to the search column.
+4. Ask the Steward to read back the proposed moves. Check the list before
+   approving any membership changes.
+
+![Propose a move from webshop to search on the staffing board](assets/plan-staffing.png)
 
 > **You, to the Steward:**
 > **“Draw the fleet on a board called staffing. Read back the moves I draw

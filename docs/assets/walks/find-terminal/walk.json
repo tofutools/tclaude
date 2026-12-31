@@ -1,0 +1,43 @@
+{
+ "width": 1120,
+ "height": 753,
+ "frames": [
+  {
+   "say": "Open the command palette with the magnifying glass. Ctrl K or ⌘ K opens it too.",
+   "at": [
+    713,
+    18,
+    36,
+    25
+   ]
+  },
+  {
+   "say": "Search for the group and the action together.",
+   "at": [
+    241,
+    91,
+    638,
+    47
+   ],
+   "value": "terminal hello"
+  },
+  {
+   "say": "Check the group and folder before opening the shell for hello.",
+   "at": [
+    247,
+    144,
+    626,
+    40
+   ]
+  },
+  {
+   "say": "The new tab belongs to hello. Run pwd to check the folder before changing any files.",
+   "look": [
+    6,
+    104,
+    90,
+    30
+   ]
+  }
+ ]
+}

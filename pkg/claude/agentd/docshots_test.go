@@ -171,7 +171,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
+	case "org-map", "org", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -311,6 +311,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 				t.Fatalf("%s's sandbox: %v", name, err)
 			}
 		}
+	case "org-map":
+		seedDocFleetMap(t, f)
 	case "org-arrange":
 		f.HaveGroup("checkout")
 	case "org-topics":
@@ -1023,6 +1025,38 @@ func seedDocUsageHistory(t *testing.T) {
 	}
 }
 
+// seedDocFleetMap seeds two fleet columns drawn by the Steward. The reader can
+// propose a move without changing an agent's actual membership.
+func seedDocFleetMap(t *testing.T, f *testharness.Flow) {
+	t.Helper()
+	s := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
+	s.dashAPI(http.MethodPost, "/api/drawing-boards", map[string]string{"id": "staffing", "title": "Staffing", "group": "webshop"}, nil)
+	var elements []any
+	for i, card := range []struct {
+		group, name string
+		member      int
+	}{
+		{"webshop", "ben", 2}, {"search", "eli", 5},
+	} {
+		id, err := db.AgentIDForConv(orgAgentConv(card.member))
+		if err != nil || id == "" {
+			t.Fatalf("fleet map: no agent ID for %s: %v", card.name, err)
+		}
+		x := float64(i * 294)
+		col := "fg-" + card.group
+		box := sbShape(col, "rectangle", x, 50, 254, 265, "")
+		box["strokeStyle"], box["strokeColor"] = "dashed", "#868e96"
+		agent := "fa-" + id + "-" + card.group
+		tile := sbShape(agent, "rectangle", x+12, 62, 230, 86, "")
+		tile["backgroundColor"], tile["fillStyle"] = "#b2f2bb", "solid"
+		elements = append(elements, box, sbShape(col+"-label", "text", x, 6, 180, 28, card.group), tile,
+			sbShape(agent+"-label", "text", x+24, 72, 178, 54, card.name+"\nworking"))
+	}
+	s.dashAPI(http.MethodPatch, "/api/drawing-boards/staffing", map[string]any{"elements": elements}, nil)
+}
+
+func orgAgentConv(n int) string { return "0a900000-0000-4000-8000-0000000000" + itoa(10+n) }
+
 // seedDocOrg builds the largest moment of the story in
 // docs/changing-organization.md: a webshop with two subgroups, one of them a task
 // force, and a second project that shares the reviewer.
@@ -1035,7 +1069,7 @@ func seedDocOrg(t *testing.T, f *testharness.Flow) {
 	const day = 24 * time.Hour
 	agent := func(n int, title, role, descr, status, branch string, age time.Duration) docAgent {
 		a := docAgent{
-			conv: "0a900000-0000-4000-8000-0000000000" + itoa(10+n), title: title, role: role, descr: descr,
+			conv: orgAgentConv(n), title: title, role: role, descr: descr,
 			harness: "claude", model: "Opus 5.6", status: status, online: true, startBranch: "main", nowBranch: branch,
 			owner: role == "lead", age: age, last: time.Duration(n+2) * time.Second,
 		}

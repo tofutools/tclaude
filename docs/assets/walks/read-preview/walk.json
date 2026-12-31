@@ -1,0 +1,51 @@
+{
+ "width": 1220,
+ "height": 796,
+ "frames": [
+  {
+   "say": "An agent has shared a checkout preview. Open Collab to find it.",
+   "at": [
+    175,
+    87,
+    109,
+    41
+   ]
+  },
+  {
+   "say": "Open Checkout redesign. The page title should match the agent’s preview.",
+   "at": [
+    6,
+    134,
+    181,
+    30
+   ]
+  },
+  {
+   "say": "Check the agent name, port and worktree in the header. Select Interact to use this preview.",
+   "at": [
+    1103,
+    170,
+    60,
+    22
+   ]
+  },
+  {
+   "say": "You can use the checkout now. Choose Draw to point out a problem without changing the app.",
+   "at": [
+    1166,
+    170,
+    46,
+    22
+   ]
+  },
+  {
+   "say": "The drawing tools are ready. Mark a field and add a note for the agent to read.",
+   "look": [
+    0,
+    198,
+    1220,
+    41
+   ]
+  }
+ ]
+}

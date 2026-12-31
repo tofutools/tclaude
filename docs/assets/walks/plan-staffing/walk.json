@@ -1,0 +1,63 @@
+{
+ "width": 1150,
+ "height": 804,
+ "frames": [
+  {
+   "say": "The Steward drew the fleet on Staffing. Open Filter to find saved boards.",
+   "at": [
+    990,
+    109,
+    81,
+    22
+   ]
+  },
+  {
+   "say": "Include closed items so you can open a board that has no tab yet.",
+   "at": [
+    906,
+    304,
+    13,
+    13
+   ]
+  },
+  {
+   "say": "Check that Drawing boards is ticked and close Filter.",
+   "at": [
+    963,
+    109,
+    108,
+    22
+   ]
+  },
+  {
+   "say": "Open Staffing under webshop.",
+   "at": [
+    897,
+    450,
+    243,
+    24
+   ]
+  },
+  {
+   "say": "Ben could help search. Select the arrow tool to propose a move.",
+   "at": [
+    181,
+    178,
+    30,
+    30
+   ]
+  },
+  {
+   "say": "Start at ben and point to the open space in the search column.",
+   "look": [
+    77,
+    363,
+    67,
+    47
+   ]
+  },
+  {
+   "say": "The arrow is a proposal. Ask the Steward to read it back before you approve a group change."
+  }
+ ]
+}

@@ -97,7 +97,7 @@ dashboard-messages.md#finding-a-message:
   reply: "The latest reply keeps checkout on one page. It moves shipping above the total so buyers see the full cost before paying."
 
 dashboard-messages.md#writing-to-agents:
-  reply: "I sent the reviewers in hello one question: which test would you add for an empty cart?"
+  reply: "I sent cold-reviewer the empty cart diff and asked whether it can ship and which regression test to add."
 
 dashboard-terminals.md#opening-a-terminal:
   reply: "I opened ben’s running terminal. The last failing test expected an empty cart to have a zero total."
@@ -119,10 +119,10 @@ drawing-boards.md#in-the-dashboard:
     - ["tclaude agent drawing-board show plan", "Release plan   API → DB", "Check the direction before adding notes."]
 
 drawing-boards.md#mapping-the-fleet:
-  reply: "I drew the fleet on staffing. The proposed move puts ben on checkout. Shall I apply that move?"
+  reply: "I drew the fleet on staffing. The proposed move puts ben on search. Shall I apply that move?"
   steps:
-    - ["tclaude agent drawing-board from-fleet staffing", "staffing   hello: alice, ben", "Take a snapshot of the team before drawing a change."]
-    - ["tclaude agent drawing-board fleet-changes staffing", "ben   hello → checkout   proposed", "Review the proposed move with the operator before applying it."]
+    - ["tclaude agent drawing-board from-fleet staffing", "staffing   webshop: ben   search: eli", "Take a snapshot of the team before drawing a change."]
+    - ["tclaude agent drawing-board fleet-changes staffing", "ben   webshop → search   proposed", "Review the proposed move with the operator before applying it."]
 
 live-page.md#in-the-dashboard:
   reply: "Agents can read the checkout page during review. You can still add marks. I left the page locked."

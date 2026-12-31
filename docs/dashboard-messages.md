@@ -39,12 +39,17 @@ Markdown**. **delete read** removes read items from Human notifications.
 
 In the dashboard:
 
-1. In Groups, use **⚙ → message** on the group. Filter by role and select the reviewers.
-2. Attach the diff, ask for a decision and check the recipients before sending.
+1. In **Groups**, open **⚙ → message** on the `webshop` group.
+2. Click **none** to clear the online members, then tick `cold-reviewer`.
+   **Role filter** narrows delivery to selected members with that role.
+3. Add a subject, paste a small diff into **Body** and ask for a decision.
+   Check the recipient count before sending.
+
+![Draft a checkout review for one member of webshop](assets/write-review.png)
 
 > **You, to the Steward:**
-> **“Send the reviewers in hello a message asking which test they would add
-> for an empty cart.”**
+> **“Send cold-reviewer the checkout diff. Ask whether it’s ready to ship
+> and which test to add for an empty cart.”**
 
 - **One agent:** ✉ Message (Ctrl M) on its pane in
   [Collab](dashboard-terminals.md#sending-things-to-an-agent), or ✉ in the
