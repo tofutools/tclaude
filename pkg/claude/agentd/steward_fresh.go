@@ -26,7 +26,7 @@ func selectedSteward(expected string) (*selectedStewardLaunch, error) {
 		return nil, err
 	}
 	if expected != "" && id != expected {
-		return nil, errors.New("The current Steward changed. Refresh before starting fresh.")
+		return nil, errors.New("refresh before starting fresh because the current Steward changed")
 	}
 	if id == "" {
 		return nil, nil
@@ -43,7 +43,7 @@ func selectedSteward(expected string) (*selectedStewardLaunch, error) {
 	}
 	if probeConvAlive(conv) {
 		if expected != "" {
-			return nil, errors.New("Stop the current Steward before starting fresh.")
+			return nil, errors.New("stop the current Steward before starting fresh")
 		}
 		return &selectedStewardLaunch{onlineConv: conv}, nil
 	}
@@ -58,7 +58,7 @@ func selectedSteward(expected string) (*selectedStewardLaunch, error) {
 	}
 	name := stewardBirthSuffix.ReplaceAllString(stewardAgentName(conv), "")
 	if name == "" {
-		return nil, errors.New("The current Steward has no recorded name.")
+		return nil, errors.New("the current Steward has no recorded name")
 	}
 	fresh := &selectedStewardLaunch{name: name, dir: dir, launch: launch}
 	layers, err := db.AgentLaunchLayersFor(id)
@@ -75,7 +75,7 @@ func selectedSteward(expected string) (*selectedStewardLaunch, error) {
 				return nil, err
 			}
 			if profile == nil || profile.Disabled || profile.Name != tier.ProfileName || (tier.Tier == db.SpawnCopyTierNamed && profile.Harness != "" && profile.Harness != launch.Harness) {
-				return nil, fmt.Errorf("Steward profile %q changed, was disabled or was removed. Check the selection before starting fresh.", tier.ProfileName)
+				return nil, fmt.Errorf("check the selected Steward profile %q before starting fresh because it changed, was disabled or was removed", tier.ProfileName)
 			}
 		}
 		profiles, fail := decodeSpawnCopyTiers(*layers.SpawnCopy)
