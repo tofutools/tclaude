@@ -67,6 +67,11 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
   if (model.error) return html`<div role="alert">${model.error} <${Button} onClick=${model.reload}>Retry<//></div>`;
   if (model.loading) return html`<p role="status">Loading Stewards…</p>`;
   const close = () => setDialog(null);
+  const review = (context) => {
+    setReceipt(null);
+    setError('');
+    setDialog(context);
+  };
   return html`<div class=${'st-switch' + (compact ? ' compact' : '')}>
     ${model.active ? html`<${Person} agent=${model.active} status="Active">
       <p>${!model.active.online && 'Offline. '}Messages to <code>steward</code>${model.active.alias && html` and <code>${model.active.alias}</code>`} reach ${model.active.name}.</p>
@@ -74,13 +79,13 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
     ${!model.active && html`<p>Starting an alternative leaves it without role access.</p>`}
     ${model.retained.map((agent) => html`<${Person} key=${agent.agent_id} agent=${agent} status="Access retained">
       <p class="st-switch-warn">Still has role access. Review before another switch.</p>
-      <${Button} disabled=${!model.active || !!busy} onClick=${() => setDialog({ cleanup: agent })}>Review access<//>
+      <${Button} disabled=${!model.active || !!busy} onClick=${() => review({ cleanup: agent })}>Review access<//>
     <//>`)}
     ${model.alternatives.map((agent) => html`<${Alternative} key=${agent.id || agent.agent_id} agent=${agent} model=${model}
-      compact=${compact} busy=${busy} run=${run} review=${() => setDialog({ target: agent })} forget=${() => setDialog({ forget: agent })} />`)}
+      compact=${compact} busy=${busy} run=${run} review=${() => review({ target: agent })} forget=${() => setDialog({ forget: agent })} />`)}
     ${!model.alternatives.length && html`<p>Save a profile or choose a running agent for when the current Steward reaches a limit.</p>`}
     ${error && html`<p role="alert" class="st-switch-warn">${error}</p>`}
-    ${receipt && html`<div role="status"><strong>${receipt.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
+    ${receipt && receipt.agent_id === model.active?.agent_id && html`<div role="status"><strong>${receipt.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
       ${receipt.note_sent && html`<p>Handoff note sent.</p>`}
       ${(receipt.warnings || []).map((warning) => html`<p class="st-switch-warn">${warning}</p>`)}
     </div>`}
