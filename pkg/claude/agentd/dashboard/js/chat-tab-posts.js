@@ -7,7 +7,7 @@ import { Component, Fragment, h } from 'preact';
 import { useContext, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { isDirect, isThread, peopleInEdit, asYou, authorLook, bothNames, authorName, canEdit, calledHere, cardFor, clockTime, dayLabel, firstNew, mentionParts, mentionText, nameCard, noticeSources, OPERATOR, postNotes, postShort, startNote, threadStatus, timeline, unreadOf, waitsForYou, withOpen, wordsOf, writerOf } from './chat-tab-model.js';
-import { Face, agentNames, operatorName, OperatorMark, StatusSign, stewardNamed } from './faces.js';
+import { Face, agentNames, operatorName, OperatorMark, StatusSign, chatNames } from './faces.js';
 import { coversFiles, spoilerParts, withoutSpoilers } from './chat-spoiler-text.js';
 import { ChannelNames } from './chat-tab-names.js';
 import { Signs } from './chat-tab-owner.js';
@@ -73,7 +73,7 @@ export function TaskFor({ start, plain = false }) {
 export function PostText({ post, cut = false }) {
   // The same post is the same text: a new snapshot redraws none of them.
   const you = operatorName();
-  const steward = stewardNamed();
+  const aliases = chatNames();
   const names = post.mentions?.length ? agentNames() : null;
   return useMemo(() => {
     const words = (text) => (typeof text === 'string' && refParts(text).some((part) => part.id) ? html`<${RefText} text=${text} />` : text);
@@ -95,7 +95,7 @@ export function PostText({ post, cut = false }) {
         : html`<${Fragment} key=${index}>${doc(part.text)}<//>`));
     };
     return draw(post.body, post.files || []);
-  }, [post, you, steward, names, cut]);
+  }, [post, you, aliases, names, cut]);
 }
 
 // Avatar and the names have the author's card (chat-tab-card.js); in a row that leads

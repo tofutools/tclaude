@@ -6,7 +6,7 @@ import { useContext, useEffect, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { SpawnIcon } from './spawn-icon.js';
 import { AgentsContext, agentStatus, KIND_ORDER, StatusDot } from './chat-tab-agents.js';
-import { authorLook, clockTime, dayLabel, directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
+import { calledHere, authorLook, clockTime, dayLabel, directAddress, directWith, isAgent, isDirect, OPERATOR } from './chat-tab-model.js';
 import { StuckContext } from './chat-tab-agents.js';
 import { StuckMark } from './chat-tab-stuck.js';
 import { aboutOf, Face, statusWords } from './faces.js';
@@ -136,7 +136,7 @@ function Member({ member, box, limit, onCard }) {
   const stuck = useContext(StuckContext)?.by.get(id);
   return html`<li class=${`chat-member${stuck ? ' chat-member-stuck' : ''}`}><button data-ui-exempt type="button" class="chat-member-row" ...${opensCard(member, onCard)}>
       <${MemberFace} id=${id} name=${name} />
-      <span class="chat-member-name"><strong>${name}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /><${HarnessLogo} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
+      <span class="chat-member-name"><strong>${calledHere(id, name)}</strong> ${member.steward && html`<span class="ui-tag chat-steward" title="In the channel for as long as it is the Steward">✦ Steward</span>`} <${Signs} id=${id} /><${HarnessLogo} id=${id} /> <small title=${id}>${shortAgentId(id)}</small>
         <small class="chat-member-does">${stuck && html`<span class="chat-stuck-words">${stuck.short}</span> · `}${[statusWords(aboutOf(id).status), runsOn(agent)?.model, role || (member.guest && 'guest'), !stuck && (status?.text || 'retired or deleted')].filter(Boolean).join(' · ')}</small></span>
       <${MailboxCount} box=${box} limit=${limit} />
     </button><${StuckMark} id=${id} />

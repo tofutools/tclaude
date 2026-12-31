@@ -62,12 +62,15 @@ func (in snapshotRowInputs) linksFor(b *convRowBundle) repoLinksView {
 // (every conv-id with explicit grants). Keyed by conv-id so members
 // appearing in multiple groups dedupe naturally.
 type snapshotAgentRows struct {
+	chatShortNames map[string]bool
 	snapshotRowInputs
 	byConv map[string]*dashboardAgent
 }
 
 func newSnapshotAgentRows(in snapshotRowInputs) *snapshotAgentRows {
-	return &snapshotAgentRows{snapshotRowInputs: in, byConv: map[string]*dashboardAgent{}}
+	// Include the hint only on rows already visible to this dashboard.
+	ids, _ := db.StewardChatAgents()
+	return &snapshotAgentRows{chatShortNames: ids, snapshotRowInputs: in, byConv: map[string]*dashboardAgent{}}
 }
 
 // add returns convID's agent row, creating it on first use.
@@ -84,6 +87,7 @@ func (ar *snapshotAgentRows) add(convID string) *dashboardAgent {
 	b := ar.rc.viewFor(convID)
 	links := ar.linksFor(b)
 	a := &dashboardAgent{
+		ChatShortName:     ar.chatShortNames[b.AgentID],
 		AgentID:           b.AgentID,
 		ConvID:            convID,
 		Title:             b.Title,

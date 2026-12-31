@@ -1147,6 +1147,7 @@ type dashboardMember struct {
 }
 
 type dashboardAgent struct {
+	ChatShortName bool `json:"chat_short_name,omitempty"`
 	// AgentID is the agent's stable actor key — the canonical, rotation-immune
 	// ID; ConvID is the live generation behind it (still the internal key).
 	AgentID string `json:"agent_id,omitempty"`

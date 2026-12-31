@@ -137,8 +137,8 @@ test('a rename follows the id in a mounted post, even when another agent takes t
   await mounted.unmount();
 });
 
-test('the Steward is written and shown by its short name, unless another one is called that', async (t) => {
-  const { harness, say, mentionChoices, stewardNamed, asYou, authorName, cardFor, bothNames, threadStatus, mentionParts, stewardShort, peopleInEdit } = await load(t);
+test('personal Chat names follow the agent across handovers and disambiguate mentions', async (t) => {
+  const { harness, say, mentionChoices, chatNames, asYou, authorName, cardFor, bothNames, threadStatus, mentionParts, chatAliases, peopleInEdit } = await load(t);
   const { PostText } = await harness.importDashboardModule('js/chat-tab-posts.js');
   const { html } = harness;
   const agent = (agent_id, title) => ({ agent_id, title });
@@ -151,9 +151,9 @@ test('the Steward is written and shown by its short name, unless another one is 
   const shown = () => [...mounted.container.querySelectorAll('.chat-mention')].map((one) => [one.textContent, one.dataset.cardName]);
 
   await say({}, { steward_active: 'agt_s', agents });
-  assert.deepEqual(stewardNamed(), { id: 'agt_s', name: 'Stewie', full: 'Stewie-c9a6bc94' });
+  assert.deepEqual(chatNames().get('agt_s'), { id: 'agt_s', name: 'Stewie', full: 'Stewie-c9a6bc94' });
   for (const typed of ['stew', 'Stewie', 'Stewie-c9', 'c9a6']) assert.deepEqual(texts(typed), ['@Stewie'], typed);
-  assert.equal(mentionChoices(people, 'stew')[0].steward, true);
+  assert.equal(mentionChoices(people, 'stew')[0].name, 'Stewie');
   assert.deepEqual(texts('ghost'), ['@Ghost-0a1b2c3d']);
   const until = Date.now() + 10_000;
   while (!shown().length && Date.now() < until) await harness.act(() => new Promise((done) => { setTimeout(done, 5); }));
@@ -164,7 +164,7 @@ test('the Steward is written and shown by its short name, unless another one is 
   assert.equal(threadStatus({ replies: 1, waits_for: people[0] }).text, 'waiting for Stewie');
   assert.deepEqual(bothNames(people).map(({ name }) => name), ['Stewie-c9a6bc94', 'Stewie', 'Ghost-0a1b2c3d']);
 
-  assert.equal(stewardShort(null), null);
+  assert.equal(chatAliases(null).size, 0);
 
   // A post from when another one had the seat.
   const old = { id: 'agt_o', name: 'Stewie' };
@@ -173,12 +173,24 @@ test('the Steward is written and shown by its short name, unless another one is 
   assert.equal(peopleInEdit(people, [people[0]]), people);
 
   await say({}, { steward_active: 'agt_s', agents: [...agents, agent('agt_x', 'Stewie-11112222')] });
-  assert.equal(stewardNamed().name, 'Stewie');
+  assert.equal(chatNames().get('agt_s').name, 'Stewie');
   await say({}, { steward_active: 'agt_s', agents: [...agents, agent('agt_x', 'Stewie Two')] });
-  assert.equal(stewardNamed(), null);
+  assert.equal(chatNames().get('agt_s').whole, true);
   await say({}, { steward_active: 'agt_s', agents: [...agents, agent('agt_x', 'stewie')] });
-  assert.equal(stewardNamed(), null);
+  assert.equal(chatNames().get('agt_s').whole, true);
   assert.deepEqual(texts('stew'), ['@Stewie-c9a6bc94']);
-  assert.equal(shown()[0][0], '@Stewie-c9a6bc94');
+  assert.equal(shown()[0][0], '@Stewie');
+  await say({}, { steward_active: 'agt_g', steward_roster: [{ agent_id: 'agt_s' }], agents });
+  assert.equal(authorName(post), 'Stewie');
+  assert.deepEqual(texts('ghost'), ['@Ghost']);
+  assert.deepEqual(texts('stew'), ['@Stewie']);
+  await say({}, { agents: [{ ...agents[0], chat_short_name: true }, agents[1]] });
+  assert.deepEqual(texts('stew'), ['@Stewie'], 'a saved agent before any handover');
+  assert.deepEqual(texts('ghost'), ['@Ghost-0a1b2c3d'], 'ordinary names keep the suffix');
+  const twin = agent('agt_x', 'Stewie-11112222');
+  await say({}, { steward_active: 'agt_x', steward_roster: [{ agent_id: 'agt_s' }], agents: [...agents, twin] });
+  assert.deepEqual(texts('stew'), ['@agt_s'], 'a duplicate outside the candidate list requires an ID');
+  assert.equal(mentionParts('@Stewie', [people[0]])[0].mention.id, 'agt_s');
+  assert.equal(mentionChoices([people[0]], 'stew')[0].hint, 'agt_s');
   await mounted.unmount();
 });
