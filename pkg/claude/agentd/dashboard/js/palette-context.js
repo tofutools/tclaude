@@ -1,16 +1,34 @@
+// Only namesakes in the same groups need an id. Extend a shared prefix
+// until it identifies just one of them, in both DMs and lifecycle actions.
+export function agentSuffixes(people) {
+  const alike = new Map();
+  for (const { id, name, groups, gone } of people) {
+    const key = JSON.stringify([name?.toLowerCase(), groups, !!gone]);
+    if (!alike.has(key)) alike.set(key, []);
+    alike.get(key).push(id);
+  }
+  const suffixes = new Map();
+  for (const ids of alike.values()) {
+    if (ids.length < 2) continue;
+    for (const id of ids) {
+      let length = 12;
+      while (length < id.length && ids.some((other) => other !== id && other.startsWith(id.slice(0, length)))) length++;
+      suffixes.set(id, id.slice(0, length));
+    }
+  }
+  return suffixes;
+}
+
 // Use identities, not words in translated labels. A peer can have the same
 // group name or agent id as the local node.
 export function contextualCommands(commands, snapshot, selectedGroup = '') {
   const here = commands.find((cmd) => cmd.chatContext)?.chatContext;
   const agents = new Map();
-  const alike = new Map();
   for (const agent of snapshot.agents || []) {
-    const groups = agent.groups || [];
-    const key = JSON.stringify([agent.title?.toLowerCase(), groups]);
-    if (!alike.has(key)) alike.set(key, []);
-    alike.get(key).push(agent.agent_id || agent.conv_id);
-    agents.set(agent.agent_id || agent.conv_id, { agent, groups, key });
+    const id = agent.agent_id || agent.conv_id;
+    if (id) agents.set(id, { id, name: agent.title, groups: agent.groups || [] });
   }
+  const suffixes = agentSuffixes(agents.values());
   const group = here?.group || selectedGroup;
   const members = new Set(here?.members?.map((one) => one.id));
   const writers = new Set(here?.writers?.map((one) => one.id));
@@ -28,12 +46,9 @@ export function contextualCommands(commands, snapshot, selectedGroup = '') {
     let row = cmd;
     if (target && !cmd.node && cmd.prefix !== 'dm') {
       const where = groups.join(', ') || 'in no group';
-      const peers = alike.get(target.key);
-      let length = 12;
-      while (length < id.length && peers.some((other) => other !== id && other.startsWith(id.slice(0, length)))) length++;
-      const short = peers.length > 1 ? ' · ' + id.slice(0, length) : '';
+      const short = suffixes.has(id) ? ' · ' + suffixes.get(id) : '';
       row = { ...cmd, hint: where + short + ' · ' + cmd.hint,
-        keywords: cmd.keywords + ' ' + id, agentName: target.agent.title?.toLowerCase() };
+        keywords: cmd.keywords + ' ' + id, agentName: target.name?.toLowerCase() };
     }
     return priority ? { ...row, priority } : row;
   });

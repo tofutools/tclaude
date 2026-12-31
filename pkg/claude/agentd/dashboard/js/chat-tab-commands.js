@@ -4,6 +4,7 @@
 // from every tab, and lead the palette in the Chat tab. What the page has already is
 // used: opening the palette waits for nothing.
 
+import { agentSuffixes } from './palette-context.js';
 import { useEffect, useRef } from 'preact/hooks';
 import { COMMANDS_CHANGED_EVENT, registerCommandProvider } from './command-registry.js';
 import { everywhere, searchItem } from './chat-tab-search.js';
@@ -50,13 +51,10 @@ export function placeCommands({ snapshot, channels, lately = [], group = '', doe
     ...agents.map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, groups: agent.groups || [] })),
     ...[...direct].filter(([id, channel]) => id && channel.name && !by.has(id)).map(([id, channel]) => ({ id, name: channel.name, online: false, groups: [], gone: true })),
   ].sort(peopleOrder({ group }));
-  // Those of one name that stand in the same groups, or in none, have their short id too.
-  const inGroups = ({ name, groups, gone }) => `${name}\n${groupsText(groups)}\n${!!gone}`;
-  const alike = new Map();
-  for (const one of people) alike.set(inGroups(one), (alike.get(inGroups(one)) || 0) + 1);
+  const suffixes = agentSuffixes(people);
   const messages = people.map(({ id, name, online, groups, gone }) => command({
     agentTarget: id, id: `chat-dm:${id}`, ids: [id, direct.get(id)?.id, directAddress(id)].filter(Boolean), icon: wiz('💬', '🕊'), label: wiz(`DM ${name}`, `Whisper to ${name}`),
-    hint: [groupsText(groups) || (gone ? 'no longer an agent' : 'in no group'), alike.get(inGroups({ name, groups, gone })) > 1 && id.slice(0, 12), online && 'online'].filter(Boolean).join(' · '),
+    hint: [groupsText(groups) || (gone ? 'no longer an agent' : 'in no group'), suffixes.get(id), online && 'online'].filter(Boolean).join(' · '),
     names: [name, ...groups.map((one) => `${one} ${name}`)], prefix: 'dm',
     keywords: `dm ${name} message ${name} direct chat whisper ${groups.map((one) => `dm ${one} ${name} dm ${name} in group ${one}`).join(' ')} ${id}`,
     run: () => does.show({ channel: directAddress(id) }),
