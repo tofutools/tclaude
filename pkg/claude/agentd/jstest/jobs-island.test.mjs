@@ -136,6 +136,8 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   });
   const group = mounted.container.querySelector('.jobs-group-choice[title="store"]');
   assert.ok(group);
+  assert.equal(group.nextElementSibling, getByRole(mounted.container, 'button', { name: 'Collapse store' }),
+    'the fold control follows the name so it cannot indent the parent');
   await harness.act(() => harness.fireEvent(group, 'click'));
   assert.equal(new URLSearchParams(state.params.value).get('group'), 'store');
   const child = () => mounted.container.querySelector('.jobs-group-choice[title="payments"]');
