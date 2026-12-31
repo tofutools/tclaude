@@ -227,19 +227,32 @@ export function rankScored(commands, query, recencyOf = null) {
     }
     if (score > 0) scored.push({ cmd, score, exact, recency: named ? -1 : recencyOf ? recencyOf(cmd) : 0 });
   }
-  // For a bare agent name keep exact DMs first, then that person's
-  // actions before longer names ("lead" vs "lead2"). Never promote a
-  // keyword-only hit, or displace a command explicitly typed by its verb.
-  const bare = !scored.some(({ cmd }) => cmd.label.toLowerCase().startsWith(q))
-    && scored.some(({ cmd, score }) => cmd.prefix === 'dm' && cmd.lead && score === 100 && cmd.agentTarget && cmd.names[0].toLowerCase() === q);
+  // For a bare name, an online lead2 here should precede an offline
+  // lead here, and both agents' actions should precede a distant DM lead.
+  // Leave verbs, qualified names, explicit addresses and IDs on the usual
+  // match ladder. Only raise people who actually match by name.
+  const bare = !/\s|^[@#]|^(?:agt_|ch_)/.test(q)
+    && !scored.some(({ cmd }) => cmd.label.toLowerCase().startsWith(q) || cmd.ids?.includes(q));
+  if (bare) {
+    const nearby = new Set();
+    for (const hit of scored) {
+      const { cmd } = hit;
+      if (cmd.prefix !== 'dm' || !cmd.lead || !cmd.agentTarget || !cmd.priority || !cmd.names[0].toLowerCase().startsWith(q)) continue;
+      nearby.add(cmd.agentTarget);
+      // A prefix DM scores 90, an exact one 100. Availability bridges
+      // that ten-point gap. Keep thread and DM participants ahead.
+      hit.score += 30 + (cmd.targetOnline ? 11 : 0) + (cmd.priority === 4 ? 25 : 0);
+    }
+    for (const hit of scored) {
+      const { cmd } = hit;
+      // Word-start actions score 80. Lift them over a global exact
+      // name (100), below even a local prefix DM (120).
+      if (cmd.agentName?.startsWith(q) && nearby.has(cmd.agentTarget) && hit.score === 80) hit.score += 25;
+    }
+  }
   // The explicitly named target (resume lead) beats a local prefix
   // (resume leader) within the same textual match tier.
   const target = ({ cmd }) => cmd.agentName && q.endsWith(' ' + cmd.agentName) ? cmd.agentName.length : 0;
-  if (bare) {
-    for (const hit of scored) {
-      if (hit.cmd.agentName === q && hit.score === 80 && hit.cmd.priority) hit.score = 100;
-    }
-  }
   scored.sort((a, b) => b.score - a.score
     || target(b) - target(a)
     || (b.cmd.priority || 0) - (a.cmd.priority || 0)
