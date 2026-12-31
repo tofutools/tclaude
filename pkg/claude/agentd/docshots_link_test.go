@@ -7,6 +7,7 @@ package agentd_test
 import (
 	"bytes"
 	"crypto/ed25519"
+	"encoding/json"
 	"io"
 	"maps"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
+	"github.com/tofutools/tclaude/pkg/claude/common/skillroots"
 	"github.com/tofutools/tclaude/pkg/federation/hub"
 	"github.com/tofutools/tclaude/pkg/federation/proto"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -32,6 +34,7 @@ var linkFixtures = map[string]int{
 	"learn-link-joined":  linkJoined,
 	"learn-link-trusted": linkTrusted,
 	"learn-link-shared":  linkShared,
+	"learn-link-admin":   linkAdmin,
 }
 
 const (
@@ -39,6 +42,7 @@ const (
 	linkJoined
 	linkTrusted
 	linkShared
+	linkAdmin
 )
 
 const (
@@ -67,10 +71,12 @@ xoUO
 
 // linkIdentity gives an instance always the same key, so that its ID and its fingerprint are
 // the same on each picture. The key is no secret: it's in this file.
-func linkIdentity(t *testing.T, seed byte) {
+func linkIdentity(t *testing.T, seed byte) *proto.Identity {
 	t.Helper()
 	priv := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))
-	require.NoError(t, proto.SaveIdentity(agentd.FederationKeyPath(), &proto.Identity{Priv: priv, Pub: priv.Public().(ed25519.PublicKey)}))
+	identity := &proto.Identity{Priv: priv, Pub: priv.Public().(ed25519.PublicKey)}
+	require.NoError(t, proto.SaveIdentity(agentd.FederationKeyPath(), identity))
+	return identity
 }
 
 func nameLinkNode(t *testing.T, name string) {
@@ -109,7 +115,7 @@ func linkLaptop(t *testing.T, mux http.Handler, stage int) http.Handler {
 	t.Helper()
 	agentd.ResetFederationForTest()
 	t.Cleanup(agentd.ResetFederationForTest)
-	linkIdentity(t, 1)
+	identity := linkIdentity(t, 1)
 	nameLinkNode(t, "laptop")
 
 	store, err := hub.OpenStore(filepath.Join(t.TempDir(), "hub.sqlite"))
@@ -160,6 +166,9 @@ func linkLaptop(t *testing.T, mux http.Handler, stage int) http.Handler {
 			return laptop.status(t, "GET", "/api/peer/"+id(desktop)+"/snapshot", nil) == http.StatusOK
 		})
 	}
+	if stage == linkAdmin {
+		seedDocFleetAdmin(t, laptop, id(desktop), store, identity)
+	}
 	return shownAsLinked(mux, hubURL, shownJoinCode(t), joinCode())
 }
 
@@ -167,7 +176,8 @@ func linkLaptop(t *testing.T, mux http.Handler, stage int) http.Handler {
 // the pictures for the real one.
 func shownAsLinked(next http.Handler, hubURL, shownCode, code string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/api/federation/") {
+		update := r.Method == http.MethodGet && r.URL.Path == "/api/node/update/settings"
+		if !update && !strings.HasPrefix(r.URL.Path, "/api/federation/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -184,6 +194,55 @@ func shownAsLinked(next http.Handler, hubURL, shownCode, code string) http.Handl
 		maps.Copy(w.Header(), rec.Header())
 		w.Header().Del("Content-Length")
 		w.WriteHeader(rec.Code)
-		_, _ = w.Write(bytes.ReplaceAll(rec.Body.Bytes(), []byte(hubURL), []byte(shownHub)))
+		body := rec.Body.Bytes()
+		// Keep the recorder's account and installation paths out of the examples.
+		if rec.Code == http.StatusOK && (update || r.URL.Path == "/api/federation/hub/run") {
+			var status map[string]any
+			if json.Unmarshal(body, &status) == nil && status != nil {
+				if update {
+					status["detected"] = map[string]any{"method": "go_install", "recognized": true, "reason": "tclaude was built with go install (/home/alex/go/bin/tclaude)."}
+					delete(status, "detection_error")
+					delete(status, "warnings")
+				} else if status["service_user"] != nil {
+					status["service_user"] = "hub"
+				}
+				body, _ = json.Marshal(status)
+			}
+		}
+		_, _ = w.Write(bytes.ReplaceAll(body, []byte(hubURL), []byte(shownHub)))
 	})
+}
+
+// Seed the linked laptop with a local board item and a capped grant. No
+// provider calls, real credentials or external machines are involved.
+func seedDocFleetAdmin(t *testing.T, laptop *journeyNode, desktop string, store *hub.Store, identity *proto.Identity) {
+	t.Helper()
+	token, err := store.PrepareAdminClaim(true, time.Now())
+	require.NoError(t, err)
+	require.NoError(t, store.ClaimAdmin(identity.ID(), identity.Pub, token, time.Now()))
+
+	root, err := skillroots.Claude()
+	require.NoError(t, err)
+	source := filepath.Join(root, "review")
+	require.NoError(t, os.MkdirAll(source, 0700))
+	require.NoError(t, os.WriteFile(filepath.Join(source, "SKILL.md"), []byte("# Review\nCheck the changed code and run the relevant tests.\n"), 0600))
+	board := laptop.call(t, "POST", "/api/federation/boards", map[string]any{"name": "Team tools"}, 200)["id"].(string)
+	laptop.call(t, "POST", "/api/federation/boards/"+board+"/items", map[string]any{"name": "Review", "only": []string{"skills/review"}, "skill_root": "claude"}, 200)
+
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	if cfg.Agent == nil {
+		cfg.Agent = &config.AgentConfig{}
+	}
+	cfg.Agent.HTTPProxies = map[string]config.HTTPProxyConfig{"review": {
+		URL: "https://provider.example", Header: "X-Api-Key",
+		ModelPolicy: &config.ModelProxyPolicy{
+			Enabled: true, Models: []string{"demo-model"},
+			DailyRequests: 30, DailyTokens: 3000, PeerDailyRequests: 30, PeerDailyTokens: 3000,
+			SessionDailyRequests: 30, SessionDailyTokens: 3000, MaxInputTokens: 50,
+			MaxOutputTokens: 20, MaxConcurrent: 3, RequestsPerMinute: 30,
+		},
+	}}
+	require.NoError(t, config.Save(cfg))
+	laptop.call(t, "POST", "/api/federation/grants", map[string]any{"peer": desktop, "slug": agentd.PermModelsProxy, "scope": "http_proxy=review", "spawn_policy": map[string]any{"max_usd": 25}, "expires_at": time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)}, 200)
 }

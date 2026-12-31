@@ -9,8 +9,13 @@ Create a board, then invite a reader. For someone who contributes, choose publis
 Only owners manage membership. Keep a second owner if you need a way back after key
 loss. The hub cannot recover your content keys.
 
-In the dashboard: Open **Fleet → ⚙ Fleet config → Boards**. Join with the invitation and
-select **Browse content**. Check the publisher and preview the files before importing.
+In the dashboard:
+
+1. Open **Fleet → ⚙ Fleet config → Boards**. Join with the invitation.
+2. In **Browse content**, select an item and check its publisher.
+3. Open its files to see what the agent would receive before importing.
+
+![Inspect a shared skill before installing it](assets/fguide-boards.png)
 
 <details markdown="1">
 <summary>With commands</summary>

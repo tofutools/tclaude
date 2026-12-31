@@ -12,9 +12,12 @@ Check the target first. The peer downloads its own release. Existing tmux sessio
 continue while agentd restarts. Restart a standalone hub separately after replacing its
 binary.
 
-In the dashboard: Select the target node and open **Config → Installation → Updates**.
-Check the install method before updating a development build. An update can replace
-local changes.
+In the dashboard:
+
+1. Select the target node and open **Config → Installation → Updates**.
+2. Check how tclaude was installed before updating. An update can replace local changes to a development build.
+
+![Inspect the installed binary and update method](assets/fguide-update.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -33,9 +36,13 @@ and refuses to overwrite a binary changed outside the updater.
 
 ## How tclaude updates itself
 
-In the dashboard: Choose a method in **Config → Installation → Updates**, test it, then enable a schedule
-or an update on start. To let a peer change the schedule, review `node.update.settings`
-separately.
+In the dashboard:
+
+1. Choose a method in **Config → Installation → Updates** and test it.
+2. Enable a schedule or an update on start. Review the settings before saving.
+3. To let a peer change the schedule, review `node.update.settings` separately.
+
+![Preview startup and scheduled updates](assets/fguide-schedule.png)
 
 <details markdown="1">
 <summary>With commands</summary>

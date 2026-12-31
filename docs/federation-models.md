@@ -13,9 +13,13 @@ Where should the code run, and who should pay for model calls?
 The laptop runs the worker. The gateway handles its provider requests, so **trust the
 gateway with the prompts and responses**. The API key stays on the gateway.
 
-In the dashboard: Open **⚙ Fleet config → Model gateways → Add gateway…**. Choose the
-provider, enter an API key, restrict the models and set limits. Use **Test the key**
-before sharing.
+In the dashboard:
+
+1. Open **⚙ Fleet config → Model gateways → Add gateway…** on the paying node.
+2. Choose the provider, enter an API key, restrict the models and set limits.
+3. Use **Test the key** before sharing. The example uses a dummy key and stops before the test.
+
+![Draft a model gateway with a model restriction](assets/fguide-model.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -62,8 +66,12 @@ of the grant. Increasing the limit keeps the amount spent. Models with unknown p
 are blocked on capped grants. **Requests already in flight can take the total over
 the cap.** Check remaining access with `tclaude federation shares`.
 
-In the dashboard: Open **⚙ Fleet config → Usage sharing** to see spending and expiry.
-Choose **Revoke…** to stop sharing.
+In the dashboard:
+
+1. Open **⚙ Fleet config → Usage sharing** to see spending and expiry.
+2. Choose **Revoke…** and check the peer and grant before confirming. Cancel to leave access unchanged.
+
+![Inspect a capped grant and preview revocation](assets/fguide-usage.png)
 
 <details markdown="1">
 <summary>With commands</summary>

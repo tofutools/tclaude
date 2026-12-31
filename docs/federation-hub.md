@@ -43,8 +43,13 @@ On first start, look for `admin-claim.token` beside the database. Keep it privat
 admitted node can claim administration once within 24 hours. Delegate only the
 capabilities each admin needs. Hub administration and peer trust are independent.
 
-In the dashboard: Go to **⚙ Fleet config → Hub** on the connected node. Claim the hub,
-then check admissions and admins.
+In the dashboard:
+
+1. On the connected node, open **⚙ Fleet config → Hub** and claim the hub.
+2. Check admissions. Verify a new node’s fingerprint with its owner before admitting it.
+3. Review **Admins** separately to see who can manage the hub.
+
+![Review admissions and admins on a claimed hub](assets/fguide-hub.png)
 
 <details markdown="1">
 <summary>With commands</summary>

@@ -1,0 +1,66 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "Open Model gateways on the machine that will pay for requests.",
+   "at": [
+    742,
+    194,
+    127,
+    30
+   ]
+  },
+  {
+   "say": "Start a new gateway. This example stops before contacting a provider.",
+   "at": [
+    378,
+    276,
+    96,
+    22
+   ]
+  },
+  {
+   "say": "Name the gateway. The provider here is Anthropic.",
+   "at": [
+    391,
+    174,
+    506,
+    26
+   ],
+   "label": 88,
+   "value": "review"
+  },
+  {
+   "say": "In your setup use your own key. Here the demo fills a dummy value.",
+   "at": [
+    391,
+    343,
+    506,
+    26
+   ],
+   "label": 88,
+   "value": "demo-only"
+  },
+  {
+   "say": "Limit access to one model ID. Use a model your provider supports.",
+   "at": [
+    391,
+    443,
+    506,
+    26
+   ],
+   "label": 88,
+   "value": "demo-model"
+  },
+  {
+   "say": "Review the limits below. Use Test the key with a real credential before saving or granting access.",
+   "look": [
+    391,
+    391,
+    98,
+    30
+   ]
+  }
+ ]
+}

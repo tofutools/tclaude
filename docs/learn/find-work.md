@@ -13,6 +13,8 @@ discussion with the team?
    (○) to wake it. On its row choose **⚙ → terminals & windows… → Open session
    in browser** to read the conversation and continue where you left off.
 
+![Find alice in Groups and locate Open session in browser](../assets/fguide-find.png)
+
 In the dashboard:
 
 1. In **Groups**, open the view menu and include retired agents.

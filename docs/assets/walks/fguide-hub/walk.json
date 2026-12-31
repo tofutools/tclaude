@@ -1,0 +1,42 @@
+{
+ "width": 1200,
+ "height": 800,
+ "frames": [
+  {
+   "say": "On the laptop that claimed hub administration, open Hub.",
+   "at": [
+    406,
+    226,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "Admissions lists the nodes allowed to connect. Open the admission form to see what identifies a node.",
+   "at": [
+    101,
+    363,
+    44,
+    16
+   ]
+  },
+  {
+   "say": "Verify the fingerprint with the owner before admitting a node. Cancel to leave access unchanged.",
+   "at": [
+    750,
+    485,
+    66,
+    30
+   ]
+  },
+  {
+   "say": "Admins lists who can manage this hub. Compare it with the list of admitted nodes.",
+   "look": [
+    24,
+    311,
+    1152,
+    177
+   ]
+  }
+ ]
+}
