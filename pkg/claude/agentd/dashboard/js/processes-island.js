@@ -1,3 +1,4 @@
+import { AutomationRow } from './automation-trash.js';
 import { h, render } from 'preact';
 import { effect } from '@preact/signals';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -200,11 +201,12 @@ function FusedPeerProcesses({ peers, active, describeActor, confirm, notify, fet
         : html`<table><thead><tr><th>Template</th><th>Description</th><th>Latest</th><th>Versions</th><th></th></tr></thead><tbody>${templates.map((template) => {
           const latest = template.latestVersion || {};
           const actor = describeActor(latest.actor);
-          return html`<tr key=${template.id} data-process-peer-template=${template.id}><td>${template.name || template.id}<div class="process-secondary" title="Template id (permanent)">${template.id}</div></td>
+          const removeRow = () => remove(node, template);
+          return html`<${AutomationRow} remove=${removeRow} key=${template.id} data-process-peer-template=${template.id}><td>${template.name || template.id}<div class="process-secondary" title="Template id (permanent)">${template.id}</div></td>
             <td class="process-description">${template.description || ''}</td>
             <td><span class="process-hash" title=${latest.semanticHash || ''}>${(latest.semanticHash || '').slice(0, 10) || '—'}</span>${actor && html`<div class="process-secondary process-version-actor">by ${actor.label}</div>`}</td>
             <td>${template.versionCount || 0}</td>
-            <td class="process-actions"><${Button} size="sm" class="process-action" title=${`Open in the editor on ${node.name}'s own view`} onClick=${() => openOnNode(node, { tab: 'processes', subtab: 'templates', selection: template.id })}>open ↗<//><${Button} size="sm" icon=${true} variant="ghost danger" class="process-action process-delete-btn" title=${`Delete this template and all its versions on ${node.name}`} aria-label=${`Delete ${template.name || template.id} on ${node.name}`} onClick=${() => remove(node, template)}><${TrashIcon} /><//></td></tr>`;
+            <td class="process-actions"><${Button} size="sm" class="process-action" title=${`Open in the editor on ${node.name}'s own view`} onClick=${() => openOnNode(node, { tab: 'processes', subtab: 'templates', selection: template.id })}>open ↗<//><${Button} size="sm" icon=${true} variant="ghost danger" class="process-action process-delete-btn" title=${`Delete this template and all its versions on ${node.name}`} aria-label=${`Delete ${template.name || template.id} on ${node.name}`} onClick=${removeRow}><${TrashIcon} /><//></td><//>`;
         })}</tbody></table>`}
     </${NodeSection}>`;
   });

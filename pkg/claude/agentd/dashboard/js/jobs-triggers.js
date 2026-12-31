@@ -1,3 +1,4 @@
+import { AutomationRow } from './automation-trash.js';
 import { useRulePage } from './jobs-filters.js';
 import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
@@ -258,8 +259,9 @@ function TriggerInspector({ rule, actions, onEdit }) {
 
 function TriggerRow({ rule, selected, actions, onSelect, onEdit, onChanged }) {
   const state = triggerState(rule);
+  const removeRow = async () => { if (await actions.deleteTrigger(rule)) onChanged(); };
   return html`<${Fragment}>
-    <tr class=${`trigger-row${selected ? ' selected' : ''}`} data-key=${`trigger-${rule.id}`}
+    <${AutomationRow} remove=${removeRow} class=${`trigger-row${selected ? ' selected' : ''}`} data-key=${`trigger-${rule.id}`}
       tabindex="0" onClick=${() => onSelect(rule.id)}
       onKeyDown=${(event) => {
         if (event.key !== 'Enter' && event.key !== ' ' && event.key !== 'Spacebar') return;
@@ -282,9 +284,9 @@ function TriggerRow({ rule, selected, actions, onSelect, onEdit, onChanged }) {
           }} /><span></span></label></td>
       <td><div class="row-actions" onClick=${(event) => event.stopPropagation()}>
         <${Button} size="sm" type="button" onClick=${onEdit}>edit<//>
-        <${Button} size="sm" type="button" variant="ghost danger" onClick=${async () => { if (await actions.deleteTrigger(rule)) onChanged(); }}>delete<//>
+        <${Button} size="sm" type="button" variant="ghost danger" onClick=${removeRow}>delete<//>
       </div></td>
-    </tr>
+    <//>
     ${selected && html`<tr class="trigger-inspector-row"><td colspan="9">
       <${TriggerInspector} rule=${rule} actions=${actions} onEdit=${onEdit} />
     </td></tr>`}
