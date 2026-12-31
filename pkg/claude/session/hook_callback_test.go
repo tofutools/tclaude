@@ -1722,3 +1722,32 @@ func TestRunHookCallback_SecondRotationInAChainIsAdmitted(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "conv-c", got.ConvID)
 }
+
+func TestRunHookCallback_ReservedLaunchBeforeFirstConvSave(t *testing.T) {
+	dir := testutil.CanonicalTempDir(t)
+	t.Setenv("HOME", dir)
+	db.ResetForTest()
+	t.Cleanup(db.ResetForTest)
+
+	// The wrapper has a label but Codex has yet to report a conversation.
+	const label = "spwn-reserved-start"
+	const conv = "codex-startup-reserved-example"
+	reserved := db.NewAgentID()
+	require.NoError(t, db.InsertPendingSpawn(&db.PendingSpawn{Label: label, AgentID: reserved, Launching: true}))
+	require.NoError(t, SaveSessionState(&SessionState{
+		ID: label, Harness: harness.CodexName, Status: StatusIdle, Created: time.Now(),
+	}))
+	feedHook(t, label, map[string]any{
+		"session_id": conv, "hook_event_name": "SessionStart", "source": "startup", "cwd": dir,
+	})
+	row, err := db.LoadSession(label)
+	require.NoError(t, err)
+	require.Equal(t, conv, row.ConvID)
+	// Reconcile can also run between the first hook and the daemon's poll.
+	id, _, err := db.EnsureAgentForConv(conv, "online-reconcile")
+	require.NoError(t, err)
+	require.Equal(t, reserved, id)
+	claimed, err := db.ClaimPendingSpawnAndBindAgent(label, conv, reserved, "spawn")
+	require.NoError(t, err)
+	require.True(t, claimed)
+}

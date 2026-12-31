@@ -1373,7 +1373,7 @@ func clearContextBrief(conv string) (brief, warning string) {
 			return note, ""
 		}
 		const lead = "The operator cleared your context, so this is a new conversation. You are still their Steward. Wait for them.\n\n"
-		if brief := stewardBrief(lead+stewardRoleBrief(), cfg); isValidInitialMessage(brief) {
+		if brief := stewardBrief(stewardIdentity(conv)+lead+stewardRoleBrief(), cfg); isValidInitialMessage(brief) {
 			return brief, ""
 		}
 		return note, ""

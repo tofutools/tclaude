@@ -83,14 +83,23 @@ func writeStewardChoices(path string, choices []stewardAlternative) error {
 	return os.Rename(f.Name(), path)
 }
 
+// A saved ID with no conversation can be a slow first turn. Never
+// silently undo the choice or attach it to a different actor by title.
+func stewardMissingLaunch(id string) string {
+	if pending, err := db.GetPendingSpawnByAgentID(id); err == nil && pending != nil {
+		return "Waiting for the first conversation. Check the startup pane for " + pending.Label + " in Groups."
+	}
+	return "This agent has no current conversation. Inspect Groups before replacing the saved alternative."
+}
+
 func stewardAgentInfo(id string) stewardAlternative {
 	out := stewardAlternative{AgentID: id}
 	conv, err := db.CurrentConvForAgent(id)
 	if err != nil || conv == "" {
-		out.Error = "This agent no longer has a conversation."
+		out.Error = stewardMissingLaunch(id)
 		return out
 	}
-	out.Name = shownTitle(conv, agentwire.FreshTitle(conv))
+	out.Name = stewardAgentName(conv)
 	out.Dir, _, _, out.Harness, _ = resolveConvLaunchMetadata(conv)
 	out.Online = probeConvAlive(conv)
 	out.Error = stewardRefusal(conv, id, harnessForConv(conv))
@@ -440,7 +449,7 @@ func startStewardChoice(key, id string) (string, error) {
 	}
 	conv, err := db.CurrentConvForAgent(id)
 	if err != nil || conv == "" {
-		return "", errors.New("agent is no longer available")
+		return "", errors.New(stewardMissingLaunch(id))
 	}
 	if refusal := stewardRefusal(conv, id, harnessForConv(conv)); refusal != "" {
 		return "", errors.New(refusal)
@@ -472,7 +481,7 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 	}
 	// Use the ordinary named profile and node defaults. An empty scope
 	// supplies only the workdir for planning. Never enroll in a group.
-	plan, kind, detail := planManagedSpawn(&db.AgentGroup{DefaultCwd: cwd}, profile.Name, nil, "", "steward-alternative", c.Name, "", nil)
+	plan, kind, detail := planManagedSpawn(&db.AgentGroup{DefaultCwd: cwd}, profile.Name, nil, "", "steward-alternative", uniqueScribeName(c.Name), "", nil)
 	if plan == nil {
 		return "", fmt.Errorf("%s: %s", kind, detail)
 	}
@@ -484,6 +493,7 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 	}
 	plan.group = nil
 	plan.params.Async = false
+	plan.params.retainStartedIdentity = true
 	plan.params.AgentID = db.NewAgentID()
 	// Bind the durable identity before starting the process. A lost HTTP
 	// response or a delayed enrollment must never create a second candidate.

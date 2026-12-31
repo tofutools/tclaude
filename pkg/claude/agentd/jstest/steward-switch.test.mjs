@@ -37,8 +37,9 @@ test('saving a profile does not invent an agent ID and failed start never moves 
   const { container, click } = await roster(t, async (url, init) => {
     requests.push([url, JSON.parse(init.body)]);
     return new Response(JSON.stringify({ error: 'Check sign-in' }), { status: 400 });
-  }, { alternatives: [{ id: 'p1', profile: 'codex', name: 'Astra', online: false }] });
+  }, { alternatives: [{ id: 'p1', profile: 'codex', name: 'Astra', dir: '/home/demo/git', online: false }] });
   assert.doesNotMatch(container.querySelectorAll('.st-switch-person')[1].textContent, /agt_/);
+  assert.match(container.textContent, /Start directory · \/home\/demo\/git/);
   await click('Start and check');
   assert.match(container.textContent, /Check sign-in/);
   assert.deepEqual(requests, [['/api/steward/start', { id: 'p1' }]]);

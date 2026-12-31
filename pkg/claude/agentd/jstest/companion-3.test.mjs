@@ -108,7 +108,7 @@ test('an agent cue draws marks on the operator view and names the ones it cannot
   await view.unmount();
 });
 
-test('the Steward goes by the name the operator gave it', async () => {
+test('an alongside Steward keeps its own name when the seat is vacant', async () => {
   const { companionAgents } = await import('../dashboard/js/companion-model.js');
   const agents = companionAgents({
     steward_name: 'Jeeves',
@@ -118,7 +118,7 @@ test('the Steward goes by the name the operator gave it', async () => {
       { name: 'team', members: [{ agent_id: B, title: 'worker', online: true }] },
     ],
   });
-  assert.equal(agents.get(A).name, 'Jeeves');
+  assert.equal(agents.get(A).name, 'jeeves-1234');
   assert.equal(agents.get(B).name, 'worker', 'only the Steward');
 });
 
