@@ -1094,6 +1094,12 @@ func projectSessionRelaunchProfilesTx(q dbExecQuerier, sessionID string, opts re
 	}
 	if existingConversation != nil && existingConversation.Harness == harnessName {
 		conversation.ExplicitResumeDir = existingConversation.ExplicitResumeDir
+		// A late update from the stopped pane describes the launch before
+		// the edit. Only the next session may project a new start folder.
+		if conversation.ExplicitResumeDir && existingConversation.SourceSessionCreatedAt == createdAt && existingConversation.SourceSessionRowID == rowID {
+			conversation.Cwd = existingConversation.Cwd
+			conversation.ResumeProvenance = existingConversation.ResumeProvenance
+		}
 	}
 	agent := AgentRelaunchProfile{
 		Version:                RelaunchProfileVersion,
