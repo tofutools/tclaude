@@ -1,33 +1,20 @@
 # External stewards
 
-If you already run an assistant of your own, it can act as a steward on your tclaude
-instance, alone or beside the built-in [Steward](companion.md). It gets a name, a
-place on the roster, an inbox and a credential you can end at any time. It reads the
-fleet and messages agents, and you decide what else it may do.
+Already use an assistant outside tclaude? Connect it on the **same machine** to read the fleet,
+exchange mail and notify you. It gets its own name, inbox and revocable credential.
 
-This page covers the access mechanism. The assistant connects on the same machine;
-remote access is not supported.
+For a dashboard agent you can summon directly, see [the built-in Steward](companion.md#the-steward).
 
 ## Turning it on
 
-External stewards are off by default. Turn on **Allow external stewards** under
-**Config** › **Steward**. They are refused while you have
-[opted out of stewards](companion.md#opting-out-of-stewards). That page lists what
-an assistant can do, so you can read it first. In `~/.tclaude/config.json` the setting is:
-
-```json
-{ "steward": { "external_enabled": true } }
-```
-
-While it is off, no credential can be created and every credential presented is
-refused. You can still revoke credentials. A running daemon picks up a change to this
-file within about 5 seconds.
+On the daemon’s machine, open **Config › Steward**. Enable **Stewards**, then **Allow external stewards**.
+Only the local operator can issue credentials. Turning access off blocks all credentials.
+You can still revoke them while access is off.
 
 ## Creating one
 
-Only you can do this. Agents are refused, with no permission or sudo path, and so is
-another instance viewing your dashboard. Use **Your external stewards** under **Config** ›
-**Steward**, or the command line:
+Under **Your external stewards**, add `my-assistant` or run:
+
 
 ```bash
 tclaude agent steward external add my-assistant --days 30
@@ -48,11 +35,8 @@ Give it to the assistant through the environment or a file only you can read
 | `tclaude agent steward external revoke <name>` | Ends all its credentials on the next request |
 | `tclaude agent steward external revoke <name> --token <id>` | Ends one credential |
 
-The Config page can list, add, renew and revoke too. Its **Revoke** ends all of a
-steward's credentials, and to end old ones while keeping a new one, use the command line.
-
-Retiring the agent also ends its credentials, and reinstating it doesn't bring them
-back.
+Retiring the agent ends its credentials permanently. If you lose the secret, renew with `--revoke-old`
+and restart the MCP server with the replacement.
 
 ## Connecting your assistant
 
@@ -79,6 +63,12 @@ can read, and it has no option that takes the credential itself. You can set
 
 It reads the credential once when it starts, so restart it after a renewal.
 
+Ask *“Run `whoami` to check your name, then use `fleet_brief` to tell me which agents need my attention.”*
+If identity works but the brief fails, check `fleet.read`. Try `inbox` and `read_message` to pick up a request.
+
+<details markdown="1">
+<summary>Look up MCP tools and required permissions</summary>
+
 | Tool | What it does | What decides it |
 |---|---|---|
 | `whoami` | Shows its name and identity | Always available |
@@ -100,30 +90,11 @@ It reads the credential once when it starts, so restart it after a renewal.
 | `spawn_agent` | Starts a worker in a group you chose | Off until you [set where it can start workers](#starting-workers) |
 | `set_task_link` | Sets or clears the task link beside an agent | Needs `agent.task`, which comes with the Workers level, or owning every group that agent is in |
 
-So taking `message.direct` away doesn't stop it messaging agents it can reach through a group.
 
-**Config** › **Steward** shows this list whether or not the feature is on.
+</details>
 
-Drawing boards work with no dashboard open. The dashboard tools depend on your page, and say so
-when it isn't there. `dashboard_view` reports `known: false` if no dashboard has reported
-since the daemon started. `dashboard_capture` fails and gives the reason. `dashboard_cue`
-answers `dashboard_on_screen: false` when no dashboard is showing, and a cue expires
-unseen if you don't get to it in time.
-
-`dashboard_capture` doesn't send a form's text separately, but the image shows whatever is
-on screen, including what's typed into fields. Passwords and fields marked secret are
-masked. No tool fills forms.
-
-Drawing board edits don't reach it as mail, and `wait_for_activity` doesn't watch drawing boards, so it
-reads a drawing board again to see what you changed.
-
-Nothing wakes an idle assistant: it only sees new mail when it asks. Call `wait_for_activity`
-in a loop to stay current, passing back the `cursor` from the last call. Past 10 unread
-messages, senders are told to retry until it reads some, so it has to keep up.
-
-Each tool calls the ordinary daemon routes with the credential, so the same permissions and
-audit log apply. `tclaude mcp serve` makes no decisions of its own, and it never sends your
-operator token, even if the token is in its environment.
+Removing `message.direct` still allows mail through group membership or links.
+A dashboard capture can expose visible form text to your provider. Passwords and marked secrets are masked.
 
 ## What it can do
 
@@ -174,7 +145,7 @@ An external steward can start workers only where you choose. In **Config** › *
 press **Choose** on its row, or run:
 
 ```bash
-tclaude agent steward external spawn assistant \
+tclaude agent steward external spawn my-assistant \
   --group crew --spawn-profile worker --sandbox-profile locked
 ```
 
@@ -207,28 +178,20 @@ and they are checked when you set them and again at every spawn.
 
 Workers keep running if its credential ends, because stopping one mid-edit does damage and
 they can't act without you. Revoking lists them and offers to stop them, or use
-`tclaude agent steward external revoke assistant --stop-children`. When a credential expires
+`tclaude agent steward external revoke my-assistant --stop-children`. When a credential expires
 with workers running, you're notified in the dashboard. Each worker's row says which
 assistant started it.
 
 ## Mail
 
-An external steward has no terminal, so nothing is typed anywhere when mail arrives.
-Messages wait in its inbox until it reads them.
+Call `wait_for_activity` repeatedly, passing the last `cursor` each time. Mail arrives when the assistant checks.
 
-The address `steward` stays with the built-in Steward while one is running, so the two
-can work side by side. With none online, `steward` goes to your external steward, if
-exactly one can answer: the switch is on and it holds a credential that hasn't expired
-or been revoked. With several able to answer, the sender is told to address one by name.
-Addressing an external steward by name works either way. A name you gave the built-in
-Steward still means only that Steward.
+Use the assistant’s name for reliable delivery. Mail waits for the assistant to read it.
+If the inbox fills (10 pending messages), read one and retry the failed send.
 
-It holds 10 unprocessed messages at most, like any agent that is offline. After that a
-sender gets a `queue_full` error it can retry, and reading a message makes room.
-
-tclaude can't start or resume an external steward. It runs where you put it, and shows
-on the roster as an offline agent labelled **External steward**, with no resume.
-Bulk "offline" actions pass over it, so a routine tidy-up doesn't end its credential.
+The alias `steward` reaches the built-in Steward first. When it’s offline, exactly one eligible
+external steward can take the message. With several, choose a name.
+Restart the assistant in its own application. Its **External steward** row appears offline.
 
 ## What the credential protects against
 
@@ -247,31 +210,15 @@ It does **not** protect against:
 - **Your assistant's model provider.** What the assistant reads, it may send there.
   That includes agents' messages and anything else you let it read.
 
-An agent running in a tclaude terminal that gets hold of a credential is still refused,
-because tclaude looks for itself or one of its terminals above the caller. This covers
-one-shot agents, OpenCode tools, and a background process inside a sandbox that has its own process namespace. It
-can't catch a process that has left its terminal with no such namespace, as an agent can
-under a sandbox that doesn't isolate processes. So keep the credential where sandboxed
-agents can't read it: the check is a second line, not the boundary.
+Keep credentials outside sandboxed agents’ reach. tclaude rejects calls from its managed
+terminals, but a detached process can escape that check. Run your own assistant outside those terminals.
 
-It also means your own assistant has to run outside tclaude's terminals. Your own tmux is
-fine, because tclaude keeps its terminals on a tmux server of its own.
 
 Revoking takes effect on the next request. A request already waiting for your approval
 isn't checked again, so if you approve it after revoking, it still runs.
 
 ### How this differs from the operator token
 
-Both are presented over the local socket, but the rule for harness processes is
-opposite on purpose:
-
-- The **operator token** is ignored for anything running under a coding harness.
-  You export it in your shell, a harness started from there inherits it, and honouring
-  it would make that agent you.
-- An **external steward credential** is accepted from a harness tclaude doesn't manage,
-  so your own Claude Code can be the steward. It only ever names a limited agent, never
-  you. A harness tclaude does manage is refused.
-
-The credential is never logged and doesn't appear in the audit log. A bad, expired or
-revoked credential is refused outright: tclaude doesn't fall back to the operator token
-or the process.
+A coding harness can inherit an operator token from your shell, so tclaude ignores it there.
+An external assistant can use its own credential outside tclaude’s terminals.
+Every action runs as the named agent with its limited permissions. Check the audit log for `external:<name>`.
