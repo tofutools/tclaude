@@ -27,6 +27,7 @@ export function wheelUsers(users) {
 }
 
 export function createJobsActions({
+  nodeName = '',
   state,
   requestMutation,
   refresh,
@@ -52,6 +53,15 @@ export function createJobsActions({
       if (body) value += `: ${body}`;
     }
     return value;
+  }
+
+  function confirmDisable(kind, item, body) {
+    return confirm({
+      title: `Disable this ${kind}?`,
+      body,
+      meta: [item.name || '#' + item.id, nodeName].filter(Boolean).join(' · '),
+      okLabel: 'Disable',
+    });
   }
 
   async function run(label, operation) {
@@ -288,7 +298,8 @@ export function createJobsActions({
       return run(`export job dismiss: ${job.title || job.conv_label || ('#' + job.id)}`, () =>
         requestMutation(`/api/export-jobs/${encodeURIComponent(job.id)}`, { method: 'DELETE' }));
     },
-    toggleCron: (job) => {
+    toggleCron: async (job) => {
+      if (job.enabled && !await confirmDisable('cron job', job, 'Scheduled runs will pause until you enable this job again.')) return false;
       const verb = job.enabled ? 'disable' : 'enable';
       return run(`cron ${verb}: ${job.name}`, async () =>
         tellWarnings(await requestMutation(`/api/cron/${encodeURIComponent(job.id)}/${verb}`, { method: 'POST' })));
@@ -329,6 +340,7 @@ export function createJobsActions({
     },
     toggleStandingOrder: async (order) => {
       const verb = order.enabled ? 'disable' : 'enable';
+      if (order.enabled && !await confirmDisable('standing order', order, 'This order will stop responding to events until you enable it again.')) return false;
       if (!order.enabled && order.disabled_reason && !pausedWithTrust(order)) {
         const yes = await confirm({
           title: 'Re-enable automatically disabled order?',

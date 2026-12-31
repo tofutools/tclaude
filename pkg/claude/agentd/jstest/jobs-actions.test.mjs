@@ -106,6 +106,32 @@ test('Jobs actions preserve confirmation, mutation, modal, download, and error b
   ]);
 });
 
+test('automation lights and buttons ask before disabling and enable directly', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { createJobsActions } = await harness.importDashboardModule('js/jobs-actions.js');
+  const prompts = [];
+  const paths = [];
+  const actions = createJobsActions({
+    state: { upsertCron() {} },
+    requestMutation: async path => { paths.push(path); },
+    refresh: async () => {}, notify: () => {}, download: () => {},
+    confirm: async prompt => { prompts.push(prompt); return false; },
+  });
+  const cron = { id: 8, name: 'nightly', enabled: true };
+  const order = { id: 12, row_version: 7, name: 'review', enabled: true };
+  assert.equal(await actions.toggleCron(cron), false);
+  assert.equal(await actions.toggleStandingOrder(order), false);
+  assert.deepEqual(paths, []);
+  assert.deepEqual(prompts.map(p => [p.title, p.meta, p.okLabel]), [
+    ['Disable this cron job?', 'nightly', 'Disable'],
+    ['Disable this standing order?', 'review', 'Disable'],
+  ]);
+  assert.equal(await actions.toggleCron({ ...cron, enabled: false }), true);
+  assert.equal(await actions.toggleStandingOrder({ ...order, enabled: false }), true);
+  assert.equal(prompts.length, 2);
+  assert.deepEqual(paths, ['/api/cron/8/enable', '/api/standing-orders/12/enable?row_version=7']);
+});
+
 test('Jobs run-now reports recorded 200-level failure outcomes honestly', async (t) => {
   const harness = await createPreactHarness(t);
   const { createJobsActions } = await harness.importDashboardModule('js/jobs-actions.js');
