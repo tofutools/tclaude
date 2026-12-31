@@ -169,6 +169,8 @@ type ConversationResumeProfile struct {
 	Harness          string `json:"harness"`
 	Cwd              string `json:"cwd"`
 	ResumeProvenance string `json:"resume_provenance,omitempty"`
+	// ExplicitResumeDir asks the harness to override the transcript's original cwd.
+	ExplicitResumeDir bool `json:"explicit_resume_dir,omitempty"`
 	// SourceSession* is a projection watermark, not resume authority. It keeps
 	// a late hook from an older process generation of the same conversation
 	// from rolling durable state backward.
@@ -275,20 +277,28 @@ func ConversationResumeCwds(harnessName string) ([]string, error) {
 // ConversationResumeProfileForConv loads conversation-owned resume facts. It
 // never consults sessions and works for conversations without an agent.
 func ConversationResumeProfileForConv(convID string) (*ConversationResumeProfile, error) {
+	profile, _, err := ConversationResumeProfileRaw(convID)
+	return profile, err
+}
+
+// ConversationResumeProfileRaw returns the stored bytes as a compare-and-swap
+// token. Re-encoding can change key order, escaping or unknown fields.
+func ConversationResumeProfileRaw(convID string) (*ConversationResumeProfile, string, error) {
 	d, err := Open()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var raw string
 	err = d.QueryRow(`SELECT profile_json FROM conversation_resume_profiles WHERE conv_id = ?`,
 		strings.TrimSpace(convID)).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil, "", nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return decodeConversationResumeProfile(raw)
+	profile, err := decodeConversationResumeProfile(raw)
+	return profile, raw, err
 }
 
 func SetAgentRelaunchProfile(agentID string, profile AgentRelaunchProfile) error {
@@ -705,6 +715,32 @@ func assignAgentSandboxImplementation(
 	return tx.Commit()
 }
 
+// EditResumeDirectory changes only start-folder facts. Reject a concurrent
+// projection or a conversation switch instead of replacing newer launch intent.
+func EditResumeDirectory(agentID, convID, expectedRaw, dir, provenance string) error {
+	d, err := Open()
+	if err != nil {
+		return err
+	}
+	result, err := d.Exec(`UPDATE conversation_resume_profiles SET
+ profile_json=json_set(profile_json, '$.cwd', ?, '$.resume_provenance', ?, '$.explicit_resume_dir', json('true')),
+ updated_at=?
+ WHERE conv_id=? AND profile_json=? AND EXISTS (
+ SELECT 1 FROM agents WHERE agent_id=? AND current_conv_id=?
+ )`, dir, provenance, dbTime(time.Now().UTC()), convID, expectedRaw, agentID, convID)
+	if err != nil {
+		return err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if changed != 1 {
+		return errors.New("resume settings changed; refresh the roster and try again")
+	}
+	return nil
+}
+
 func SetConversationResumeProfile(convID string, profile ConversationResumeProfile) error {
 	d, err := Open()
 	if err != nil {
@@ -1089,6 +1125,15 @@ func projectSessionRelaunchProfilesTx(q dbExecQuerier, sessionID string, opts re
 		Version: RelaunchProfileVersion, Harness: harnessName,
 		Cwd: strings.TrimSpace(cwd), ResumeProvenance: provenance,
 		SourceSessionID: sessionID, SourceSessionCreatedAt: createdAt, SourceSessionRowID: rowID,
+	}
+	if existingConversation != nil && existingConversation.Harness == harnessName {
+		conversation.ExplicitResumeDir = existingConversation.ExplicitResumeDir
+		// A late update from the stopped pane describes the launch before
+		// the edit. Only the next session may project a new start folder.
+		if conversation.ExplicitResumeDir && existingConversation.SourceSessionCreatedAt == createdAt && existingConversation.SourceSessionRowID == rowID {
+			conversation.Cwd = existingConversation.Cwd
+			conversation.ResumeProvenance = existingConversation.ResumeProvenance
+		}
 	}
 	agent := AgentRelaunchProfile{
 		Version:                RelaunchProfileVersion,

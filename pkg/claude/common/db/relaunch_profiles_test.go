@@ -55,6 +55,29 @@ func TestDurableRelaunchProfilesSurviveSessionDeletion(t *testing.T) {
 	assert.True(t, mustAutoMemoryForConv(t, convID))
 }
 
+func TestSessionProjectionKeepsEditedResumeDir(t *testing.T) {
+	setupTestDB(t)
+	const conv = "codex-edited-folder"
+	first := SessionRow{ID: "first", ConvID: conv, Cwd: "/old", Harness: "codex", Status: "exited", CreatedAt: time.Now()}
+	require.NoError(t, SaveSession(&first))
+	p, err := ConversationResumeProfileForConv(conv)
+	require.NoError(t, err)
+	require.NotNil(t, p)
+	p.ExplicitResumeDir, p.Cwd = true, "/chosen"
+	require.NoError(t, SetConversationResumeProfile(conv, *p))
+	require.NoError(t, UpdateContextSnapshot(first.ID, 25, 10, 20, 200_000))
+	p, err = ConversationResumeProfileForConv(conv)
+	require.NoError(t, err)
+	require.Equal(t, "/chosen", p.Cwd)
+	next := first
+	next.ID, next.Cwd, next.CreatedAt = "second", "/chosen", first.CreatedAt.Add(time.Minute)
+	require.NoError(t, SaveSession(&next))
+	p, err = ConversationResumeProfileForConv(conv)
+	require.NoError(t, err)
+	require.Equal(t, "second", p.SourceSessionID)
+	require.True(t, p.ExplicitResumeDir)
+}
+
 func TestSessionProjectionPreservesExplicitFastMode(t *testing.T) {
 	for _, tc := range []struct {
 		name string

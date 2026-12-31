@@ -28,9 +28,8 @@ func (codexSpawner) Binary() string { return "codex" }
 // `--dangerously-bypass-hook-trust`, an optional `--sandbox <mode>`, an
 // optional `--model`, then any post-`--` passthrough args.
 //
-// Working directory is NOT passed via `-C/--cd`: tclaude launches the
-// pane with `tmux new-session -c <cwd>`, and Codex uses the pane's cwd —
-// the same way the CC spawner relies on tmux for cwd. Effort maps onto
+// Codex can restore the old transcript directory despite the pane cwd.
+// Pass --cd for an explicit folder edit. Effort maps onto
 // Codex's reasoning-effort config (JOH-155). Sandbox mode is a per-spawn
 // `--sandbox` flag (JOH-192) — resolved/validated at the spawn boundary
 // (ResolveHarnessBuiltinMode) and emitted verbatim here, so the user's config.toml
@@ -56,6 +55,9 @@ func (codexSpawner) BuildCommand(spec SpawnSpec) string {
 		// `codex resume <id>` — resume is a subcommand; the id is a
 		// positional. Quoted defensively even though it's a UUID.
 		cmd += " resume " + clcommon.ShellQuoteArg(spec.ResumeID)
+		if spec.ExplicitResumeDir {
+			cmd += " --cd " + clcommon.ShellQuoteArg(spec.Cwd)
+		}
 	}
 	if bypassHookTrustArg != "" {
 		// Run configured hooks without persisted hook trust for this

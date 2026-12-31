@@ -891,7 +891,16 @@ func runNew(params *NewParams) error {
 		return err
 	}
 	shellEnvironment := launchShellEnvironment(effectiveSandbox, outerLayer, tclaudeLayerRoot, additionalEnv)
+	var explicitResumeDir bool
+	if fullConvID != "" && h.ResumeInNewDirectory {
+		profile, loadErr := db.ConversationResumeProfileForConv(fullConvID)
+		if loadErr != nil {
+			return loadErr
+		}
+		explicitResumeDir = profile != nil && profile.ExplicitResumeDir
+	}
 	spawnSpec := harness.SpawnSpec{
+		ExplicitResumeDir:              explicitResumeDir,
 		ModelProxy:                     params.ModelProxy,
 		ClaudeSubscription:             params.ClaudeSubscription,
 		ExecutablePath:                 executablePath,

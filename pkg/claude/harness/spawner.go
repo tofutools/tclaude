@@ -102,7 +102,8 @@ type SpawnSpec struct {
 	// ResumeID is the full conversation id to resume, or "" to start a
 	// fresh session. The flag/sub-command form is harness-specific
 	// (`claude --resume <id>` vs `codex resume <id>`).
-	ResumeID string
+	ResumeID          string
+	ExplicitResumeDir bool
 	// SessionID is the conversation id known before a FRESH pane launch.
 	// Claude Code receives a caller-chosen UUID through `--session-id`;
 	// OpenCode receives the `ses_…` id its agentd-owned server already minted
