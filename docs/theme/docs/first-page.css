@@ -14,23 +14,24 @@
 
 .way-in {
   display: grid;
-  grid-template: "." 1fr "title" auto "search" auto "behind" minmax(320px, 1.4fr) / minmax(380px, 5fr) 8fr;
+  grid-template: "." 36px "title" auto "search" auto "behind" auto / minmax(380px, 5fr) 8fr;
   column-gap: 40px;
-  min-height: min(740px, calc(100vh - var(--top) - 40px));
+  min-height: clamp(460px, 58vh, 570px);
 }
 .way-in h1 { grid-area: title; margin: 0 0 28px; font-size: 62px; }
 .ask-docs.large { grid-area: search; width: 100%; height: 62px; padding: 0 18px; border-color: var(--edge); border-radius: 16px; font-size: 18px; }
 .ask-docs.large svg { width: 23px; height: 23px; }
 [data-theme="light"] .ask-docs.large { background: #fff; }
 
-.behind { grid-area: behind; padding-top: 26px; }
+.behind { grid-area: behind; padding-top: 26px; min-width: 0; overflow-wrap: anywhere; }
 .behind h2 { margin: 0 0 4px; color: var(--strong); font-size: 23px; letter-spacing: -.02em; }
 .behind p { margin: 0 0 8px; color: var(--soft); }
 .behind .new { font-size: 18px; }
 .behind ul { margin: 0; padding: 0; list-style: none; }
 .behind li { border-bottom: 1px solid var(--line); }
-.behind li a { display: block; padding: 9px 0; color: var(--strong); font-weight: 600; text-decoration: none; }
-.behind li a:hover { color: var(--amber); }
+.behind li a { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; color: var(--strong); font-weight: 600; text-decoration: none; }
+.behind li a span { color: var(--amber); }
+.behind li a:is(:hover, :focus-visible) { color: var(--amber); }
 @media (prefers-reduced-motion: no-preference) {
   .behind section:not([hidden]) { animation: in .3s ease-out; }
 }
@@ -43,6 +44,8 @@
   position: absolute;
   top: 0;
   left: 0;
+  max-width: 48%;
+  overflow-wrap: anywhere;
   padding: 9px 18px;
   border: 1px solid var(--edge);
   border-radius: 99px;
@@ -50,14 +53,15 @@
   background: var(--raised);
   font-size: 16.5px;
   font-weight: 600;
-  white-space: nowrap;
+  text-wrap: balance;
   pointer-events: auto;
 }
 [data-theme="light"] .names button { background: #fff; }
-.names button:is(.lit, [aria-pressed="true"]) { border-color: #ff9a3d; color: #1b1002; background: #ff9a3d; }
+.names button:is(.lit, [aria-expanded="true"]) { border-color: #ff9a3d; color: #1b1002; background: #ff9a3d; }
 .no-js .way-in { display: block; padding-top: 40px; }
 .no-js .house { display: none; }
 
+.browse { margin: 24px 0 0; font-size: 26px; letter-spacing: -.02em; }
 .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
 .cards a {
   display: grid;
@@ -73,12 +77,12 @@
   text-decoration: none;
   transition: border-color .15s, background .15s;
 }
-.cards a:hover { border-color: var(--room); background: var(--raised); }
+.cards a:is(:hover, :focus-visible) { border-color: var(--room); background: var(--raised); }
 .cards .tile { grid-area: tile; width: 42px; height: 42px; }
-.cards b { color: var(--strong); font-size: 19px; letter-spacing: -.012em; }
+.cards b { grid-area: name; color: var(--strong); font-size: 19px; letter-spacing: -.012em; }
 
 @media (max-width: 1179px) {
-  .way-in { grid-template-columns: 330px 1fr; column-gap: 20px; min-height: 560px; }
+  .way-in { grid-template-columns: 330px 1fr; column-gap: 20px; min-height: 460px; }
   .way-in h1 { font-size: 46px; }
   .names button { padding: 7px 14px; font-size: 15px; }
 }
@@ -95,9 +99,10 @@
   .house { min-height: 0; margin-top: 18px; }
   .house canvas { position: static; display: block; height: 235px; }
   .names { position: static; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
-  .names button { position: static; padding: 10px 6px; font-size: 15.5px; }
+  .names button { position: static; max-width: none; min-height: 48px; padding: 10px 6px; font-size: 15.5px; }
   .behind { padding-top: 22px; }
-  .cards { grid-template-columns: 1fr; gap: 10px; margin-top: 30px; }
+  .behind li a { padding-block: 12px; }
+  .cards { grid-template-columns: 1fr; gap: 10px; margin-top: 14px; }
   .cards a { padding: 14px 18px; }
   .cards .tile { width: 34px; height: 34px; }
 }

@@ -94,6 +94,8 @@ really was.
 
 ### Wheels
 
+Wheels are a joke feature for injecting random context. See [Wheels of context](wheels.md) for the draw modes.
+
 A wheel of context is a named set of reminder messages with uneven weights.
 A cron job or a trigger's message action sends one message drawn from it
 instead of fixed text. Each message has a short subject and a body, which can

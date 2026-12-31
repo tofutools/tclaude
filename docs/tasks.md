@@ -1,5 +1,8 @@
 # Task runner
 
+For team assignments in **Groups**, see [Task boards](taskboard-guide.md).
+For a reusable workflow, see [Processes](automations.md#processes).
+
 `tclaude task` (alias `tasks`) runs a list of tasks sequentially with Claude
 Code: each task gets a fresh context, its changes are committed with the task
 title as the commit message, and the list advances automatically — with

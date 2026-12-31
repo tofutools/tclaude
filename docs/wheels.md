@@ -1,5 +1,7 @@
 # Wheels of context
 
+This joke feature injects random context into an agent’s conversation.
+
 A wheel of context is a named list of entries that a draw picks one from.
 Each entry has a short **subject** and a **text** of up to 16 KB, kept as
 written, line breaks included. Wheels have two uses:

@@ -42,10 +42,18 @@ function point(door) {
   light();
 }
 function show(door) {
-  open = open === door ? null : door;
-  for (const name of names) name.setAttribute('aria-pressed', name.dataset.door === open);
+  open = door;
+  for (const name of names) name.setAttribute('aria-expanded', name.dataset.door === open);
   for (const section of behind) section.hidden = (section.dataset.door ?? null) !== open;
   light();
+}
+
+// Back from a guide should bring back the same choices, even without the page cache.
+function choose(door) {
+  show(open === door ? null : door);
+  history.replaceState({ ...history.state, door: open }, '');
+  const section = $('.behind section:not([hidden])');
+  if (section.getBoundingClientRect().top > innerHeight - 100) section.scrollIntoView({ block: 'center' });
 }
 
 for (const name of names) {
@@ -54,7 +62,7 @@ for (const name of names) {
   name.addEventListener('pointerleave', () => point(null));
   name.addEventListener('focus', () => point(door));
   name.addEventListener('blur', () => point(null));
-  name.addEventListener('click', () => show(door));
+  name.addEventListener('click', () => choose(door));
 }
 const under = ({ clientX, clientY }) => { const { left, top } = canvas.getBoundingClientRect(); return roomAt(clientX - left, clientY - top) ?? null; };
 canvas.addEventListener('pointermove', (event) => {
@@ -64,9 +72,9 @@ canvas.addEventListener('pointermove', (event) => {
   point(door);
 });
 canvas.addEventListener('pointerleave', () => point(null));
-canvas.addEventListener('click', (event) => { const door = under(event); if (door) show(door); });
+canvas.addEventListener('click', (event) => { const door = under(event); if (door) choose(door); });
 
-for (const section of behind) section.hidden = !!section.dataset.door;
 house.show(HOUSE, true);
+show(names.some((name) => name.dataset.door === history.state?.door) ? history.state.door : null);
 document.fonts?.ready.then(() => house.again());
 addEventListener('resize', () => house.again());

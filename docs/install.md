@@ -1,7 +1,12 @@
 # Install
 
-Five steps, and you're in the dashboard. Each has more options, which are
-[further down](#all-the-options).
+Install tclaude on the machine where your agents will run. You’ll know it’s
+ready when the dashboard opens and **Diagnostics › Doctor** shows no
+blocking issues.
+
+Already installed? [Open the dashboard](#4-open-the-dashboard) or
+[start your first agent](learn/start.md#1-your-first-agent).
+For other ways to install, see [All the options](#all-the-options).
 
 **You need** Linux or macOS (WSL counts as Linux), and at least one coding CLI, installed and
 logged in: Claude Code, Codex CLI, OpenCode, Copilot CLI, or, in beta, Gemini CLI, pi and Mistral

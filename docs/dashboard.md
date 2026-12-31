@@ -1,18 +1,14 @@
 # Dashboard
 
-!!! tip "New to tclaude?"
-    [Start: one agent, then a team](learn/start.md) walks through the everyday parts.
+Use the [tab directory](#the-tabs) to look up a control. Press **Ctrl K**
+(**⌘ K** on a Mac) in the dashboard to [find an action by name](#command-palette).
 
-The dashboard is the browser console for your agents. **[Groups](dashboard-groups.md)** shows
-every group and agent: status, context, cost, branch and CI. Any row opens a live terminal on
-that agent's real session. In the **[Chat](chat.md)**, each group has a channel, and what your
-agents ask you there waits in one list.
+- **Starting out?** [Run your first agent](learn/start.md#1-your-first-agent).
+- **An agent needs you?** [Find its question](learn/who-needs-me.md).
+- **Returning to a project?** [Find earlier work](learn/find-work.md).
+- **On a phone?** [See the mobile controls](#on-a-phone).
 
-The `agentd` daemon serves it. It's for you, the human; agents use the daemon's API
-instead. See [Agents and groups](agents-and-groups.md) for how they relate.
-
-This page is a tour: how to open the dashboard and what's on screen. Each tab has
-its own page.
+[Work with agents](work-with-agents.md) groups the guides by what you want to do.
 
 ## Opening it
 
@@ -58,10 +54,10 @@ Across the top, from left to right:
 
 | Tab | Use it to |
 |---|---|
-| [Groups](dashboard-groups.md) | See your agents, start new ones, open terminals |
-| [Chat](chat.md) | Talk with your agents in channels and threads. Hidden if you [switch it off](dashboard-config.md#chat). |
+| [Groups](dashboard-groups.md) | [Start an agent](dashboard-groups.md#starting-agents), [check its status](dashboard-groups.md#the-member-row) or [stop a team](learn/stop-and-wake.md) |
+| [Chat](chat.md) | [Write to a team](chat.md#write-to-your-team) or [find a post](learn/find-work.md). Hidden if you [switch it off](dashboard-config.md#chat). |
 | [Collab](dashboard-terminals.md) | Work in terminals and [drawing boards](drawing-boards.md) in the browser. |
-| [Automations](dashboard-automations.md) | Schedule jobs, set standing orders and triggers, edit processes |
+| [Automations](dashboard-automations.md) | [Schedule jobs](automations.md#cron-jobs), [respond to events](automations.md#triggers) or [run a process](automations.md#processes) |
 | [Plugins](dashboard-automations.md#plugins) | Run shell-step plugins. Hidden until you have one. |
 | [Access](dashboard-access.md) | See and change permissions, grant sudo |
 | [Messages](dashboard-messages.md) | Read agent mail and notifications, answer access requests |

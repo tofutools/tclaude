@@ -1,8 +1,7 @@
 # Sessions
 
-!!! tip "New to tclaude?"
-    Start with the [Learn path](learn/index.md). This page covers sessions from the command line.
-
+!!! tip "Using the dashboard?"
+    To work with a dashboard agent, [open its terminal in Collab](dashboard-terminals.md#opening-a-terminal).
 
 A session is a live tmux instance running a coding harness (or a plain
 shell). tclaude launches the harness inside its own tmux server (`-L

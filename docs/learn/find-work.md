@@ -1,0 +1,44 @@
+# Find yesterday’s work
+
+You remember a fix for a checkout timeout. Was it in alice's terminal or in a
+discussion with the team?
+
+## If you remember the agent
+
+1. Open **Groups** and type `alice` in **Filter groups & members**. You can
+   also try part of a branch name or working directory.
+2. Expand the group. If alice is missing, turn on **▾ view → show offline**.
+   A group can override this under **⚙ → offline → shown**.
+3. Check the branch and folder. If alice is offline, click the empty circle
+   (○) to wake it. On its row choose **⚙ → terminals & windows… → Open session
+   in browser** to read the conversation and continue where you left off.
+
+## If you remember a phrase
+
+In **Groups**, clear the filter and click **📜 search conversations**.
+Enter at least three characters. Try a distinctive word such as `checkout`
+or an exact error message. The search checks conversation titles, summaries,
+first prompts and transcript text on this machine.
+
+Check the date and the matching text. For an existing agent, use its name
+in **Filter groups & members**. For a retired agent choose **reinstate**.
+If you find a conversation that never had an agent, use **promote** to give
+it a name and a group.
+
+![Bring back a retired agent or promote a past conversation](../assets/keep-back.png)
+
+Results are limited. Try a more specific phrase or use the
+[conversation commands](../conversations.md) to narrow the time range.
+See [Bring back earlier work](keep-agents-going.md#7-bring-back-earlier-work)
+for the steps after you find a match.
+
+## If it was a team discussion
+
+Open **Chat** and use the sidebar search with **Also search in posts**.
+If you know the channel, open it and use **Search** there. Open the matching
+post to read the replies.
+
+With the thread open, press **Ctrl+F** (**⌘+F** on Mac) and type part of a
+reply, for example `checkout.go`. This filters posts within that thread and
+highlights the matching text. Click a match to see the surrounding discussion
+and reply there.
