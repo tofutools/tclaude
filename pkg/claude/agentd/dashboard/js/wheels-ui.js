@@ -1,3 +1,4 @@
+import { AutomationRow } from './automation-trash.js';
 import { useRulePage } from './jobs-filters.js';
 // wheels-ui.js -- wheels of context in the dashboard: the Automations tab's
 // Wheels view (WheelsWorkspace), the wheel editor (WheelDialogRoot) and the
@@ -469,8 +470,9 @@ export function DrawnEntry({ draw, index, entry = null }) {
 
 function WheelRow({ wheel, actions, onChanged, notify, selected, onSelect, snapshot }) {
   const entries = wheel.entries || [];
+  const removeRow = async () => { if (await actions.deleteWheel(wheel)) onChanged(); };
   return html`<${Fragment}>
-  <tr class=${`wheel-row${selected ? ' selected' : ''}`} data-key=${`wheel-${wheel.id}`} data-wheel=${wheel.id}
+  <${AutomationRow} remove=${removeRow} class=${`wheel-row${selected ? ' selected' : ''}`} data-key=${`wheel-${wheel.id}`} data-wheel=${wheel.id}
     tabindex="0" aria-expanded=${selected ? 'true' : 'false'} onClick=${onSelect}
     onKeyDown=${(event) => {
       // Only the row's own Enter/Space opens it: those bubbling from its
@@ -494,9 +496,9 @@ function WheelRow({ wheel, actions, onChanged, notify, selected, onSelect, snaps
     <td><div class="row-actions" onClick=${(event) => event.stopPropagation()}>
       <${Button} size="sm" onClick=${() => actions.openWheelEdit(wheel)}>edit<//>
       <${Button} size="sm" variant="ghost danger" title=${wheel.used_by?.length ? `In use by ${usedByLabel(wheel)}: change those first` : 'Delete this wheel'}
-        onClick=${async () => { if (await actions.deleteWheel(wheel)) onChanged(); }}>delete<//>
+        onClick=${removeRow}>delete<//>
     </div></td>
-  </tr>
+  <//>
   ${selected && html`<tr class="wheel-inspector-row"><td colspan="10"><div class="wheel-inspector">
     <ol class="wheel-inspector-entries">${entries.map((entry, i) => html`<li key=${entry.id || i}>
       <details class="wheel-inspector-text"><summary><span class="wheel-swatch" style=${`background:${wheelColor(i)}`}></span><strong>${entryTitle(entry)}</strong>

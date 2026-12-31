@@ -1,3 +1,4 @@
+import { AutomationRow } from './automation-trash.js';
 import { JobFilters } from './jobs-filters.js';
 import { Fragment, h, render } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -174,8 +175,9 @@ function CronRow({ job, actions, triggersEnabled }) {
     setExpanded(next);
     if (next && !loading) void loadRuns();
   };
+  const removeRow = () => actions.deleteCron(job);
   return html`<${Fragment}>
-  <tr data-key=${`cron-${job.id}`} class=${expanded ? 'cron-row expanded' : 'cron-row'}>
+  <${AutomationRow} remove=${removeRow} data-key=${`cron-${job.id}`} class=${expanded ? 'cron-row expanded' : 'cron-row'}>
     <td>${job.enabled
       ? html`<span class="online" title="enabled">●</span>`
       : html`<span class="offline" title="disabled">○</span>`}</td>
@@ -211,9 +213,9 @@ function CronRow({ job, actions, triggersEnabled }) {
         title=${job.enabled ? 'Pause this cron job' : 'Re-enable this cron job'}>
         ${job.enabled ? 'disable' : 'enable'}
       <//>
-      <${Button} size="sm" variant="ghost danger" onClick=${() => actions.deleteCron(job)} title="Delete this cron job">delete<//>
+      <${Button} size="sm" variant="ghost danger" onClick=${removeRow} title="Delete this cron job">delete<//>
     </div></td>
-  </tr>
+  <//>
   ${expanded && html`<tr class="cron-run-inspector-row"><td colspan=${JOBS_COLS.length}>
     <${CronRunInspector} id=${`cron-run-inspector-${job.id}`} runs=${runs || []} loading=${loading} error=${error} onRefresh=${loadRuns}
       wheel=${wheel} drawsFromWheel=${drawsFromWheel} />
@@ -287,7 +289,8 @@ function StandingOrderCapability({ capability }) {
 
 function StandingOrderRow({ order, actions }) {
   const summary = (order.summary || '').replace(/\s+/g, ' ').trim();
-  return html`<tr data-key=${`standing-order-${order.id}`}>
+  const removeRow = () => actions.deleteStandingOrder(order);
+  return html`<${AutomationRow} remove=${removeRow} data-key=${`standing-order-${order.id}`}>
     <td>${order.enabled
       ? html`<span class="online" title="enabled">●</span>`
       : html`<span class="offline" title=${order.disabled_reason || 'disabled'}>○</span>`}</td>
@@ -325,10 +328,10 @@ function StandingOrderRow({ order, actions }) {
             : 'Re-enable this standing order'}>
         ${order.enabled ? 'disable' : 'enable'}
       <//>
-      <${Button} size="sm" variant="ghost danger" onClick=${() => actions.deleteStandingOrder(order)}
+      <${Button} size="sm" variant="ghost danger" onClick=${removeRow}
         title="Delete this standing order and its evaluation history">delete<//>
     </div></td>
-  </tr>`;
+  <//>`;
 }
 
 function ExportName({ job }) {
@@ -353,7 +356,8 @@ function ExportStatus({ job }) {
 
 function ExportRow({ job, actions }) {
   const settled = job.status === 'ready' || job.status === 'failed';
-  return html`<tr data-key=${`export-${job.id}`}>
+  const removeRow = () => actions.dismissExport(job);
+  return html`<${AutomationRow} remove=${removeRow} data-key=${`export-${job.id}`}>
     <td>${!settled
       ? html`<span class="online" title="in flight">◐</span>`
       : job.status === 'ready'
@@ -368,10 +372,10 @@ function ExportRow({ job, actions }) {
     <td>${job.artifact_size ? fmtBytes(job.artifact_size) : html`<span class="muted">—</span>`}</td>
     <td><div class="row-actions">
       ${job.ready && html`<${Button} size="sm" onClick=${() => actions.downloadExport(job)} title="Download this export">⤓ download<//>`}
-      <${Button} size="sm" variant="ghost danger" onClick=${() => actions.dismissExport(job)}
+      <${Button} size="sm" variant="ghost danger" onClick=${removeRow}
         title="Dismiss — removes this export job from the list and deletes its file (if one was delivered)">dismiss<//>
     </div></td>
-  </tr>`;
+  <//>`;
 }
 
 function SortHead({ active, onSort }) {
