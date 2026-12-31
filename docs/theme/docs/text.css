@@ -249,8 +249,6 @@ article .practice:first-child { margin-top: 0; }
 .practice .controls { justify-content: flex-end; gap: 6px; padding: 0 10px 10px; }
 .practice button { padding: 10px 12px; min-height: 44px; border: 1px solid var(--edge); border-radius: 10px; background: none; }
 .practice .controls button { min-height: 36px; padding: 6px 12px; font-size: 14px; color: #ced7f2; border-color: #39466a; }
-.practice .controls .perform { background: #193644; color: #aff6d0; border-color: #32735e; font-weight: 600; }
-.practice .perform::after { content: ' ↵'; }
 .practice button:disabled { opacity: .5; cursor: default; }
 .practice button:hover:enabled { border-color: var(--green); }
 
