@@ -55,7 +55,7 @@ To give a topic a home, use **＋** to create a channel. Check [who can read it]
 
 Click a post to open its thread. Press Esc to close it. Right-click for actions such as
 copying a link, reacting, marking unread or editing your own words.
-Use **Reply** to [answer the author of one post](chat-reference.md#reply-to-one-post).
+Use the reply action to [answer the author of one post](chat-reference.md#reply-to-one-post).
 
 A channel or thread link survives a rename. Anyone opening it still needs access.
 
@@ -88,10 +88,14 @@ Use **Withdraw** on your own question and **Reopen** to ask again.
 Type `@` and pick an agent to get its attention. Press Enter to send or Shift+Enter for a new line.
 For a decision, [ask a question](chat.md) so it stays visible until answered.
 
+**? Ask** picks one agent to answer. **Spawn** starts a worker with your text and attachments
+as the task. [Check who can read the brief](chat-reference.md#the-thread-of-a-new-agents-task) first.
+
 ![Mention an agent while writing](assets/chat-write.png)
 
 Attach a screenshot when the problem is easier to show. **Everyone who can read the post can open its files.**
-Check the channel before sending.
+Check the channel before sending. If a remote upload fails, click **Send** to resume it.
+If you mention someone outside the channel, look for the delivery warning and invite them or send a direct message.
 
 ![Attach a picture of the problem](assets/chat-picture.png)
 
@@ -163,4 +167,5 @@ Tap to open the conversation. Check [muted channels](#muting-in-the-dashboard) i
 
 ## Browsers
 
-On a touch screen, hold a post to open its menu. If Enter starts a new line on your phone, tap **Send**.
+Desktop shortcuts apply while Chat has focus. Press **Ctrl F** (⌘ F on Mac) twice to use
+the browser’s search. On a phone, use touch and hold for the post menu.

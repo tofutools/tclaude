@@ -137,6 +137,7 @@ fails at startup, Chrome can fall back to Google for that dictation.
 Wake phrases keep the microphone open while the tab is visible. Without on-device recognition,
 everything said in the room goes to Google while it listens. Use **Pause** at the top.
 Use HTTPS or localhost if the microphone is disabled. Sending after silence can send background speech to an agent.
+
 **Hey agent** targets the focused terminal. **Hey stewie** switches to a running Steward.
 
 ## Marking up a page
@@ -237,7 +238,7 @@ Open **✦** for the roster. **Switch** hands the role to a standby.
 **Stand down** leaves the role vacant. **×** removes a standby from the roster.
 
 Only the active agent holds Steward access. Standbys keep their conversations and separate grants.
-Review those grants before promoting one. Check paused jobs and standing orders after a switch.
+Review those grants before promoting one. Scheduled jobs and standing orders pause on standby. Check them again if you remove a standby from the roster.
 
 ### Shutting it down
 
@@ -301,6 +302,9 @@ tclaude agent steward step-down [agent]             # leave the role, nobody in 
 tclaude agent steward rm <agent>                    # take a standby off the roster
 ```
 
+Run `tclaude agent fleet --json` for the same brief an agent with `fleet.read` can request.
+`guide view` requires `dashboard.view.read` and `guide show` requires `dashboard.guide`.
+
 Ask *“Show me where to change the spawn profile”* to see a guide cue.
 For exact flags run `tclaude agent guide --help`.
 
@@ -318,12 +322,9 @@ Steward can name any agent or group you have open. It changes only what is
 listed: who it can message is still decided at send, and group environment
 values stay with you.
 
-A cue holds up to six marks. The permissions `dashboard.view.read`, `dashboard.guide` and `fleet.read` are given to a Steward when
-it's summoned, and aren't granted to other agents by default.
+A cue holds up to six marks. A new Steward gets these permissions by default.
 
 ### Capture
-
-#### Capture: seeing
 
 With `dashboard.capture`, a summoned Steward can run `tclaude agent guide capture -o view.png`.
 Keep the dashboard visible. A notice names the agent taking the picture.

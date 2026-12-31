@@ -29,9 +29,8 @@ Removing a link ends access through it immediately. Earlier posts stay in the ch
 
 ## Channels on another machine
 
-A link to a group on [another machine](federation.md) opens the open channels of the group that
-it leads to, as one between two groups here does. The chat has to be on at both machines. The
-address has the machine behind it, by the label that you gave it:
+Enable Chat on both [linked machines](federation.md). Append the machine label after
+the channel name. Here Bob and the plans channel both live on the laptop.
 
 ```bash
 tclaude agent chat channels                                  # also those on linked machines
@@ -40,7 +39,12 @@ tclaude agent message ch:web/plans@laptop "Is it done?" --ask bob@laptop
 tclaude agent chat thread po_12ab34cd56ef@laptop
 ```
 
-**What works there:** reading, posting with files, asking, answering, reactions, marking threads as
+Remote channels support files, questions, replies, reactions and marking threads done.
+For options, edits, renames or task and PR links, open Chat on the host.
+
+**Before granting access**, check which group members the link covers. A messages-only link
+keeps channels closed. Removing a link can interrupt outstanding questions.
+
 Use the machine suffix on names and IDs too. Search **on that machine** with
 `tclaude agent chat search checkout --in ch:web/plans@laptop`. A global search skips remote channels.
 

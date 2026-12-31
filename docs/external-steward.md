@@ -57,7 +57,7 @@ For example, in a Claude Code `.mcp.json`:
 }
 ```
 
-Create that file with `chmod 600`. `tclaude mcp serve` refuses a credential file anyone else
+Save the credential in the file above and set its permissions to `0600` before connecting. `tclaude mcp serve` refuses a credential file anyone else
 can read, and it has no option that takes the credential itself. You can set
 `TCLAUDE_EXTERNAL_STEWARD_CREDENTIAL` in its environment instead, but not both.
 
