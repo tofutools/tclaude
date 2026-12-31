@@ -1,12 +1,14 @@
-Install on a Mac with Homebrew:
+Watch a Mac install in the terminal:
   pages: [install.md]
-  start: A Mac has Homebrew and a signed-in coding CLI.
+  terminal: true
+  start: Sample output · Homebrew and a signed-in coding CLI are already available.
   steps:
-    - ["brew install tofutools/tap/tclaude", "tclaude and tmux installed", "Homebrew includes the terminal multiplexer that hosts agent sessions."]
-    - ["tclaude setup --install-agent-skills --install-default-agent-permissions", "Setup prompts open", "Review the permissions and the question about how long Claude Code waits for an answer."]
-    - ["Finish setup", "Ready to start the daemon", "The setup choices are saved. Next, open the dashboard."]
+    - ["brew install tofutools/tap/tclaude", "==> Installing dependencies for tofutools/tap/tclaude: tmux\n==> Installing tofutools/tap/tclaude", "Homebrew installs tmux alongside tclaude. Next, connect your coding CLI."]
+    - ["tclaude setup --install-agent-skills --install-default-agent-permissions", "Setting up tclaude integration...\n=== Prerequisites ===\n✓ tmux installed\n…", "Answer the setup questions before continuing. The prompts depend on your installed tools."]
+    - ["tclaude agentd serve --persist-operator-token", "tclaude agentd listening on /Users/alex/.tclaude/api/agentd.sock\n  agent dashboard: run `tclaude agent dashboard` (loopback http://127.0.0.1:8123)", "Leave the daemon running here. Open another terminal on the same Mac for the next command."]
+    - ["tclaude agent dashboard", "Opening dashboard in your browser…", "The dashboard opens signed in. Check Diagnostics › Doctor for anything that could prevent an agent from starting."]
 Open the dashboard and check for problems:
-  pages: [install.md, dashboard-diagnostics.md]
+  pages: [dashboard-diagnostics.md]
   start: Setup is complete. The daemon is stopped.
   steps:
     - ["tclaude agentd serve --persist-operator-token", "Daemon running", "Leave this terminal open. Run the next command in a second terminal."]

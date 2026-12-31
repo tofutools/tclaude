@@ -102,7 +102,7 @@
       {%- for title, demo in page.meta.practice %}
       <details>
         <summary>{{ title | e }}</summary>
-        <div class="exercise">
+        <div class="exercise"{% if demo.terminal %} data-terminal{% endif %}>
           <div class="starting">{{ demo.start | e }}</div>
           <ol>
             {%- for action, result, note in demo.steps %}
