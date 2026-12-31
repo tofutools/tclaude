@@ -2,6 +2,15 @@
    (js/phone-process-runs.js): lists with a switch and Run now, pushed pages,
    and the gate cards Now shows. */
 :root[data-layout="phone"] .phone-auto { padding-bottom: 24px; }
+/* Center the disclosure with the adjacent 44px selects. Only the name
+   truncates so a long group never pushes its chevron off the button. */
+:root[data-layout="phone"] .jobs-picker summary.ui-btn {
+  display: flex; align-items: center; justify-content: flex-start;
+  font-size: 16px; font-weight: normal; padding: 3px 8px; gap: 0;
+}
+:root[data-layout="phone"] .jobs-picker summary.ui-btn > span {
+  min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
 :root[data-layout="phone"] .phone-auto-tools { margin: 4px 0 6px; }
 :root[data-layout="phone"] .phone-auto-search { width: 100%; }
 :root[data-layout="phone"] .phone-auto-row { display: flex; align-items: center; gap: 10px; }
