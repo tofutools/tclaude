@@ -35,7 +35,7 @@ async function mountDialogs(harness, state, actions, currentSnapshot, confirmDis
   return { host, mounted, rerender: (value) => mounted.rerender(view(value)) };
 }
 
-test('child chooser keeps the keyed parent draft mounted and cancellation returns focus', async (t) => {
+test('inline sender search preserves the message draft and focus', async (t) => {
   const harness = await createPreactHarness(t);
   const [{ createMessageAccessDialogState }, { MessageAccessDialogApp }] = await Promise.all([
     harness.importDashboardModule('js/message-access-dialog-state.js'),
@@ -56,20 +56,15 @@ test('child chooser keeps the keyed parent draft mounted and cancellation return
   const parent = host.querySelector('#message-create-modal');
   const body = host.querySelector('#message-create-body');
   await harness.input(body, 'draft survives');
-  const pickerButton = host.querySelector('#message-create-from-pick');
-  pickerButton.focus();
-  pickerButton.click();
-  await harness.act(() => Promise.resolve());
-  assert.ok(host.querySelector('#cron-pick-target-modal'));
-  assertSameNode(host.querySelector('#message-create-modal'), parent, 'opening the keyed child does not recreate its parent');
+  const sender = host.querySelector('#message-create-from');
+  await harness.act(() => { sender.focus(); sender.click(); });
+  assert.equal(sender.getAttribute('aria-expanded'), 'true');
+  assertSameNode(host.querySelector('#message-create-modal'), parent);
   assertSameNode(host.querySelector('#message-create-body'), body);
-  assert.equal(body.value, 'draft survives');
-
-  await harness.act(() => harness.fireEvent(harness.document, 'keydown', { key: 'Escape' }));
-  assertAbsent(host.querySelector('#cron-pick-target-modal'));
-  assert.notEqual(host.querySelector('#message-create-modal'), null, 'stacked Escape closes only the chooser');
+  await harness.act(() => harness.fireEvent(sender, 'keydown', { key: 'Escape' }));
+  assert.equal(sender.getAttribute('aria-expanded'), 'false');
   assert.equal(host.querySelector('#message-create-body').value, 'draft survives');
-  assertSameNode(harness.document.activeElement, pickerButton, 'child teardown restores its invoker');
+  assertSameNode(harness.document.activeElement, sender);
   await mounted.unmount();
 });
 

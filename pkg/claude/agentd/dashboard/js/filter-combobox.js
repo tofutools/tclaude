@@ -165,7 +165,7 @@ function useAfterPress(inFlow, inputRef, leave) {
 export function FilterCombobox({
   items = [], value, multi = true, onChange, cap = 8, kindLabels = {}, freeText = null, literal = null, onQuery = null,
   placeholder = 'Type to filter…', emptyHint = 'No matches.', ariaLabel = 'Filter', id, inputId, initialQuery = '', disabled = false,
-  alwaysOpen = false, autoFocus = false, busy = false, selectedLabel = null, selectedReference = null, overlay = false, commitOnBlur = false, markFirst = true, inputAttrs = {},
+  alwaysOpen = false, autoFocus = false, busy = false, selectedLabel = null, selectedReference = null, overlay = false, commitOnBlur = false, markFirst = true, inputAttrs = {}, editable = false, listHeader = null,
 }) {
   const [query, setQueryState] = useState(initialQuery || '');
   const setQuery = (text) => { setQueryState(text); onQuery?.(text); };
@@ -180,12 +180,12 @@ export function FilterCombobox({
   const listID = useMemo(() => id || `filter-combobox-${++nextComboboxID}`, [id]);
   const chosen = new Set(multi ? (value || []) : (value ? [value] : []));
   const matches = useMemo(() => filterComboItems(items, query), [items, query]);
-  const summarize = !query.trim() && items.length > cap;
+  const summarize = !editable && !query.trim() && items.length > cap;
   // The rows show in sections (comboSections), so the keyboard walks them in
   // that order, not the ranking's: ↓ always goes to the row below.
   const visible = summarize ? [] : comboSections(matches.slice(0, cap)).flatMap((section) => section.rows.map((row) => row.item));
   const choosable = (item) => item && !item.disabled;
-  const bounded = highlightKey === null ? (visible.length && (markFirst || query.trim()) ? 0 : -1) : visible.findIndex((item) => item.key === highlightKey);
+  const bounded = highlightKey === null ? (visible.length && (markFirst || (!editable && query.trim())) ? 0 : -1) : visible.findIndex((item) => item.key === highlightKey);
   const activeID = open && bounded >= 0 ? `${listID}-option-${bounded}` : undefined;
   // The highlighted row went away: nothing is highlighted, and a later list
   // that has it again does not bring the highlight back unasked.
@@ -206,7 +206,7 @@ export function FilterCombobox({
     if (multi) {
       const next = chosen.has(item.key) ? [...chosen].filter((key) => key !== item.key) : [...chosen, item.key];
       onChange(next);
-    } else onChange(chosen.has(item.key) ? '' : item.key);
+    } else onChange(!editable && chosen.has(item.key) ? '' : item.key);
     setQuery(''); resetHighlight();
     if (!multi) setOpen(false);
   };
@@ -270,12 +270,13 @@ export function FilterCombobox({
       else if (typed && freeText && literal?.(typed)) { event.preventDefault(); commitFree(); }
       else if (open && bounded >= 0) { event.preventDefault(); add(visible[bounded]); }
       else if (typed && freeText) { event.preventDefault(); commitFree(); }
-    } else if (event.key === 'Tab' && open && query.trim() && bounded >= 0) {
+      else if (editable && open) { event.preventDefault(); setQuery(''); setOpen(false); }
+    } else if (event.key === 'Tab' && !editable && open && query.trim() && bounded >= 0) {
       // Tab completes the typed text to the highlighted row's label, the way
       // a shell completes; a second Tab moves focus on as usual.
       const label = visible[bounded].label || visible[bounded].key;
       if (label.toLowerCase() !== query.trim().toLowerCase()) { event.preventDefault(); setQuery(label); }
-    } else if (event.key === 'Escape' && commitOnBlur && query) {
+    } else if (event.key === 'Escape' && ((editable && open) || (commitOnBlur && query))) {
       // Escape backs out of what was typed, so leaving the box then adds nothing.
       event.preventDefault(); event.stopPropagation(); setQuery(''); resetHighlight(); setOpen(false);
     } else if (event.key === 'Escape' && open && !alwaysOpen) {
@@ -290,7 +291,10 @@ export function FilterCombobox({
   // A click in the box must not reach a <label> around it: the label would
   // hand it to its first control (a form row's radio), taking the focus.
   const standIn = selectedLabel !== null;
-  const shownText = standIn && !openState && !query ? selectedLabel : query;
+  // Free-form recipients are real draft values, even when no option matches.
+  // Keep the search separate so opening a saved value shows the whole list.
+  const showSelected = standIn && !openState && !query;
+  const shownText = editable ? value : showSelected ? selectedLabel : query;
   const onLeave = useAfterPress(open && !overlay, inputRef, () => {
     setOpen(false);
     if (commitOnBlur && freeText) { if (mountedRef.current) commitTyped(); } else if (standIn && query) setQuery('');
@@ -300,19 +304,24 @@ export function FilterCombobox({
       placeholder=${standIn && openState && selectedLabel ? selectedLabel : placeholder} autocomplete="off" spellcheck=${false}
       role="combobox" aria-label=${ariaLabel} aria-controls=${listID} aria-expanded=${open ? 'true' : 'false'}
       aria-autocomplete="list" aria-activedescendant=${activeID}
-      onFocus=${() => { if (!standIn) setOpen(true); }} onClick=${() => setOpen(true)} onBlur=${onLeave}
+      onFocus=${() => { if (!standIn) setOpen(true); }} onClick=${(event) => {
+        if (editable && (!openState || !query)) event.currentTarget.select?.();
+        setOpen(true);
+      }} onBlur=${onLeave}
       onInput=${(event) => {
         // A stand-in box shows the chosen label while closed: what is typed
         // into it then is the start of a search, not more of that label.
         const text = event.currentTarget.value;
-        const typed = standIn && !openState && selectedLabel && text.startsWith(selectedLabel) ? text.slice(selectedLabel.length) : text;
+        const typed = !editable && standIn && !openState && selectedLabel && text.startsWith(selectedLabel) ? text.slice(selectedLabel.length) : text;
+        if (editable) onChange(typed);
         setQuery(typed); resetHighlight(); setOpen(true);
       }}
       onKeyDown=${onKeyDown} />
-    ${selectedReference && !openState && !query && html`<${SelectedAgent} reference=${selectedReference} id=${value} />`}
+    ${selectedReference && (showSelected || (editable && !query)) && html`<${SelectedAgent} reference=${selectedReference} id=${value} />`}
     ${open && html`<div ref=${listRef} class="add-member-list filter-combobox-list" id=${listID} role="listbox" aria-busy=${busy ? 'true' : 'false'}
       aria-multiselectable=${multi ? 'true' : 'false'}
       onMouseDown=${(event) => event.preventDefault()}>
+      ${listHeader}
       ${summarize ? html`<div class="filter-combobox-tip">Type to search ${items.length} by name, id or group.</div>
         <div class="ui-eyebrow filter-combobox-kind">Groups</div>
         ${shownGroups.map(({ group, count }) => html`<div key=${group} class="add-member-row filter-combobox-group-sum"

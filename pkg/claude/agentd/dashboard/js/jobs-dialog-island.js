@@ -5,7 +5,7 @@ import htm from 'htm';
 import { Button, Select } from './ui-components.js';
 import { useGuardedOverlayClose } from './management-overlay.js';
 import { Dialog } from './ui-dialog.js';
-import { AgentField, AgentPickerDialog, TargetPicker } from './agent-picker.js';
+import { AgentField, TargetPicker } from './agent-picker.js';
 import { wizWord } from './slop.js';
 import { nodeSnapshot } from './node-api.js';
 import {
@@ -52,7 +52,6 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
   useLiveTheme();
   const [initial, setInitial] = useState(() => createCronDraft(descriptor.prefill));
   const [draft, setDraft] = useState(() => createCronDraft(descriptor.prefill));
-  const [picker, setPicker] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const busyRef = useRef(false);
@@ -107,11 +106,6 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
     return () => { active = false; clearTimeout(timer); };
   }, [draft.scheduleMode, draft.cronExpr, explainRevision]);
 
-  const choose = (value) => {
-    if (picker?.field === 'owner') update({ owner: value });
-    else if (picker?.field === 'target') update({ target: { ...draft.target, target: value } });
-    setPicker(null);
-  };
   const submit = async (keepOpen = false) => {
     if (busyRef.current) return;
     const problem = validateCronDraft(descriptor, draft);
@@ -175,13 +169,12 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
         title="Blank = fires as you, the human operator (recipients see 'the human operator'); or attribute it to a sender agent">Owner</span><div class="cron-create-target"><div class="cron-target-input-row">
         <${AgentField} id="cron-create-owner" snapshot=${snapshot} value=${draft.owner}
           placeholder="blank = you (the operator) · or a sender: title / conv-id / 8+-char prefix"
-          onChange=${(owner) => update({ owner })} onPick=${() => setPicker({ field: 'owner', title: 'Pick owner' })} />
+          onChange=${(owner) => update({ owner })} />
       </div></div></label>
       <label class="cron-create-row"><span class="cron-create-label">Target</span>
         <${TargetPicker} prefix="cron-create" value=${draft.target} snapshot=${snapshot}
           groupOnly=${draft.actionKind === 'spawn'}
-          onChange=${(target) => update({ target })}
-          onPick=${() => setPicker({ field: 'target', title: 'Pick target' })}/></label>
+          onChange=${(target) => update({ target })}/></label>
       <label class="cron-create-row"><span class="cron-create-label">Action</span>
         <${Select} id="cron-create-action-kind" value=${draft.actionKind}
           onChange=${(event) => setActionKind(event.currentTarget.value)}>
@@ -279,8 +272,6 @@ export function CronDialog({ descriptor, snapshot, actions, confirmDiscard }) {
         <${Button} variant="primary" id="cron-create-submit" disabled=${busy} onClick=${() => submit(false)}>
           ${busy ? (editing ? 'Saving…' : 'Creating…') : (editing ? 'Save' : 'Create')}</${Button}></div>
     </${Dialog}>
-    ${picker && html`<${AgentPickerDialog} descriptor=${picker} snapshot=${snapshot} onChoose=${choose}
-      onClose=${() => setPicker(null)} confirmDiscard=${confirmDiscard}/>`}
   </${Fragment}>`;
 }
 
