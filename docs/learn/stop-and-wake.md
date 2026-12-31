@@ -4,10 +4,6 @@ Suppose you're done for the day and want to close the terminals for the whole
 `hello` group. If an agent is halfway through a change, ask it to finish and
 save its work first.
 
-Try stopping alice and bob, then waking them the next morning.
-
-![Stop both agents in hello, check their offline circles and power them back on](../assets/group-cycle.png)
-
 ## Stop the group
 
 In the dashboard:
@@ -19,6 +15,8 @@ In the dashboard:
 3. Check the result for forced exits or failures. To see the empty circles (○)
    beside stopped agents, turn on **▾ view → show offline**. If the group
    still hides them, open its **⚙** menu and set **offline** to **shown**.
+
+![Stop alice and bob in hello and check the offline circles](../assets/group-cycle.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -44,6 +42,8 @@ In the dashboard:
 
 1. Under **Groups → hello → Agents**, click 🟢 **Power on**.
 2. Check the count in **Power on?** and click **Power on … agents**.
+
+![Wake both agents in hello and check that they are online](../assets/group-wake.png)
 
 <details markdown="1">
 <summary>With commands</summary>

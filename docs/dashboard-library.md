@@ -1,6 +1,3 @@
-1. Open the spawn form for `hello`. Choose the effort you want workers to use.
-2. Save the settings as a profile named `worker`. Check the selected profile before spawning.
-
 # Library panel
 
 On the right of [Groups](dashboard-groups.md), save a setup you want to use

@@ -1,0 +1,33 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Open the gear menu for ada in webshop.",
+   "at": [
+    150,
+    315,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose make owner. This grants access to manage this group.",
+   "at": [
+    103,
+    494,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Check the owner badge next to ada. You can revoke ownership from the same menu.",
+   "look": [
+    794,
+    317,
+    49,
+    18
+   ]
+  }
+ ]
+}

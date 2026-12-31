@@ -27,36 +27,12 @@
    ]
   },
   {
-   "say": "Both circles are empty. The next morning, click the green button to wake the team.",
-   "at": [
-    113,
-    278,
-    32,
-    22
-   ]
-  },
-  {
-   "say": "This starts every offline agent in hello. Confirm the count.",
-   "at": [
-    576,
-    416,
-    139,
-    30
-   ],
-   "dialog": [
-    260,
-    233,
-    480,
-    234
-   ]
-  },
-  {
-   "say": "Both dots are green again. Open each terminal to check where work stopped.",
+   "say": "Both circles are empty. Alice and bob are offline.",
    "look": [
     62,
     307,
     914,
-    82
+    112
    ]
   }
  ]
