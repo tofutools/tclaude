@@ -314,6 +314,13 @@ test('running standby can be made current without a provider request, after expl
   ]);
 });
 
+test('an expired check stays optional in Settings', async t => {
+  const { container } = await roster(t, assert.fail, { checks: { agt_2: { state: 'expired' } } });
+  const row = container.querySelectorAll('.st-switch-person')[1];
+  assert.match(row.textContent, /make this agent current now or check again/);
+  assert.equal(row.querySelector('button').disabled, false);
+});
+
 test('a running assignment cannot confirm a stopped or unsupported preview', async t => {
   const { click, harness } = await roster(t, async () => Response.json({
     previous: active, agent_id: target.agent_id, offline: true, review_token: 'stopped',

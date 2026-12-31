@@ -114,7 +114,8 @@ function Alternative({ agent, model, review, remove, compact, manage }) {
       : !agent.online ? 'No session yet. Start an ordinary agent without Steward access. The check sends a short request that may use tokens.'
       : verified ? 'Replied to a check. Future requests may still hit a limit.'
       : waiting ? html`<${Waiting} expires=${model.checks[agent.agent_id].expires_at}/>`
-      : check === 'expired' ? 'The last check expired. Check again before switching.' : compact ? 'Send a short request to check for a reply. This can use tokens.' : 'Make current keeps this session running. Check readiness first if you want to test a reply. The check can use tokens.'}</p>
+      : check === 'expired' ? (compact ? 'The last check expired. Check again before switching.' : 'The last check expired. You can make this agent current now or check again.')
+      : compact ? 'Send a short request to check for a reply. This can use tokens.' : 'Make current keeps this session running. Check readiness first if you want to test a reply. The check can use tokens.'}</p>
     ${error && html`<p role="alert" class="st-switch-warn">${error}</p>`}
     ${agent.error && (compact || agent.online) && html`<p class="st-switch-warn">${agent.error}</p>`}
     <div class="st-switch-actions">
