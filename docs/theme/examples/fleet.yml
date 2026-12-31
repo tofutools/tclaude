@@ -47,12 +47,14 @@ learn/move-team.md#move-an-agent-between-machines:
 backup.md#use-it:
   steps:
     - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
+    - ["tclaude backup status", "Last run succeeded", "Check the last run before looking for today’s snapshot."]
     - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
     - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
   reply: "Check the last successful run, then list the snapshots and check the repository. Verify that working folders were included or copied separately."
 learn/move-team.md#back-up-the-team:
   steps:
     - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
+    - ["tclaude backup status", "Last run succeeded", "Check the last run before looking for today’s snapshot."]
     - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
     - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
   reply: "Keep the backup password off the old machine. Verify the latest snapshot and copy unpushed work separately if the backup omits working folders."
