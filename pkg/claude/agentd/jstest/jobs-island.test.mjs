@@ -811,7 +811,7 @@ test('a fused view lists the other nodes\' automations under their node pills an
     if (id === 'inst_mac0') return { ok: false, status: 403, json: async () => ({}), text: async () => '' };
     if (path.startsWith('/api/jobs?')) {
       return { ok: true, json: async () => ({ rows: [
-        { kind: 'cron', cron: { id: 7, name: 'ci-sweep', enabled: true, action_kind: 'message' } },
+        { kind: 'cron', cron: { id: 7, name: 'ci-sweep', enabled: true, action_kind: 'message', target_agent: 'agt_ci', target_label: 'runner' } },
         { kind: 'export', export: { id: 3 } },
       ] }) };
     }
@@ -827,6 +827,7 @@ test('a fused view lists the other nodes\' automations under their node pills an
   assert.match([...c.querySelectorAll('.fused-jobs-head .lock-why')].at(-1).dataset.why, /needs unrestricted trust from mac/);
   assert.ok(calls.some(([id, , path]) => id === 'inst_forge' && path === `/api/jobs?${state.params.value}`), 'the same filter and page as this node');
   const forgeRow = c.querySelector('.fused-jobs-node tr:not(.fused-jobs-head)');
+  assert.match(getByRole(forgeRow, 'button', { name: 'runner' }).title, /Show in Groups/);
   const disable = [...forgeRow.querySelectorAll('button')].find((b) => b.textContent.trim() === 'disable');
   calls.length = 0;
   await harness.act(() => disable.click());

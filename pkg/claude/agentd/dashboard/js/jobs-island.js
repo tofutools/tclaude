@@ -1,4 +1,4 @@
-import { jumpToGroup, showAgentInGroups } from './cross-links.js';
+import { jumpToGroup, showAgentInGroups, showPeerInGroups } from './cross-links.js';
 import { AutomationRow } from './automation-trash.js';
 import { JobFilters } from './jobs-filters.js';
 import { Fragment, h, render } from 'preact';
@@ -52,13 +52,15 @@ function ExportStepper({ status }) {
 function CronTarget({ job, peer }) {
   if (job.target_kind === 'group') {
     const label = html`<span class="tag">${groupScopeLabel(job.group_name, job.group_id)}</span>`;
-    return peer || !job.group_name ? label : html`<${Button} variant="link" class="cron-link"
-      title="Show group in Groups" onClick=${() => jumpToGroup(job.group_name)}>${label}<//>`;
+    return !job.group_name ? label : html`<${Button} variant="link" class="cron-link"
+      title="Show group in Groups" onClick=${() => peer ? showPeerInGroups({ node: peer, group: job.group_name }) : jumpToGroup(job.group_name)}>${label}<//>`;
   }
   if (job.target_conv || job.target_agent) {
     const name = job.target_label || shortAgentId(job.target_agent, job.target_conv);
     const title = idTooltip(job.target_agent, job.target_conv);
-    const agent = !peer && dashboardState.snapshot.value?.agents?.find((row) =>
+    if (peer) return html`<${Button} variant="link" class="cron-link rowname" title=${`Show in Groups · ${title}`}
+      onClick=${() => showPeerInGroups({ node: peer, id: job.target_agent || job.target_conv })}>${name}<//>`;
+    const agent = dashboardState.snapshot.value?.agents?.find((row) =>
       job.target_agent ? row.agent_id === job.target_agent : row.conv_id === job.target_conv);
     if (!agent?.agent_id) return html`<span class="rowname" title=${title}>${name}</span>`;
     const group = agent.groups?.includes(job.group_name) ? job.group_name : agent.groups?.[0] || '';
@@ -150,7 +152,7 @@ function CronRunInspector({ id, runs, loading, error, onRefresh, wheel = null, d
   </div>`;
 }
 
-function CronRow({ job, actions, triggersEnabled, peer = false }) {
+function CronRow({ job, actions, triggersEnabled, peer = '' }) {
   const [expanded, setExpanded] = useState(false);
   const [runs, setRuns] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -452,7 +454,7 @@ function FusedPeerJobs({ state, fleet, active, triggersEnabled, confirm, notify,
           : entry.why ? html` <span class="muted">not shared</span> <${LockReason} why=${entry.why} />`
           : html` <span class="muted">${entry.rows.length} ${entry.rows.length === 1 ? 'automation' : 'automations'}</span>`}</td></tr>
       ${(entry?.rows || []).map((row) => row.kind === 'cron'
-        ? html`<${CronRow} key=${`cron-${node.id}-${row.cron?.id}`} peer job=${row.cron || {}} actions=${actionsFor(node)} triggersEnabled=${triggersEnabled} />`
+        ? html`<${CronRow} key=${`cron-${node.id}-${row.cron?.id}`} peer=${node.id} job=${row.cron || {}} actions=${actionsFor(node)} triggersEnabled=${triggersEnabled} />`
         : html`<${StandingOrderRow} key=${`standing-order-${node.id}-${row.order?.id}`} order=${row.order || {}} actions=${actionsFor(node)} />`)}
     </tbody>`;
   });
