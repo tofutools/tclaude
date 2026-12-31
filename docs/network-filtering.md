@@ -1,23 +1,25 @@
 # Network filtering
 
-A sandbox profile's `network` axis controls where an agent's traffic may go.
-tclaude’s built-in sandbox enforces it with one of two engines: a **packet
-engine** (the Linux default — a private network namespace with a default-drop firewall and a DNS broker) and a **proxy engine**
-(`network.engine: "proxy"` — an empty namespace whose only way out is a
-filtering proxy that decides on the *name* the client asked for). One launch
-uses exactly one engine; combining them is refused.
+Give an agent enough network access to sign in and work. For a Claude subscription,
+for example, allow `net-anthropic` so token refresh still works hours later.
+Use the [profile editor](#expressing-policy-in-a-profile) and check the launch warnings.
 
-This page covers how profiles express network policy, how each engine enforces
-it, and where each engine's guarantees end. The profile model itself is on the
-[sandboxing](sandboxing.md) page.
+| Goal | Choose |
+|---|---|
+| Block outgoing connections | [Closed network](#the-three-postures) with an offline model |
+| Let Linux tools use UDP or QUIC | [Packet filtering](#the-packet-engine) |
+| Check the hostname even when sites share an IP | [Proxy filtering](#the-proxy-engine) for clients that support it |
+| Let an agent push without reading your key | [Credential proxies](proxies.md) |
+
+**Check enforcement before trusting the list.** Missing Linux packet tools can leave
+the host network open. [Copilot](#copilot) cannot enforce destination lists.
+On macOS only the [proxy engine](#macos) filters destinations, with limits.
 
 ## Expressing policy in a profile
 
-A profile's `network` block authors a `baseline` — `inherit`, `allow`, or
-`deny` (the legacy `network_access: internet|none` spelling is still
-accepted) — plus allow and deny rows. Composed across scopes, the rules
-resolve each launch to an effective open, closed, or list-filtered posture.
-Rows are built from these selectors:
+In a [sandbox profile](sandboxing.md#the-profile-model), choose a `network.baseline`.
+Use `deny` and add the destinations you need, or `allow` and block exceptions.
+`inherit` leaves the choice to other profiles. A deny wins every overlap.
 
 - `host` — an exact DNS name.
 - `domain` — a DNS domain, optionally with `include_subdomains`; matching is
@@ -29,18 +31,9 @@ Rows are built from these selectors:
 
 ![The sandbox-profile network editor: baseline, engine, and namespace selectors above authored deny rows](assets/sandbox-profile-network-editor.png)
 
-*The sandbox-profile network editor: baseline, engine, and namespace selectors above authored deny rows*
-
-Deny rows compose as a union and win every overlap; rule order is irrelevant.
-Under a deny baseline, allow rows are unlocks; under an allow baseline, deny
-rows are restrictions — the editor labels the redundant cases instead of
-rejecting them.
-
 ### Packs
 
-Rather than hand-maintaining vendor endpoints, profiles reference
-release-owned **packs**, stored as stable IDs, expanded at resolution time,
-and frozen into launch snapshots. The current registry:
+Choose the pack for **how the agent signs in**. tclaude saves the expanded list at launch.
 
 | Pack | Covers |
 |------|--------|
@@ -74,13 +67,9 @@ copying endpoints:
 
 ### Namespace, and the unix-socket axis
 
-`network.namespace` is independent of the baseline: `host` shares the host
-network; `private` gives the launch its own Linux network namespace routed
-through `pasta` with default-accept — it separates abstract Unix sockets and
-host loopback from the agent without making IP traffic deny-by-default. It is
-supported with tclaude’s sandbox alone on Linux for Claude Code, Codex,
-OpenCode, Copilot, Gemini CLI, pi and shell launches, and refuses elsewhere rather than falling back. A private
-namespace in a global or included profile cannot be widened by a child.
+On Linux, `network.namespace: private` separates host loopback and abstract Unix sockets.
+It still allows outgoing IP traffic by default. A child cannot undo an inherited private
+namespace. Only tclaude’s own sandbox on Linux supports it.
 
 The `unix_sockets` axis (`mode: open|closed|list` plus `path`/`path_glob`
 entries; `**` refused; the agentd socket is a non-removable floor) governs
@@ -95,22 +84,21 @@ confined.
 
 ### Composition across scopes
 
-Allow authority intersects across the global, group, and explicit tiers while
-deny authority unions — `(B1−D1)∩(B2−D2) = (B1∩B2)−(D1∪D2)` — and `closed`
-dominates. Unix-socket lists intersect. `network.engine` is the one precedence
-field: most explicit wins (explicit > group > global), with a disclosure when
-composition was overridden.
+Every profile with an allow list must permit the destination. Any deny blocks it.
+The same intersection applies to socket lists. For `network.engine`, the explicit
+profile wins over the group, then the global default.
 
-Because allow lists intersect, a destination is reachable only if **every**
-tier that authors an allow list allows it. A group profile cannot add a host
-that the global profile's list leaves out. When two or more tiers author lists
-and the intersection drops entries, the resolved profile carries a composition
-warning that names, per tier, what was dropped or narrowed. The spawn dialog,
-the profile editor and `tclaude agent sandbox-profiles plan` show it. If the
-dropped entry is the harness's model endpoint, the model-transport refusal
-below names the tier that allowed it and the tier that did not. Fix it in the
-tier that lacks it, or give the global tier no list (`baseline: "allow"` or no
-network policy) so the group list alone decides.
+<details markdown="1">
+<summary>Find which profile removed a host</summary>
+
+```bash
+tclaude agent sandbox-profiles plan --agent ben
+```
+
+Look for a warning naming the profile that dropped the host or narrowed the ports.
+Update that profile. Restart the agent before checking the new launch record.
+
+</details>
 
 ## The three postures
 
@@ -133,43 +121,13 @@ network policy) so the group list alone decides.
 
 ## The packet engine
 
-The Linux default for a list or deny policy under tclaude’s sandbox. Four
-building blocks, assembled per launch:
+On Linux, the default packet filter lets an allowed DNS lookup open a temporary
+route to the returned addresses. Another site on the same IP can be reached on
+those ports too. A lease lasts up to the DNS TTL or one hour, whichever comes
+first. Existing connections survive expiry. Resolve the name again for new ones.
 
-1. **bubblewrap** creates user, network, PID, and mount namespaces with no
-   connectivity, presenting the harness as the invoking numeric UID/GID. Files
-   created in authorized host binds therefore remain owned by that host
-   identity.
-2. The outside supervisor joins the user namespace that owns the network
-   namespace, then installs a **default-drop nftables output policy**
-   (`inet tclaude_filter`) as one atomic transaction with timed per-rule
-   IPv4/IPv6 sets. The sandbox bootstrap holds no capabilities, drops and
-   verifies all capability sets, sets no-new-privileges, and gates the harness
-   until setup completes.
-3. Rootless **pasta** provides outbound-only connectivity — no inbound
-   forwards, no splice shortcuts. Harness exec is gated until the policy and
-   pasta are both verified; if pasta or the broker dies, the supervisor kills
-   the sandbox. In caller-identity mode the supervisor starts pasta from the
-   network namespace's owning user namespace before it joins the nested
-   network namespace; this keeps pasta and nft authority independent of the
-   harness identity.
-4. A **tclaude DNS broker** at `127.0.0.53` (a real listener on port 1053
-   behind an nft redirect) answers only authored names. Each admitted A/AAAA
-   answer is leased into the matching nft set for the observed DNS TTL, capped
-   at one hour. Sealed memfds pin the nft batch and the sandbox's
-   `/etc/hosts`/`resolv.conf`, so a hosts-file mapping cannot bypass the
-   selectors. SVCB/HTTPS records are stripped, which blocks ECH config
-   delivery and keeps TLS SNI observable — defense-in-depth.
-
-DNS names are enforced at the **DNS-to-IP boundary**: an allowed name admits
-the addresses its lookup returned, so another site hosted on a shared IP is
-also reachable until the lease expires, and an established connection survives
-expiry. New flows always need a current lease — an agent that performs no
-fresh lookup after expiry cannot open another connection. Host, domain, CIDR,
-and loopback selectors rate `Full` with that boundary stated; DNS-name *deny*
-rows are `Full` under a deny baseline and `Partial` under an allow baseline
-(another address for the same service, or encrypted DNS that bypasses the
-broker, can remain reachable).
+**For a short list of destinations, start with deny.** On an open baseline, a
+blocked name can still be reached through another address or encrypted DNS.
 
 Host-loopback rows map to the synthetic name `host.tclaude.internal`
 (`169.254.2.2` / `fd00::2`), filtered by the authored ports; `127.0.0.1` and
@@ -194,55 +152,21 @@ warning**; after enforcement is selected, failures are fail-closed.
 
 ### The model-transport gate
 
-A filtered launch refuses (`unsupported_filtered_model_transport`) unless the
-authored list covers the harness's *resolved* model endpoint — tclaude never
-fabricates provider resolution or quietly punches a hole:
-
-- **Claude Code** resolves its route from the launch environment, and inspects
-  the cached remote managed settings for provider routing. Claude Code can
-  re-route live on its hourly settings poll; a route moved that way is denied
-  fail-closed at the packet floor for new flows. A Claude subscription login
-  also refreshes its access token at `platform.claude.com:443`. That is not
-  model traffic, so it does not gate the launch: when a subscription-signed-in
-  launch's rules cannot reach it, the launch carries a warning instead, since
-  the model keeps working until the current token (about 8 hours) expires.
-  `net-anthropic` covers both hosts.
-- **Codex** is read through the app-server `config/read` request — including
-  the MDM and enterprise cloud-config layers no local file exposes. ChatGPT
-  sign-in resolves to `chatgpt_base_url` plus the constant `auth.openai.com`
-  refresh endpoint (the `net-openai-chatgpt` pack covers both). Credential
-  routes tclaude cannot inspect refuse.
-- A foreign `HTTP_PROXY`, `HTTPS_PROXY`, or `ALL_PROXY` in the pre-injection
-  launch environment refuses filtered launch: the real destination would sit
-  behind a proxy this seam cannot resolve.
+Include the provider endpoint and sign-in route in the list. If the launch says
+`unsupported_filtered_model_transport`, check the selected account and [pack](#packs).
+For Claude subscription logins include `platform.claude.com:443` for refresh.
+Remove inherited `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` settings before launch.
+For ChatGPT sign-in, include `net-openai-chatgpt` for the model and token refresh.
+An [OpenCode route](harnesses.md#opencode-under-a-filtered-network) that tclaude
+cannot inspect can still launch. Its first request tests the actual rules.
 
 ## The proxy engine
 
-`network.engine: "proxy"` replaces the packet machinery with a different
-bargain. On Linux the launch gets an **empty network namespace** — nothing
-inside has a route anywhere — and the only way out is a host-side filtering
-proxy reached through a single loopback listener whose descriptor is bound
-into the namespace by a capability-free bootstrap and passed out; the host
-never binds into the sandbox.
+Choose `network.engine: "proxy"` for HTTP or SOCKS5 clients that respect proxy settings.
+The proxy checks the requested name before DNS and leaves TLS intact. Tools that
+ignore the proxy lose connectivity. UDP, QUIC and raw sockets cannot get through.
 
-The proxy speaks HTTP CONNECT / absolute-form HTTP and SOCKS5 (CONNECT only —
-no auth, no UDP ASSOCIATE), both carriages feeding one evaluator. It decides
-on the **name the client requests, before resolution**: no DNS lease, no
-shared-IP authority, no TTL window. There is no CA and no TLS interception.
-The trade-off is that only proxy-cooperating clients work — proxy-unaware
-programs, UDP, QUIC, ICMP, and raw sockets are *blocked* (fail closed), not
-filtered.
-
-The launcher owns all eight proxy environment variables
-(`HTTP_PROXY`/`HTTPS_PROXY` and lowercase forms pointing at the listener,
-`ALL_PROXY=socks5h://…`, and `NO_PROXY` forced empty with a disclosure when
-the host carried a value), injected *after* the model-transport gate reads the
-pre-injection environment — so tclaude's own variables never trigger the
-foreign-proxy refusal. A loopback-only `/etc/hosts` and refusal of resolver
-sockets on the unix-socket or filesystem axis preserve name authority.
-
-Policy details differ from the packet engine where the mechanism differs:
-allow `cidr` rows are literal-only (`Partial` — a cooperating client that
+Allow `cidr` rows are literal-only (`Partial` — a cooperating client that
 sends a name is judged on the name); deny rows *are* re-checked against
 resolved addresses; and in allowlist modes a private-destination blocker
 refuses loopback, link-local, RFC1918, CGNAT, ULA, and unspecified addresses
@@ -290,49 +214,22 @@ only.
 
 ## Copilot
 
-tclaude’s sandbox fully supports Copilot CLI on Linux and macOS
-for *filesystem* confinement, and it has its own `net-github-copilot` pack —
-but it sits **outside both filtering engines today**. It is not packet-filtered
-(destination rules widen to host-open with a disclosure) and not
-proxy-activated (destination rules under the proxy engine leave rules
-unenforced with a notice, and combining Copilot destination rules with a
-private namespace and the proxy engine is an explicit refusal). Its one
-private-namespace option is default-accept routing via
-`network.namespace: private`. Author network lists for Copilot with that in
-mind: they document intent, they do not yet enforce it.
+Copilot has filesystem protection but neither engine filters its destinations.
+Even with `net-github-copilot`, assume host access. Linux can isolate local sockets
+with a private namespace. Combining private networking, proxy and destination
+rules for Copilot stops the launch.
 
 ## Gemini CLI
 
-Gemini CLI launches are enforced by the Linux packet gateway, the same as
-Claude Code, Codex, OpenCode, pi and shell. On Linux the proxy engine works for Gemini too; it is
-not yet activated on macOS. Gemini is a Node program, and on current Node its
-model client honours the proxy variables only when `NODE_USE_ENV_PROXY=1` is
-set, so every Gemini launch under tclaude's sandbox exports it. The agent's
-own Node commands inherit it, which has one visible effect behind the proxy
-engine: a Node program that calls a server it started on `localhost` sends
-that request to the proxy, which treats loopback as the host's, so it is
-refused, or with a loopback row, reaches the host's service on that port instead
-of the sandbox's. Gemini's
-telemetry origin (`play.googleapis.com`) is not in either Gemini pack, so the
-proxy refuses it and Gemini carries on without it.
-tclaude resolves the model route from Gemini's own selected auth type
-(settings.json `security.auth.selectedType`) and checks it against the
-authored list:
+Use `net-google-gemini-api` for an API key or `net-google-gemini-login` for Google
+sign-in. Both engines work on Linux. Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
+client behind the proxy can send a localhost request to the host. Check the
+loopback rule if a local test hits the wrong server.
 
-- `gemini-api-key` needs `net-google-gemini-api`.
-- `oauth-personal` (Google sign-in) needs `net-google-gemini-login`.
-
-The launch is refused, with a reason, in these cases:
-- No auth type is selected (the pane would stop on Gemini's sign-in dialog).
-- The auth type is another one (Vertex AI, compute ADC, a gateway).
-- `CODE_ASSIST_ENDPOINT`, `GOOGLE_GEMINI_BASE_URL`,
-  `GOOGLE_VERTEX_BASE_URL` or `GOOGLE_CLOUD_UNIVERSE_DOMAIN` is set.
-- The `.env` file Gemini loads sets one of those variables, or a proxy.
-
-Unlike the other harnesses' routes, these were read from the Gemini CLI
-source rather than observed on an authenticated run. A wrong guess fails
-closed: the wall denies the traffic. The first browser sign-in, telemetry,
-web tools and MCP servers need their own destinations.
+If Gemini refuses to start, select an account first. Check for endpoint overrides
+and proxy variables in the environment and the loaded `.env` file. Vertex AI,
+compute ADC and custom gateways cannot start with this filter. Browser login,
+telemetry, web tools and MCP need additional destinations.
 
 ## pi
 
@@ -351,14 +248,9 @@ provider with a `baseUrl` in pi's `models.json` needs that endpoint.
 The launch is refused, with a reason, when the provider is none of these (an
 extension's provider, Bedrock, Vertex, Azure, GitHub Copilot), when no
 provider can be read, when the project's `.pi/settings.json` picks a different
-default provider, or when pi's settings set `httpProxy`.
+default provider, or pi has `httpProxy` set.
 
-A filtered pi launch runs offline: tclaude exports `PI_OFFLINE=1`,
-`PI_SKIP_VERSION_CHECK=1` and `PI_TELEMETRY=0`, so pi makes no version check,
-catalog refresh, install-telemetry call or `fd`/`rg` download, and the model
-route is the only destination it needs. Like the other harnesses' routes,
-these were read from pi's source at 1.1.0. Web tools, MCP servers and a first
-`/login` need their own destinations.
+Filtered pi starts offline. Allow separate destinations for web tools, MCP and initial login.
 
 ## Troubleshooting
 

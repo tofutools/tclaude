@@ -1,76 +1,41 @@
 # Credential proxies
 
-A hardened sandbox denies `~/.ssh`, `~/.config/gh`, and every other credential
-store — which also strips the agent of `git push`, `gh pr create`, and the
-issue tracker. The credential proxies give those workflows back without
-putting a secret inside the wall: the agent describes a *semantic* operation
-("push my branch", "comment on this PR"), and the `agentd` daemon builds the
-actual git invocation or API call on the host, where the credentials live.
-Semantic proxies have no passthrough flag or raw-query escape hatch. A named
-HTTP proxy additionally supports arbitrary requests within an operator-pinned
-base URL. Every gate is enforced daemon-side.
+Ben needs to push a fix. Keep his sandbox closed to `~/.ssh` and `~/.config/gh`.
+Give him access to the repository through the daemon, which uses your credentials
+on the host. [Audit](permissions-and-audit.md#the-audit-trail) records the call.
 
-Six proxy families exist, as subcommands of a top-level command:
+1. In [Config › Git & forges](dashboard-config.md#git-forges), add the exact repository
+   to `allowed_remotes`. Check [branch protection](#operator-configuration).
+2. In [Access](dashboard-access.md), scope both `proxy.git.read` and `proxy.git.push` to that remote.
+3. Ask ben to run `tclaude proxy git remotes` and check the verdict before pushing.
+
+<details markdown="1">
+<summary>Grant read and push access to one repository from the terminal</summary>
 
 ```bash
-tclaude proxy git     # fetch, pull, push through the daemon
-tclaude proxy github  # PRs, issues, and Actions runs (alias: gh)
-tclaude proxy gitlab  # merge requests, issues, pipelines and jobs (alias: gl)
-tclaude proxy linear  # Linear issues, bounded by a team allow-list
-tclaude proxy awb     # AWB issues, bounded by a workspace allow-list
-tclaude proxy http    # HTTP(S) requests through a named service instance
+tclaude agent permissions grant ben proxy.git.read --scope remote=github.com/acme/shop
+tclaude agent permissions grant ben proxy.git.push --scope remote=github.com/acme/shop
 ```
 
-None of their permissions are granted by default, and none are implied by
-group ownership. Gated verbs support `--ask-human <timeout>`, except `proxy git remotes` (capped at
-300 seconds): on a permission denial, the operator gets a popup approval, and a
-timeout counts as a deny.
+</details>
+
+**Check existing grants first.** A wider grant can still apply. [Review the scope](permissions-and-audit.md#scoped-grants)
+and restrict direct access to credentials separately.
+
+| Service | What to limit |
+|---|---|
+| [Git](#git-proxy), [GitHub](#github-proxy), [GitLab](#gitlab-proxy) | Repository, with separate rights for push and merge |
+| [Linear](#linear-proxy) | Team |
+| [AWB](#awb-proxy) | Workspace |
+| [Other APIs](#named-https-proxies) | Entire base URL, **including writes** |
 
 ## The command only appears when configured
 
-`tclaude proxy` is **conditionally registered**. On a host where no proxy is
-configured, it is an unknown command and does not appear in `tclaude --help` —
-by design, so unconfigured operators do not advertise a capability their
-agents cannot use. The command registers when any proxy family is configured:
-
-- `agent.git_proxy.allowed_remotes` is non-empty (Git, GitHub and GitLab), or
-- `agent.linear_proxy` names an allow-list, a key file or a workspace route, or
-- `agent.awb_proxy.url` is set, or
-- `agent.http_proxies` has at least one named instance, or
-- the caller is a managed agent and a capability probe of agentd's
-  `GET /v1/info` reports proxy support (daemons predating that projection keep
-  the command visible).
-
-The **permission catalog** follows the same per-family answer: a host
-advertises `proxy.git.*` / `proxy.github.*` / `proxy.gitlab.*`, `proxy.linear.*` and `proxy.awb.*`
-only where that family could work, plus any family the calling agent holds a
-scoped grant for. The two must agree — advertising a slug whose command is not
-registered would let an operator grant a capability nothing can exercise.
-
-One asymmetry is deliberate and worth knowing. The daemon also counts
-`LINEAR_API_KEY` in **its own** environment as a configured Linear family, so a
-managed agent (which reads the projection) gets the command from an
-environment-only Linear setup. A plain host shell does not: it answers from the
-config file alone, because probing the daemon on every `tclaude` invocation
-would cost a round trip on every command. An operator running an
-environment-only Linear proxy who wants `tclaude proxy` in their own shell
-should give `agent.linear_proxy` an `api_key_file` (or an `allowed_teams` list)
-rather than relying on the variable.
-
-Visibility is not enforcement. The full registry still backs validation and
-stored-grant resolution, so hiding a slug never withdraws a grant made under it.
-
-A managed agent is recognised by any of `TCLAUDE_AGENTD_SOCKET`,
-`CODEX_PERMISSION_PROFILE=tclaude-agent`, or `TCLAUDE_AGENT_HINT=1` in its
-environment. Only the last is carried by every managed launch: the socket is
-pinned for sandboxed agents alone, so an unsandboxed managed pane has the hint
-and nothing else.
-The local config read cannot stand in for that test: a sandbox that denies
-`~/.tclaude/data` by mounting it empty makes an enabled config look exactly
-like an absent one, with no error to distinguish them.
-
-If an agent reports that `tclaude proxy` does not exist, that is the symptom
-of an operator who has not opted in — not a broken install.
+If `tclaude proxy` is missing, check the operator's configuration first.
+Set allowed remotes, configure Linear, set `agent.awb_proxy.url` or name an HTTP instance.
+A managed agent can discover Linear through the daemon's `LINEAR_API_KEY` alone.
+For the operator's shell, set `agent.linear_proxy.api_key_file` or `allowed_teams`.
+Hiding a command leaves stored grants intact.
 
 ## Git proxy
 
@@ -86,7 +51,14 @@ tclaude proxy git push --remote origin --branch my-branch
 happens locally, so the daemon never merges or checks out in the agent's
 tree. `push` supports force only as `--force-with-lease`, and only when the
 operator config sets `allow_force_push`; plain `--force` is never available.
-Pushes to `protected_refs` are refused.
+
+Permissions, both scopable to a `remote` dimension:
+
+- `proxy.git.read` — `remotes`, `ls-remote`, `fetch`, `pull`.
+- `proxy.git.push` — `push`.
+
+<details markdown="1">
+<summary>Git LFS and missing uploads</summary>
 
 `push` uploads the branch's Git LFS files first, those that the server says it
 lacks, and then pushes. If one can't be uploaded, nothing is pushed, and the
@@ -100,36 +72,7 @@ programs, so look at those first. When it can't be checked what the server lacks
 answer, the repository keeps its LFS files in a place of its own, or there is too
 much to look through), the push goes ahead and the answer says so.
 
-The proxy works on a repository whose git directory is the work tree's own, and
-on its linked worktrees (`git worktree add`). It refuses one whose refs, config,
-logs or objects are links that lead out of the git directory, as
-`git-new-workdir` makes them. For objects on another disk use
-`objects/info/alternates`, or keep the whole repository there.
-
-When a repository borrows objects from others that way (`git clone --shared` or
-`--reference`), a fetch and a push use the ones that the agent can read itself.
-Its `tclaude` shows that without anybody noticing: the daemon sends a random
-number, and the command in the sandbox answers with a checksum over the other
-repository's objects. If the sandbox doesn't let it read there, the answer names
-the folder. Then either the sandbox profile allows reading it, or the repository
-gets objects of its own: `git repack -a -d`, then remove
-`.git/objects/info/alternates`. An agent without a sandbox isn't asked.
-
-Where the system can confine a program, git reads objects only there during such
-a fetch or push, and when it makes a worktree for the agent: in the agent's
-repository and in those that it borrows from. It reads its own programs and
-libraries too, wherever git is installed. If git doesn't start that way, the error
-says which folders it could read. A filter such as Git LFS's isn't bound; git gets
-only the new worktree's commit then, so a filter that asks for the history fails.
-
-After a fetch the daemon updates the refs in the agent's repository, and git
-writes nowhere else then. The dashboard's **Diagnostics › Doctor** says when a
-system can't see to that.
-
-Permissions, both scopable to a `remote` dimension:
-
-- `proxy.git.read` — `remotes`, `ls-remote`, `fetch`, `pull`.
-- `proxy.git.push` — `push`.
+</details>
 
 ### Operator configuration
 
@@ -171,15 +114,8 @@ Edit it there or in the dashboard's
   token with the `api` scope. The GitLab verbs send it to the API, and git
   uses it for `https` pushes and fetches to a configured instance. There is no
   CLI fallback; with no file configured every GitLab verb refuses and says so.
-  A fine-grained token limited to some projects works too, for those
-  projects. It may not list the whole instance, so the footer's
-  [Open MRs](dashboard-groups.md#open-mrs) **all** reads everyone's merge
-  requests project by project instead: the projects your agents work in,
-  those of your own open merge requests, and every `allowed_remotes` entry
-  that names one exact project on the instance (no `*`). A project in none of
-  those is not shown.
 
-`~/` expands in these values; shell variables do not.
+Use a token limited to the projects you need. Paths accept `~/`. Shell variables stay literal.
 
 ## GitHub proxy
 
@@ -221,20 +157,11 @@ tclaude proxy gitlab mr view 157
 # job verbs:       log-failed <pipeline-id>, artifacts <job-id>, download <job-id>
 ```
 
-The same contract as the GitHub proxy against a GitLab instance. Operations
-are restricted to the *project* that the agent's own recorded launch remote
-resolves to, and only when that remote is allowed **and** its host is a
-configured instance (`gitlab_hosts`, or `gitlab.com` while no instance is
-listed). The project is the
-full namespace path, `group/subgroup/project`, exactly as the allow-list
-admitted it; a nested path is ordinary on GitLab and is never re-derived
-from its first and last segments. The token travels as an
-`Authorization: Bearer` header, never through argv or a child's environment.
-That is the standard header, so a reverse proxy in front of the instance
-passes it through. The token is sent only to the instance's exact origin
-(scheme, host and port): a redirect elsewhere, such as an artifact download
-handed to object storage, is followed without it, and a redirect to plain
-`http` is refused.
+The agent can work only in the allowed project recorded at launch. Include every
+subgroup in its path. Use the merge request number after `!` for commands.
+
+<details markdown="1">
+<summary>Configure a self-hosted GitLab instance</summary>
 
 To authorise some projects and not others, write them out:
 
@@ -255,21 +182,7 @@ To authorise some projects and not others, write them out:
 A remote-scoped grant (`--scope remote=gitlab.example.com/acme/*`) narrows
 this further per agent, as it does for GitHub.
 
-Where the two forges differ, the GitLab verbs follow GitLab:
-
-- A merge request's number is its *iid* (`!157`), which is what every verb
-  takes and what `mr ls` reports as `number`.
-- A **draft** is a title prefix (`Draft:`), not a flag. `mr create --draft`
-  adds it and `mr ready` removes it.
-- `mr checks` reports the head pipeline and its jobs rather than a check
-  rollup; the pipeline `id` is what `job log-failed` takes, and a job `id`
-  is what `job artifacts` and `job download` take.
-- `job log-failed` prints the whole trace of each failed job, tailed, since
-  GitLab has no per-step log. Jobs allowed to fail are included and labelled.
-- `mr merge --method` offers `merge` and `squash`; a rebase is a separate
-  GitLab operation the proxy does not perform.
-- Artifacts belong to a job and land in `.tclaude-artifacts/job-<id>/`,
-  sharing the three-directory cap with GitHub's `run-<id>/`.
+</details>
 
 Permissions, all scopable to a `remote` dimension:
 
@@ -281,36 +194,6 @@ Permissions, all scopable to a `remote` dimension:
 - `proxy.gitlab.merge` — `mr merge` only. GitLab's own protected-branch rules
   and approval requirements still apply; `protected_refs` does not.
 
-An agent's remote can take either form GitLab's clone button offers:
-
-- SSH, `git@gitlab.example.com:acme/app.git`. Pushes and fetches use the
-  daemon's SSH key (`ssh_key`, or its ssh-agent).
-- `https`, with the instance's port when it has one:
-  `https://gitlab.example.com:8929/acme/app.git`. The git proxy otherwise
-  refuses a remote URL that names a port, because the allow-list cannot
-  express one. It accepts this one because the scheme, host and port are
-  exactly the `gitlab_hosts` base, a destination the operator has already
-  written down. Another port on the same host, or a port on an `ssh://` URL,
-  is still refused.
-
-Over `https`, git asks a credential helper for a password. For each
-configured instance the daemon answers with `gitlab_token_file`, and that is
-the only answer for the instance's exact origin (scheme, host and port). The
-operator's own credential helpers are not asked for it, and are never told to
-erase what they store for it when GitLab rejects the token. Every other host
-or port keeps the operator's helpers, and never sees the token. The token
-stays off the command line and out of git's environment: the helper reads
-the file when git asks. With no token file configured, the operator's helper
-answers for the instance as before. With one configured but missing or empty,
-the push fails rather than falling back.
-
-A merge request opened through the proxy, or presented with
-`tclaude agent present-pr <merge-request URL>`, shows on the dashboard like a
-pull request: its state and head-pipeline jobs are read through the same
-token, under the same allow-list. With `gitlab_hosts` and a token configured,
-the dashboard footer also lists the token user's open merge requests on every
-configured instance; see [Open MRs](dashboard-groups.md#open-mrs).
-
 ## Linear proxy
 
 ```bash
@@ -319,11 +202,9 @@ tclaude proxy linear issue view TCL-123
 # other issue verbs: ls, search, comments, comment, create, update, link
 ```
 
-There is no CLI tool underneath: the daemon speaks Linear GraphQL directly,
-and every GraphQL document is a compile-time constant with caller values
-carried only in variables. Unlike git, Linear has no filesystem anchor — no
-remote to resolve — so the **team allow-list is the entire scope gate,
-mandatory and fail-closed**.
+
+Require a team on each grant or set an operator team list. An agent subject to
+both must satisfy both. Scope reads and writes separately.
 
 Permissions, scoped on the `linear_team` dimension (for example
 `--scope linear_team=TCL`):
@@ -360,52 +241,9 @@ tclaude proxy awb comment add awb-a3f9c1 --key agent7-findings-v1 --body-file fi
 #              comment list, activity, attach add|list|show|get|delete
 ```
 
-[AWB](https://github.com/tofutools/awb) — Agent Work Board — is an agent-first
-issue tracker with an HTTP API. As with Linear there is no CLI tool underneath:
-the daemon speaks AWB's REST API directly, every path is assembled from
-compile-time constants plus a validated issue reference, and every caller value
-travels as a query parameter or a marshalled JSON field. And as with Linear
-there is no filesystem anchor, so the **workspace allow-list is the entire scope
-gate**, checked once on the reference the caller supplied and again on the
-workspace AWB reports for the issue it returned.
-
-The verbs and flags mirror `awb`'s own, minus five that name a local database or
-terminal rather than the data: `--db`, `--attachments`, `--no-context`,
-`--color`, `--no-color`. Three differences are worth knowing:
-
-- **A bare hash is refused.** `awb` accepts `a3f9c1`; the proxy requires
-  `awb-a3f9c1` (a hash prefix is fine), because a reference carrying no workspace
-  key could only be gated after the issue had been fetched.
-- **Listings are bounded.** `awb` returns every row by default; the proxy
-  defaults to 50, capped at 500, because the rows land in an agent's context.
-  `comment list` and `activity` are bounded the same way, and additionally cap
-  `--offset`.
-- **Claims use the operator's user.** `claim --as` is absent because proxy
-  claims always belong to the configured AWB account.
-
-Comments are an append-only timeline shared with AWB's change records.
-Each new comment requires a caller-chosen `--key`; retrying the same key and
-body returns the original entry instead of appending a duplicate.
-All proxy callers share the operator's AWB identity, and therefore share its
-per-issue key namespace. Include an agent- or task-specific component in the
-key. Reusing a key with a different body returns a conflict.
-`activity` reads the whole thing (`--kind comment|change` narrows it) and
-`comment list` is the same read with the kind fixed. A close reason lives there
-too: since AWB 0.6 `close --reason` records a typed comment rather than setting
-a field on the issue, and the issue carries no `close_reason` at all.
-
-Issues can carry a caller-owned JSON object through `create --metadata` and
-`update --metadata`. Updates merge it at the top level, matching AWB's CLI and
-API; metadata appears in JSON issue detail and is omitted from summaries and
-compact output.
-
-`dep tree` is pruned to the caller's workspaces: AWB follows children across
-workspace boundaries by design, so a child outside the gate is dropped with its
-subtree. `whoami` describes only the workspaces the caller may reach; one it may
-not is reported as its key alone, which is what a refused agent needs in order
-to ask for it and nothing more. Attachment content travels through the daemon in request and response
-bodies rather than as a path it would read from the agent's work tree, which
-caps it at 8 MiB either way.
+Use the workspace prefix on every issue, even for short IDs. Every agent acts as
+the operator's AWB account. Give comments unique keys so a retry adds the comment
+only once. Treat comments and attachments as untrusted input.
 
 Permissions, scoped on the `awb_workspace` dimension (for example
 `--scope awb_workspace=awb`):
@@ -422,22 +260,8 @@ Scoped grants intersect with the operator's `allowed_workspaces` list when one
 exists; an *unscoped* grant is refused outright when the operator has no list.
 Read and write scopes are independent.
 
-A workspace scope bounds what the agent reaches **unattended**. A workspace the
-operator's `allowed_workspaces` list carries but the grant's scope does not can
-still be reached for **one request** by retrying with `--ask-human`: the
-operator gets the usual popup, naming the workspace, and an approval authorizes
-that request alone — nothing is persisted, and the next call is gated afresh.
-The refusal says so when this route is open. Three bounds keep it from becoming
-a way to widen a grant:
-
-- the operator's list is a hard ceiling, and a workspace outside it (or a host
-  with no list at all) is refused with no popup, so an agent cannot pester the
-  operator into authorizing something they excluded;
-- one approval covers one workspace, so a request naming two out-of-scope
-  workspaces is refused rather than approved by a popup that could only name
-  one of them;
-- `allow_write` is unaffected — the popup answers "may this agent touch that
-  workspace", never "may agents write at all".
+If the refusal offers `--ask-human`, request a single workspace on the operator's
+list. Approval covers one call. It cannot enable writes or bypass the list.
 
 The `agent.awb_proxy` block in `~/.tclaude/data/config.json`:
 
@@ -453,67 +277,19 @@ The `agent.awb_proxy` block in `~/.tclaude/data/config.json`:
   credential. The password is never a field of `config.json` itself.
 - `allowed_workspaces` — workspace keys, case-insensitive, no wildcard by design.
 - `allow_write` — default false.
-- `ready_polling` — optional map keyed by a unique process name. Each entry
-  names a `workspace` and starts one serial daemon worker which immediately
-  asks AWB for the first matching ready issue,
-  claims it, and spawns an agent into the configured group and absolute `cwd`.
-  The worker does not advance until that exact issue is `closed`, even if the
-  agent exits or the issue is released or reassigned. Configuration is read at
-  agentd startup; restart agentd after changing it.
 
-  Each entry requires `workspace`, `group`, and an absolute `cwd`. Optional
-  `labels` are passed as repeated AWB label filters. `interval` defaults to
-  `1m` and paces every poll except one that releases the issue in flight:
-  once that issue closes, the worker asks for the next ready issue
-  immediately rather than waiting an interval. `profile`, `sandbox_profile`, `harness`, `model`, `effort`, and `worktree` are optional.
-  Non-empty fields in issue metadata override the corresponding pickup defaults,
-  for example `"agent": {"harness": "claude", "model": "sonnet", "effort": "high"}`.
-  A metadata harness pins that issue to one vendor, replacing the fallback chain.
-  Omitted or empty fields retain the configured defaults; unset model and effort
-  resolve through the spawn profile chain. Invalid agent settings stop pickup
-  and are reported for correction.
-  `harness` takes one name (`"codex"`) or an ordered fallback chain
-  (`["codex", "claude"]`) — see "Usage ceilings on pickup" below for what the
-  chain does. `skip_epics` defaults to `false`; when true, the worker skips
-  epic issues in the ready queue and picks its first ready non-epic issue.
-  `monitor_pr` defaults to `false`; when true, the worker watches a GitHub pull
-  request recorded in the issue's `pull_request_url` through the configured
-  GitHub proxy. After the pull request is merged and the spawned agent exits or
-  becomes idle, the worker closes the AWB issue and advances to the next one.
-  This requires `agent.git_proxy` to be enabled, the PR repository to match
-  `allowed_remotes`, and a GitHub token available to agentd. The spawned agent's
-  brief tells it to record the PR URL on the issue; an unreachable or non-GitHub
-  URL is left alone and reported in the daemon log.
-  `monitor_commit` also defaults to `false` and is an alternative to
-  `monitor_pr` for workflows without pull requests. It watches the issue's
-  `commit_hash` and, after the spawned agent exits or becomes idle, checks
-  `origin/main` through a hardened, isolated fetch. The `origin` remote must
-  be allowed by `agent.git_proxy.allowed_remotes`. Without an `origin` remote,
-  this option has no effect and the worker logs a warning when it picks up an
-  issue. Once the recorded commit is an ancestor of `origin/main`, the worker
-  closes the issue and advances. This assumes the
-  recorded commit reaches `main` verbatim;
-  a commit rewritten by rebase or squash never satisfies the check. The
-  spawned agent's brief tells it to record the commit hash on the issue.
-  `monitor_close` also defaults to `false`. It instructs the spawned agent to
-  close its issue when done. Once the issue is closed and the agent is idle or
-  exited, the worker cleans up and advances. The three monitoring options are
-  mutually exclusive.
-  Whenever the worker closes an issue itself, it also clears up after that
-  pickup: the agent it spawned is retired and its pane soft-stopped, and with
-  `worktree: true` the linked worktree is removed. The branch is deleted only
-  when the worker can prove that the branch's current tip has landed — either
-  because the merged pull request it watched merged that exact commit into a
-  trunk, or because the tip is already contained in the `main` the process
-  monitors. An unproven branch is kept and the worktree directory is removed
-  without it, and even a proven branch is deleted with a compare-and-swap on
-  that commit, so a branch that gained work after the proof survives. An agent
-  that has gone back to work is left alone, agent and worktree both; the check
-  is taken again immediately before the retire commits, so a turn started while
-  the worker was still consulting git does not lose its agent. None of this
-  applies to an issue an operator closes by hand outside `monitor_close` mode.
+- `ready_polling` starts one worker per named entry when agentd starts. Restart agentd
+  after edits. A worker claims one issue and waits until it closes. An agent exit or
+  reassignment leaves the queue blocked. [Inspect or reset it](#inspecting-and-resetting-pickup-processes).
 
-  Multiple processes may use the same workspace when every process has a
+<details markdown="1">
+<summary>Set up automatic pickup and cleanup</summary>
+
+Give each worker a workspace, group and absolute `cwd`. Polling defaults to once
+a minute. Issue metadata can override the worker's harness, model and effort.
+Review who can edit issues before enabling automated launches.
+
+Multiple processes may use the same workspace when every process has a
   non-empty label filter and those configured label sets are disjoint. An
   unfiltered process therefore must be the workspace's only process.
   Polling additionally requires `url`, a non-empty `username`,
@@ -546,6 +322,19 @@ The `agent.awb_proxy` block in `~/.tclaude/data/config.json`:
 }
 ```
 
+Pick at most one monitor per worker. Each waits for the agent to go idle or exit.
+
+| Option | Completion signal |
+|---|---|
+| `monitor_pr` | GitHub reports the issue's recorded PR merged. Check the GitHub token and allowed remote if it stalls. |
+| `monitor_commit` | The recorded commit reaches `origin/main`. Squash and rebase can change its hash and block pickup. |
+| `monitor_close` | The agent closes the issue. |
+
+**Save changes before closing.** Cleanup can retire the agent and remove its linked
+worktree even when the branch survives. It deletes the branch only if the tip landed.
+
+</details>
+
 ### Usage ceilings on pickup
 
 When the top-level `ratelimit` block is configured, a polling process checks
@@ -559,67 +348,11 @@ and holds off while that harness is over the ceiling:
 }
 ```
 
-`five_hour_percent_max_used` governs the harness's short rolling window and
-`seven_day_percent_max_used` its long one — Claude's 7-day buckets (including
-the Sonnet bucket), Codex's weekly window, and GitHub Copilot's monthly
-premium-request quota. Without the block, nothing is gated; this is the same
-configuration `tclaude task` waits on, so one setting covers both.
-
-The harness checked is the one the spawn would actually use: the process's
-issue metadata `agent.harness`, then the process's `harness`, or whatever its `profile`, the group default profile, or the global
-default profile resolves to. OpenCode runs against the operator's own provider
-keys and has no account-wide window to read, so its processes are never held.
-Gemini session logs do not provide captured account-quota windows either, so
-Gemini processes are not held by this gate; check the CLI’s `/model` quota display.
-
-A process can name several harnesses instead of one, as an ordered fallback
-chain:
-
-```json
-"tcl-backend": {
-  "workspace": "tcl",
-  "group": "builders",
-  "cwd": "/absolute/path/to/repo",
-  "harness": ["codex", "claude"]
-}
-```
-
-Each pickup takes the first entry still under its ceilings, so the process
-keeps working on the next vendor while the first one's window recovers, and
-only a chain whose every entry is spent holds the process. The hold then names
-the entry resetting soonest, because that is when the chain frees up again.
-Order is the preference: the chain is walked from the front on every pickup, so
-a recovered first choice is used again as soon as it is under its ceiling. An
-issue claimed before its spawn re-picks from the same chain on the freshest
-reading, but is never held — it is already assigned on the operator's account.
-
-Note that a chain is only a usage fallback. The harness a spawn lands on
-changes the vendor, model catalogue and sandbox posture of the agent that does
-the work, so every entry should be one the process's issues can actually be
-worked on; `profile` and `sandbox_profile` still apply to whichever entry is
-chosen. Explicit pickup `model` and `effort` defaults also apply to every
-chosen vendor, including a metadata harness override. Set compatible values,
-omit them to use per-harness profile defaults, or override them together in
-issue metadata; incompatible explicit values fail spawn validation.
-
-While a process is held it reads the next ready issue and its metadata without
-claiming it, and it resumes within one
-`interval` of the offending window resetting. The hold is written to the daemon
-log at info level and to the audit trail — verb `awb.ready.ratelimited` — once
-per hold rather than once per poll, so a quiet process is explainable without
-reading a usage graph. An issue already picked up is never abandoned to a
-ceiling: the hold only decides whether to start something new.
-
-Readings come from the same local caches the dashboard's usage readout uses, so
-no network call is made to decide a hold, and a missing or stale reading lets
-work proceed rather than stalling it. That matters most for Claude, whose
-figures are refreshed by Claude Code's statusline callback while its sessions
-run; an operator who wants the gate to hold across long idle stretches should
-also enable `usage.poll_anthropic_api`.
-
-AWB applies its own authorization underneath: the daemon's account works in the
-workspaces it is a member of, and one it holds no access to answers `404`. That
-bounds the operator; the allow-list above bounds the agent.
+The short
+window uses `five_hour_percent_max_used`. The long one includes Claude's weekly buckets,
+Codex's week and Copilot's monthly quota. OpenCode and Gemini lack comparable usage
+data and skip this check. Missing or stale readings also let work proceed.
+Use `"harness": ["codex", "claude"]` to try the first available harness under its limits.
 
 ### Inspecting and resetting pickup processes
 
@@ -635,16 +368,6 @@ tclaude pickup ls --json       # the same, as the daemon's JSON
 tclaude pickup watch           # live view; r resets the selected process
 tclaude pickup reset tcl-backend [--issue tcl-a1]
 ```
-
-The listing joins the daemon's dispatch record with the issue's live AWB status
-(read with the operator's account) and the live state of the spawned agent, and
-condenses them into one state: `polling` (nothing in flight), `held` (usage
-ceiling), `error` (the last poll failed), `starting`, `working`, `idle` (the
-agent is idle but the issue is open), `awaiting` (a monitored PR or commit is
-recorded and the agent is idle), `releasing` (the issue closed), `stuck` (the
-agent is retired, gone, or its session is not running while the issue is still
-open), and `orphaned` (a dispatch left behind by a process this daemon no
-longer runs).
 
 `reset` only removes the daemon's dispatch record, so the process polls for the
 next ready issue on its next tick. It deliberately leaves the AWB issue and the
@@ -663,21 +386,8 @@ confirmed reset onto a newly picked-up issue.
 tclaude setup --install-proxy-skills
 ```
 
-installs the agent skill for each configured credential proxy (`proxy-git`,
-which covers git, GitHub and GitLab, `proxy-linear`, `proxy-awb` and/or `proxy-http`) into Claude Code, shared `~/.agents/skills`, and Codex home skill
-directories. The shared directory is read by Codex, Gemini, Copilot,
-OpenCode and pi, so agents discover the semantic commands instead of fighting
-their missing credentials. "Configured" uses the host-side rules under
-[The command only appears when configured](#the-command-only-appears-when-configured).
-Setup answers from the config file alone: it deliberately does not consult
-per-agent scoped grants or agentd's environment. In particular, a Git proxy
-authorized only by a grant's `remote` scope does not select `proxy-git`, and a
-`LINEAR_API_KEY` present only in agentd's environment does not select
-`proxy-linear`. Re-running setup refreshes selected skills but deliberately
-does not remove previously installed, now-unselected skills. The flag is
-deliberately excluded from `--install-agent-skills` and `--install-all`: an
-operator who has not configured the proxies should not advertise them to
-agents.
+Setup reads the host config. A remote grant alone or a Linear key only in agentd’s environment skips that skill. Reinstalling
+refreshes selected skills. Remove obsolete skills separately.
 
 ## See also
 
