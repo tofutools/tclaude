@@ -64,6 +64,9 @@ import { VOICE_PREF, createSpeaker, dictationOpen, createVoiceReader, parseVoice
 import { terminalAttachWidgetOptions } from './terminal-attach-config.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { matchesShortcut, shortcutText, withShortcut } from './keybindings.js';
+import { Chevron } from './chevron-icon.js';
+import { StewardDockMenu } from './steward-dock.js';
+import { stewardLimit } from './steward-limit.js';
 import { Button } from './ui-components.js';
 import { onPeerPage } from './node-api.js';
 
@@ -1167,6 +1170,29 @@ export function CompanionApp({
     if (only) { arrivals.opened(); setAnswering(only); } else openQueue();
   };
 
+  const [switching, setSwitching] = useState(false);
+  const switchAnchor = useRef(null);
+  const canSwitch = stewardsOn && !stewardShown && !!openStewardHandover && !snapshot.value?.peer_view;
+  useEffect(() => { if (!canSwitch) setSwitching(false); }, [canSwitch]);
+  const closeSwitcher = (why) => {
+    setSwitching(false);
+    if (why === 'escape') switchAnchor.current?.focus();
+  };
+  const seat = stewardRoster.find(entry => entry.seat === 'active') || steward;
+  const harness = seat?.harness || steward?.harness;
+  const limit = stewardLimit({ harness }, snapshot.value?.usage);
+  const withSwitcher = (chip) => !canSwitch ? chip : html`<span class="steward-dock">
+    ${chip}
+    <${Button} domRef=${switchAnchor} class="steward-dock-toggle" icon size="sm" variant="ghost"
+      aria-haspopup="dialog" aria-expanded=${String(switching)} aria-label="Switch Steward" title="Switch Steward"
+      onMouseEnter=${stopPeek} onClick=${() => { stopPeek(); setSwitching(!switching); }}><${Chevron} size=${12} /><//>
+  </span>`;
+  const provider = harness && harness[0].toUpperCase() + harness.slice(1);
+  const dockName = canSwitch && seat?.name;
+  const dockLabel = canSwitch && [dockName || chipAgent?.name, provider, limit?.label].filter(Boolean).join(', ');
+  const chipDetails = canSwitch && html`
+    ${provider && html`<span class="steward-provider">${provider}</span>`}
+    ${limit && html`<span class="steward-limit" title=${limit.hint}>${limit.label}</span>`}`;
   const chips = stewardsOn && !stewardShown && html`<div ref=${chipRow} class=${`companion-chips companion-spot-${shownSpot}${inFooter ? ' compact' : ''}${chipDrag.slots ? ' dragging' : ''}`}
     style=${inFooter ? `left:${footerSpotLeft(shownSpot, footerRest.room, footerRest.width)}px` : null}
     role="toolbar" aria-label="Companions" onPointerDown=${chipDrag.onPointerDown} onClickCapture=${chipDrag.onClickCapture}>
@@ -1180,21 +1206,27 @@ export function CompanionApp({
       const behind = stopped(chipAgent) ? null : unseen.find(stopped) || (own === 'needs' ? null : unseen.find((agent) => statusOf(agent) === 'needs'));
       const status = behind ? 'needs' : own;
       const peekAt = (behind || chipAgent).agentId;
-      return html`<button key=${chipAgent.agentId} type="button" data-ui-exempt
+      return withSwitcher(html`<button key=${chipAgent.agentId} type="button" data-ui-exempt
         class=${`companion-chip ${status}`}
         ref=${(node) => { if (node) chipNodes.current.set(chipAgent.agentId, node); }}
-        aria-label=${behind ? `${behind.name}: ${companionStatusLabel('needs')}, in the window of ${chipAgent.name}. Open it` : `${chipAgent.name}: ${companionStatusLabel(status)}. Open companion (${shortcutText('steward')})`}
+        aria-label=${behind ? `${behind.name}: ${companionStatusLabel('needs')}, in the window of ${chipAgent.name}. Open it` : `${dockLabel || chipAgent.name}: ${companionStatusLabel(status)}. Open companion (${shortcutText('steward')})`}
         onMouseEnter=${(event) => startPeek(peekAt, event.currentTarget)}
         onMouseLeave=${stopPeek}
         onFocus=${(event) => startPeek(peekAt, event.currentTarget)}
         onBlur=${stopPeek}
         onClick=${(event) => onChipClick(peekAt, event)}>
         <${Avatar} agent=${chipAgent} />
-        <span class="companion-chip-name">${behind ? behind.name : chipAgent.name}</span>
+        <span class="companion-chip-name">${behind ? behind.name : dockName || chipAgent.name}</span>
+        ${!behind && chipDetails}
         ${elevatedAccess(snapshot.value, chipAgent) && html`<span title="Elevated access">🔓</span>`}
         ${status === 'needs' ? html`<span class="companion-chip-needs">${behind ? 'needs you' : approvals(chipAgent).length ? '🔑 approval' : decisions(chipAgent).length ? 'decide' : 'needs you'}</span>` : html`<${StatusDot} status=${status} />`}
-      </button>`;
+      </button>`);
     })()}
+    ${!chipAgent && withSwitcher(html`<button data-ui-exempt type="button" class="companion-chip companion-chip-steward"
+      aria-label=${withShortcut(dockLabel ? 'Open the companion, ' + dockLabel : 'Open the companion', 'steward')} title=${`${customName || 'Steward'}: your helper for all of tclaude (${shortcutText('steward')})`}
+      onClick=${(event) => onChipClick('', event)}>
+      <span class="companion-avatar steward" aria-hidden="true">✦</span><span class="companion-chip-name">${dockName || customName || 'Steward'}</span>${chipDetails}
+    </button>`)}
     ${queue.length > 0 && html`<button data-ui-exempt type="button" class=${`companion-chip companion-chip-decide${arrivals.ringing ? ' ringing' : ''}`}
       aria-label=${`${queue.length} ${queue.length === 1 ? 'decision' : 'decisions'} to make. Open them`}
       title="Agents are waiting for you to choose"
@@ -1207,11 +1239,7 @@ export function CompanionApp({
       onClick=${(event) => { stopPeek(); openAccessPanel({ launcher: event.currentTarget, documentRef: win?.document }); }}>
       <span aria-hidden="true">🔑</span><span class="companion-chip-name">${elsewhere.length} to approve</span>
     </button>`}
-    ${!chipAgent && html`<button data-ui-exempt type="button" class="companion-chip companion-chip-steward"
-      aria-label=${withShortcut('Open the companion', 'steward')} title=${`${customName || 'Steward'}: your helper for all of tclaude (${shortcutText('steward')})`}
-      onClick=${(event) => onChipClick('', event)}>
-      <span class="companion-avatar steward" aria-hidden="true">✦</span><span class="companion-chip-name">${customName || 'Steward'}</span>
-    </button>`}
+
   </div>`;
 
   const offlineActions = (agent) => (agent.agentId === returning?.agentId ? html`<${Button} size="sm" variant="primary" class="companion-primary companion-resume-steward" disabled=${busy} onClick=${resumeSteward}>Resume<//>
@@ -1287,6 +1315,8 @@ export function CompanionApp({
     <${OverlayTabMenu} notify=${notify} />
     ${chipSlots}
     ${chips}
+    ${canSwitch && switching && html`<${StewardDockMenu} anchor=${switchAnchor} close=${closeSwitcher}
+      spot=${shownSpot} fetchImpl=${fetchImpl} navigate=${navigate} openAgent=${showAgent} alias=${customName} />`}
     <${DecisionToast} fresh=${arrivals.fresh} askerName=${askerName} win=${win}
       onAnswer=${answerArrivals} onGone=${arrivals.settle} />
     ${answering && html`<${DecisionDialog} key=${answering.id} decision=${answering} fetchImpl=${fetchImpl} notify=${notify}
