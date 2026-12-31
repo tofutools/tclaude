@@ -65,6 +65,17 @@ func TestCodexSpawner_New(t *testing.T) {
 
 // TestCodexSpawner_Resume covers resume: `codex resume <id>` (a subcommand,
 // not a --resume flag), optionally with --model, coexisting with passthrough.
+func TestCodexSpawner_ResumeDirectory(t *testing.T) {
+	spec := SpawnSpec{ResumeID: "conv-example", Cwd: "/tmp/new folder"}
+	if strings.Contains(codexSpawner{}.BuildCommand(spec), "--cd") {
+		t.Fatal("ordinary resume must keep its original flags")
+	}
+	spec.ExplicitResumeDir = true
+	if got := (codexSpawner{}).BuildCommand(spec); !strings.Contains(got, "resume conv-example --cd '/tmp/new folder'") {
+		t.Fatal(got)
+	}
+}
+
 func TestCodexSpawner_Resume(t *testing.T) {
 	got := codexBuild("", "sess-123", "", "", nil)
 	if !strings.Contains(got, "codex resume sess-123") {

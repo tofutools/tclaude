@@ -15,7 +15,9 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/resumeprovenance"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func TestStewardHandover_ReplacesTheSteward(t *testing.T) {
@@ -311,6 +313,47 @@ func TestSteward_NameBelongsToTheSteward(t *testing.T) {
 // A shut-down Steward stays seated and resumable, and its roster entry says when
 // it last ran, which is what the window offers Resume from. Starting fresh is an
 // ordinary summon and puts it on the roster.
+func TestStewardStopKeepsSeat(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	s.MustHandover(handoverWorker, "keep")
+	id := s.AgentID(handoverWorker)
+	rec := s.Post("/api/steward/stop", map[string]string{"agent_id": id})
+	require.Equal(t, 200, rec.Code, rec.Body.String())
+	require.Equal(t, id, activeOf(s.Roster()))
+	require.False(t, s.RosterRows()[0].Online)
+}
+
+func TestStewardDirectory(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	s.MustHandover(handoverWorker, "keep")
+	id := s.AgentID(handoverWorker)
+	old := testutil.CanonicalTempDir(t)
+	dir := testutil.CanonicalTempDir(t)
+	profile := db.ConversationResumeProfile{Version: db.RelaunchProfileVersion, Harness: harness.CodexName, Cwd: old}
+	require.NoError(t, db.SetConversationResumeProfile(handoverWorker, profile))
+	save := func(agent, path string, want int) {
+		rec := s.Post("/api/steward/directory", map[string]string{"agent_id": agent, "dir": path})
+		require.Equal(t, want, rec.Code, rec.Body.String())
+	}
+	save(id, dir, 409)
+	save(s.AgentID(handoverOther), dir, 409)
+	s.F.MarkOffline("tclaude-hand1")
+	save(id, dir+"/missing", 409)
+	save(id, dir, 200)
+	after, err := db.ConversationResumeProfileForConv(handoverWorker)
+	require.NoError(t, err)
+	require.Equal(t, dir, after.Cwd)
+	require.True(t, after.ExplicitResumeDir)
+	p, err := resumeprovenance.Decode(after.ResumeProvenance)
+	require.NoError(t, err)
+	require.Equal(t, dir, p.Cwd.Path)
+	require.Equal(t, id, activeOf(s.Roster()))
+	require.DirExists(t, old)
+	profile.Harness = harness.GeminiName
+	require.NoError(t, db.SetConversationResumeProfile(handoverWorker, profile))
+	save(id, dir, 409)
+}
+
 func TestSteward_ShutDownCanResumeOrStartFresh(t *testing.T) {
 	s := newStewardHandoverFlow(t)
 	s.MustHandover(handoverWorker, "keep")

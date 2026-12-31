@@ -255,6 +255,8 @@ type Harness struct {
 	// folder it began in: Gemini CLI looks for it there, and pi works there wherever
 	// the pane is.
 	ResumeTiedToFolder bool
+	// ResumeInNewDirectory preserves conversation identity after an explicit folder edit.
+	ResumeInNewDirectory bool
 	// CommandInput marks a pseudo-harness whose InitialPrompt is executable
 	// command text rather than a conversational turn. Callers must never send
 	// inbox nudges or lifecycle handoff prose into such a pane.

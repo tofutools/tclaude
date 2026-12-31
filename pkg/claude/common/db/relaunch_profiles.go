@@ -169,6 +169,8 @@ type ConversationResumeProfile struct {
 	Harness          string `json:"harness"`
 	Cwd              string `json:"cwd"`
 	ResumeProvenance string `json:"resume_provenance,omitempty"`
+	// ExplicitResumeDir asks the harness to override the transcript's original cwd.
+	ExplicitResumeDir bool `json:"explicit_resume_dir,omitempty"`
 	// SourceSession* is a projection watermark, not resume authority. It keeps
 	// a late hook from an older process generation of the same conversation
 	// from rolling durable state backward.
@@ -1089,6 +1091,9 @@ func projectSessionRelaunchProfilesTx(q dbExecQuerier, sessionID string, opts re
 		Version: RelaunchProfileVersion, Harness: harnessName,
 		Cwd: strings.TrimSpace(cwd), ResumeProvenance: provenance,
 		SourceSessionID: sessionID, SourceSessionCreatedAt: createdAt, SourceSessionRowID: rowID,
+	}
+	if existingConversation != nil && existingConversation.Harness == harnessName {
+		conversation.ExplicitResumeDir = existingConversation.ExplicitResumeDir
 	}
 	agent := AgentRelaunchProfile{
 		Version:                RelaunchProfileVersion,

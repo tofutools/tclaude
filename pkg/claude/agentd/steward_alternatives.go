@@ -30,10 +30,12 @@ type stewardAlternative struct {
 	Dir       string `json:"dir,omitempty"`
 	// Earlier versions wrote an automatic per-profile path in Dir. Only an
 	// explicit operator override should pin a new launch to that field.
-	CustomDir bool   `json:"custom_dir,omitempty"`
-	Alias     string `json:"alias,omitempty"`
-	Online    bool   `json:"online"`
-	Error     string `json:"error,omitempty"`
+	CustomDir      bool   `json:"custom_dir,omitempty"`
+	Alias          string `json:"alias,omitempty"`
+	DirectoryError string `json:"directory_error,omitempty"`
+	StopError      string `json:"stop_error,omitempty"`
+	Online         bool   `json:"online"`
+	Error          string `json:"error,omitempty"`
 }
 
 // Only the human dashboard may change this node's private launch choices.
@@ -103,6 +105,15 @@ func stewardAgentInfo(id string) stewardAlternative {
 	out.Dir, _, _, out.Harness, _ = resolveConvLaunchMetadata(conv)
 	out.Online = probeConvAlive(conv)
 	out.Error = stewardRefusal(conv, id, harnessForConv(conv))
+	out.StopError = out.Error
+	out.DirectoryError = out.Error
+	if out.Error == "" {
+		if dir, reason := stewardDirectoryInfo(conv); dir != "" {
+			out.Dir, out.DirectoryError = dir, reason
+		} else {
+			out.DirectoryError = reason
+		}
+	}
 	if layers, err := db.AgentLaunchLayersFor(id); err == nil && layers != nil && layers.SpawnCopy != nil {
 		for _, tier := range layers.SpawnCopy.Tiers {
 			if tier.ProfileName != "" {
