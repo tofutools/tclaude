@@ -1,0 +1,158 @@
+automations.md#cron-jobs:
+  reply: "I scheduled check-on-workers every hour for alice. I’ll check the first delivery in the job log."
+  steps:
+    - ["tclaude agent cron ls", "check-on-workers   alice   1h", "Look for the job name, recipient and interval."]
+
+automations.md#standing-orders:
+  reply: "At the start of each session, remind the reviewers in webshop to read the review guide. I left the draft disabled."
+
+automations.md#triggers:
+  reply: "Draft for webshop: when CI fails, ask the reviewer to identify the first failing check and report what changed. Who should receive it?"
+
+chat-dashboard.md#a-post:
+  reply: "In the mobile test, results took 1.8 seconds on the first search and 420 ms on a repeat. Both measurements used the same query."
+
+chat-machines.md#channels-of-a-linked-group:
+  reply: "I found the phone timings in webshop. The design agent’s current link only covers direct messages, so it can’t read this channel yet."
+
+chat-reference.md#channels:
+  reply: "I created checkout in webshop. The description covers the basket, payment and receipt. Everyone in the group can read it."
+  steps:
+    - ["tclaude agent chat channels create checkout --group webshop -d \"The new checkout, from the basket to the receipt\"", "ch:webshop/checkout", "Use the full address to tell it apart from checkout in another group."]
+    - ["tclaude agent chat history ch:webshop/checkout", "No messages yet", "The new channel is ready for its first decision."]
+
+chat.md#find-it-again-and-keep-it-quiet:
+  steps:
+    - ["tclaude agent chat search address --messages", "ch:webshop/main   po_7be0c1d2a3f4   One address form", "Search the text of messages for address."]
+    - ["tclaude agent chat threads", "po_7be0c1d2a3f4   One address form", "Match the post ID to the open thread."]
+
+chat.md#go-on-in-the-thread:
+  steps:
+    - ["tclaude agent chat history ch:webshop/main", "po_7be0c1d2a3f4   Which pull requests are still open?", "Copy the ID of the original question."]
+    - ["tclaude agent chat thread po_7be0c1d2a3f4", "ben   The address form is waiting for cleo.", "Read the latest reply before sending instructions."]
+    - ["tclaude agent chat reply po_7be0c1d2a3f4 --all \"Good. Merge it when cleo is through, and tell me.\"", "Reply posted   po_7be0c1d2a3f4", "Everyone in the thread can follow the decision."]
+
+chat.md#more-channels-or-one-agent-alone:
+  steps:
+    - ["tclaude agent chat channels create checkout --group webshop -d \"The new checkout, from the basket to the receipt\"", "ch:webshop/checkout", "The group name determines where the channel belongs."]
+    - ["tclaude agent chat channels", "ch:webshop/main   ch:webshop/checkout", "Look for both channels under webshop."]
+
+chat.md#see-what-waits-for-you:
+  steps:
+    - ["tclaude agent chat waiting --on me", "po_7be0c1d2a3f4   When does the sale begin?", "This question takes a written answer."]
+    - ["tclaude agent chat post ch:summer-sale/main --thread po_7be0c1d2a3f4 \"On Friday.\"", "Posted   On Friday.", "The answer stays with the original question."]
+
+chat.md#send-a-picture:
+  steps:
+    - ["tclaude agent chat post ch:webshop/main \"@ada On my phone the button is cut off.\" --attach basket-phone.png", "po_7be0c1d2a3f4   basket-phone.png", "Keep the ID from the post that carries the file."]
+    - ["tclaude agent chat files po_7be0c1d2a3f4", "basket-phone.png", "Check the saved path before opening the picture."]
+
+chat.md#write-to-your-team:
+  steps:
+    - ["tclaude agent chat post ch:webshop/main \"@ben Which of your pull requests are still open?\"", "po_7be0c1d2a3f4   @ben Which of your pull requests are still open?", "Keep the post ID for replies."]
+    - ["tclaude agent chat history ch:webshop/main", "ben   The address form is waiting for review.", "Look for the answer below the question."]
+
+companion.md#using-the-companion:
+  reply: "Open the companion in the footer, choose ＋ and pick ben. Minimize it while you switch groups, then reopen ben from the dock."
+
+dashboard-access.md#permissions:
+  reply: "Alice can edit the drawing boards shared with hello through the group’s grant. I found no separate grant on alice and made no changes."
+
+dashboard-access.md#slug-registry:
+  reply: "The slug is groups.resources.read. In hello, alice inherits it through the group. That lets her list its resources."
+  steps:
+    - ["tclaude agent permissions slugs", "groups.resources.read   Read group resources", "A registry entry describes a permission. Check the agent’s grants to see who has it."]
+
+dashboard-automations.md#automations:
+  reply: "review-hour is disabled. The interval is one hour. I left it paused."
+  steps:
+    - ["tclaude agent cron ls", "review-hour   1h   disabled", "A saved job can exist while its timer is off."]
+
+dashboard-config.md#using-it:
+  reply: "Questions are enabled, but browser delivery is off. Open Notifications and select the browser under delivery, then try a test alert."
+
+dashboard-diagnostics.md#audit:
+  reply: "The last matching Audit row was at 09:14. The local operator changed notification delivery and the change succeeded."
+
+dashboard-diagnostics.md#doctor:
+  reply: "Doctor reports a missing sandbox profile. The launch log for alice names the same missing profile, worker. I left the settings alone."
+
+dashboard-groups.md#starting-agents:
+  steps:
+    - ["tclaude agent spawn hello --name alice --worktree alice --initial-message \"Read the README and list the steps to run the tests.\"", "hello   alice   worktree alice", "Look for alice under hello and check the new branch before starting a second worker."]
+
+dashboard-library.md#agent-profiles:
+  reply: "The worker draft uses Codex with the workspace sandbox. In hello the spawn form shows the inherited model and the workspace sandbox. Review both before starting it."
+
+dashboard-library.md#using-it:
+  reply: "Read the diff. Find one case where a user could lose work. Give the shortest reproduction and name the test that would catch it."
+
+dashboard-messages.md#access-requests:
+  reply: "Ada asked to create a group. The operator approved that request once. It gave Ada no standing permission to create other groups."
+
+dashboard-messages.md#finding-a-message:
+  reply: "The latest reply keeps checkout on one page. It moves shipping above the total so buyers see the full cost before paying."
+
+dashboard-messages.md#writing-to-agents:
+  reply: "I sent the reviewers in hello one question: which test would you add for an empty cart?"
+
+dashboard-terminals.md#opening-a-terminal:
+  reply: "I opened ben’s running terminal. The last failing test expected an empty cart to have a zero total."
+
+dashboard-usage.md#overview:
+  steps:
+    - ["tclaude usage", "5h   66% used   reset in 1h 20m", "Compare the remaining quota with the reset time."]
+    - ["tclaude costs --models", "Opus    $9.80\nSonnet  $3.20", "The model breakdown helps explain the total. Subscription costs are estimates."]
+
+dashboard.md#command-palette:
+  reply: "I opened a shell in hello’s default directory. The prompt shows the project folder."
+
+drawing-boards.md#in-the-dashboard:
+  reply: "I made Release plan with an arrow from API to DB. I left the lower half free for notes."
+  steps:
+    - ["tclaude agent drawing-board create plan --title \"Release plan\"", "plan   Release plan", "Use the board ID in the next command."]
+    - ["tclaude agent drawing-board add plan rectangle --x 100 --y 80 --w 160 --h 80 --text API --id api", "api   API", "The first rectangle gives the next one an anchor."]
+    - ["tclaude agent drawing-board add plan rectangle --right-of api --link --text DB --id db", "db   DB   api → db", "The link points from the API to the database."]
+    - ["tclaude agent drawing-board show plan", "Release plan   API → DB", "Check the direction before adding notes."]
+
+drawing-boards.md#mapping-the-fleet:
+  reply: "I drew the fleet on staffing. The proposed move puts ben on checkout. Shall I apply that move?"
+  steps:
+    - ["tclaude agent drawing-board from-fleet staffing", "staffing   hello: alice, ben", "Take a snapshot of the team before drawing a change."]
+    - ["tclaude agent drawing-board fleet-changes staffing", "ben   hello → checkout   proposed", "Review the proposed move with the operator before applying it."]
+
+live-page.md#in-the-dashboard:
+  reply: "Agents can read the checkout page during review. You can still add marks. I left the page locked."
+
+live-page.md#showing-a-page:
+  reply: "The checkout agent shared a private preview named checkout from the built folder. It uses sample orders. Open it under Pages on your phone."
+  steps:
+    - ["tclaude agent show ./dist --name checkout --private", "checkout   private   ./dist", "Only the operator and the presenting agent should have access. Check the folder before sharing."]
+
+processes.md#in-the-dashboard:
+  reply: "The no branch of Checks pass? leads to Fix findings. Follow the return arrow to run the checks again. I left release-train unchanged."
+  steps:
+    - ["tclaude agent process-templates ls", "release-train   Release train", "Find the ID in the template list."]
+    - ["tclaude agent process-templates show release-train", "Checks pass?   no → Fix findings", "Trace the failure branch without starting a run."]
+
+processes.md#start-here:
+  reply: "First you approve the task. A developer then writes the test. You can accept it or return it for another pass. The draft is ready to review."
+  steps:
+    - ["tclaude process templates builtin ls", "ask-me-first   Ask me first", "Choose the template with two human decisions."]
+    - ["tclaude process templates builtin use ask-me-first --group webshop", "webshop   ask-me-first", "Keep the ID of the group’s copy."]
+    - ["tclaude process run ask-me-first --group webshop --param task=\"Add a test for an empty shopping basket.\"", "Empty shopping basket   waiting for approval", "Review the task before the developer begins."]
+    - ["tclaude process runs ls", "webshop   waiting   operator", "Open the run to answer the first question."]
+
+pwf.md#sharing-a-workflow:
+  steps:
+    - ["Sender · tclaude agent process-templates export ship-feature --strict --assignees-to-roles", "ship-feature.pwf   reviewer", "Transfer the exported file to the receiving machine before inspecting it."]
+    - ["Receiver · tclaude agent process-templates inspect ship-feature.pwf", "ship-feature   reviewer", "Read the expected role before mapping it."]
+    - ["Receiver · tclaude agent process-templates import ship-feature.pwf --map-role reviewer=qa", "Preview   reviewer → qa", "Review the proposed mapping before committing the import."]
+
+wheels.md#try-two-reminders:
+  reply: "I drafted review-break with two reminders at 50% each. No job or trigger uses it."
+  steps:
+    - ["tclaude agent wheels add review-break", "review-break   weighted", "The new wheel has no entries yet."]
+    - ["echo \"Try the empty input.\" | tclaude agent wheels entry add review-break --stdin", "Try the empty input.   100%", "With one entry every draw gives the same reminder."]
+    - ["echo \"Read the brief again.\" | tclaude agent wheels entry add review-break --stdin", "Read the brief again.   50%", "The two entries now have equal weight."]
+    - ["tclaude agent wheels draw review-break -n 10 --dry-run", "Try the empty input. × 6\nRead the brief again. × 4", "Ten draws can split unevenly even with the same weights. The dry run sends nothing."]
