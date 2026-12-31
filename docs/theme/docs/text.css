@@ -315,7 +315,7 @@ article .practice:first-child { margin-top: 0; }
   border-radius: 12px 12px 0 0;
 }
 .demo-commands .console-title b::before { display: none; }
-.practice .demo-commands button {
+.practice .step-line button:not(.copy) {
   display: flex;
   gap: 10px;
   width: 100%;
@@ -328,13 +328,48 @@ article .practice:first-child { margin-top: 0; }
   border-color: transparent;
   border-radius: 7px;
 }
-.demo-commands button::before { content: '$'; color: #8995bd; }
-.practice .demo-commands [aria-current] {
+.step-line button:not(.copy)::before { content: '$'; color: #8995bd; }
+.practice .step-line:has([aria-current]) {
   background: #193644;
   color: white;
   box-shadow: inset 3px 0 #7fe0a4;
 }
-.demo-commands [aria-current]::before { content: '❯'; color: #7fe0a4; }
+.step-line button[aria-current]::before { content: '❯'; color: #7fe0a4; }
 @media (max-width: 600px) {
-  .practice .demo-commands button { min-height: 44px; font-size: 12px; }
+  .practice .step-line button:not(.copy) { min-height: 44px; font-size: 12px; }
+}
+
+.step-line { display: flex; align-items: center; border-radius: 7px; }
+.practice .step-line .copy {
+  position: static;
+  flex: 0 0 38px;
+  min-height: 36px;
+  padding: 0;
+  opacity: 1;
+  color: #b9c9ed;
+  border-color: transparent;
+  font-size: 0;
+}
+.step-line .copy::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 12px;
+  border: 1.5px solid;
+  border-radius: 3px;
+  box-shadow: -4px -4px 0 -1px #070c20, -4px -4px;
+  vertical-align: middle;
+}
+.step-line .copy[data-feedback]::before {
+  content: '!';
+  color: #ffcd8b;
+  font-size: 16px;
+  border: none;
+  box-shadow: none;
+  width: auto;
+  height: auto;
+}
+.step-line .copy[data-feedback="Copied"]::before { content: '✓'; color: #7fe0a4; }
+@media (max-width: 600px) {
+  .practice .step-line .copy { flex-basis: 44px; min-height: 44px; }
 }

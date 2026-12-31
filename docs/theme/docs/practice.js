@@ -45,7 +45,13 @@ function terminal(box, steps) {
     list.className = 'demo-commands';
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', 'Replay a command');
+    const switchesShell = steps.some(step => step.shell !== steps[0].shell);
+    addCopy($('.console-title', list), () => steps.map(({ action, shell }, i) =>
+      switchesShell && steps[i - 1]?.shell !== shell ? `# ${shell}\n${action}` : action
+    ).join('\n'), 'Copy all');
     steps.forEach((step, i) => {
+      const line = document.createElement('div');
+      line.className = 'step-line';
       const row = document.createElement('button');
       row.type = 'button';
       row.textContent = step.action;
@@ -54,7 +60,11 @@ function terminal(box, steps) {
         show(true);
       };
       commands.push(row);
-      list.append(row);
+      line.append(row);
+      const copy = addCopy(line, () => step.action);
+      copy.title = `Copy step ${i + 1}`;
+      copy.setAttribute('aria-label', copy.title);
+      list.append(line);
     });
     box.append(list);
 
