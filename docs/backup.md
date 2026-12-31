@@ -1,120 +1,117 @@
 # Backup
 
-`tclaude backup` copies every agent and group on this machine to an encrypted
-repository: agent ids, conversations, groups, members, owners, permissions,
-schedules, task boards, the chat and inboxes, for offline agents too. It is off
-until you turn it on, and only you can use it: agents cannot.
+If your disk died tonight, how much work would you lose? By default, tclaude
+waits for you to enable backups. You can have it save the whole team's state
+every hour and [check a copy](#use-it) today.
 
-Storage is done by [restic](https://restic.net), which you install yourself.
-It encrypts everything, stores only what changed, and can write to a folder, a
-server over SSH, or S3-compatible storage.
+For a second team that can keep working alongside the first, [copy the group](learn/move-team.md#copy-a-group-or-agent)
+instead. A full restore takes over the old machine's identity.
 
 ## Set it up
 
-1. Install restic (`apt install restic`, `brew install restic`).
-2. Choose a password and store it in a file only you can read. **Keep a copy of
-   it off this machine**: without it, nobody can read the backup.
-3. Open **Config › Backups** in the dashboard. Say where the backups go and
-   where the password is, switch **Back up on schedule** on and save. The page
-   says what is missing, and whether restic is installed.
+Install [restic](https://restic.net) with `brew install restic` or
+`apt install restic`. Choose storage on another disk, an SSH server or an
+S3-compatible service. Save the repository password in a file only you can
+read. **Keep a second copy of the password off the machine.** You need it to
+restore the team.
 
-   Or add this to `~/.tclaude/data/config.json`, which holds the same settings:
+In the dashboard:
 
-    ```json
-    "backup": {
-      "enabled": true,
-      "repository": "/mnt/backup-disk/tclaude",
-      "password_file": "~/.config/tclaude-backup-password"
-    }
-    ```
+1. On the machine you're backing up, open **Config › Backups**.
+2. Enter the [repository address](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html)
+   and the path to the password file. Keep credentials out of the address.
+3. Switch on **Back up on schedule** and save. Look for the first run within
+   a minute. Only the local operator can change these settings.
 
-4. The first backup starts within a minute. `tclaude backup run` takes one at
-   once.
+<details markdown="1">
+<summary>With commands</summary>
 
-These settings can only be changed on the machine itself: no agent and no peer
-can.
+Merge this example into `~/.tclaude/data/config.json`. Use the path to your own
+backup disk.
 
-A repository on the same disk protects against mistakes, not against losing the
-machine.
+```json
+{
+  "backup": {
+    "enabled": true,
+    "repository": "/mnt/backup-disk/tclaude",
+    "password_file": "~/.config/tclaude-backup-password"
+  }
+}
+```
 
-| Key | Default | Meaning |
-|---|---|---|
-| `enabled` | `false` | Run backups on schedule. `tclaude backup run` works without it |
-| `repository` | | A folder, or any [restic address](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html) |
-| `password_file` | | File holding the repository's password |
-| `password_command` | | Program that prints the password, instead of a file. It runs without a shell |
-| `every` | `1h` | Time between backups, at least `5m`. With 20 GB of conversations, a backup that finds little new uses about 10 seconds of processor time, so `10m` is a reasonable choice if you want to lose less |
-| `extra_folders` | | Folders inside your home folder to include, such as `["~/notes"]`: work that is in no Git repository |
-| `keep` | 24 hourly, 7 daily, 5 weekly, 12 monthly | How many backups to keep, as `{"hourly": 24, "daily": 7, "weekly": 5, "monthly": 12}` |
+```bash
+tclaude backup run
+tclaude backup status
+```
 
-Changes take effect within a minute, without a restart.
+</details>
 
-Use `password_file` or `password_command`. Do not write a password into the
-repository's address: the settings are a plain file, and the dashboard's Config
-page shows it. That page warns about one too.
+<details markdown="1">
+<summary>Change the interval, retention or extra folders</summary>
+
+| Under `backup` | What to set |
+| --- | --- |
+| `every` | Defaults to `1h`. Use `10m` to lose at most ten minutes between successful backups. Minimum `5m`. |
+| `keep` | Defaults to `{"hourly": 24, "daily": 7, "weekly": 5, "monthly": 12}`. |
+| `extra_folders` | Paths under your home folder, such as `["~/notes"]`. |
+| `password_command` | An alternative to `password_file`. Runs directly and prints the password. |
+
+Changes take effect within a minute.
+
+</details>
 
 ## Use it
 
+Check the age of the last successful backup in the dashboard footer.
+Click it for details. On a phone, open **More › Backups**.
+
 ```bash
-tclaude backup run                   # take a backup now
-tclaude backup status                # last good backup and any trouble
-tclaude backup ls                    # what is in the repository
-tclaude backup check                 # look for damage
-tclaude backup check --read-data 10% # also read back a tenth of the data
+tclaude backup run
+tclaude backup status
+tclaude backup ls
+tclaude backup check
 ```
 
-When three backups in a row fail, or the last good one is more than a day old
-(two intervals, if `every` is more than 12 hours), you get one message in
-**Messages**. `tclaude backup status` then exits with 1.
+Look for today's snapshot and a clean check. To read back a sample of the
+data, run `tclaude backup check --read-data 10%`.
 
-The dashboard shows the same. While backups are on, the footer says
-how old the last good one is, and a click opens **Config ›
-Backups** with the details. On a phone they are under **More › Backups**, and a
-card on top of **Now** appears when something is wrong. A machine that is held
-after a restore says so in all these places, also with backups off.
-
-While the first backup runs they say so. They warn when it fails or does not start
-in time, and also when `config.json` cannot be read, since no backups run then.
-After you change `repository`, the next backup counts as the first again.
-
-A login in the repository's address is left out. A peer with unrestricted trust
-sees how the backups are doing, but not where they go; other peers see nothing.
+**If a backup fails**, open **Config › Backups**. Check the disk or remote
+connection, password file and any errors reading `config.json`. Run the backup
+again and check the timestamp. Look in **Messages** after three failures or a day without a good
+backup (two intervals for schedules over 12 hours). In either case,
+`tclaude backup status` exits with code 1.
 
 ## What is in it
 
-- `~/.tclaude`, without caches, logs and sockets. This includes the machine's
-  federation identity and keys, which is why the repository is encrypted.
-- Each harness's conversations and settings, found the way tclaude finds them.
-- A consistent copy of each live database, tclaude's own and the harnesses'.
-- Your `extra_folders`, as they are. A live database in one of them is copied
-  like any other file.
+| Saved | Bring separately |
+| --- | --- |
+| Agents, groups, permissions, schedules, chat, boards and federation keys | Your working trees, including unpushed changes, unless you add them to `extra_folders` |
+| Harness settings and conversations, including offline agents | Harness logins and the macOS keychain |
+| Consistent copies of tclaude and harness databases | A live database in an extra folder needs its own consistent backup |
 
-**Not in it:**
+Check `tclaude backup status` for directories behind symlinks. Add the targets
+you need to `extra_folders`. Include Copilot's sandbox-only `COPILOT_HOME` and
+pi's relative `sessionDir` there if you use them. Save any files fetched
+from another machine in chat separately.
 
-- Harness logins, including the copies tclaude makes for sandboxed agents.
-  Log in again on a new machine.
-- Anything in the macOS keychain.
-- Folders that a link inside a harness's folder leads to. `tclaude backup status`
-  names one when there are any. A linked skills folder or `CLAUDE.md` itself is
-  in.
-- Conversations that Copilot keeps in a `COPILOT_HOME` that only a sandbox
-  profile sets, or pi in a relative `sessionDir`. Name those folders in
-  `extra_folders`.
-- Uncommitted or unpushed work in your repositories and worktrees, unless they
-  are in an extra folder.
-- Copies of files in the chat that this machine fetched from another one.
-- Codex's logs and `thread_history_*.sqlite`. The conversations themselves are
-  in, and Codex builds that file again from them when it opens one.
+If you store the repository password under your home folder, keep the backup
+disk and the off-machine copy of the password in separate places.
 
 ## A readable copy in Git
 
-Beside the encrypted backup, tclaude can keep its database as text in a local
-Git repository: one JSON object a line, one folder for each table, and a commit
-whenever something changed. You can read it, search it, and see what changed
-when.
+Want to see when a permission changed? A local Git copy records changes to
+agents, groups, boards and messages. **Anyone with access can read private
+messages and secrets pasted into them, even in old commits.** Protect the
+folder and any remote you push it to.
+
+<details markdown="1">
+<summary>Set up a private Git copy</summary>
+
+Add a `git` section inside `backup` in your config. Choose an empty folder
+outside `~/.tclaude`.
 
 ```json
-"backup": {
+{
   "git": {
     "enabled": true,
     "repository": "/mnt/backup-disk/tclaude-readable"
@@ -122,28 +119,17 @@ when.
 }
 ```
 
-**It is not encrypted.** Messages between agents and with you, the chat with its
-direct messages, task boards and settings can be read by anyone who can read the
-folder, and stay in its history. Columns that hold secrets are left out, and so
-are transfers between nodes that were under way, but a password that somebody
-wrote in a message is not: `tclaude backup status` says how many places look
-like a credential.
+Leave `git.push` off to keep every commit local. Run `tclaude backup run --git`, then check `tclaude backup status` for possible
+credentials. The copy updates hourly by default. Keep the encrypted backup for
+conversations, files, harness settings and federation identity.
 
-| Key | Default | Meaning |
-|---|---|---|
-| `git.enabled` | `false` | Update the copy on schedule |
-| `git.repository` | | A new or empty local folder outside `~/.tclaude`, or a Git repository with nothing in it yet. Only tclaude writes to it |
-| `git.every` | `1h` | Time between updates, at least `5m` |
-| `git.push` | `false` | Also push each time to the repository's remote `origin`. Add it first: `git init` the folder and `git remote add origin …`. Whoever hosts it can read everything in it |
-
-`tclaude backup run --git` updates it now. The copy has agents, groups,
-messages and boards, but **no conversations, files, harness settings or
-federation identity**: it does not replace the encrypted backup. To restore
-from it, or from a clone:
+To recover just the database on a clean machine, run:
 
 ```bash
 tclaude backup restore --git /mnt/backup-disk/tclaude-readable
 ```
+
+</details>
 
 ## Restore on a new machine
 
@@ -168,15 +154,14 @@ system: a Linux backup restores on macOS.
    **held**: you can look at everything, but it launches no agents, runs no
    schedules, does not connect to federation and refuses changes. A restart or
    an update does not end that.
-5. When the old machine is gone for good:
+5. Check the restored groups, schedules and the last conversation while the
+   machine is on hold. **Permanently retire the original first.** Two copies would
+   run the same jobs twice and share a federation identity.
+   Once you are sure the original cannot restart, release the hold:
 
     ```bash
     tclaude backup release-hold --old-machine-is-gone
     ```
-
-Release only then. Both machines have the same identity: with two of them
-running, each schedule fires twice and federation peers see one node in two
-places.
 
 ### Folders
 

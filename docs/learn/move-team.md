@@ -1,22 +1,27 @@
 # Move or back up a team
 
-Choose by what should happen to the original team.
+Taking your reviewer to a laptop? Copy just that agent. Replacing the whole
+machine? Restore the team, including its conversations and schedules.
 
-| Goal | Use | What happens to the original |
-| --- | --- | --- |
-| Recover the whole machine's tclaude state after a failure | [Encrypted backup](#back-up-the-team) | The restored copy shares the original identity. Only one can run. |
-| Copy a group or one agent to another installation | [Portable Agent Format (PAF)](#copy-a-group-or-agent) | The original stays in place. The copy has a new identity. |
-| Hand a running agent's work to another machine | [Federation move](#move-an-agent-between-machines) | The source retires once the destination confirms launch. |
+| I want to… | Take this route |
+| --- | --- |
+| Recover after a disk failure | [Back up the team](#back-up-the-team), then [restore it](#restore-a-team) |
+| Try a different model while the original team works | [Copy a group or agent](#copy-a-group-or-agent) |
+| Hand work to a connected machine and retire the original agent | [Move an agent](#move-an-agent-between-machines) |
 
 ## Back up the team
 
-Install restic and follow [Set it up](../backup.md#set-it-up) in **Config › Backups**.
-Keep the repository password somewhere you can reach if you lose this machine.
-The backup includes groups, permissions, schedules, chat, agent conversations
-and settings. Save unpushed work separately or include the working folders
-in the backup. See [what the backup covers](../backup.md#what-is-in-it).
+[Set up encrypted backups](../backup.md#set-it-up) on another disk or server.
+Store the password somewhere you can reach if this machine fails.
+Save unpushed work separately or [include the working folders](../backup.md#what-is-in-it).
 
-Take a backup now and [check the repository](../backup.md#use-it):
+In the dashboard:
+
+1. In **Config › Backups**, check the time of the last successful backup.
+2. Click the backup age in the footer later to see whether the schedule ran.
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude backup run
@@ -25,47 +30,56 @@ tclaude backup ls
 tclaude backup check
 ```
 
-Look for a successful backup with today's timestamp and check for errors
-before relying on it.
+</details>
+
+[Check the backup](../backup.md#use-it) before you retire the machine.
 
 ## Restore a team
 
-Follow [Restore on a new machine](../backup.md#restore-on-a-new-machine).
-Start with an empty tclaude installation. Preview the restore **before** running
-setup or logging in to a harness. Restore the snapshot, bring back the listed
-working folders, then log in and run setup.
+[Preview the restore](../backup.md#restore-on-a-new-machine) on an empty
+installation **before logging in or running setup**. Restore the listed
+working folders and check conversations and schedules in **Groups**.
 
-Start tclaude and inspect **Groups** while the restored machine is on hold.
-Check the members, their conversations, working paths and schedules. The hold
-keeps agents, schedules and federation idle. **Release it only when the old
-machine is permanently out of service.** Both copies have the same federation
-keys and schedules.
+**Keep the restored machine on hold until the original is gone for good.**
+Both copies have the same federation identity and would run the same jobs.
 
 ## Copy a group or agent
 
-Use [export and import in Groups](../dashboard-groups.md#exporting-and-importing)
-when you want a file you can carry to another machine.
+An [agent file](../paf.md) gives the copy a new identity. Bring the code
+separately, including any local changes the agent needs.
 
-1. Choose **⤓ export…** on the group to take the members, roles, native
-   histories and [group settings and chat](../paf.md#exporting-and-importing-a-group).
-   For [one agent](../paf.md#exporting-and-importing-an-agent), use **⚙ ›
-   ⤓ export (PAF)…** and choose whether to include history or portable context.
-2. On the destination, drop the file on **Groups**. Review name collisions,
-   paths, harnesses and permissions in the preview. An agent's original
-   permissions and ownership are advisory. Choose **Import (offline)** for
-   one agent, or import the group with its members offline.
-3. Check membership and working directories in **Groups**. Resume one agent
-   and ask it to summarize the last exchange if you included conversation history.
+In the dashboard:
+
+1. In **Groups**, use **⤓ export…** on the group or **⚙ › ⤓ export (PAF)…**
+   on one agent. For an agent, select history if you want to resume the conversation.
+2. Drop the file on **Groups** at the destination. Check paths, roles, permissions
+   and schedules in the [preview](../dashboard-groups.md#exporting-and-importing).
+3. Choose **Import (offline)** for an agent. Groups arrive offline together.
+   Resume one member and ask it to describe the last change in the project.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+Run the first command on the source. Transfer the file privately, then run
+the other two from the destination project. Review the dry run before importing.
+
+```bash
+tclaude agent groups export team --out team.paf
+tclaude agent groups import team.paf --dry-run --into "$PWD"
+tclaude agent groups import team.paf --into "$PWD" --as team-copy
+```
+
+For one agent, see [preview and import](../paf.md#exporting-and-importing-an-agent).
+
+</details>
 
 ## Move an agent between machines
 
-If the machines are federation peers, open **Groups › ⚙ › move to…** on the agent. Follow [Moving an agent](../federation-moving.md#moving-an-agent).
-Choose a receiving group and a harness that supports native history transfer.
-Send the offer, then preview and apply it on the receiving machine. The agent
-gets a new identity and the conversation as of the offer. Messages and work
-that arrive later stay on the source.
+On linked machines, choose **Groups › ⚙ › move to…** on the agent.
+Pick a receiving group and follow the [move instructions](../federation-moving.md#moving-an-agent)
+to preview and accept the offer. Work and messages received after the offer
+stay on the source.
 
-Run `tclaude federation moves show OFFER_ID` on the source with the offer's ID.
-Check that the destination agent is running in **Groups** and the source has
-retired. To keep both agents, [share an agent](../federation-moving.md#sharing-an-agent-with-a-peer)
-instead and include `--history` if you want the conversation too.
+Run `tclaude federation moves show OFFER_ID` on the source. Check that the
+destination is running and the source has retired. To keep both, choose
+[share](../federation-moving.md#sharing-an-agent-with-a-peer) with `--history`.
