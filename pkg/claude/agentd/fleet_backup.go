@@ -186,7 +186,7 @@ func runDueFleetBackup(ctx context.Context, now time.Time) {
 		}
 		if now.Sub(state.LastAttempt) >= wait {
 			limited, cancel := context.WithTimeout(ctx, fleetBackupLimit)
-			job.run(limited)
+			_, _ = job.run(limited) // Each form logs and records its own result.
 			cancel()
 		}
 	}
