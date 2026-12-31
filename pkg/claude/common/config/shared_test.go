@@ -23,8 +23,17 @@ func TestLoadShared_ServesWatchedConfigFromMemory(t *testing.T) {
 	require.Equal(t, "info", cfg.LogLevel)
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
 	WatchShared(ctx, 20*time.Millisecond)
+	// Cancellation and a tick can both be ready. Wait for the watcher to
+	// finish reading ConfigPath before isolateConfigHome restores HOME.
+	t.Cleanup(func() {
+		cancel()
+		require.Eventually(t, func() bool {
+			shared.mu.Lock()
+			defer shared.mu.Unlock()
+			return shared.watchers == 0
+		}, 2*time.Second, time.Millisecond, "config watcher still active")
+	})
 	first, _ := LoadShared()
 	again, _ := LoadShared()
 	require.Same(t, first, again, "watched reads share one parsed config")
