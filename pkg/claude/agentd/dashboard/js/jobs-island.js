@@ -1,3 +1,4 @@
+import { jumpToGroup, showAgentInGroups, showPeerInGroups } from './cross-links.js';
 import { AutomationRow } from './automation-trash.js';
 import { JobFilters } from './jobs-filters.js';
 import { Fragment, h, render } from 'preact';
@@ -48,17 +49,23 @@ function ExportStepper({ status }) {
   </span>`;
 }
 
-function CronTarget({ job }) {
+function CronTarget({ job, peer }) {
   if (job.target_kind === 'group') {
-    return html`<span class="tag">${groupScopeLabel(job.group_name, job.group_id)}</span>`;
+    const label = html`<span class="tag">${groupScopeLabel(job.group_name, job.group_id)}</span>`;
+    return !job.group_name ? label : html`<${Button} variant="link" class="cron-link"
+      title="Show group in Groups" onClick=${() => peer ? showPeerInGroups({ node: peer, group: job.group_name }) : jumpToGroup(job.group_name)}>${label}<//>`;
   }
   if (job.target_conv || job.target_agent) {
-    return html`<${Fragment}>
-      <span class="rowname" title=${idTooltip(job.target_agent, job.target_conv)}>
-        ${job.target_label || shortAgentId(job.target_agent, job.target_conv)}
-      </span>
-
-    </${Fragment}>`;
+    const name = job.target_label || shortAgentId(job.target_agent, job.target_conv);
+    const title = idTooltip(job.target_agent, job.target_conv);
+    if (peer) return html`<${Button} variant="link" class="cron-link rowname" title=${`Show in Groups · ${title}`}
+      onClick=${() => showPeerInGroups({ node: peer, id: job.target_agent || job.target_conv })}>${name}<//>`;
+    const agent = dashboardState.snapshot.value?.agents?.find((row) =>
+      job.target_agent ? row.agent_id === job.target_agent : row.conv_id === job.target_conv);
+    if (!agent?.agent_id) return html`<span class="rowname" title=${title}>${name}</span>`;
+    const group = agent.groups?.includes(job.group_name) ? job.group_name : agent.groups?.[0] || '';
+    return html`<${Button} variant="link" class="cron-link rowname" title=${`Show in Groups · ${title}`}
+      onClick=${() => showAgentInGroups({ id: agent.agent_id, group, node: '' })}>${name}<//>`;
   }
   return html`<span class="muted">(no target)</span>`;
 }
@@ -145,7 +152,7 @@ function CronRunInspector({ id, runs, loading, error, onRefresh, wheel = null, d
   </div>`;
 }
 
-function CronRow({ job, actions, triggersEnabled }) {
+function CronRow({ job, actions, triggersEnabled, peer = '' }) {
   const [expanded, setExpanded] = useState(false);
   const [runs, setRuns] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -156,6 +163,11 @@ function CronRow({ job, actions, triggersEnabled }) {
   const actionSummary = isSpawn ? job.spawn_instruction_template : job.body;
   const bodySummary = (actionSummary || '').replace(/\s+/g, ' ').trim();
   const editBlocked = isSpawn && !triggersEnabled;
+  const edit = {
+    disabled: editBlocked,
+    onClick: () => actions.openCronEdit(job),
+    title: editBlocked ? 'This node has Triggers off, so its spawn jobs cannot be edited' : 'Edit this cron job',
+  };
   const loadRuns = async () => {
     setLoading(true); setError('');
     try {
@@ -181,17 +193,21 @@ function CronRow({ job, actions, triggersEnabled }) {
     <td>${job.enabled
       ? html`<span class="online" title="enabled">●</span>`
       : html`<span class="offline" title="disabled">○</span>`}</td>
-    <td><span class="tag">⏰ cron</span></td>
+    <td><${Button} variant="link" class="cron-link" ...${edit} aria-label=${`Edit cron job ${job.name || '#' + job.id}`}>
+      <span class="tag">⏰ cron</span><//></td>
 
     <td title=${bodySummary}>
-      <div class="rowname">${job.name} <small class="muted">#${job.id}</small></div>
+      <div class="rowname">
+        ${job.name && html`<${Button} variant="link" class="cron-link" ...${edit}>${job.name}<//>`}
+        <small class="muted">#${job.id}</small>
+      </div>
       ${job.subject && html`<div class="muted">${job.subject}</div>`}
       <${CronActionSummary} job=${job} />
       <${MadeBy} item=${job} />
       ${editBlocked && html`<div class="cron-feature-note">Triggers are off on this node · editing unavailable</div>`}
     </td>
     <td>
-      <${CronTarget} job=${job} />
+      <${CronTarget} job=${job} peer=${peer} />
       <div class="muted" title=${job.operator_authored ? 'Fires as the human operator (recipients see “the human operator”)' : idTooltip(job.owner_agent, job.owner_conv)}>
         by ${job.operator_authored ? 'the operator' : (job.owner_label || shortAgentId(job.owner_agent, job.owner_conv))}
       </div>
@@ -205,8 +221,7 @@ function CronRow({ job, actions, triggersEnabled }) {
       <${Button} size="sm" onClick=${() => actions.runCron(job)} title="Fire this job immediately (also stamps last_run_at)">run now<//>
       <${Button} size="sm" onClick=${toggleRuns} aria-expanded=${expanded ? 'true' : 'false'} aria-controls=${`cron-run-inspector-${job.id}`}
         title="Show recorded run outcomes">${expanded ? 'hide logs' : 'logs'}<//>
-      <${Button} size="sm" disabled=${editBlocked} onClick=${() => actions.openCronEdit(job)}
-        title=${editBlocked ? 'This node has Triggers off, so its spawn jobs cannot be edited' : 'Edit this cron job'}>edit<//>
+      <${Button} size="sm" ...${edit}>edit<//>
       <${Button} size="sm" disabled=${editBlocked} onClick=${() => actions.openCronDuplicate(job)}
         title=${editBlocked ? 'This node has Triggers off, so its spawn jobs cannot be duplicated' : 'Duplicate this cron job'}>duplicate<//>
       <${Button} size="sm" class=${job.enabled ? 'warn' : ''} onClick=${() => actions.toggleCron(job)}
@@ -439,7 +454,7 @@ function FusedPeerJobs({ state, fleet, active, triggersEnabled, confirm, notify,
           : entry.why ? html` <span class="muted">not shared</span> <${LockReason} why=${entry.why} />`
           : html` <span class="muted">${entry.rows.length} ${entry.rows.length === 1 ? 'automation' : 'automations'}</span>`}</td></tr>
       ${(entry?.rows || []).map((row) => row.kind === 'cron'
-        ? html`<${CronRow} key=${`cron-${node.id}-${row.cron?.id}`} job=${row.cron || {}} actions=${actionsFor(node)} triggersEnabled=${triggersEnabled} />`
+        ? html`<${CronRow} key=${`cron-${node.id}-${row.cron?.id}`} peer=${node.id} job=${row.cron || {}} actions=${actionsFor(node)} triggersEnabled=${triggersEnabled} />`
         : html`<${StandingOrderRow} key=${`standing-order-${node.id}-${row.order?.id}`} order=${row.order || {}} actions=${actionsFor(node)} />`)}
     </tbody>`;
   });

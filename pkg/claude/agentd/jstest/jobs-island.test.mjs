@@ -167,6 +167,11 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   assert.ok(calls.includes('order-edit'));
   assert.ok(calls.includes('order-toggle'));
   const edit = getByRole(cronRow, 'button', { name: 'edit' });
+  for (const name of ['Edit cron job Daily summary', 'Daily summary']) {
+    await harness.act(() => harness.fireEvent(getByRole(cronRow, 'button', { name }), 'click'));
+  }
+  assert.equal(calls.filter(call => call === 'edit').length, 2);
+  assert.equal(getByRole(cronRow, 'button', { name: 'group:alpha' }).title, 'Show group in Groups');
   edit.focus();
   const selectedTextNode = cronRow.querySelector('.rowname').firstChild;
 
@@ -311,6 +316,7 @@ test('cron spawn rows expose honest action and worker outcomes while a peer with
   await harness.act(() => { snapshot.value = { ...data, peer_view: { level: 'restricted' } }; });
   const gatedRow = mounted.container.querySelector('tr[data-key="cron-11"]');
   assert.equal(getByRole(gatedRow, 'button', { name: 'edit' }).disabled, true);
+  assert.equal(gatedRow.querySelectorAll('.cron-link:disabled').length, 2);
   assert.equal(getByRole(gatedRow, 'button', { name: 'duplicate' }).disabled, true);
   assert.match(getByRole(gatedRow, 'button', { name: 'edit' }).title, /Triggers off/);
   assert.match(gatedRow.textContent, /Triggers are off on this node.*editing unavailable/);
@@ -805,7 +811,7 @@ test('a fused view lists the other nodes\' automations under their node pills an
     if (id === 'inst_mac0') return { ok: false, status: 403, json: async () => ({}), text: async () => '' };
     if (path.startsWith('/api/jobs?')) {
       return { ok: true, json: async () => ({ rows: [
-        { kind: 'cron', cron: { id: 7, name: 'ci-sweep', enabled: true, action_kind: 'message' } },
+        { kind: 'cron', cron: { id: 7, name: 'ci-sweep', enabled: true, action_kind: 'message', target_agent: 'agt_ci', target_label: 'runner' } },
         { kind: 'export', export: { id: 3 } },
       ] }) };
     }
@@ -821,6 +827,7 @@ test('a fused view lists the other nodes\' automations under their node pills an
   assert.match([...c.querySelectorAll('.fused-jobs-head .lock-why')].at(-1).dataset.why, /needs unrestricted trust from mac/);
   assert.ok(calls.some(([id, , path]) => id === 'inst_forge' && path === `/api/jobs?${state.params.value}`), 'the same filter and page as this node');
   const forgeRow = c.querySelector('.fused-jobs-node tr:not(.fused-jobs-head)');
+  assert.match(getByRole(forgeRow, 'button', { name: 'runner' }).title, /Show in Groups/);
   const disable = [...forgeRow.querySelectorAll('button')].find((b) => b.textContent.trim() === 'disable');
   calls.length = 0;
   await harness.act(() => disable.click());

@@ -18,6 +18,7 @@
 // dashboard-imperative-boundary: media-effects
 
 import { signal } from '@preact/signals';
+import { nodeSnapshot } from './node-api.js';
 import { UNGROUPED_VKEY } from './virtual-groups.js';
 import { blip, findLanded, live, overlayLayer, reducedMotion, revealDropTarget, track, visible } from './drop-landing.js';
 
@@ -122,6 +123,30 @@ function land(find, { mark = blip, missing = null } = {}) {
     finish(hit);
     if (!hit) missing?.();
   }, FIND_MS);
+}
+
+// Fused views fetch the peer roster only after Groups opens. Resolve against
+// that node once it arrives, even if a local agent has the same ID or name.
+export async function showPeerInGroups({ node, group, id }) {
+  const { findGroupRoute } = await import('./agent-route.js');
+  if (!node || !await findGroupRoute('') || !live()) return;
+  let target;
+  land((fallback) => {
+    if (!target) {
+      const snapshot = nodeSnapshot(node);
+      if (!snapshot) return null;
+      if (id) {
+        const agent = snapshot.agents?.find(row => row.agent_id === id || row.conv_id === id);
+        if (!agent?.groups?.length) return null;
+        target = { node, group: agent.groups[0], id: agent.agent_id || id };
+      } else {
+        if (!snapshot.groups?.some(row => row.name === group)) return null;
+        target = { node, group, header: true };
+      }
+      revealDropTarget(id ? agentTarget(target) : target);
+    }
+    return id ? findAgent(target, fallback) : findLanded(target, fallback);
+  });
 }
 
 // jumpToAgent shows an agent's row in a group: {group, node, id}.

@@ -20560,6 +20560,12 @@ body.wizard .gm-wait-field input { background: #1a1430; border-color: rgba(122, 
 .jobs-next { margin-top: 4px; color: #96c8ff; font-size: 12px; font-variant-numeric: tabular-nums; }
 #jobs-list > table { width: 100%; }
 #jobs-list .rowname { overflow-wrap: anywhere; }
+#jobs-list .cron-link {
+  display: inline; font: inherit; color: inherit; text-align: inherit;
+  white-space: normal; overflow-wrap: anywhere; user-select: text;
+}
+#jobs-list .cron-link:hover:enabled { color: var(--ui-focus); text-decoration: underline; }
+#jobs-list .cron-link:hover:enabled .tag { color: var(--ui-focus); background: var(--ui-bg-hover); }
 #jobs-list > table > tbody > tr > td:last-child .row-actions { flex-wrap: wrap; }
 @media (min-width: 1080px) {
   .jobs-browser:has(.jobs-filters > .jobs-groups) { position: relative; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 16px; }
