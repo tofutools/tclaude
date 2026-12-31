@@ -87,7 +87,10 @@ func TestStewardAlternativesPlanLocalProfile(t *testing.T) {
 }
 
 func TestStewardReadinessRequiresCurrentReply(t *testing.T) {
+	setupTestDB(t)
 	msg := &db.AgentMessage{ID: 91, ToAgent: "agt_fixture", ToConv: "conv-fixture"}
+	require.Equal(t, "unchecked", stewardReadiness(msg.ToConv, msg.ToAgent))
+	require.Empty(t, stewardReadinessStamp(msg.ToConv, msg.ToAgent))
 	c := stewardCheck{State: "waiting", ExpiresAt: time.Now().Add(time.Minute), session: "current", message: 91, answer: "ready nonce"}
 	stewardChecks.Lock()
 	stewardChecks.byAgent[msg.ToAgent] = c
@@ -104,6 +107,8 @@ func TestStewardReadinessRequiresCurrentReply(t *testing.T) {
 	c.ExpiresAt = time.Now().Add(-time.Second)
 	stewardChecks.byAgent[msg.ToAgent] = c
 	stewardChecks.Unlock()
+	require.Equal(t, "expired", stewardReadiness(msg.ToConv, msg.ToAgent))
+	require.Empty(t, stewardReadinessStamp(msg.ToConv, msg.ToAgent), "an expired check cannot authorize a preview")
 	require.Equal(t, "ready", valid.State)
 	require.False(t, recordStewardAnswer(msg, c.answer, "current"))
 }
