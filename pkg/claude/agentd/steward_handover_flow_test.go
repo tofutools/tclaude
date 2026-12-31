@@ -331,6 +331,9 @@ func TestStewardDirectory(t *testing.T) {
 	dir := testutil.CanonicalTempDir(t)
 	profile := db.ConversationResumeProfile{Version: db.RelaunchProfileVersion, Harness: harness.CodexName, Cwd: old}
 	require.NoError(t, db.SetConversationResumeProfile(handoverWorker, profile))
+	appServer := false
+	launch := db.AgentRelaunchProfile{Version: db.RelaunchProfileVersion, CodexAppServer: &appServer}
+	require.NoError(t, db.SetAgentRelaunchProfile(id, launch))
 	save := func(agent, path string, want int) {
 		rec := s.Post("/api/steward/directory", map[string]string{"agent_id": agent, "dir": path})
 		require.Equal(t, want, rec.Code, rec.Body.String())
@@ -338,6 +341,11 @@ func TestStewardDirectory(t *testing.T) {
 	save(id, dir, 409)
 	save(s.AgentID(handoverOther), dir, 409)
 	s.F.MarkOffline("tclaude-hand1")
+	appServer = true
+	require.NoError(t, db.SetAgentRelaunchProfile(id, launch))
+	save(id, dir, 409)
+	appServer = false
+	require.NoError(t, db.SetAgentRelaunchProfile(id, launch))
 	save(id, dir+"/missing", 409)
 	save(id, dir, 200)
 	after, err := db.ConversationResumeProfileForConv(handoverWorker)

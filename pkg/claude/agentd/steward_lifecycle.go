@@ -17,6 +17,10 @@ func stewardDirectoryInfo(conv string) (string, string) {
 	if err != nil || p == nil {
 		return "", "No recorded start folder. Start the agent first."
 	}
+	return stewardDirectorySupport(conv, p)
+}
+
+func stewardDirectorySupport(conv string, p *db.ConversationResumeProfile) (string, string) {
 	dir := p.Cwd
 	if provenance, err := resumeprovenance.Decode(p.ResumeProvenance); err == nil {
 		dir = provenance.Cwd.Path
@@ -24,6 +28,13 @@ func stewardDirectoryInfo(conv string) (string, string) {
 	h, err := harness.Resolve(p.Harness)
 	if err != nil || !h.ResumeInNewDirectory {
 		return dir, "This harness has no verified way to resume in another folder. Create a new alternative with a new ID and conversation."
+	}
+	launch, err := db.AgentRelaunchProfileForConv(conv)
+	if err != nil || launch == nil {
+		return dir, "Start this agent once to record its launch settings."
+	}
+	if launch.CodexAppServer != nil && *launch.CodexAppServer {
+		return dir, "Changing folders is unverified with the Codex app server. Create a new alternative for a new conversation."
 	}
 	return dir, ""
 }
@@ -131,7 +142,11 @@ func editStewardDirectory(conv, id, raw string) error {
 			return errors.New("stop the agent before changing its start directory")
 		}
 	}
-	if _, reason := stewardDirectoryInfo(conv); reason != "" {
+	profile, err := db.ConversationResumeProfileForConv(conv)
+	if err != nil || profile == nil {
+		return errors.New("resume profile unavailable")
+	}
+	if _, reason := stewardDirectorySupport(conv, profile); reason != "" {
 		return errors.New(reason)
 	}
 	if strings.TrimSpace(raw) == "" {
@@ -148,10 +163,6 @@ func editStewardDirectory(conv, id, raw string) error {
 	encoded, err := resumeprovenance.Encode(prov)
 	if err != nil {
 		return err
-	}
-	profile, err := db.ConversationResumeProfileForConv(conv)
-	if err != nil || profile == nil || profile.Harness != harness.CodexName {
-		return errors.New("resume profile changed")
 	}
 	profile.Cwd, profile.ResumeProvenance, profile.ExplicitResumeDir = prov.Cwd.Path, encoded, true
 	return db.SetConversationResumeProfile(conv, *profile)
