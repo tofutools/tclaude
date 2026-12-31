@@ -17,6 +17,8 @@ In the dashboard:
 3. Check **joining group**, folder and sandbox. Name the agent `oliver` and enter “Read the last change. Name one missing test. Do not edit any files.”
 4. Click **Spawn**. Open oliver’s row in **hello** to follow the review.
 
+![Drag a Codex profile into hello and start a reviewer](../assets/library-one.png)
+
 <details markdown="1">
 <summary>With commands</summary>
 
@@ -26,8 +28,6 @@ tclaude agent spawn hello --profile sol-codex --name oliver --initial-message "R
 ```
 
 </details>
-
-![Drag a Codex profile into hello and start a reviewer](../assets/library-one.png)
 
 ## Add a mixed team
 
@@ -42,6 +42,8 @@ In the dashboard:
 3. Enter a mission, such as “Add a regression test for an empty cart. Propose a fix and review the patch.”
 4. In **Preview**, check who will start. Here the developer uses **sonnet-dev** and the reviewer uses **sol-codex**. Click **Reinforce group**.
 
+![Preview both launch profiles and add the pair alongside alice](../assets/library-pair.png)
+
 <details markdown="1">
 <summary>With commands</summary>
 
@@ -51,8 +53,6 @@ tclaude agent templates reinforce review-pair --group hello --task "Add a regres
 ```
 
 </details>
-
-![Preview both launch profiles and add the pair alongside alice](../assets/library-pair.png)
 
 Reinforcing keeps the group's settings and owners. Send the reviewer the
 diff when the developer finishes so both agents know which change to inspect.
