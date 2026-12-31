@@ -35,17 +35,6 @@ Processes also support [PWF](pwf.md).
 
 </details>
 
-In the dashboard:
-
-1. In **Library**, click **＋** beside **Saved prompts**.
-2. Name the prompt `cold-review`. Write the question you ask on every review.
-3. Save it. When starting an agent, select the prompt and add the branch name.
-
-![Save a reusable review request](assets/focus-brief.png)
-
-> **You, to the Steward:**
-> **“Write a short reusable review prompt that asks for a case where a user could lose work.”**
-
 ## Agent profiles
 
 In the dashboard:

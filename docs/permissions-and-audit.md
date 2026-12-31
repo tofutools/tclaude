@@ -36,6 +36,18 @@ In the dashboard:
 
 ![Look up a permission before granting it](assets/focus-slug.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent permissions slugs
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Find the permission for reading group resources and explain who gets it automatically.”**
+
 In the dashboard:
 
 1. Open **Diagnostics → Audit** and search for `notifications`.

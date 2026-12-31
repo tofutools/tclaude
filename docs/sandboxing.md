@@ -29,6 +29,18 @@ In the dashboard:
 
 ![Inspect the active sandbox](assets/sandbox-see.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent sandbox show ben
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Which sandbox is ben running under and where did he get it?”**
+
 In the dashboard:
 
 1. Open the profile and inspect the rule for Documents.

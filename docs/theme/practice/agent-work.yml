@@ -10,45 +10,6 @@ End a shift and reopen the project:
   steps:
     - ["tclaude agent groups stop hello", "hello · 2 stopped", "Stopping the sessions interrupts active work."]
     - ["tclaude agent groups resume hello", "hello · 2 resumed", "Check Groups for agents that need help starting."]
-Connect a short-lived assistant:
-  pages: [external-steward.md]
-  start: "The assistant needs access for a month. Run these commands as the operator."
-  steps:
-    - ["tclaude agent steward external add my-assistant --days 30", "my-assistant   credential [hidden]", "Save the one-time secret in the protected credential file."]
-    - ["tclaude agent steward external ls", "my-assistant   active   30 days remaining", "The list lets you check expiry without printing the secret."]
-Replace a lost credential:
-  pages: [external-steward.md]
-  start: "You suspect a copy of the old key escaped."
-  steps:
-    - ["tclaude agent steward external renew my-assistant --revoke-old", "my-assistant   new credential [hidden]", "Old credentials stop working. Replace the saved key before reconnecting."]
-    - ["tclaude agent steward external revoke my-assistant", "my-assistant   revoked", "If the assistant is being retired, end all of its access instead."]
-Draw two services and connect them:
-  pages: [drawing-boards.md]
-  start: "An agent is sketching a release plan."
-  steps:
-    - ["tclaude agent drawing-board create plan --title \"Release plan\"", "plan   Release plan", "Use the board name in subsequent commands."]
-    - ["tclaude agent drawing-board add plan rectangle --x 100 --y 80 --w 160 --h 80 --text API --id api", "api   API", "The ID gives the next box an anchor."]
-    - ["tclaude agent drawing-board add plan rectangle --right-of api --link --text DB --id db", "db   DB   api → db", "The second box sits beside the first, with an arrow between them."]
-Read a review note and try a fix:
-  pages: [live-page.md]
-  start: "An agent has a local build in dist."
-  steps:
-    - ["tclaude agent show ./dist --name checkout --private", "checkout   private", "Check the audience before asking for feedback."]
-    - ["tclaude agent page marks checkout", "button.pay   “The label is hard to read.”", "The reviewer marked the payment button."]
-    - ["tclaude agent page css checkout 'button.pay { font-size: 20px }'", "checkout   style applied", "If the reviewer likes it, put the rule in the source and rebuild."]
-Find a decision on another machine:
-  pages: [chat-machines.md, chat-reference.md]
-  start: "The release plan was discussed on the laptop."
-  steps:
-    - ["tclaude agent chat search checkout --in ch:web/plans@laptop", "po_12ab34cd56ef   Checkout on mobile", "Include the machine in the channel address."]
-    - ["tclaude agent chat thread po_12ab34cd56ef@laptop", "bob   Ship the single form.", "Keep the machine suffix when opening the thread."]
-Invite someone to a private channel:
-  pages: [chat-reference.md]
-  start: "Ann needs immediate access. Bob should choose whether to join."
-  steps:
-    - ["tclaude agent chat channels create plans --private", "ch:plans   private", "The channel starts with its creator."]
-    - ["tclaude agent chat channels add ch:plans ann", "ann   added", "Ann can read the channel immediately."]
-    - ["tclaude agent chat channels invite ch:plans bob", "bob   invited", "Bob must accept first."]
 Reuse a review team:
   pages: [teams-at-scale.md]
   start: "A release needs the same reviewers as last week."
@@ -74,13 +35,13 @@ Trace a stalled card:
     - ["tclaude agent taskboard show tk_4f0a", "Guest checkout   cleo   blocked", "Find the owner first."]
     - ["tclaude agent taskboard activity tk_4f0a", "cleo   Waiting for a test account", "Send the account details privately and post a progress update on the card."]
 Investigate an expensive day:
-  pages: [dashboard-usage.md, usage-and-costs.md]
+  pages: [usage-and-costs.md]
   start: "The bill went up after a second team started."
   steps:
     - ["tclaude costs", "Today   $18.40", "Check the total for the period you are comparing."]
     - ["tclaude costs --models --harnesses", "Claude Code   Sonnet   $14.10\\nCodex   GPT-5   $4.30", "Start with the model that accounts for most of the spend."]
 End temporary access early:
-  pages: [dashboard-access.md, permissions-and-audit.md]
+  pages: [permissions-and-audit.md]
   start: "A reviewer finished before the grant expired."
   steps:
     - ["tclaude agent sudo ls --all", "42   builder   agent.stop   3m left", "As operator, check the holder and permission before revoking."]

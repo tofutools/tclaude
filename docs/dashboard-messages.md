@@ -57,16 +57,6 @@ changed or disappeared. Ask for a fresh copy if the download fails.
 
 ## Access requests
 
-In the dashboard:
-
-1. In **Messages**, switch from **All agent messages** to **Access requests**.
-2. Open the request and check who asked, what they needed and how it ended.
-
-![Find a request to create a group](assets/focus-inbox.png)
-
-> **You, to the Steward:**
-> **“Find the last access request from ada. What was the outcome?”**
-
 Click **Review** on the banner or open **Access requests**. Check the action
 and scope before you approve or decline. **+5m** buys time to investigate.
 The request expires unanswered at zero. **Always-allow** grants ongoing access

@@ -74,6 +74,18 @@ In the dashboard:
 
 ![Set the instructions new members receive](assets/team-brief.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups show hello
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Read the startup instructions for hello and flag any stale setup steps.”**
+
 ## Messaging
 
 ```bash

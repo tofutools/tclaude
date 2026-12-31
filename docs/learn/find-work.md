@@ -42,6 +42,8 @@ Results are limited. Try a more specific phrase or use the
 See [Bring back earlier work](keep-agents-going.md#7-bring-back-earlier-work)
 for the steps after you find a match.
 
+## If it was a team discussion
+
 In the dashboard:
 
 1. Open **Chat** and search for a distinctive phrase.
@@ -49,7 +51,17 @@ In the dashboard:
 
 ![Look for a phrase in Chat](../assets/chat-find.png)
 
-## If it was a team discussion
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent chat search "address form" --messages
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Find the discussion of the address form. What did the team decide?”**
 
 Open **Chat** and use the sidebar search with **Also search in posts**.
 If you know the channel, open it and use **Search** there. Open the matching

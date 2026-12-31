@@ -61,6 +61,8 @@ and whether its working folder still exists.
 
 [Stop or wake a single agent](keep-agents-going.md#3-stop-and-wake)
 
+## Keep a job from starting again
+
 In the dashboard:
 
 1. Open **Automations → Cron jobs** and inspect the schedule.
@@ -68,7 +70,17 @@ In the dashboard:
 
 ![See how to leave an hourly job disabled](../assets/focus-cron.png)
 
-## Keep a job from starting again
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent cron ls
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Which saved jobs could start agents in hello tonight? Leave them as they are.”**
 
 Shutdown leaves schedules enabled. In **Groups → hello → Automations**, switch
 off the job that would start another agent. Its switch now offers to enable it

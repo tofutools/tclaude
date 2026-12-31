@@ -22,6 +22,18 @@ In the dashboard:
 
 ![Identify the profile to inspect](assets/sandbox-see.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent sandbox-profiles plan --agent ben
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Check the planned network rules for ben. Is the package registry allowed?”**
+
 ## Expressing policy in a profile
 
 In a [sandbox profile](sandboxing.md#the-profile-model), choose a `network.baseline`.

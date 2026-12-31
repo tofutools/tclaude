@@ -20,16 +20,6 @@ Click **✦ Steward** in the footer or press **Ctrl .** to open or minimize the 
 The first time, choose **Summon the Steward**. Hover over a minimized agent to read its last lines
 without taking focus from your work.
 
-In the dashboard:
-
-1. Open **✦ Steward** and choose **＋** to add a running agent.
-2. Pick the agent, minimize the window and reopen it from the dock.
-
-![Keep a second agent in the companion dock](assets/focus-companion.png)
-
-> **You, to the Steward:**
-> **“Show me how to keep ben in the companion while I check another group.”**
-
 - Drag the title bar to move a window. Release over a highlighted edge or corner to snap it.
 - Pick a second window to fill the gap and drag the shared edge to resize both.
 - To float again, drag away from the highlighted targets. Esc cancels a drag.

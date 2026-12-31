@@ -34,6 +34,18 @@ In the dashboard:
 
 ![Read the conversation on a task](assets/taskboard-see.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent taskboard ls crew
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Find the newsletter task in crew. Read the comments and summarize the next step.”**
+
 ## Stages and statuses
 
 **Stage** tells you where to look. **Status** tells you whether work can continue.

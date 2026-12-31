@@ -37,6 +37,18 @@ In the dashboard:
 
 ![Compare account and agent usage](assets/usage-see.png)
 
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude usage
+```
+
+</details>
+
+> **You, to the Steward:**
+> **“Check the earliest quota reset and tell me whether we can finish the run.”**
+
 ## Costs
 
 Start with month-to-date spend. Break it down by model and harness, or ask
