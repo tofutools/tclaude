@@ -36,7 +36,43 @@ function terminal(box, steps) {
   addCopy($('.console-title', box), () => steps[index].action);
   if (steps.length === 1) back.hidden = true;
 
+  // Build the selector from the demo. The guide may also list other command
+  // variants or configuration that the demo doesn't run.
+  const commands = [];
+  if (!details && steps.length > 1) {
+    const list = document.createElement('div');
+    list.className = 'demo-commands';
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', 'Replay a command');
+    steps.forEach((step, i) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.textContent = step.action;
+      row.onclick = () => {
+        index = i;
+        show(true);
+      };
+      commands.push(row);
+      list.append(row);
+    });
+    box.append(list);
+
+    // Keep the original block and its copy-all control within reach.
+    const demo = box.parentElement;
+    const block = demo.nextElementSibling;
+    if (block?.matches('.highlight') && demo.parentElement.childElementCount === 2) {
+      const reference = document.createElement('details');
+      reference.innerHTML = '<summary>Full command reference</summary>';
+      block.before(reference);
+      reference.append(block);
+    }
+  }
+
   function show(animate) {
+    commands.forEach((row, i) => {
+      if (i === index) row.setAttribute('aria-current', 'step');
+      else row.removeAttribute('aria-current');
+    });
     clearTimeout(timer);
     const step = steps[index];
     const last = index === steps.length - 1;

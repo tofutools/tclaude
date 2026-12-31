@@ -301,3 +301,33 @@ article .practice:first-child { margin-top: 0; }
   .practice.inline .console-title .copy { font-size: 12px; }
   .practice.inline .controls { gap: 6px; }
 }
+
+.demo-commands {
+  margin-top: 14px;
+  padding: 5px;
+  background: #070c20;
+  border-radius: 12px;
+}
+.practice .demo-commands button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  text-align: left;
+  font: 14px/1.5 var(--mono);
+  color: #ced7f2;
+  overflow-wrap: anywhere;
+  border-color: transparent;
+  border-radius: 7px;
+}
+.demo-commands button::before { content: '$'; color: #8995bd; }
+.practice .demo-commands [aria-current] {
+  background: #193644;
+  color: white;
+  box-shadow: inset 3px 0 #7fe0a4;
+}
+.demo-commands [aria-current]::before { content: '❯'; color: #7fe0a4; }
+@media (max-width: 600px) {
+  .practice .demo-commands button { min-height: 44px; font-size: 12px; }
+}
