@@ -16,7 +16,9 @@ import (
 // jobsPage decodes the /api/jobs envelope — the /api/retired family's shared
 // shape with the unified {kind, export?, cron?} rows.
 type jobsPage struct {
-	Rows []struct {
+	GroupCounts map[string]int `json:"group_counts"`
+	AllGroups   int            `json:"all_groups"`
+	Rows        []struct {
 		Kind   string `json:"kind"`
 		Export *struct {
 			ID     int64  `json:"id"`
@@ -135,6 +137,35 @@ func TestDashboardJobs_UnifiedListing(t *testing.T) {
 		Detail:        "SessionStart(source=compact) → hook-context",
 	})
 	require.NoError(t, err)
+
+	// Sorting and target selection happen before pagination. The order can
+	// also be reached through its secondary group, without duplicating it.
+	ascending := getJobs(t, dash, "?sort=name&dir=asc&limit=1")
+	require.Len(t, ascending.Rows, 1)
+	require.NotNil(t, ascending.Rows[0].Export)
+	assert.Equal(t, "alpha report", ascending.Rows[0].Export.Title)
+	descending := getJobs(t, dash, "?sort=name&dir=desc&offset=1&limit=1")
+	require.Len(t, descending.Rows, 1)
+	require.NotNil(t, descending.Rows[0].Cron)
+	assert.Equal(t, "gamma-ping", descending.Rows[0].Cron.Name)
+	require.Equal(t, 1, getJobs(t, dash, "?group=delta-team").Total)
+	require.Equal(t, 0, getJobs(t, dash, "?group=missing").Total)
+	require.Equal(t, 1, getJobs(t, dash, "?kind=cron&state=enabled&result=never").Total)
+	require.Equal(t, 0, getJobs(t, dash, "?kind=cron&state=disabled").Total)
+	parent := f.HaveGroup("automation-parent")
+	_, err = db.SetAgentGroupParent(group.ID, parent.Name)
+	require.NoError(t, err)
+	require.Equal(t, 2, getJobs(t, dash, "?group=automation-parent").Total)
+	require.Equal(t, 0, getJobs(t, dash, "?group=automation-parent&direct=1").Total)
+
+	counted := getJobs(t, dash, "?group=automation-parent&counts=1&limit=1")
+	require.Len(t, counted.Rows, 1)
+	assert.Equal(t, 4, counted.AllGroups)
+	assert.Equal(t, 2, counted.GroupCounts[parent.Name])
+	assert.Equal(t, 2, counted.GroupCounts[group.Name])
+	assert.Equal(t, 1, counted.GroupCounts["delta-team"])
+	assert.Equal(t, 2, counted.Total)
+	assert.Equal(t, 1, getJobs(t, dash, "?group=gamma-team&result=never&kind=cron").Total)
 
 	// Unfiltered: every job kind in one list.
 	all := getJobs(t, dash, "")

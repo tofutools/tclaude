@@ -380,6 +380,7 @@ async function stitchListPage(data, kind, resp, prevSnap) {
         limit: body.limit || 0,
         total: body.total || 0,
         total_unfiltered: body.total_unfiltered || 0,
+        ...(kind === 'jobs' && body.group_counts ? { counts: body.group_counts, overall: body.all_groups } : {}),
       };
       // Offset reconciliation (syncServedOffset) is deliberately NOT done here —
       // it mutates shared module state, so refresh() applies it only after its

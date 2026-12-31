@@ -1,3 +1,4 @@
+import { useRulePage } from './jobs-filters.js';
 // wheels-ui.js -- wheels of context in the dashboard: the Automations tab's
 // Wheels view (WheelsWorkspace), the wheel editor (WheelDialogRoot) and the
 // small distribution bar (WheelBar) the Groups tab, the cron editor and the
@@ -530,11 +531,14 @@ export function WheelsWorkspace({ state, actions, notify = () => {} }) {
     return wheels.filter((wheel) => [wheel.name, wheel.description, ownerLabel(wheel), scopeLabel(wheel),
       ...(wheel.entries || []).map((entry) => entry.text)].some((value) => String(value || '').toLowerCase().includes(needle)));
   }, [wheels, query]);
+  const { controls, total, page } = useRulePage(shown, (state.view.value.dashboard?.groups || []).filter(g => !g.virtual),
+    query, wheel => wheel.group?.name);
   return html`<div class="wheels-workspace">
+    ${controls}
     <div class="filter-bar">
       <${Input} type="search" aria-label="Filter wheels" placeholder="Filter wheels (name + owner + group + message)"
         value=${query} onInput=${(event) => setQuery(event.currentTarget.value)} />
-      <span class="filter-count">${shown.length}${query ? ` / ${wheels.length}` : ` wheel${wheels.length === 1 ? '' : 's'}`}</span>
+      <span class="filter-count">${total}${query || total !== wheels.length ? ` / ${wheels.length}` : ` wheel${wheels.length === 1 ? '' : 's'}`}</span>
       <button data-ui-exempt class="clear-filter" title="Clear wheel filter" onClick=${() => setQuery('')}>×</button>
       <span class="spacer"></span>
       <${Button} id="wheel-create-open" variant="primary" onClick=${() => actions.openWheelCreate()}>🎡 new wheel<//>
@@ -543,9 +547,9 @@ export function WheelsWorkspace({ state, actions, notify = () => {} }) {
     ${error && html`<div class="jobs-error ui-error-box" role="alert">${error}<${Button} size="sm" onClick=${() => void load()}>retry<//></div>`}
     ${tableState({
       loading: loading && 'Loading wheels…',
-      empty: shown.length === 0 && (wheels.length ? 'No wheels match this filter.' : 'No wheels yet. Make one, then pick it in a cron job or trigger as “From wheel”.'),
+      empty: total === 0 && (wheels.length ? 'No wheels match this filter.' : 'No wheels yet. Make one, then pick it in a cron job or trigger as “From wheel”.'),
     }) || html`<table class="wheels-table"><thead><tr><th></th><th>Kind</th><th>Name</th><th>Owner</th><th>Scope</th><th>Draw</th><th>Used by</th><th>Agents</th><th>Enabled</th><th></th></tr></thead>
-      <tbody>${shown.map((wheel) => html`<${WheelRow} key=${wheel.id} wheel=${wheel} actions=${actions} notify=${notify} snapshot=${state.view.value.dashboard}
+      <tbody>${page.map((wheel) => html`<${WheelRow} key=${wheel.id} wheel=${wheel} actions=${actions} notify=${notify} snapshot=${state.view.value.dashboard}
         selected=${selected === wheel.id} onSelect=${() => setSelected(selected === wheel.id ? null : wheel.id)}
         onChanged=${() => { void load(); announceAutomationsChanged(); }} />`)}</tbody></table>`}
   </div>`;

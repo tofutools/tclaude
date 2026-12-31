@@ -100,13 +100,17 @@ func clampListOffset(offset, limit, total int) int {
 // (possibly empty) typed slice — never nil — so the dashboard JS can .map() it
 // directly.
 func writeListPage(w http.ResponseWriter, rows any, offset, limit, total, totalUnfiltered int) {
-	writeJSON(w, http.StatusOK, map[string]any{
+	writeJSON(w, http.StatusOK, listPageBody(rows, offset, limit, total, totalUnfiltered))
+}
+
+func listPageBody(rows any, offset, limit, total, totalUnfiltered int) map[string]any {
+	return map[string]any{
 		"rows":             rows,
 		"offset":           offset,
 		"limit":            limit,
 		"total":            total,
 		"total_unfiltered": totalUnfiltered,
-	})
+	}
 }
 
 // handleDashboardRetired serves GET /api/retired — one newest-retirement-first

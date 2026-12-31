@@ -1,3 +1,4 @@
+import { JobFilters } from './jobs-filters.js';
 // phone-automations-island.js -- the Automations tab on a phone
 // (data-layout="phone"): its automations as lists a thumb can work, and the
 // process runs it can read and decide.
@@ -408,6 +409,7 @@ export function PhoneJobsApp({ state, actions, activeTab = dashboardState.active
       <${Input} type="search" class="phone-auto-search" aria-label="Filter automations" placeholder="Filter"
         value=${current.query} onInput=${(event) => onQuery(event.currentTarget.value)} />
     </div>`}
+    ${kind !== 'trigger' && html`<${JobFilters} state=${state} phone=${true} refresh=${actions.refresh} />`}
     ${body}
     ${kind !== 'trigger' && total > size && html`<div class="phone-auto-pager">
       <${Button} size="sm" disabled=${offset === 0} onClick=${() => turn('prev')}><${Chevron} dir="left" />Previous<//>

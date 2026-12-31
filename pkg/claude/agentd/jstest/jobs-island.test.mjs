@@ -89,6 +89,32 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
 
   const filter = getByRole(mounted.container, 'textbox', { name: 'Filter automations' });
   assert.equal(filter.value, '');
+  await harness.act(() => {
+    snapshot.value = { ...page(), groups: [
+      { name: 'store', members: [] }, { name: 'payments', parent: 'store', members: [] },
+    ] };
+  });
+  const group = mounted.container.querySelector('.jobs-group-choice[title="store"]');
+  assert.ok(group);
+  await harness.act(() => harness.fireEvent(group, 'click'));
+  assert.equal(new URLSearchParams(state.params.value).get('group'), 'store');
+  const enabled = mounted.container.querySelector('select[aria-label="Enabled state"]');
+  const outcome = mounted.container.querySelector('select[aria-label="Last result"]');
+  await harness.act(() => {
+    choose(enabled, 'enabled');
+    harness.fireEvent(enabled, 'change');
+  });
+  await harness.act(() => {
+    choose(outcome, 'failed');
+    harness.fireEvent(outcome, 'change');
+  });
+  const params = new URLSearchParams(state.params.value);
+  assert.equal(params.get('state'), 'enabled');
+  assert.equal(params.get('result'), 'failed');
+  assert.equal(params.get('group'), 'store');
+  const clear = getByRole(mounted.container, 'button', { name: 'Reset' });
+  await harness.act(() => harness.fireEvent(clear, 'click'));
+  assert.doesNotMatch(state.params.value, /group=|state=|result=/);
   let navigated = null;
   harness.document.addEventListener('tclaude:navigated', (event) => { navigated = event.detail?.location; });
   const standingOrders = getByRole(mounted.container, 'tab', { name: 'Standing orders' });
@@ -153,6 +179,7 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   await harness.act(() => harness.fireEvent(kindHeader, 'keydown', { key: 'Enter' }));
   assert.equal(kindHeader.getAttribute('aria-sort'), 'ascending');
 
+  assert.equal(state.offset.value, 0, 'sorting starts at the first page');
   await harness.input(filter, 'cron');
   assert.equal(state.query.value, 'cron');
   await pass(275);
