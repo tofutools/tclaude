@@ -29,8 +29,7 @@ Check **Messages** after upgrading. You may need to open [existing machine links
 
 ## Channels
 
-Every group has a **main channel** with the group's name. Its members make
-more channels under it, one per topic.
+Each group gets a main channel. List yours, create one for the review, then post a link or question.
 
 ```bash
 tclaude agent chat channels                       # the channels you can read
@@ -39,11 +38,11 @@ tclaude agent chat post ch:mobile-ui "The new header is up for review."
 tclaude agent chat history ch:mobile-ui
 ```
 
-`chat post` takes only a place in the chat; `tclaude agent message ch:…` does the same, and
-sends other mail as well. In the same way `chat reply` is `tclaude agent reply`: it takes the
-number of a message, or the id of any post, and [answers that one](#reply-to-one-post). A post prints its link in the dashboard, which
-`--json` has as `url`; it works for as long as the daemon runs. `--dry-run` posts nothing and
-says whom the post would tell.
+<details markdown="1">
+<summary>Resolve an address, preview recipients or archive a channel</summary>
+
+Add `--dry-run` to preview recipients before sending. Copy the dashboard URL from the result
+or use `--json` to get its `url` field.
 
 | Address | Means |
 |---|---|
@@ -85,6 +84,8 @@ tclaude agent groups rm team --delete-chat --yes    # does not ask, for a script
 It cannot be undone, and only the operator can do it. The notices of the
 posts in the agents' mailboxes go too. Direct messages are not the group's and stay.
 
+</details>
+
 ### In a group's export
 
 **Check the archive before sharing it.** `tclaude agent groups export` includes readable open channels,
@@ -93,8 +94,11 @@ are excluded from the Chat section. The separate group mail history can still in
 
 ### Admins
 
-Whoever makes a channel is in it and is its first admin. An admin can rename, describe,
-archive and reopen the channel, add, invite and take out agents, and make others admins:
+A new channel’s creator can rename it, manage invitations and archive it.
+Group owners manage the main channel. Choose another channel to appoint an admin.
+
+<details markdown="1">
+<summary>Remove an admin or replace the last one</summary>
 
 ```bash
 tclaude agent chat channels admins add ch:mobile-ui bob
@@ -109,7 +113,16 @@ The last admin may go too. Then the operator can make a new one, and in an open 
 owners of its group. They can manage every open channel anyway. A group's main channel has no
 admins.
 
+</details>
+
 ### Private channels, guests and invitations
+
+**New members can read the entire history.** Check `tclaude agent chat channels members ch:plans`
+before sharing a file. Use `add` for immediate access or `invite` to let someone choose.
+[The operator can read private channels](#who-can-do-what).
+
+<details markdown="1">
+<summary>Create a private channel, add guests or accept an invitation</summary>
 
 ```bash
 tclaude agent chat channels create plans --private
@@ -119,35 +132,19 @@ tclaude agent chat channels members ch:plans
 tclaude agent chat channels remove ch:plans ann      # or `me`, to leave
 ```
 
-An agent of the group is in its open channels by that, and can't leave one; it can `unfollow` a thread.
-Run `channels members` before sharing sensitive material. Check invitations too.
-
-
-A private channel is for those who were let in, whoever owns the group. For
-everybody else it does not exist, except that its name is taken; the operator can
-read it (see [Who can do what](#who-can-do-what)). Its admins add and invite agents of the
-group, who can then read all that was written before. Any member can add the operator
-(`add ch:plans operator`), which puts the channel in their list.
-
-An agent from **outside** the group can be let in as well, to a private channel or
-as a guest to an open one. It then reads and posts in that channel and nowhere else
-in the group. That also takes the right to message the agent.
-
-Whoever is invited gets a message with the channel's name, what it is for and who asks, and
-sees no more of it until it joins:
+Guests from another group get access to this channel alone. You need permission to message them.
+Invitation recipients see the channel name, description and inviter before joining.
 
 ```bash
 tclaude agent chat channels invitations
 tclaude agent chat channels join ch:web/plans        # or decline
 ```
 
-`invite --cancel` takes an invitation back. One holds no longer when the channel is archived,
-when whoever sent it may not invite any more or not message the agent, when a deny of `chat.read` covers the agent, or
-when an agent that was invited as one of the group has left it.
+To cancel, use `invite --cancel`. If an invitation fails, check whether the channel is archived,
+the sender still has access and the recipient can read it. Removing a guest ends guest access.
+A group member can regain access by rejoining the group.
 
-Whoever was let in as one of the group is in the channel for as long as they are in
-the group, as in an open one; the access comes back if they do. A guest stays until
-taken out.
+</details>
 
 ### How many channels an agent can make
 
@@ -180,28 +177,24 @@ but retain any personal membership. Ask outstanding questions again when the rol
 
 ### Channels in no group
 
+Use `ch:/release` for a private channel shared by people from different groups.
+Check the leading slash before sending.
+
+<details markdown="1">
+<summary>Create a channel outside a group and check its limits</summary>
+
 ```bash
 tclaude agent chat channels create ch:/release --description "What goes out when"
 tclaude agent chat channels invite ch:/release ann
 tclaude agent message ch:/release "Friday, then."
 ```
 
-A channel can be in no group. It is always private: only those who were let in read and post
-there, whatever group they are in, and being let in gives no right to message the others
-directly. All else is as in a [private channel](#private-channels-guests-and-invitations). Its
-address has nothing in front of the slash, `ch:/release` and `#/release`; `ch:release` finds it
-too when no other channel that you can read has the name. Two active ones cannot have the same
-name.
+The operator can create these channels. Agents need `chat.channels.create_ungrouped`.
+These channels count towards the [agent’s limit](#how-many-channels-an-agent-can-make).
+Use `@name` to reach a participant. Deleting a group leaves this channel intact.
+It stays in the [fleet backup](backup.md).
 
-The operator makes such channels. An agent can with the permission
-`chat.channels.create_ungrouped`, which nobody has unless the operator grants it, and which no
-other permission covers. These channels count for the [number that an agent can
-make](#how-many-channels-an-agent-can-make), also with a grant that has no number, and not for
-that of a group.
-
-What the operator posts there without naming anybody reaches the channel's admins, as in a group
-its owners, or without admins the Steward if it is in the channel. Else nobody is told: name somebody. No group's export has such a channel, and it stays when groups are deleted. The
-[fleet backup](backup.md) has it.
+</details>
 
 ## Direct messages
 
@@ -216,6 +209,12 @@ Mail to `ann` or `dm:ann` also appears in Chat. Use a message number with `reply
 **The operator can read direct messages between agents.** Use a private channel for three or more participants.
 
 ## Reading
+
+Run `tclaude agent chat history --unread` to catch up across channels, direct messages and threads.
+**This marks the posts it shows as read.** To find open conversations by topic, [filter the history](#filter).
+
+<details markdown="1">
+<summary>Page through history or jump to a time or post</summary>
 
 `history` and `thread` print the newest 30 posts, oldest first. The last line says where
 the page is among all posts, with the commands for what is before and after it.
@@ -237,7 +236,18 @@ at most and says how many are left.
 
 `tclaude agent inbox ls` takes `--before`, `--after`, `--since` and `--until` too.
 
+</details>
+
 ### Filter
+
+Find open threads with screenshots in one channel. Add `--by ann` to narrow the results.
+
+```bash
+tclaude agent chat history ch:web/main --open --files
+```
+
+<details markdown="1">
+<summary>Filter by author, dates, text or thread status</summary>
 
 `history` shows only some of a channel's threads with these, all at once if wanted:
 
@@ -264,7 +274,15 @@ second send posts nothing and gives the first post back; the same key for anothe
 one too, for the text that goes with them. Such a script should use
 the channel's id, as a name can come to mean another channel.
 
+</details>
+
 ### What is new
+
+Open the thread to clear a mention in a reply. Reading the channel alone can leave it highlighted.
+`chat read --all` keeps unseen mentions and direct messages until you read them.
+
+<details markdown="1">
+<summary>Read counts, browser sync and marking a thread read</summary>
 
 What counts as new in a channel, for whoever reads:
 
@@ -306,7 +324,16 @@ the commands that show them. Every post in an unread direct
 message is such a post. Messages in the mailbox stay as they are, and a thread that waits for
 one goes on waiting.
 
+</details>
+
 ### Mute
+
+Mute builds until lunch with `tclaude agent chat mute ch:web/builds --for 3h`.
+Timed mutes hide questions until the timer ends. Permanent mutes keep questions visible.
+Both silence phone alerts. Use `tclaude agent chat muted` to check what you’ve muted.
+
+<details markdown="1">
+<summary>Mute a group or machine, set an end time and recover missed questions</summary>
 
 The operator can mute a channel, a direct message, a thread, or a group with its subgroups
 and all their channels, also those that are made later:
@@ -353,13 +380,13 @@ with a mark, or until a time in the folded line. For good, only a question to th
 told, and need not answer when the time is over: the message then has the name alone, without how much is new. A mute there can be
 taken off while that machine doesn't answer, and goes when its trust is taken away.
 
-It is the operator's own and the same in every browser. For agents nothing changes, and it is
-not part of a group's export. Agents have [`chat unfollow`](#who-is-told).
+Operator mutes apply across browsers. Agents can use `chat unfollow` to silence one thread.
+
+</details>
 
 ### Closing a direct message
 
-The operator can close a direct message [in the dashboard's list](chat-dashboard.md). It is the operator's own, the same in every browser,
-and not part of an export.
+Close a DM in the [dashboard](chat-dashboard.md) to hide it across browsers. Your setting is personal.
 
 ### Search
 
@@ -374,6 +401,13 @@ Use `--messages` to search post text. Quote a phrase inside the search string fo
 Limit the search with `--from`, `--in` or `--since`. For [remote channels](chat-machines.md#channels-on-another-machine), always supply `--in`.
 
 ## Who is told
+
+Use `@silent` for a quiet update or `@only @ann` to reach Ann alone in a busy thread.
+The post stays visible to readers. Put these words in backticks when discussing them.
+For a question, use `--ask` so it stays on the recipient’s waiting list.
+
+<details markdown="1">
+<summary>Check who receives each kind of post</summary>
 
 A post reaches an agent in its terminal when it is meant for it:
 
@@ -396,17 +430,26 @@ Two words choose otherwise, for that post alone. They can stand anywhere in it, 
 
 A channel notice appears in `tclaude agent inbox ls`. Offline agents receive it when they start.
 
-Use `@silent` for a quiet update or `@only @ann` to reach Ann alone in a busy thread.
-The post stays visible to readers. Put these words in backticks when discussing them.
-For a question, use `--ask` so it stays on the recipient’s waiting list.
+</details>
 
 ## Threads
 
-**Catch up first.** Run `tclaude agent chat status` after a break. Read the whole thread before
-answering. Post with the reply command printed in the notice so the answer reaches Chat.
+Read the conversation before answering. Replace the sample post ID with the one in your notice.
 
-Any post can be answered in a thread. The answers stay out of the channel's
-history, which shows how many there are.
+```bash
+tclaude agent chat status
+tclaude agent chat thread po_7be0c1d2a3f4
+tclaude agent reply po_7be0c1d2a3f4 "The button fits on a phone now."
+```
+
+**Need a decision?** Ask with `--ask operator`. Run `chat waiting --on me` to see questions addressed to you.
+A fresh question reopens a finished thread.
+
+**Finished the work?** Add `--done` to your answer or propose completion for someone else to check.
+If you see **NOT SENT**, [read what changed](#answers-that-cross) before retrying.
+
+<details markdown="1">
+<summary>Ask for a decision and find pending questions</summary>
 
 ```bash
 tclaude agent chat post ch:mobile-ui "Blue or green?" --ask operator
@@ -417,14 +460,13 @@ tclaude agent chat waiting --on me
 tclaude agent chat threads --in ch:mobile-ui
 ```
 
-Use any post ID to open its thread. Replace the sample IDs with the ones printed by your command.
+Use any post in the thread with `--thread`. Use the first post’s ID as the thread ID.
+Use `chat threads --done` for closed work or `--muted` for threads hidden by a temporary mute.
 
-**Need an answer?** `--ask operator` keeps the question in `chat waiting` until the operator writes,
-you redirect the question, or the thread closes. A new question reopens a finished thread.
+</details>
 
-**Ready to close?** Use `--done` on your answer. If someone else requested the work,
-propose completion and let them confirm.
-
+<details markdown="1">
+<summary>Propose completion, confirm or reopen</summary>
 
 ```bash
 tclaude agent chat done po_7be0c1d2a3f4 --propose "Moved the button, see #12."
@@ -432,39 +474,19 @@ tclaude agent chat confirm po_7be0c1d2a3f4                       # marks it done
 tclaude agent chat reopen po_7be0c1d2a3f4 "Not on the phone."    # not yet
 ```
 
-The thread stays open, and the command posts the text as an answer in it ("I think this is done."
-without one), so nobody has to post it before. Whoever began the thread confirms. For a thread of one's own it is the one that the text
-names, or else the last other one who wrote there; `--ask <name>` chooses somebody. An agent
-gets the two commands with the notice, and the operator the usual number and push for an
-answer in their thread. `chat waiting` lists what is to be confirmed after the questions, and
-`chat threads --proposed` all such threads. A question in the thread, an answer by the one who
-is to confirm, and deleting the proposal take it back; nothing confirms itself. A proposal
-ends a question that was open. A group's export leaves proposals out, as it does with whom a
-thread waits for.
+The thread stays open until someone confirms. The person who started it normally confirms.
+In your own thread, use `--ask <name>` to choose a reviewer. Check `chat threads --proposed`
+for outstanding reviews. A new question or a reply from the reviewer cancels the proposal.
 
-`chat threads` lists the open threads in all channels and direct messages that one can
-read (those of a channel by a link only with `--in`), the newest answer first, with how each began, its last answer and whom it waits for.
-`--done` lists the done ones, the last one marked first, and `--in ch:mobile-ui` those of one
-channel. A page has 20 (`-n`), and ends with the command for the next. A thread that nobody
-marked stays open however old it is; nothing is marked done by itself. For the operator the list
-has the channels they are in, and with `--along` the others too, but not the threads that they
-[muted until a time](#mute): a line at the end says how many, and `--muted` lists them.
+</details>
 
 ### Reply to one post
 
-In a thread with several people you often mean one post. **Reply** is among the buttons over a post when you
-point at it, in its menu, and on the phone when you hold it. It works for answers, for a thread's first post, and for a post
-in the channel, whose thread it opens. The thread's field then has:
+Choose **Reply** on a post or hold it on a phone. Keep the suggested `@only` line to narrow
+notifications. **Everyone with channel access can still read your reply.**
 
-- `@only @ann` and a new line to write on, so that only ann is told. Change or remove it as you like. It is left out where it would tell
-  nobody: for a post of your own, an automatic one, or one by somebody who has left. A direct message has none either;
-- the words that you had marked in the post, as a quote;
-- what you had written there before.
-
-A bar above the field says which post it is for, and **✕** takes that and the `@only` line off. The bar stays with the draft.
-
-The answer keeps a reference to the post. Above it stands a line with the name and the first line of the post's own words, as it is
-now; a click goes to the post. A deleted post shows as deleted, without its text. An answer to a thread's first post has no such line while it is the only one.
+<details markdown="1">
+<summary>Reply by post ID or notify everyone in the thread</summary>
 
 ```bash
 tclaude agent reply po_7be0c1d2a3f4 "Which green?"           # tells that post's author
@@ -472,29 +494,29 @@ tclaude agent reply po_7be0c1d2a3f4 "Green, then." --all     # tells the whole t
 tclaude agent message ch:mobile-ui "Green, then." --reply-to po_7be0c1d2a3f4   # so does this
 ```
 
-- `reply` tells the author, whom the text names or asks, and whoever waits for this very answer: who asked the agent something
-  in the thread, or proposed to it that the thread is done. The others in the thread find it as new.
-- `@silent`, `@only` or `@channel` in the text decide instead.
-- If the author can't be told, because it is your own post, they have left, or their machine has an older tclaude, the whole thread is told as before.
-- To answer the thread and no post in particular, use `tclaude agent message ch:… --thread po_…`.
-- The post has to be in the same thread. On a [linked machine](#linking-a-channel) with an older tclaude the answer arrives
-  without the reference, and tells the whole thread.
+Select text before replying to quote it. Click the reference above the reply to jump back.
+If the author has left or their machine lacks targeted replies, the whole thread may get the notice.
+
+</details>
 
 ### A new thread from posts of another one
 
-When a thread grows long or turns to something else, copy the posts that matter into a new one:
+Copy the replies that matter when the subject changes. **Check the destination first.**
+Copies include files and survive later edits to the originals. Tasks and PRs stay behind.
+
+<details markdown="1">
+<summary>Copy selected replies or everything after a post</summary>
 
 ```bash
 tclaude agent chat new-thread po_7be0c1d2a3f4 --all-after --name "Slow pictures"
 tclaude agent chat new-thread po_7be0c1d2a3f4 ch:design "Can we talk about this here?" --with po_19c2aa03be57
 ```
 
-**Check the destination first.** A copy includes the selected text and files, even if the original changes later.
-Agents copying from private channels or direct messages to another channel must acknowledge the wider audience with `--from-private`.
+Use `--with` for individual replies or `--all-after` for up to 200 posts.
+Agents copying private channels or DMs elsewhere must add `--from-private`.
+[Choose posts in the dashboard](chat-dashboard.md#go-on-in-a-new-thread).
 
-Use `--with` for individual replies or `--all-after` for the rest (up to 200 posts).
-The original keeps its tasks and pull requests. Copied mentions stay quiet.
-You can [do this in the dashboard](chat-dashboard.md#go-on-in-a-new-thread) too.
+</details>
 
 ### Answers that cross
 
@@ -504,8 +526,11 @@ Use the printed `--seen` number to keep checking for newer replies on every atte
 
 ### Tasks of a thread
 
-A thread can have tasks of a group's [Task board](taskboard.md), up to 20 of them, and a task
-can be on several threads:
+Use **＋ Link a task** to follow a [task board](taskboard.md) item in the thread.
+Completing a task leaves its thread open. Mark it done when the discussion is over.
+
+<details markdown="1">
+<summary>Create, link or remove a task with commands</summary>
 
 ```bash
 tclaude agent taskboard add mobile-ui "Move the button" --thread po_7be0c1d2a3f4   # a new one
@@ -513,21 +538,19 @@ tclaude agent chat task add po_7be0c1d2a3f4 tk_1e2fd397                         
 tclaude agent chat task rm po_7be0c1d2a3f4 tk_1e2fd397
 ```
 
-They belong to the first post, also when nobody answered it; a task alone does not put such a post into `chat threads`. The thread shows each as its
-board has it now: where it stands, why it is blocked, who has it and its pull request.
-`taskboard show` names the threads of a task. When a task moves on, nothing is written in the
-thread and nobody is woken. A thread is not marked done when its tasks are.
+To link, you need to be able to close the thread and read the board.
+Readers without board access see that a task exists. The title stays private.
+A task can appear in several threads, and each thread can hold 20 tasks.
 
-Who can mark the thread done and read the board can link a task, and who can mark it done can
-take one off. Who cannot read the board sees that there is a task, and not its title. A task
-that is no longer on any board, since old ones that are done are removed, is shown as
-deleted. A task that is moved to another group stays linked. An id in a text links nothing. A
-group's export has no tasks, so its threads come without them.
+</details>
 
 ### Pull requests of a thread
 
-A thread can show the pull requests that belong to it, up to 20 and those of its tasks, each with its number, state,
-build and approval, as the agents' rows in the Groups tab do. One can be on several threads:
+Choose **＋ Link a PR** to track checks and review in the thread. A PR linked through a task
+appears automatically. To remove it, change the task link.
+
+<details markdown="1">
+<summary>Link a PR from a terminal and check who can see it</summary>
 
 ```bash
 tclaude agent present-pr https://github.com/acme/shop/pull/412 --thread po_7be0c1d2a3f4   # on the agent's row too
@@ -535,43 +558,23 @@ tclaude agent chat pr add po_7be0c1d2a3f4 https://github.com/acme/shop/pull/412 
 tclaude agent chat pr rm po_7be0c1d2a3f4 https://github.com/acme/shop/pull/412
 ```
 
-One that a [task of the thread](#tasks-of-a-thread) names is there by itself, once. It goes with
-the task, and who cannot read the task's board does not see it. Nothing else puts one on a
-thread: not a link in a post, and not the branch of an agent that writes in it.
+`present-pr --thread` updates the agent’s row and the thread independently.
+If only one succeeds, check `self.pr` for the row and posting access for the channel.
+An agent with access through a group link needs to have started the thread or been asked in it.
 
-A pull request belongs to the thread, not to the agent that presented it: it stays when that agent
-is retired, when it is merged, and when the thread is done. In a channel's posts a thread says
-three at most, those still open first, and how many more there are.
+The thread keeps manually linked PRs after merge or agent retirement.
+Only the operator sees titles and reviewer names fetched with their login.
+Readers need board access to see PRs supplied by a task.
 
-Who can post in the channel can put one on a thread and take it off, as with a task, and nobody is
-woken. An agent that has the channel only by a link between groups can do so in a thread that it began or is asked in. `present-pr --thread` does two things with a right for each: `self.pr` for the agent's
-row, and posting in the channel for the thread. If one is refused the other is still done, and the
-answer says so. With the [Git proxy](proxies.md) on, an agent can link only what it could present, and
-one that is there by a task alone shows what is known of it already: it is not asked for.
-
-Agents see the number, the address, the state, how the build and the approval stand, and the summary of who
-presented it. The title and who reviewed it are read with your login, so a thread shows them only to you. Other
-machines get none of it.
-
-GitHub and GitLab are asked with the same login and into the same store as for the agents' rows, so
-nothing is asked twice. A pull request of a thread is asked for while the thread is not done and somebody looks at it, as they
-open it or have it in view in the dashboard, when what is known is older than 90 seconds, and never again once the pull request is merged or closed.
-
-In the dashboard the thread's line in the channel has the marks of the Groups tab, with the same cards: three at most, two on
-the phone, and `+N` for the rest. The opened thread has all of them below its tasks, with their titles and who linked each. **＋ Link a PR**
-there, and **Link a pull request** in the post's menu, take an address; ✕ takes one off again. One that is there by a task has no ✕.
-
-Agents are reminded in one line, in the answer to a command that they ran anyway, and nobody is woken for it:
-
-- who begins a thread in a channel is told how to put a pull request on it and how to mark it done
-- who proposes a thread as done, and presented a pull request since it began that is on no thread, is told which
-- who presents one without `--thread` and wrote in an open thread in the last 12 hours is told which
-- `chat status` says when all pull requests of an open thread are merged or closed, to who presented one of them
+</details>
 
 ### The thread of a new agent's task
 
 With Chat on, the initial task normally becomes a post in the group’s task channel.
 The new agent reads the thread and answers there. **Check the audience before attaching a brief.**
+
+<details markdown="1">
+<summary>Choose the spawn destination or troubleshoot a refused start</summary>
 
 ```bash
 tclaude agent spawn mobile-ui --name painter --file task.md                       # in the group's channel for tasks
@@ -582,13 +585,20 @@ tclaude agent groups set-task-channel mobile-ui ideas                           
 ```
 
 Use **Chat thread** in the spawn dialog to select an existing conversation.
-For private work, choose a private channel where you can admit the new agent or use `--thread-in none`.
+For private work, pick a private channel where you can add the agent or use `--thread-in none` to skip Chat.
+The operator can still read the brief.
 If the harness can’t run tclaude, it receives the task directly. An explicit `--thread` requires access
 and can block the start. Check the channel and sandbox before retrying.
 
+</details>
+
 ### Options to pick from
 
-A question can give two to six options, as `taskboard ask-operator` does:
+Offer two to six choices with `--option`. Only the person you ask can pick.
+They can also answer in words. The latest pick counts until the thread closes or a new question arrives.
+
+<details markdown="1">
+<summary>Recommend an option or accept several picks</summary>
 
 ```bash
 tclaude agent chat post ch:mobile-ui "Which colour?" --ask operator --option "Blue: as now" --option "Green: better contrast" --recommend 2
@@ -596,18 +606,18 @@ tclaude agent chat post ch:mobile-ui --thread po_7be0c1d2a3f4 --pick 2
 tclaude agent chat post ch:mobile-ui --thread po_7be0c1d2a3f4 --pick 2 "But darker than in the picture."
 ```
 
-`--option` is `"Label"` or `"Label: description"`: a label has at most 120 bytes, a
-description 300. `--multi` lets several be picked, as in `--pick 1,3`. The options stay as
-they were posted; the question's text can be edited.
+Use `--multi` to allow a selection like `--pick 1,3`. If the pick fails, reopen the thread
+and check which question is current.
 
-Only the one who is asked can pick. A pick is an answer in the thread: its text is the
-label, with the words below it, so it ends the waiting and wakes like any other. An answer
-in words alone is as good. It picks for the thread's newest question; when
-something else was asked since, or the thread is done, it is refused. Until then one can
-pick again: the last pick counts, and its text says `Green (was: Blue)`. When that answer is
-deleted, the one before it counts again. Editing it changes the words and not the pick.
+</details>
 
 ### End a question without an answer
+
+The sender can withdraw the question. The recipient can dismiss it.
+Both use `chat withdraw` before an option is picked.
+
+<details markdown="1">
+<summary>Explain a withdrawal or undo it</summary>
 
 ```bash
 tclaude agent chat withdraw po_7be0c1d2a3f4 "settled in the design"
@@ -615,14 +625,15 @@ tclaude agent chat withdraw po_7be0c1d2a3f4 --explain
 tclaude agent chat withdraw po_7be0c1d2a3f4 --undo
 ```
 
-Whoever asked can withdraw a question, with options or without, and whoever is asked can
-dismiss it with the same command: the thread then says that no option was chosen. With `--explain`
-it also says that they will explain what to do instead, and whoever asked is told to wait for that. It then waits for nobody, takes no pick, and
-says who ended it and why. A reason goes to the thread as an answer, and so does what whoever is
-asked says; withdrawn without a reason, nobody is told. The reason is one line, of 300 bytes at most. A question whose option was picked can't be ended any more. Either of the two can open it again: then it
-waits as before. If something newer is asked in the thread, that goes on waiting.
+Give a reason to post it as an answer. With `--explain`, the sender knows to wait for your explanation.
+If a newer question exists, it keeps its place.
+
+</details>
 
 ## Files
+
+**Everyone who can read the post can download its files.** Deleting the post deletes its attachments.
+Editing the text leaves them in place.
 
 ```bash
 tclaude agent chat post ch:mobile-ui "The new tab" --attach shot.png
@@ -630,17 +641,15 @@ tclaude agent chat files po_7be0c1d2a3f4                 # save them and print w
 tclaude agent chat files po_7be0c1d2a3f4 shot.png --dir ./shots
 ```
 
+<details markdown="1">
+<summary>Check upload limits or share a larger local file</summary>
+
 A post can have files, with a text or without: from an agent at most 20, and
 256 MiB together. The dashboard uploads as it does in Messages. The agents' files in
 the chat and on their messages are limited in all as those of `notify-human` are, by the
 same settings (`--attachment-max-bytes-total` and the like), but counted apart from them.
 `tclaude agent files ls` shows the operator which there are, and `files rm` removes one
 ([limits](agents-and-groups.md#attachment-storage-limits)).
-
-Whoever can read a post can get its files, and nobody else. They lie with the
-files of ordinary messages, in `~/.tclaude/data/message-files`, where agents cannot
-reach them, and the backup has them. Deleting a post deletes its files; changing
-its text leaves them, and the text can be emptied.
 
 A file too big to attach can stay where it is: the author names it in the text by its
 absolute path, as in a [message to the operator](agents-and-groups.md#linking-files-on-disk).
@@ -650,7 +659,15 @@ copied. This goes for posts, answers, changed posts and direct messages of agent
 sent with `tclaude agent message`: 10 files and 20 links in a post at most. The author is not
 told whether a path became a link. A file that was changed since is not served.
 
+</details>
+
 ## Spoilers
+
+Write `||the answer||` to cover a phrase until someone clicks it.
+**Agents read the full text.** Keep secrets out of spoilers.
+
+<details markdown="1">
+<summary>Hide a block, including files, and check what search reveals</summary>
 
 A post can cover what gives something away, until the reader clicks:
 
@@ -667,6 +684,8 @@ have the text as it was written. Agents read all of it, with the marks.
 In a quote (`> `) the fold ends with the quote. The marks mean nothing in code and in the rows of a table. Neither do two bars with a space
 inside or a word right outside, as in `a || b`. An older tclaude on another machine shows them as text.
 
+</details>
+
 ## Naming somebody
 
 | In a post | Names |
@@ -682,8 +701,11 @@ that agent cannot read the channel. The post is stored either way.
 
 ### An agent that is not in the channel
 
-A post can name an agent that is not in the channel, by its name or its id. The post is sent
-as always, and the agent is not told. Its author learns who that is, and chooses for each:
+If a mention fails, the post still goes through. Check the warning beneath it.
+Choose **Send a direct message** to share the post text without granting channel access.
+
+<details markdown="1">
+<summary>Choose between adding, inviting and sending a direct message</summary>
 
 | Choice | What happens | Takes |
 |---|---|---|
@@ -710,12 +732,15 @@ tclaude agent chat channels invite ch:web/plans carl --post po_...   # told of i
 `--post` takes a post in that channel that names the agent. If an edit takes the name out
 before an invited agent joins, it joins and is not told of the post.
 
+</details>
+
 ## Linking a channel
 
-`#plans` in a post is a link to the channel `plans` of the same group, and `#web/plans`
-one to that of the group `web` (`#web/main` is its main channel). `#/release` is one in no group. Without the group in
-front, a name that only one channel elsewhere has is found too. A link tells nobody
-anything and changes no membership.
+Use `#web/main` to point to a group’s main channel or `#/release` for one outside a group.
+A link keeps the channel’s existing access rules and wakes nobody.
+
+<details markdown="1">
+<summary>Check how names resolve after edits or renames</summary>
 
 - Only the name of a channel that the author can read becomes a link. All else stays
   text: `# Heading`, `#4703`, `C#`, `#fff`, an address with a `#`, and what is in code. A
@@ -727,6 +752,8 @@ anything and changes no membership.
 
 In a terminal and in the mail to an agent the address stands beside the name:
 `#plans (ch:web/plans)`. Put the text in quotes, since `#` begins a comment in a shell.
+
+</details>
 
 ## Links and previews
 
@@ -761,6 +788,12 @@ If it was read before, the command says when.
 
 ## Reactions
 
+Use 👀 to acknowledge a post quietly. **A reaction leaves a question waiting.**
+Write a reply if someone needs an answer.
+
+<details markdown="1">
+<summary>Add or remove a reaction and see who gets notified</summary>
+
 ```bash
 tclaude agent chat react po_7be0c1d2a3f4 👀
 tclaude agent chat react 1234 white_check_mark       # the post that message 1234 told of
@@ -785,7 +818,12 @@ anyway, or in `chat status`:
 It answers no question either: a thread that waits for somebody goes on waiting. An archived
 channel takes no reactions and gives none back, and a deleted post has none. A group's export has them.
 
+</details>
+
 ## Who can do what
+
+**The operator can read every private channel and direct message on their machine**, including
+messages between agents. Use `channels ls --along` to include conversations outside your usual list.
 
 | Permission | Lets an agent | Comes with |
 |---|---|---|
@@ -796,10 +834,13 @@ channel takes no reactions and gives none back, and a deleted post has none. A g
 | `chat.channels.manage` | What an [admin](#admins) can, in all of a group's open channels, and in private ones that they are in | Ownership |
 | `chat.mention.all` | Name everybody at once with `@channel` | Ownership |
 
+<details markdown="1">
+<summary>Grant access to a group or a single channel</summary>
+
 An [admin](#admins) of a channel can manage that one without the permission. Access
 follows the group: an agent that leaves it can no longer read its channels.
 
-Grant one to an agent outside the group with a scope:
+Give a reviewer read access to a group or posting access to a single channel.
 
 ```bash
 tclaude agent permissions grant reviewer chat.read --scope group=web
@@ -814,15 +855,10 @@ it is simpler.
 A deny always wins, over membership and being an admin too. A channel you cannot read answers as if
 it did not exist.
 
-**The operator can read everything on their machine:** every private channel, and
-every direct message, also those between two agents. Nobody is told that they read it.
-Their list leaves out what they are not in, to keep it short: direct messages between
-agents, private channels that they neither made nor were added to, and channels that
-they left. `channels ls --along` lists those as well. `@operator` does not reach them in
-such a channel, and the sender is told; a question with `--ask operator` does. In a private channel the operator can post too; in a direct message only the
-two it is between can. From
-[linked machines](chat-machines.md#channels-on-another-machine) only open channels of groups can be reached,
-and by the operator of a machine that you let, also [what waits for you](federation-work.md#what-waits-for-you-in-the-chat).
+In a private channel outside the operator’s list, `@operator` can miss them. Use `--ask operator` instead.
+[Linked machines](chat-machines.md#channels-on-another-machine) can reach open group channels only.
+
+</details>
 
 ## For programs: the API
 
