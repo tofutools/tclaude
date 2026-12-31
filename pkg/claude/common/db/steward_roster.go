@@ -2,9 +2,51 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"time"
+
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 )
+
+// StewardChatAgents returns IDs eligible for the personal short spelling in
+// Chat. A saved alternative has no seat, permissions or channel membership.
+// Only read the bound IDs from the local operator's atomic choices file.
+func StewardChatAgents() (map[string]bool, error) {
+	rows, err := ListStewardRoster()
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(rows))
+	for _, row := range rows {
+		ids[row.AgentID] = true
+	}
+	root := config.DataDir()
+	if root == "" {
+		return ids, nil
+	}
+	data, err := os.ReadFile(filepath.Join(root, "steward-alternatives.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return ids, nil
+	}
+	if err != nil {
+		return ids, err
+	}
+	var choices []struct {
+		AgentID string `json:"agent_id"`
+	}
+	if err := json.Unmarshal(data, &choices); err != nil {
+		return ids, err
+	}
+	for _, choice := range choices {
+		if choice.AgentID != "" {
+			ids[choice.AgentID] = true
+		}
+	}
+	return ids, nil
+}
 
 // Seats on the Steward roster.
 const (
