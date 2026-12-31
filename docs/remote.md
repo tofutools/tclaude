@@ -47,7 +47,8 @@ installation you can delete the password-protected copy under
 `~/.tclaude/data/remote-access/clients/` to end dashboard downloads.
 
 **Lost device?** You must replace every certificate to block one device.
-Run setup again with `--regenerate-certs` and all your extra `--host` names.
+Run setup again with `--regenerate-certs` and your original `--bind`
+and `--host` values. Omitting `--bind` resets the listener to all interfaces.
 Restart agentd to invalidate old certificates and logins. Remove the old CA,
 install the new one and issue fresh bundles for all remaining devices.
 Remove push delivery separately with `tclaude notifications push rm <device>`.
