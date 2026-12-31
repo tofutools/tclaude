@@ -64,3 +64,11 @@
   display: block; width: 100%; min-width: 0; margin-top: 5px; background: #0d1117; color: inherit;
   font: inherit; border: 1px solid #303944; padding: 6px 8px; border-radius: 5px;
 }
+
+.st-switch:not(.compact) .st-switch-dir { white-space: normal; overflow-wrap: anywhere; }
+.st-directory .st-switch-actions { flex-wrap: nowrap; }
+.st-switch-actions > .st-switch-warn { flex-basis: 100%; }
+.st-switch-review label[for="steward-alternative-dir"] { font-weight: 500; }
+.st-directory .st-switch-actions input[type=text] { flex: 1; margin: 0; min-width: 0; }
+.st-directory .st-switch-actions button { flex-shrink: 0; }
+.st-switch-review code { overflow-wrap: anywhere; }

@@ -21,10 +21,10 @@ async function roster(t, fetchImpl, overrides = {}) {
   const harness = await createPreactHarness(t);
   const { StewardRosterPanel } = await harness.importDashboardModule('js/steward-switch.js');
   const model = { active, alternatives: [target], retained: [], checks, reload: async () => {}, fetchImpl, ...overrides };
-  const panel = (current) => harness.html`<${StewardRosterPanel} model=${current} />`;
+  const panel = (current) => harness.html`<${StewardRosterPanel} model=${current} compact=${!!current.compact} />`;
   const { container, rerender } = await harness.mount(panel(model));
-  const click = async (label) => {
-    const button = [...harness.document.querySelectorAll('button')].find((item) => item.textContent.includes(label));
+  const click = async (label, index = 0) => {
+    const button = [...harness.document.querySelectorAll('button')].filter((item) => item.textContent.includes(label))[index];
     assert.ok(button, label + ': ' + container.textContent);
     await harness.act(async () => { button.click(); await new Promise(resolve => setImmediate(resolve)); });
     await harness.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
@@ -37,7 +37,7 @@ test('saving a profile does not invent an agent ID and failed start never moves 
   const { container, click } = await roster(t, async (url, init) => {
     requests.push([url, JSON.parse(init.body)]);
     return new Response(JSON.stringify({ error: 'Check sign-in' }), { status: 400 });
-  }, { alternatives: [{ id: 'p1', profile: 'codex', name: 'Astra', dir: '/home/demo/git', online: false }] });
+  }, { compact: true, alternatives: [{ id: 'p1', profile: 'codex', name: 'Astra', dir: '/home/demo/git', online: false }] });
   assert.doesNotMatch(container.querySelectorAll('.st-switch-person')[1].textContent, /agt_/);
   assert.match(container.textContent, /Start directory · \/home\/demo\/git/);
   await click('Start and check');
@@ -105,4 +105,63 @@ test('retained access cleanup uses the active review and identifies both sides',
   assert.match(harness.document.body.textContent, /role.temp/);
   await click('Remove retained access');
   assert.deepEqual(writes, [['/api/steward/switch/cleanup', { agent: 'agt_3', active_agent: 'agt_1', review_token: 'remove' }]]);
+});
+
+test('Config starts a stopped standby without checking or switching it', async (t) => {
+  const calls = [];
+  const { click } = await roster(t, async (path, init) => {
+    calls.push([path, JSON.parse(init.body)]);
+    return Response.json(target);
+  }, { alternatives: [{ ...target, online: false }] });
+  await click('Start');
+  assert.deepEqual(calls, [['/api/steward/start', { agent_id: target.agent_id }]]);
+});
+
+test('Stop confirms the named active agent and does not give the role to someone else', async (t) => {
+  const calls = [];
+  const { click, harness } = await roster(t, async (path, init) => {
+    calls.push([path, JSON.parse(init.body)]);
+    return Response.json({ ...active, online: false });
+  });
+  await click('Stop');
+  assert.match(harness.document.body.textContent, /stays the active Steward/);
+  assert.deepEqual(calls, []);
+  await click('Stop session');
+  assert.deepEqual(calls, [['/api/steward/stop', { agent_id: active.agent_id }]]);
+});
+
+test('unsupported directory changes explain the restriction before any stop', async (t) => {
+  const { click, harness } = await roster(t, () => assert.fail('no session operation expected'), {
+    active: { ...active, directory_error: 'Resume only in the original folder.' },
+  });
+  await click('Edit');
+  const dialog = harness.document.querySelector('#steward-session');
+  assert.match(dialog.textContent, /Resume only in the original folder/);
+  assert.match(dialog.textContent, /Add alternative/);
+  assert.equal(dialog.querySelector('input'), null);
+});
+
+test('edits use the agent ID after binding, and the saved key before any launch', async (t) => {
+  const calls = [];
+  const { click, harness } = await roster(t, async (url, init) => {
+    calls.push([url, init.method, JSON.parse(init.body)]);
+    return Response.json({});
+  }, {
+    active: { ...active, online: false, dir: '/original' }, defaultDir: '/main',
+    alternatives: [{ id: 'alternative', name: 'Saved', dir: '/main', online: false }],
+  });
+  await click('Edit');
+  const input = () => harness.document.querySelector('#steward-alternative-dir');
+  assert.equal(input().value, '/original');
+  await harness.input(input(), '/new');
+  await click('Save directory');
+  await click('Edit', 1);
+  assert.equal(input().value, '');
+  assert.equal(input().placeholder, '/main');
+  await harness.input(input(), '~/git');
+  await click('Save directory');
+  assert.deepEqual(calls, [
+    ['/api/steward/directory', 'POST', { agent_id: active.agent_id, dir: '/new' }],
+    ['/api/steward/alternatives/alternative', 'PATCH', { dir: '~/git' }],
+  ]);
 });

@@ -9,6 +9,7 @@ import { loadProfiles, profileChoices } from './profiles.js';
 import { loadStewardHandover, stewardCall, stewardPost, holdsMoreThanSteward } from './steward-roster.js';
 import { Folded, Slugs } from './steward-handover-dialog.js';
 import { alternativesPath } from './steward-switch-model.js';
+import { StartDirectory } from './steward-session.js';
 import { stewardLimit } from './steward-limit.js';
 
 const html = htm.bind(h);
@@ -114,6 +115,7 @@ export function SaveAlternative({ model, forget, close }) {
   const [source, setSource] = useState('profile');
   const [profiles, setProfiles] = useState([]);
   const [name, setName] = useState('');
+  const [dir, setDir] = useState('');
   const [choice, setChoice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -139,7 +141,7 @@ export function SaveAlternative({ model, forget, close }) {
       if (forget) {
         await stewardCall(model.fetchImpl, alternativesPath + '/' + encodeURIComponent(forget.id), { method: 'DELETE' });
       } else {
-        const body = source === 'profile' ? { profile: choice, name: name.trim() } : { agent_id: choice };
+        const body = source === 'profile' ? { profile: choice, name: name.trim(), ...(dir.trim() && { dir: dir.trim() }) } : { agent_id: choice };
         await stewardPost(model.fetchImpl, alternativesPath, body);
       }
       await model.reload();
@@ -163,7 +165,9 @@ export function SaveAlternative({ model, forget, close }) {
             ${options.map((item) => html`<option value=${item.value}>${item.label}</option>`)}
           <//>
         </label>
-        <p>${source === 'profile' ? 'On first start the agent gets a new directory and conversation. The saved profile alone uses no tokens.'
+        ${source === 'profile' && html`<${StartDirectory} value=${dir} setValue=${setDir} fallback=${model.defaultDir}
+          busy=${busy} setBusy=${setBusy} setError=${setError}/>`}
+        <p>${source === 'profile' ? 'The first start creates a new conversation and appends a short suffix to the name. Saving alone uses no tokens.'
           : 'This agent keeps its existing directory, conversation, groups and access. It can still spend tokens on its own work.'}</p>
       </div>`}
   <//>`;
