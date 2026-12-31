@@ -30,7 +30,11 @@ func stewardDirectorySupport(conv string, p *db.ConversationResumeProfile) (stri
 		return dir, "This harness has no verified way to resume in another folder. Create a new alternative with a new ID and conversation."
 	}
 	launch, err := db.AgentRelaunchProfileForConv(conv)
-	if err != nil || launch == nil {
+	if err != nil {
+		return dir, "Could not verify launch settings."
+	}
+	launch = composeAgentRelaunchProfile(p.FallbackRelaunch, launch)
+	if launch == nil {
 		return dir, "Start this agent once to record its launch settings."
 	}
 	if launch.CodexAppServer != nil && *launch.CodexAppServer {

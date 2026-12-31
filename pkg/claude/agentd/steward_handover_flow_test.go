@@ -357,6 +357,13 @@ func TestStewardDirectory(t *testing.T) {
 	require.Equal(t, dir, p.Cwd.Path)
 	require.Equal(t, id, activeOf(s.Roster()))
 	require.DirExists(t, old)
+	launch.CodexAppServer = nil
+	require.NoError(t, db.SetAgentRelaunchProfile(id, launch))
+	appServer = true
+	profile.FallbackRelaunch = &db.AgentRelaunchProfile{Version: db.RelaunchProfileVersion, CodexAppServer: &appServer}
+	require.NoError(t, db.SetConversationResumeProfile(handoverWorker, profile))
+	save(id, dir, 409)
+	profile.FallbackRelaunch = nil
 	profile.Harness = harness.GeminiName
 	require.NoError(t, db.SetConversationResumeProfile(handoverWorker, profile))
 	save(id, dir, 409)
