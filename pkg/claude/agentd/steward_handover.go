@@ -167,9 +167,8 @@ func demoteSteward(g *db.AgentGroup, conv, agentID string) (*stewardDemotion, er
 // adoptSummonedSteward gives the operator's new Steward the seat. An offline
 // Steward it replaces stands by on the roster without its access, ready to come
 // back. It runs only once the new one exists, so a failed summon changes nothing.
+// Caller holds scribeSummonMu through adoption.
 func adoptSummonedSteward(conv string) {
-	scribeSummonMu.Lock()
-	defer scribeSummonMu.Unlock()
 	g, fail := ensureScribeGroup(stewardGroupName)
 	if fail != nil {
 		slog.Warn("steward: read group failed", "error", fail.Msg)

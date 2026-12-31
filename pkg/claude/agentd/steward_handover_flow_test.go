@@ -691,6 +691,50 @@ func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
 	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
 }
 
+func TestStewardFreshFollowsStoppedSelection(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	_, err := db.CreateSpawnProfile(&db.SpawnProfile{Name: "simulated", Harness: harness.DefaultName})
+	require.NoError(t, err)
+	dir := testutil.CanonicalTempDir(t)
+	saved := s.Post("/api/steward/alternatives", map[string]string{"name": "astra", "profile": "simulated", "dir": dir})
+	require.Equal(t, 201, saved.Code, saved.Body.String())
+	var choice struct {
+		ID string `json:"id"`
+	}
+	require.NoError(t, json.Unmarshal(saved.Body.Bytes(), &choice))
+	start := s.Post("/api/steward/start", map[string]string{"id": choice.ID})
+	require.Equal(t, 200, start.Code, start.Body.String())
+	var row struct {
+		AgentID string `json:"agent_id"`
+	}
+	require.NoError(t, json.Unmarshal(start.Body.Bytes(), &row))
+	conv, err := db.CurrentConvForAgent(row.AgentID)
+	require.NoError(t, err)
+	s.MustHandover(conv, "roster")
+	guard := map[string]any{"name": "steward", "scope": map[string]string{"kind": "steward"}, "source_agent_id": row.AgentID}
+	require.Equal(t, 409, s.Post("/api/scribe", guard).Code)
+	for i := range 2 {
+		s.F.MarkOffline(rowForStewardTest(t, conv))
+		prior := s.AgentID(conv)
+		if i == 0 {
+			rec := s.Post("/api/scribe", guard)
+			require.Equal(t, 200, rec.Code, rec.Body.String())
+			conv = decodeScribeResp(t, rec).ConvID
+		} else {
+			conv = s.Summon()
+		}
+		require.NotEqual(t, prior, s.AgentID(conv))
+		require.Equal(t, "standby", s.Roster()[prior])
+		require.Equal(t, s.AgentID(conv), activeOf(s.Roster()))
+		require.Regexp(t, `^astra-[0-9a-f]{8}$`, agentwire.FreshTitle(conv))
+		launch, err := db.FindSessionByConvID(conv)
+		require.NoError(t, err)
+		require.NotNil(t, launch)
+		require.Equal(t, dir, launch.Cwd)
+		require.Equal(t, 409, s.Post("/api/scribe", guard).Code)
+	}
+}
+
 func rowForStewardTest(t *testing.T, conv string) string {
 	t.Helper()
 	row, err := db.FindSessionByConvID(conv)
