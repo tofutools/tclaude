@@ -86,6 +86,14 @@ func handleStewardCheck(w http.ResponseWriter, r *http.Request) {
 	if !requireHuman(w, r, "check Steward readiness") {
 		return
 	}
+	cfg, ok := stewardRequestConfig(w)
+	if !ok {
+		return
+	}
+	if !cfg.StewardsEnabled() {
+		writeError(w, 404, stewardsDisabledCode, stewardsDisabledMessage)
+		return
+	}
 	var input struct {
 		AgentID string `json:"agent_id"`
 	}

@@ -179,6 +179,10 @@ func handleStewardAlternatives(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if !cfg.StewardsEnabled() {
+		writeError(w, 404, stewardsDisabledCode, stewardsDisabledMessage)
+		return
+	}
 	path, err := stewardChoicesPath()
 	if err != nil {
 		writeError(w, 500, "io", err.Error())
@@ -389,7 +393,7 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 		_ = os.Remove(c.Dir)
 		return "", fmt.Errorf("%s: %s", kind, detail)
 	}
-	if plan.params.managedProfile.ID != profile.ID || plan.params.Harness != profile.Harness {
+	if plan.params.managedProfile == nil || plan.params.managedProfile.ID != profile.ID || plan.params.Harness != profile.Harness {
 		_ = os.Remove(c.Dir)
 		return "", errors.New("spawn profile changed during launch")
 	}
@@ -440,4 +444,15 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 		return "", errors.New("launch identity not confirmed; inspect Groups before retrying")
 	}
 	return out.AgentID, nil
+}
+
+func describeStewardChoice(c *auditCtx) {
+	var body struct {
+		ID      string `json:"id"`
+		AgentID string `json:"agent_id"`
+		Profile string `json:"profile"`
+		Name    string `json:"name"`
+	}
+	_ = json.Unmarshal(c.body, &body)
+	c.fields.Detail = auditClip(strings.TrimSpace(strings.Join([]string{body.ID, body.AgentID, body.Profile, body.Name}, " ")), auditDetailMax)
 }

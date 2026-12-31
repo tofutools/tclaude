@@ -567,3 +567,17 @@ func rowForStewardTest(t *testing.T, conv string) string {
 	require.NotNil(t, row)
 	return row.TmuxSession
 }
+
+func TestStewardAlternativesRespectOptOut(t *testing.T) {
+	s := newStewardHandoverFlow(t)
+	setStewardsDisabled(t, true)
+	body := map[string]string{"agent_id": s.AgentID(handoverWorker)}
+	for _, path := range []string{"alternatives", "start", "check"} {
+		rec := s.Post("/api/steward/"+path, body)
+		require.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
+		require.Contains(t, rec.Body.String(), "stewards_disabled")
+	}
+	rows, err := db.ListAgentMessagesForConv(handoverWorker, 1)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+}

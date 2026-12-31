@@ -367,6 +367,10 @@ var auditRoutes = []auditRoute{
 
 	// Permissions.
 	{method: http.MethodPost, segs: []string{"permissions", "grant"}, verb: "permissions.grant", describe: describePerm},
+	{method: http.MethodPost, segs: []string{"steward", "alternatives"}, verb: "steward.save-choice", describe: describeStewardChoice},
+	{method: http.MethodDelete, segs: []string{"steward", "alternatives", "{id}"}, verb: "steward.forget-choice", pathOnly: true},
+	{method: http.MethodPost, segs: []string{"steward", "start"}, verb: "steward.start", describe: describeStewardChoice},
+	{method: http.MethodPost, segs: []string{"steward", "check"}, verb: "steward.check", describe: describeStewardChoice},
 	{method: http.MethodPost, segs: []string{"steward", "handover"}, verb: "steward.handover", describe: describeStewardHandover},
 	{method: http.MethodPost, segs: []string{"steward", "step-down"}, verb: "steward.step-down", describe: describeStewardHandover},
 	{method: http.MethodPost, segs: []string{"steward", "roster", "remove"}, verb: "steward.roster-remove", describe: describeStewardHandover},
