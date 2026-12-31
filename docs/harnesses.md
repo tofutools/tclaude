@@ -148,8 +148,9 @@ Review changes to `.pi/extensions` carefully. pi loads project extensions at sta
 ## Mistral Vibe
 
 For a [standing order](automations.md#standing-orders), choose **Session boundary**
-and **Next turn**. Vibe queues a message for the next turn. It cannot add instructions
-to the current turn. Harness-specific hook selectors remain unavailable.
+and **Next turn**. A delivery record confirms that the reminder reached the agent's
+inbox. Check the agent's reply to see whether it acted on the reminder.
+Vibe cannot add instructions to the current turn. Native hook selectors remain unavailable.
 
 Only the operator can start a Vibe worker. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
 
