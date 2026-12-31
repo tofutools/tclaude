@@ -70,6 +70,15 @@ def on_page_content(html, page, config, files):
     return html
 
 
+def door_pages(door):
+    """The named tasks on a door. A bare path uses the title of the page."""
+    for entry in door["pages"]:
+        if isinstance(entry, str):
+            entry = {"path": entry}
+        path, _, anchor = entry["path"].partition("#")
+        yield path, anchor, entry.get("label")
+
+
 def on_env(env, config, files):
     def doc(path):
         """The address of a page of the docs. The build fails when it isn't there."""
@@ -83,7 +92,7 @@ def on_env(env, config, files):
         doc(path)
         return files.get_file_from_path(path).page.meta["heading"]
 
-    env.globals.update(version=version(), doc=doc, heading=heading, sections_of=sections_of, first_page_of=first_page_of)
+    env.globals.update(version=version(), doc=doc, heading=heading, door_pages=door_pages, sections_of=sections_of, first_page_of=first_page_of)
     return env
 
 
@@ -109,19 +118,32 @@ def on_post_build(config):
             text = script.read_text(encoding="utf-8")
             text = re.sub(r"((?:from|import) ?\(?'\.{1,2}/[\w./-]+\.js)'", rf"\1?v={version()}'", text)
             script.write_text(text, encoding="utf-8")
-    pages, sections, commands, numbers = [], [], {}, {}
+    pages, sections, commands, numbers, anchors = [], [], {}, {}, {}
     for url, (page, html) in searched.items():
         number = numbers[page.file.src_uri] = len(pages)
         pages.append([page.meta["heading"], url, page.ancestors[-1].title])
-        for part in Sections(page.meta["heading"], html).parts:
+        parts = Sections(page.meta["heading"], html).parts
+        anchors[number] = {part["id"] for part in parts}
+        for part in parts:
             sections.append([number, part["id"], part["title"], tidy(part["text"])])
             for command in commands_in(part["code"]):
                 commands.setdefault(command, [number, part["id"], part["title"]])
+    doors = {}
+    for door in config.theme["doors"]:
+        tasks = []
+        for path, anchor, label in door_pages(door):
+            if path not in numbers:
+                raise PluginError(f"{door['name']}: docs/{path} must be in the menu to be searchable")
+            number = numbers[path]
+            if anchor not in anchors[number]:
+                raise PluginError(f"{door['name']}: docs/{path}#{anchor} must point to a searchable heading")
+            tasks.append([number, anchor, label or pages[number][0]])
+        doors[door["name"].lower()] = tasks
     index = {
         "pages": pages,
         "sections": sections,
         "commands": [[text, *where] for text, where in commands.items()],
-        "doors": {door["name"].lower(): [numbers[path] for path in door["pages"]] for door in config.theme["doors"]},
+        "doors": doors,
     }
     Path(config.site_dir, "docs", "search.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
 

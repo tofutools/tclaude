@@ -8,7 +8,7 @@ const dialog = $('#docs-search'), field = $('input', dialog), list = $('#docs-re
 const passage = $('.passage', dialog), count = $('.count', dialog), base = document.body.dataset.base.replace(/\/$/, ''); // it ends with a slash on 404.html only
 
 let loading;
-const load = () => (loading ??= fetch(`${base}/docs/search.json`).then((answer) => {
+const load = () => (loading ??= fetch(`${base}/docs/search.json${new URL(import.meta.url).search}`).then((answer) => {
   if (!answer.ok) throw new Error(answer.status);
   return answer.json();
 }).catch((error) => { loading = null; throw error; }));
@@ -55,23 +55,24 @@ function find({ pages, sections, commands, doors }, asked) {
   });
   const score = (text, weight) => terms.map(({ forms, rare }) => rare * weight * Math.max(...forms.map((form) => (form.whole.test(text) ? form.weight : form.start.test(text) ? form.weight * .3 : 0))));
   const sum = (values) => values.reduce((a, b) => a + b, 0);
-  const behind = Object.hasOwn(doors, phrase) ? doors[phrase] : []; // a name on the house leads to its pages
+  // The words on the house and each task lead to the same steps as on the front page.
+  const behind = Object.hasOwn(doors, phrase) ? doors[phrase] : Object.values(doors).flat().filter(([, , label]) => label.toLowerCase() === phrase);
   const questions = phrase.match(/\b(who|when|where|why|how many|how much|how far)\b/g) ?? [];
 
   const found = [];
   for (const [page, id, title, text] of sections) {
     const inTitle = score(title, 9), inPage = score(pages[page][0], id ? 3.6 : 6), inText = score(text, 2);
     const missing = terms.filter((_, i) => !inTitle[i] && !inPage[i] && !inText[i]).length;
-    const door = id ? -1 : behind.indexOf(page);
+    const door = behind.findIndex(([number, anchor]) => page === number && id === anchor);
     if (door < 0 && missing > (terms.length > 2 ? 1 : 0)) continue;
     let value = sum(inTitle) + sum(inPage) + sum(inText);
     if (title.toLowerCase() === phrase) value += 30;
     else if (text.toLowerCase().includes(phrase)) value += 5;
     for (const question of questions) if (title.toLowerCase().startsWith(question)) value += 6; // it answers one
     value *= (missing ? .5 : 1) * (1 - Math.min(.25, text.length / 24000));
-    if (pages[page][2] === 'Begin here') value *= 1.25;
+    if (pages[page][2] === 'Installation') value *= 1.25;
     if (door >= 0) value = 100 - door;
-    found.push({ page, id, title, text, value });
+    found.push({ page, id, title: door < 0 ? title : behind[door][2], text, value });
   }
   const perPage = {};
   const best = found.sort((a, b) => b.value - a.value).filter(({ page }) => (perPage[page] = (perPage[page] ?? 0) + 1) <= 2).slice(0, 8);
@@ -134,7 +135,12 @@ async function search() {
     return;
   }
   if (now !== asked) return; // one has typed on
-  results = asked ? find(data, asked) : data.sections.filter(([page, id]) => !id && data.pages[page][2] === 'Begin here').map(([page, id, title, text]) => ({ page, id, title, text }));
+  // Start with the first section in the menu, then one task from each room.
+  results = asked ? find(data, asked) : [
+    ...data.sections.filter(([page, id]) => !id && data.pages[page][2] === 'Installation')
+      .map(([page, id, title, text]) => ({ page, id, title, text })),
+    ...Object.values(data.doors).map(([[page, id, title]]) => ({ page, id, title })),
+  ];
   if (!results.length) { say(`Nothing about “${asked}”. Try one word, or ask the Steward: it knows these pages.`); return; }
   list.replaceChildren(...results.map(row));
   count.textContent = asked ? `${results.length} result${results.length === 1 ? '' : 's'}` : '';
@@ -169,7 +175,7 @@ function choose(i, scroll = true) {
   const item = list.children[chosen], { command, page, id, title } = results[chosen];
   field.setAttribute('aria-activedescendant', item.id);
   if (scroll) item.scrollIntoView({ block: 'nearest' });
-  const [name, , section] = data.pages[page], text = results[chosen].text ?? data.sections.find((other) => other[0] === page && other[1] === id)[3];
+  const [name, , section] = data.pages[page], text = results[chosen].text ?? data.sections.find((other) => other[0] === page && other[1] === id)?.[3] ?? '';
   passage.replaceChildren(element('small', `${section} › ${name}`), element('h3', title));
   if (command) passage.append(element('pre', command));
   passage.append(marked('p', around(text, asked, 520), asked));

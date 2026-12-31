@@ -26,48 +26,29 @@ let onScreen;
 addEventListener('beforeprint', () => { onScreen = root.dataset.theme; root.dataset.theme = 'light'; });
 addEventListener('afterprint', () => { root.dataset.theme = onScreen; });
 
-// ---- the menu: one section at a time
+// ---- the menu. The current section is open in the HTML. All docs is a regular link.
 
-const panel = $('#docs-panel'), list = $('.rooms', panel), sections = $$('section', panel), menu = $('#docs-menu');
+const panel = $('#docs-panel'), menu = $('#docs-menu');
 
-// enter shows the pages of a section, or with null the list of sections.
-function enter(number) {
-  list.hidden = number !== null;
-  for (const section of sections) section.hidden = section.dataset.room !== number;
-  showHere();
-}
 // showHere scrolls a long menu to the page that one is on.
 function showHere() {
-  const here = $('section:not([hidden]) [aria-current]', panel);
+  const here = $('details[open] [aria-current]', panel);
   panel.scrollTop = here && here.offsetTop + here.offsetHeight > panel.clientHeight - 40 ? here.offsetTop - panel.clientHeight / 2 : 0;
 }
 showHere();
-for (const link of $$('a', list)) {
-  link.addEventListener('click', (event) => { // without JavaScript it leads to the section's first page
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    enter(link.dataset.room);
-    $('section:not([hidden]) .all', panel).focus({ preventScroll: true });
-  });
-}
-for (const link of $$('.all', panel)) {
-  link.addEventListener('click', (event) => { // without JavaScript it leads to the first page of the docs
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    const { room } = link.closest('section').dataset;
-    enter(null);
-    $(`[data-room="${room}"]`, list).focus({ preventScroll: true });
-  });
-}
 
 function openMenu(open) { // on a phone
   document.body.classList.toggle('menu-open', open);
   menu.setAttribute('aria-expanded', open);
   $('main').inert = open; // it is behind the menu
-  if (open) showHere();
+  if (open) {
+    showHere();
+    $('.all, summary', panel)?.focus({ preventScroll: true });
+  }
 }
 menu.addEventListener('click', () => openMenu(!document.body.classList.contains('menu-open')));
 addEventListener('keydown', (event) => { if (event.key === 'Escape' && document.body.classList.contains('menu-open')) { openMenu(false); menu.focus(); } });
+addEventListener('pageshow', (event) => { if (event.persisted) openMenu(false); });
 matchMedia('(min-width: 821px)').addEventListener('change', () => openMenu(false));
 
 // ---- where one is on the page

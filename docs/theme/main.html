@@ -69,15 +69,12 @@
 <div class="page{% if 'class="scene"' in page.content %} with-scenes{% endif %}">
   {% block panel %}
   <nav id="docs-panel" aria-label="All pages">
-    <ul class="rooms"{% if room %} hidden{% endif %}>
-      {%- for item in nav if item.is_section %}
-      <li><a href="{{ first_page_of(item).url | url }}" data-room="{{ loop.index }}">{{ tile(sections[item.title].colour) }}<span>{{ item.title }}<small>{{ sections[item.title].about }}</small></span></a></li>
-      {%- endfor %}
-    </ul>
+    {%- if not home %}
+    <a class="all" href="{{ 'docs/' | url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>All docs</a>
+    {%- endif %}
     {%- for item in nav if item.is_section %}
-    <section data-room="{{ loop.index }}" style="--room: {{ sections[item.title].colour }}"{% if item != room %} hidden{% endif %}>
-      <a class="all" href="{{ 'docs/' | url }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6l-6 6 6 6"/></svg>All docs</a>
-      <h2>{{ tile(sections[item.title].colour) }}{{ item.title }}</h2>
+    <details style="--room: {{ sections[item.title].colour }}"{% if item == room %} open{% endif %}>
+      <summary>{{ tile(sections[item.title].colour) }}{{ item.title }}</summary>
       {%- if item.children[0].is_section %}
       {%- for group in item.children %}
       <h3>{{ group.title }}</h3>
@@ -86,7 +83,7 @@
       {%- else %}
       {{ links(item.children) }}
       {%- endif %}
-    </section>
+    </details>
     {%- endfor %}
   </nav>
   {% endblock %}
