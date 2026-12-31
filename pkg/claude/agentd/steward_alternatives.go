@@ -96,7 +96,7 @@ func stewardAgentInfo(id string) stewardAlternative {
 		out.Error = stewardMissingLaunch(id)
 		return out
 	}
-	out.Name = shownTitle(conv, agentwire.FreshTitle(conv))
+	out.Name = stewardAgentName(conv)
 	out.Dir, _, _, out.Harness, _ = resolveConvLaunchMetadata(conv)
 	out.Online = probeConvAlive(conv)
 	out.Error = stewardRefusal(conv, id, harnessForConv(conv))
@@ -397,7 +397,7 @@ func launchStewardChoice(path string, c stewardAlternative) (string, error) {
 	}
 	// Use the ordinary named profile and node defaults. An empty scope
 	// supplies only the workdir for planning. Never enroll in a group.
-	plan, kind, detail := planManagedSpawn(&db.AgentGroup{DefaultCwd: c.Dir}, profile.Name, nil, "", "steward-alternative", c.Name, "", nil)
+	plan, kind, detail := planManagedSpawn(&db.AgentGroup{DefaultCwd: c.Dir}, profile.Name, nil, "", "steward-alternative", uniqueScribeName(c.Name), "", nil)
 	if plan == nil {
 		_ = os.Remove(c.Dir)
 		return "", fmt.Errorf("%s: %s", kind, detail)

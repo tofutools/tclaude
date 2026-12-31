@@ -10,6 +10,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
+	"github.com/tofutools/tclaude/pkg/claude/agentwire"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
@@ -17,6 +19,10 @@ import (
 
 func TestStewardHandover_ReplacesTheSteward(t *testing.T) {
 	s := newStewardHandoverFlow(t)
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.Steward = &config.StewardConfig{Name: "Stewie"}
+	require.NoError(t, config.Save(cfg))
 	old := s.Summon()
 	require.NoError(t, db.SetAgentPermissionOverride(old, agentd.PermAgentRename, db.PermEffectGrant, "dashboard"))
 	require.NoError(t, db.SetAgentPermissionOverride(handoverWorker, agentd.PermHostRead, db.PermEffectDeny, "dashboard"))
@@ -27,6 +33,7 @@ func TestStewardHandover_ReplacesTheSteward(t *testing.T) {
 	assert.Contains(t, preview.Denied, agentd.PermHostRead)
 	assert.Contains(t, preview.Extra.Standing, agentd.PermAgentRename, "what it holds above a Steward's defaults is shown")
 	require.NotNil(t, preview.Previous)
+	require.Equal(t, agentwire.FreshTitle(old), preview.Previous.Name)
 	assert.Contains(t, preview.Previous.Loses, agentd.PermFleetRead)
 	assert.Contains(t, preview.Previous.Keeps, agentd.PermAgentRename)
 
@@ -50,6 +57,10 @@ func TestStewardHandover_ReplacesTheSteward(t *testing.T) {
 	var subjects []string
 	for _, row := range rows {
 		subjects = append(subjects, row.Subject)
+		if row.Subject == "You are now the Steward" {
+			assert.Contains(t, row.Body, `Your agent name is "worker-hand1".`)
+			assert.NotContains(t, row.Body, "Stewie")
+		}
 	}
 	assert.Contains(t, subjects, "You are now the Steward")
 }
@@ -329,6 +340,7 @@ func TestSteward_ShutDownCanResumeOrStartFresh(t *testing.T) {
 func TestSteward_ClearContextKeepsTheAgentAndRestoresTheBrief(t *testing.T) {
 	s := newStewardHandoverFlow(t)
 	steward := s.Summon()
+	name := agentwire.FreshTitle(steward)
 	s.F.HaveAliveSession(steward, "stwd", "tclaude-stwd", s.F.TestCwd("work"))
 	agentID := s.AgentID(steward)
 
@@ -349,6 +361,7 @@ func TestSteward_ClearContextKeepsTheAgentAndRestoresTheBrief(t *testing.T) {
 	rows, err := db.ListAgentMessagesForConv(out.NewConv, 10)
 	require.NoError(t, err)
 	require.NotEmpty(t, rows)
+	assert.Contains(t, rows[0].Body, fmt.Sprintf("Your agent name is %q.", name))
 	assert.Contains(t, rows[0].Body, "You are still their Steward")
 	assert.Contains(t, rows[0].Body, "Your access, set by the operator", "the brief comes back")
 }
@@ -564,12 +577,15 @@ func TestStewardAlternativeStartsUnprivilegedBeforeHandover(t *testing.T) {
 	conv, err := db.CurrentConvForAgent(aid)
 	require.NoError(t, err)
 	require.NotEmpty(t, conv)
+	name := agentwire.FreshTitle(conv)
+	require.Regexp(t, `^astra-[0-9a-f]{8}$`, name)
 	require.False(t, db.IsExternalStewardConv(conv))
 	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
 	require.NotContains(t, s.Roster(), aid)
 	require.Equal(t, aid, start(), "retrying a start reuses the saved agent")
 	s.F.MarkOffline(rowForStewardTest(t, conv))
 	require.Equal(t, aid, start(), "resuming follows the same stable identity")
+	require.Equal(t, name, agentwire.FreshTitle(conv))
 	require.Equal(t, s.AgentID(old), activeOf(s.Roster()))
 }
 
