@@ -167,6 +167,11 @@ test('Jobs island renders reactively and preserves keyed DOM/focus across polls'
   assert.ok(calls.includes('order-edit'));
   assert.ok(calls.includes('order-toggle'));
   const edit = getByRole(cronRow, 'button', { name: 'edit' });
+  for (const name of ['Edit cron job Daily summary', 'Daily summary']) {
+    await harness.act(() => harness.fireEvent(getByRole(cronRow, 'button', { name }), 'click'));
+  }
+  assert.equal(calls.filter(call => call === 'edit').length, 2);
+  assert.equal(getByRole(cronRow, 'button', { name: 'group:alpha' }).title, 'Show group in Groups');
   edit.focus();
   const selectedTextNode = cronRow.querySelector('.rowname').firstChild;
 
@@ -311,6 +316,7 @@ test('cron spawn rows expose honest action and worker outcomes while a peer with
   await harness.act(() => { snapshot.value = { ...data, peer_view: { level: 'restricted' } }; });
   const gatedRow = mounted.container.querySelector('tr[data-key="cron-11"]');
   assert.equal(getByRole(gatedRow, 'button', { name: 'edit' }).disabled, true);
+  assert.equal(gatedRow.querySelectorAll('.cron-link:disabled').length, 2);
   assert.equal(getByRole(gatedRow, 'button', { name: 'duplicate' }).disabled, true);
   assert.match(getByRole(gatedRow, 'button', { name: 'edit' }).title, /Triggers off/);
   assert.match(gatedRow.textContent, /Triggers are off on this node.*editing unavailable/);
