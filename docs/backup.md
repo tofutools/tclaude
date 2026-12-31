@@ -146,16 +146,17 @@ the paths visible to the process running the backup.
 | Pi | The agent directory and a configured absolute session directory |
 | Shell | No separate harness store |
 
-Known harness login files are excluded. Messages and settings can still
+In managed stores, tclaude excludes known harness login files. Messages and settings can still
 contain secrets. Keep the snapshot private.
 
 </details>
 
 A link inside a saved folder can point outside the snapshot. Check
 `tclaude backup status` for warnings about linked directories. Add the targets
-you need to `extra_folders`. Include Copilot's sandbox-only `COPILOT_HOME` and
-pi's relative `sessionDir` there if you use them. Save any files fetched
-from another machine in chat separately.
+you need to `extra_folders`. **Extra folders don’t get the harness login
+exclusions.** If you use a sandbox-only `COPILOT_HOME` or a relative Pi
+`sessionDir`, check for credentials before adding those folders. Save any
+files fetched from another machine in chat separately.
 
 If you store the repository password under your home folder, keep the backup
 disk and the off-machine copy of the password in separate places.
