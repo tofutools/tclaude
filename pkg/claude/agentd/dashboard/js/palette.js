@@ -1,3 +1,4 @@
+import { contextualCommands } from './palette-context.js';
 import { openGitRepositories } from './git-repositories-controller.js';
 // palette.js — the Ctrl/Cmd-K command palette ("spotlight").
 //
@@ -307,6 +308,7 @@ export function buildCommands(snapshot) {
     for (const mode of ['pull', 'sync']) {
       const verb = mode === 'pull' ? 'Pull' : 'Sync';
       cmds.push({
+        groupTarget: g.name,
         icon: mode === 'pull' ? '↓' : '↻',
         label: wiz(`${verb} ${g.name}…`, `${mode === 'pull' ? 'Summon latest code' : 'Harmonize repositories'} · ${g.name}…`),
         hint: wiz(`Update repositories in and below group ${g.name}`, `Refresh repositories in and below party ${g.name}`),
@@ -326,6 +328,7 @@ export function buildCommands(snapshot) {
       const control = shellControl({ dataset: { act: 'group-web-term', group: g.name } }, snap.peer_view);
       const name = pageNodeName(page);
       cmds.push({
+        groupTarget: g.name,
         node: page.id, icon: wiz('🖥', '🔮'),
         label: wiz(`Open terminal in group: ${g.name}`, `Open party portal: ${g.name}`),
         hint: wiz(`web shell in ${home} on ${name}`, `browser scrying portal in ${home} on ${name}`),
@@ -337,6 +340,7 @@ export function buildCommands(snapshot) {
       });
     } else if (home) {
       cmds.push({
+        groupTarget: g.name,
         peerView: 'own', icon: wiz('🖥', '🔮'),
         label: wiz(`Open terminal in group: ${g.name}`, `Open party portal: ${g.name}`),
         hint: wiz(`web shell in ${home}`, `browser scrying portal in ${home}`),
@@ -550,6 +554,7 @@ export function buildCommands(snapshot) {
   // the per-group cog's "message" / "missive" item.
   for (const g of groups) {
     cmds.push({
+      groupTarget: g.name,
       peerView: 'spawn', icon: wiz('＋', '🔮'), label: wiz(`Spawn agent in ${g.name}…`, `Summon a hero into ${g.name}…`),
       hint: wiz('open the spawn dialog pinned to this group',
         'open the summoning circle bound to this party'),
@@ -558,6 +563,7 @@ export function buildCommands(snapshot) {
       run: () => { recordGroupInteraction(g.name); openAgentSpawnModal({ groupName: g.name }); },
     });
     cmds.push({
+      groupTarget: g.name,
       peerView: 'messaging', icon: wiz('✉', '✒'), label: wiz(`Message group: ${g.name}…`, `Send missive to party: ${g.name}…`),
       hint: wiz('compose a one-shot message to the whole group or a chosen subset',
         'inscribe a missive for every hero in this party or a chosen circle'),
@@ -778,6 +784,7 @@ export function buildCommands(snapshot) {
   // The fused view lists every node's groups, by their merged names.
   for (const g of fused ? (fused.groups || []).filter((x) => scribeGroupVisible(x, showOfflineScribes)) : groups) {
     cmds.push({
+      groupTarget: g.name,
       peerView: 'view', icon: wiz('⊟', '📕'), label: wiz(`Collapse group: ${g.name}`, `Furl party: ${g.name}`),
       hint: wiz('fold this group', 'roll up this party'),
       keywords: 'collapse fold close group ' + g.name
@@ -785,6 +792,7 @@ export function buildCommands(snapshot) {
       run: () => setGroupOpen(g.name, false),
     });
     cmds.push({
+      groupTarget: g.name,
       peerView: 'view', icon: wiz('⊞', '📖'), label: wiz(`Expand group: ${g.name}`, `Unfurl party: ${g.name}`),
       hint: wiz('unfold this group', 'unroll this party'),
       keywords: 'expand unfold open group ' + g.name
@@ -802,6 +810,7 @@ export function buildCommands(snapshot) {
     const n = `${online} window${online === 1 ? '' : 's'}`;
     const nPortals = `${online} scrying portal${online === 1 ? '' : 's'}`;
     cmds.push({
+      groupTarget: g.name,
       peerView: 'own', icon: wiz('⏏', '🌫'), label: wiz(`Hide group: ${g.name}`, `Veil party: ${g.name}`),
       hint: wiz(`hide ${n}`, `draw the veil over ${nPortals}`),
       keywords: 'hide unfocus group windows ' + g.name
@@ -812,6 +821,7 @@ export function buildCommands(snapshot) {
         { webTerminal: preferWebTerminal, targets: groupWebWindowTargets }); },
     });
     cmds.push({
+      groupTarget: g.name,
       peerView: 'own', icon: wiz('◎', '👁'), label: wiz(`Focus group: ${g.name}`, `Reveal party: ${g.name}`),
       hint: wiz(`raise ${n}`, `conjure ${nPortals}`),
       keywords: 'focus show group windows ' + g.name
@@ -834,6 +844,7 @@ export function buildCommands(snapshot) {
     if (onlineG) {
       const plural = onlineG === 1 ? '' : 's';
       cmds.push({
+        groupTarget: g.name,
         groupGrant: { act: 'shutdown-group', group: g.name },
         icon: wiz('⏻', '🌙'), label: wiz(`Shut down group: ${g.name}`, `Slumber party: ${g.name}`),
         hint: wiz(`stop ${onlineG} running agent${plural} (resumable; no data deleted)`,
@@ -847,6 +858,7 @@ export function buildCommands(snapshot) {
     if (offlineG) {
       const plural = offlineG === 1 ? '' : 's';
       cmds.push({
+        groupTarget: g.name,
         groupGrant: { act: 'power-on-group', group: g.name },
         icon: wiz('⏼', '✨'), label: wiz(`Power on group: ${g.name}`, `Awaken party: ${g.name}`),
         hint: wiz(`resume ${offlineG} offline agent${plural} onto their conversations`,
@@ -872,7 +884,7 @@ export function buildCommands(snapshot) {
       if (!SAFE_AGENT.test(a.agent_id || '')) continue;
       const name = pageNodeName(page);
       cmds.push({
-        id: `agent-focus:${sel}`,
+        agentTarget: a.agent_id || a.conv_id, id: `agent-focus:${sel}`,
         node: page.id, icon: wiz('◎', '👁'), label: wiz(`Open terminal: ${label}`, `Reveal hero: ${label}`),
         hint: wiz(`open this agent's terminal on ${name} here`, `conjure this hero's scrying portal from ${name}`),
         keywords: 'focus show jump open terminal window agent ' + label + ' ' + (a.conv_id || '')
@@ -882,7 +894,7 @@ export function buildCommands(snapshot) {
       continue;
     }
     cmds.push({
-      id: `agent-focus:${sel}`,
+      agentTarget: a.agent_id || a.conv_id, id: `agent-focus:${sel}`,
       peerView: 'own',
       icon: wiz('◎', '👁'), label: wiz(`Focus window: ${label}`, `Reveal hero: ${label}`),
       hint: wiz("raise / open this agent's terminal", "conjure this hero's scrying portal"),
@@ -891,7 +903,7 @@ export function buildCommands(snapshot) {
       run: () => jumpAgent(sel, label, snap.default_terminal === 'web', a.state?.harness || '', toast),
     });
     cmds.push({
-      id: `agent-hide:${sel}`,
+      agentTarget: a.agent_id || a.conv_id, id: `agent-hide:${sel}`,
       peerView: 'own',
       icon: wiz('⏏', '🌫'), label: wiz(`Hide window: ${label}`, `Veil hero: ${label}`),
       hint: wiz("detach this agent's terminal", "draw the veil over this hero's scrying portal"),
@@ -913,7 +925,7 @@ export function buildCommands(snapshot) {
     const sel = a.agent_id || a.conv_id;
     if (a.online) {
       cmds.push({
-        id: `agent-stop:${sel}`,
+        agentTarget: a.agent_id || a.conv_id, id: `agent-stop:${sel}`,
         grant: { act: 'dot-toggle', agent: a.agent_id || '', dataset: { online: '1' } },
         icon: wiz('⏻', '🌙'), label: wiz(`Stop agent: ${label}`, `Slumber hero: ${label}`),
         hint: wiz('soft-exit, then force-kill if it does not exit (resumable)',
@@ -924,7 +936,7 @@ export function buildCommands(snapshot) {
       });
     } else if (!a.external_steward) {
       cmds.push({
-        id: `agent-resume:${sel}`,
+        agentTarget: a.agent_id || a.conv_id, id: `agent-resume:${sel}`,
         grant: { act: 'dot-toggle', agent: a.agent_id || '', dataset: { online: '0' } },
         icon: wiz('⏼', '✨'), label: wiz(`Resume agent: ${label}`, `Awaken hero: ${label}`),
         hint: wiz('restart in a fresh tmux session, resumed onto its conversation',
@@ -993,6 +1005,7 @@ export function buildCommands(snapshot) {
       if (!n) continue;
       const plural = n === 1 ? '' : 's';
       cmds.push({
+        groupTarget: g.name,
         icon: wiz('♻', '🪄'), label: wiz(`Retire ${status} agents in ${g.name}`, `Banish ${status} heroes in ${g.name}`),
         hint: wiz(`preview + demote ${n} ${status} agent${plural} to plain conversations`,
           `preview + banish ${n} ${status} hero${plural && 'es'} back to plain scrolls`),
@@ -1028,6 +1041,7 @@ export function buildCommands(snapshot) {
   //     deliberately loose rather than firing a probe per group here.
   for (const g of scannableGroups) {
     cmds.push({
+      groupTarget: g.name,
       icon: wiz('🧹', '🍂'), label: wiz(`Cleanup worktrees in ${g.name}`, `Prune stray branches in ${g.name}`),
       hint: wiz("scan this group's repo for stale worktrees and remove the ones you pick",
         "scan this party's grove for withered branches and prune the ones you pick"),
@@ -1046,7 +1060,7 @@ export function buildCommands(snapshot) {
     const label = a.title || (a.conv_id || '').slice(0, 8);
     const status = a.online ? ((a.state && a.state.status) || 'online') : 'offline';
     cmds.push({
-      id: `agent-retire:${a.conv_id}`,
+      agentTarget: a.agent_id || a.conv_id, id: `agent-retire:${a.conv_id}`,
       grant: { act: 'retire-agent', agent: a.agent_id || '' },
       icon: wiz('♻', '🪄'), label: wiz(`Retire agent: ${label}`, `Banish hero: ${label}`),
       hint: wiz(`demote to a plain conversation (${status})`, `banish back to a plain scroll (${status})`),
@@ -1088,5 +1102,9 @@ export function buildCommands(snapshot) {
   }));
   // Those of the tab that is seen lead (lead), and all others stand after the rest.
   const registered = buildRegisteredCommands({ snapshot: snap });
-  return limitPeerViewCommands([...registered.filter((cmd) => cmd.lead), ...cmds, ...registered.filter((cmd) => !cmd.lead)], snap);
+  const allowed = limitPeerViewCommands([
+    ...registered.filter((cmd) => cmd.lead), ...cmds, ...registered.filter((cmd) => !cmd.lead),
+  ], snap);
+  const held = $('nav [data-tab="groups"].active') && groupsState.held?.value;
+  return contextualCommands(allowed, snap, held && !held.node ? held.group : '');
 }

@@ -4,6 +4,7 @@
 // from every tab, and lead the palette in the Chat tab. What the page has already is
 // used: opening the palette waits for nothing.
 
+import { agentSuffixes } from './palette-context.js';
 import { useEffect, useRef } from 'preact/hooks';
 import { COMMANDS_CHANGED_EVENT, registerCommandProvider } from './command-registry.js';
 import { everywhere, searchItem } from './chat-tab-search.js';
@@ -50,13 +51,10 @@ export function placeCommands({ snapshot, channels, lately = [], group = '', doe
     ...agents.map((agent) => ({ id: agent.agent_id, name: agent.title, online: !!agent.online, groups: agent.groups || [] })),
     ...[...direct].filter(([id, channel]) => id && channel.name && !by.has(id)).map(([id, channel]) => ({ id, name: channel.name, online: false, groups: [], gone: true })),
   ].sort(peopleOrder({ group }));
-  // Those of one name that stand in the same groups, or in none, have their short id too.
-  const inGroups = ({ name, groups, gone }) => `${name}\n${groupsText(groups)}\n${!!gone}`;
-  const alike = new Map();
-  for (const one of people) alike.set(inGroups(one), (alike.get(inGroups(one)) || 0) + 1);
+  const suffixes = agentSuffixes(people);
   const messages = people.map(({ id, name, online, groups, gone }) => command({
-    id: `chat-dm:${id}`, ids: [id, direct.get(id)?.id, directAddress(id)].filter(Boolean), icon: wiz('💬', '🕊'), label: wiz(`DM ${name}`, `Whisper to ${name}`),
-    hint: [groupsText(groups) || (gone ? 'no longer an agent' : 'in no group'), alike.get(inGroups({ name, groups, gone })) > 1 && id.slice(0, 12), online && 'online'].filter(Boolean).join(' · '),
+    agentTarget: id, id: `chat-dm:${id}`, ids: [id, direct.get(id)?.id, directAddress(id)].filter(Boolean), icon: wiz('💬', '🕊'), label: wiz(`DM ${name}`, `Whisper to ${name}`),
+    hint: [groupsText(groups) || (gone ? 'no longer an agent' : 'in no group'), suffixes.get(id), online && 'online'].filter(Boolean).join(' · '),
     names: [name, ...groups.map((one) => `${one} ${name}`)], prefix: 'dm',
     keywords: `dm ${name} message ${name} direct chat whisper ${groups.map((one) => `dm ${one} ${name} dm ${name} in group ${one}`).join(' ')} ${id}`,
     run: () => does.show({ channel: directAddress(id) }),
@@ -65,18 +63,18 @@ export function placeCommands({ snapshot, channels, lately = [], group = '', doe
   const nameIn = (channel) => (channel.kind === 'main' ? channel.name : `${channel.no_group ? '' : channel.group}/${channel.name}`);
   const where = (channel) => [channel.no_group ? 'in no group' : channel.kind === 'main' ? 'all of the group' : channel.group, placeHint(channel)].filter(Boolean).join(' · ');
   const go = rooms.map((channel) => command({
-    id: `chat-go:${channel.id}`, ids: [channel.id], icon: channel.private ? '🔒' : wiz('💬', '🗣'), label: wiz(`Go to #${channel.name}`, `Join the parley #${channel.name}`), hint: where(channel),
+    channelTarget: channel.id, groupTarget: channel.no_group ? null : channel.group, id: `chat-go:${channel.id}`, ids: [channel.id], icon: channel.private ? '🔒' : wiz('💬', '🗣'), label: wiz(`Go to #${channel.name}`, `Join the parley #${channel.name}`), hint: where(channel),
     names: [channel.name, nameIn(channel)], prefix: 'ch',
     keywords: `ch ${channel.name} channel ${nameIn(channel)} go to ${channel.name} open ${channel.id}`,
     run: () => does.show({ channel: channel.id }),
   }));
   const letIn = rooms.filter((channel) => allowedIn(channel, snapshot).invite).flatMap((channel) => [['add', 'Add', 'Bring'], ['invite', 'Invite', 'Bid']].map(([how, word, arcane]) => command({
-    id: `chat-${how}:${channel.id}`, icon: wiz('＋', '✨'), label: wiz(`${word} somebody to #${channel.name}…`, `${arcane} a hero to #${channel.name}…`), hint: where(channel),
+    channelTarget: channel.id, groupTarget: channel.no_group ? null : channel.group, id: `chat-${how}:${channel.id}`, icon: wiz('＋', '✨'), label: wiz(`${word} somebody to #${channel.name}…`, `${arcane} a hero to #${channel.name}…`), hint: where(channel),
     keywords: `${how} agent member people to channel ${nameIn(channel)}`, run: () => does.manage('invite', channel, how),
   })));
   const groups = new Set((snapshot?.groups || []).filter((entry) => entry.archived).map((entry) => entry.name));
   const make = [...groupsForPicker(snapshot).filter((name) => !groups.has(name)), NO_GROUP].map((name) => command({
-    icon: wiz('＋', '✨'), label: name === NO_GROUP ? wiz('Make a channel in no group…', 'Open a parley in no party…') : wiz(`Make a channel in ${name}…`, `Open a parley in ${name}…`),
+    groupTarget: name, icon: wiz('＋', '✨'), label: name === NO_GROUP ? wiz('Make a channel in no group…', 'Open a parley in no party…') : wiz(`Make a channel in ${name}…`, `Open a parley in ${name}…`),
     hint: wiz('new channel in the chat', 'a new place to parley'), keywords: `make create new channel in ${name === NO_GROUP ? 'no group free' : `group ${name}`} parley`,
     run: () => does.make(name),
   }));
@@ -148,7 +146,7 @@ export function pageCommands({ snapshot, does, wiz = plain }) {
 
 // useChatCommands registers them while the tab is there. isHere says whether the Chat tab is
 // the one that is seen, and load reads the channels that nobody read yet.
-export function useChatCommands({ state, snapshot, finder, lately, opened, first, writing, actions, folding, manage, make, members, notify }) {
+export function useChatCommands({ state, snapshot, finder, lately, opened, participants, first, writing, actions, folding, manage, make, members, notify }) {
   const latest = useRef(null); // builds the list
   const calls = useRef(null); // what the kept commands run
   const kept = useRef({ key: [], value: null });
@@ -207,6 +205,15 @@ export function useChatCommands({ state, snapshot, finder, lately, opened, first
     const { lately: talk, places, more } = kept.current.value;
     const { waiting, rest } = pageCommands({ snapshot: now, does, wiz });
     const open = here ? hereCommands({ opened, first, snapshot: now, mutes: list.mutes, writing, actions, does, folding, wiz }) : [];
+    // Share the visible place with commands built outside Chat. A hidden tab
+    // must not lend its last selection to another view.
+    if (here && opened && !opened.along) {
+      waiting.chatContext = {
+        channel: opened.id, group: opened.no_group ? '' : opened.group,
+        direct: directWith(opened.address), members: participants?.channel || [],
+        writers: first ? participants?.thread || [] : [],
+      };
+    }
     return [waiting, ...talk, ...open, ...rest, ...places, ...more].map((one) => ({ ...one, lead: here }));
   };
   calls.current = does;

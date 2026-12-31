@@ -23,6 +23,7 @@ export function buildResourceCreateCommands(groups = [], {
     const group = g.name;
     const run = (kind) => () => { touch(group); return make[kind]?.(g); };
     cmds.push({
+      groupTarget: group,
       icon: wiz('✎', '🗺'),
       label: wiz(`Make a drawing board in ${group}`, `Unroll a scrying slate in ${group}`),
       hint: wiz(`a drawing board shared with ${group}'s agents, opened as a tab`,
@@ -32,6 +33,7 @@ export function buildResourceCreateCommands(groups = [], {
       run: run('drawingBoard'),
     });
     cmds.push({
+      groupTarget: group,
       icon: wiz('▭', '🪞'),
       label: wiz(`Make a live page in ${group}`, `Raise a looking glass in ${group}`),
       hint: wiz(`a web page a member of ${group} serves, live here for you to view and mark up; starts blank`,
@@ -42,6 +44,7 @@ export function buildResourceCreateCommands(groups = [], {
     });
     if (processes) {
       cmds.push({
+        groupTarget: group,
         icon: wiz('◈', '📜'),
         label: wiz(`Make a process in ${group}`, `Shape a rite in ${group}`),
         hint: wiz(`an untitled process of ${group}'s, opened in its editor there, graph first`,
@@ -51,6 +54,7 @@ export function buildResourceCreateCommands(groups = [], {
         run: run('newProcess'),
       });
       cmds.push({
+        groupTarget: group,
         icon: wiz('▶', '📜'),
         label: wiz(`Begin a process in ${group}…`, `Begin a rite in ${group}…`),
         hint: wiz(`open ${group}'s start form: run a saved process for the group or one agent`,

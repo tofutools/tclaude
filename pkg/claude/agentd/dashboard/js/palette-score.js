@@ -227,7 +227,22 @@ export function rankScored(commands, query, recencyOf = null) {
     }
     if (score > 0) scored.push({ cmd, score, exact, recency: named ? -1 : recencyOf ? recencyOf(cmd) : 0 });
   }
+  // For a bare agent name keep exact DMs first, then that person's
+  // actions before longer names ("lead" vs "lead2"). Never promote a
+  // keyword-only hit, or displace a command explicitly typed by its verb.
+  const bare = !scored.some(({ cmd }) => cmd.label.toLowerCase().startsWith(q))
+    && scored.some(({ cmd, score }) => cmd.prefix === 'dm' && cmd.lead && score === 100 && cmd.agentTarget && cmd.names[0].toLowerCase() === q);
+  // The explicitly named target (resume lead) beats a local prefix
+  // (resume leader) within the same textual match tier.
+  const target = ({ cmd }) => cmd.agentName && q.endsWith(' ' + cmd.agentName) ? cmd.agentName.length : 0;
+  if (bare) {
+    for (const hit of scored) {
+      if (hit.cmd.agentName === q && hit.score === 80 && hit.cmd.priority) hit.score = 100;
+    }
+  }
   scored.sort((a, b) => b.score - a.score
+    || target(b) - target(a)
+    || (b.cmd.priority || 0) - (a.cmd.priority || 0)
     || (a.recency === b.recency ? 0 : a.recency < b.recency ? -1 : 1));
   const below = scored.filter((one) => one.exact);
   if (!below.length && /\s/.test(q)) return scored;
