@@ -337,6 +337,15 @@ func handleMessageReply(w http.ResponseWriter, r *http.Request, idStr string) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "body is empty")
 		return
 	}
+	// The daemon itself asked this question. It has no sender inbox.
+	if orig.FromConv == "" && orig.Subject == stewardCheckSubject && orig.ToConv == myID {
+		if len(body.Attachments) != 0 || !answerStewardCheck(orig, strings.TrimSpace(body.Body)) {
+			writeError(w, http.StatusConflict, "steward_check", "incorrect or expired Steward check; ask the operator to retry")
+			return
+		}
+		writeJSON(w, http.StatusOK, sendResp{ID: id})
+		return
+	}
 	if err := validateFedAttachments(body.Attachments); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_arg", err.Error())
 		return
