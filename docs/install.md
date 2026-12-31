@@ -12,24 +12,6 @@ For other ways to install, see [All the options](#all-the-options).
 logged in: Claude Code, Codex CLI, OpenCode, Copilot CLI, or, in beta, Gemini CLI, pi and Mistral
 Vibe.
 
-## Linux prerequisites
-
-tclaude’s Linux sandbox needs `bubblewrap` (`bwrap`) and working user namespaces.
-On Ubuntu 26.04, install it with:
-
-```bash
-sudo apt install bubblewrap
-```
-
-For Claude Code’s own sandbox, also install `socat` (`sudo apt install socat`).
-
-**Using [packet filtering](network-filtering.md#the-packet-engine)?** Add
-`pasta` (from `passt`), `nft` (from `nftables`) and `nsenter` (from `util-linux`):
-
-```bash
-sudo apt install passt nftables util-linux
-```
-
 ## 1. Install tclaude
 
 Choose one installation method.
@@ -78,24 +60,52 @@ It opens in your browser, already signed in. Run the command again when you need
 
 ## 5. Look at Doctor
 
-A number on **Diagnostics** means that tclaude has a question or found a problem. Open
-**Diagnostics**, then **Doctor**, which tells you what to do. A red one, such as a missing
-`bubblewrap`, stops agents from starting.
+A number on **Diagnostics** means that tclaude has a question or found a problem.
+Open **Diagnostics**, then **Doctor**. Red issues stop agents from starting.
+Follow the suggested fix, then select **Re-check**.
 
-**On Linux**, run `tclaude setup --check` to check for `bwrap` and `socat`.
-If you use packet filtering, open **Groups** after the agent starts. Select the
-agent’s lock or warning icon to read the launch warnings. On a phone, choose
-**Sandbox details** from the agent’s menu.
-A missing helper or an older `pasta` can leave the agent with unrestricted network access.
+![Open Diagnostics, choose Doctor and find Re-check](assets/install-doctor.png)
 
-**On Ubuntu 24.04** you get a red one also with `bubblewrap` installed, as Ubuntu blocks it.
-Doctor shows the command that solves it, and
-[Ubuntu blocks `bwrap`](sandboxing.md#ubuntu-blocks-bwrap) explains it.
+**On Linux**, run `tclaude setup --check` to check for `bwrap` and, for Claude Code’s own
+sandbox, `socat`. New installations use tclaude’s built-in sandbox by default.
+See [Optional Linux sandbox setup](#optional-linux-sandbox-setup).
 
 When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
 login…**
 
 **Next:** [Start: one agent, then a team](learn/start.md).
+
+<a id="linux-prerequisites"></a>
+
+## Optional Linux sandbox setup
+
+If you skip the built-in sandbox, [choose a different implementation](sandboxing.md#who-enforces-sandbox-impl)
+when you start the agent. Choosing `off` removes confinement and persists across relaunches.
+
+For the built-in sandbox on Linux, you need `bubblewrap` (`bwrap`) and working user namespaces.
+On Ubuntu 26.04, install it with:
+
+```bash
+sudo apt install bubblewrap
+```
+
+For Claude Code’s own sandbox, also install `socat` (`sudo apt install socat`).
+
+**Using [packet filtering](network-filtering.md#the-packet-engine)?** Add
+`pasta` (from `passt`), `nft` (from `nftables`) and `nsenter` (from `util-linux`):
+
+```bash
+sudo apt install passt nftables util-linux
+```
+
+If you use packet filtering, open **Groups** after the agent starts. Select the
+agent’s lock or warning icon to read the launch warnings. On a phone, choose
+**Sandbox details** from the agent’s menu.
+A missing helper or an older `pasta` can leave the agent with unrestricted network access.
+
+**On Ubuntu 24.04**, Doctor may flag `bubblewrap` even after installation because Ubuntu blocks it.
+Doctor shows the command that solves it, and
+[Ubuntu blocks `bwrap`](sandboxing.md#ubuntu-blocks-bwrap) explains it.
 
 ## All the options
 
