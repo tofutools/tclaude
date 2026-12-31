@@ -59,13 +59,21 @@ func TestGeminiPaneDelivery(t *testing.T) {
 		t.Cleanup(func() { _ = clcommon.TmuxCommand("kill-server").Run() })
 		require.Eventually(t, func() bool {
 			screen := tmux("capture-pane", "-pt", target)
-			return strings.Contains(screen, "Type your message")
+			// The empty editor renders before Gemini restores the chat.
+			return strings.Contains(screen, "Type your message") && (flag != "--resume" || strings.Contains(screen, "--leading-dash"))
 		}, 45*time.Second, 200*time.Millisecond)
 	}
 	launch("--session-id")
 	messages := []string{"first line\nsecond line", "--leading-dash", "after resume"}
 	for i, msg := range messages {
 		if i == 2 {
+			// AfterAgent fires before the CLI finishes saving the turn.
+			// Exit through the TUI and let it finish before opening the log.
+			tmux("set-option", "-w", "-t", target, "remain-on-exit", "on")
+			require.NoError(t, injectTextAndSubmit(target, "/quit"))
+			require.Eventually(t, func() bool {
+				return strings.TrimSpace(tmux("display-message", "-pt", target, "#{pane_dead}")) == "1"
+			}, 30*time.Second, 200*time.Millisecond)
 			tmux("kill-session", "-t", "worker")
 			launch("--resume")
 		}
@@ -93,8 +101,8 @@ func TestGeminiPaneDelivery(t *testing.T) {
 		// Gemini can change the timestamp in the filename across a
 		// minute boundary. Verify the resumed file by its full UUID and
 		// complete history so an empty replacement cannot pass.
-		require.Equal(t, messages[:i+1], geminiPaneUsers(t, event.Transcript, id))
 		t.Logf("turn %d %q %s %s", i, msg, event.ID, event.Transcript)
+		require.Equal(t, messages[:i+1], geminiPaneUsers(t, event.Transcript, id))
 	}
 
 }
