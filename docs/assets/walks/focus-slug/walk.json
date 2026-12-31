@@ -3,10 +3,28 @@
  "height": 800,
  "frames": [
   {
-   "say": "An agent needs to see a group’s drawing boards. Open the Slug registry.",
+   "say": "An agent needs to read a group’s drawing boards. Open Diagnostics.",
+   "at": [
+    509,
+    57,
+    108,
+    41
+   ]
+  },
+  {
+   "say": "Next to Audit, open Access. It starts on Permissions.",
+   "at": [
+    89,
+    118,
+    69,
+    30
+   ]
+  },
+  {
+   "say": "Choose Slug registry to find the permission for reading a group’s drawing boards.",
    "at": [
     131,
-    184,
+    200,
     105,
     30
    ]
@@ -15,7 +33,7 @@
    "say": "Search for the group reading permission.",
    "at": [
     24,
-    277,
+    293,
     360,
     32
    ],
@@ -25,7 +43,7 @@
    "say": "Check the description. Active members can read the group’s resources. You can look up a permission here without granting it.",
    "look": [
     36,
-    401,
+    417,
     152,
     14
    ]

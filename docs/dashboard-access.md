@@ -1,14 +1,21 @@
-# Access tab
+# Access in Diagnostics
 
-Use **Access** to check what an agent can do and change its permissions.
+<a id="access-tab"></a>
+
+Open **Diagnostics → Access** to check what an agent can do. Choose
+**Permissions** to inspect grants, **Slug registry** to look up an action or
+**Sudo** to give temporary access. On a phone, start at
+**More → Diagnostics → Access**. Choose **Requests** there for pending decisions.
+
 If an agent is waiting for an answer now, open **Review** on the banner or
 [Messages → Access requests](dashboard-messages.md#access-requests).
 
 ## Permissions
 
-Start with the defaults at the top. Below them you'll see each agent's own
-grants and denies. To understand why a particular agent can do something,
-check what it inherits too.
+The top of **Permissions** lists the defaults. **Per-agent overrides** lists
+agents with their own grants or denies. Open **Edit permissions** on a row
+to check what the agent inherits too. For an agent without a row, start in
+[Groups](#the-permissions-of-one-agent).
 
 ### The permissions of one agent
 
@@ -51,7 +58,7 @@ permission name. The registry is read-only.
 
 In the dashboard:
 
-1. Open **Access → Slug registry** and search for `groups.resources.read`.
+1. Open **Diagnostics → Access → Slug registry** and search for `groups.resources.read`.
 2. Read what the permission covers before granting access to a drawing board.
 
 ![Find the permission for reading group resources](assets/focus-slug.png)
@@ -70,8 +77,8 @@ tclaude agent permissions slugs
 
 ## Sudo
 
-For a short task, choose **+ Grant sudo**, select the permissions, narrow
-their scope and set a duration. The default is five minutes. Under **Active now**
+Open **Diagnostics → Access → Sudo** and choose **+ Grant sudo**. Select the
+permissions, narrow their scope and set a duration. The default is five minutes. Under **Active now**
 you can check time left, extend with **+duration** or **Revoke** early.
 
 <details markdown="1">

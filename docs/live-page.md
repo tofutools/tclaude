@@ -63,7 +63,7 @@ ID from the list. Sharing requires current membership on the same node.
 
 Group members normally have `groups.pages.read` for marks, snapshots,
 DOM reads and patch history, and `groups.pages.patch` for CSS, text,
-removal and resetting patches. Check [Access](dashboard-access.md) for denies.
+removal and resetting patches. Check [Diagnostics → Access](dashboard-access.md) for denies.
 
 `groups.pages.manage` allows closing the page, running code and applying HTML
 or attributes that can contain scripts. A group owner needs this grant too.

@@ -1,0 +1,54 @@
+{
+ "width": 1090,
+ "height": 780,
+ "frames": [
+  {
+   "say": "Open Diagnostics to check an agent’s permissions.",
+   "at": [
+    531,
+    57,
+    108,
+    41
+   ]
+  },
+  {
+   "say": "Next to Audit, open Access. It starts on Permissions.",
+   "at": [
+    89,
+    118,
+    69,
+    30
+   ]
+  },
+  {
+   "say": "Ada has one direct grant. Open Edit permissions to check it.",
+   "at": [
+    803,
+    445,
+    107,
+    22
+   ]
+  },
+  {
+   "say": "Most permissions come from the group. Choose Its own to show just the direct grant.",
+   "at": [
+    205,
+    131,
+    76,
+    27
+   ]
+  },
+  {
+   "say": "self.schedule lets ada manage her own jobs. Cancel to leave the grant alone.",
+   "at": [
+    883,
+    527,
+    66,
+    30
+   ]
+  },
+  {
+   "say": "You are back at the overrides list. To find out who granted access, use Audit."
+  }
+ ]
+}

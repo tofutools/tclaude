@@ -8,14 +8,14 @@
     309,
     57,
     117,
-    54
+    41
    ]
   },
   {
    "say": "Every weekday at eight. To pause it, click disable.",
    "at": [
     859,
-    260,
+    247,
     57,
     22
    ]
@@ -24,7 +24,7 @@
    "say": "Paused, until you enable it again.",
    "look": [
     859,
-    260,
+    247,
     55,
     22
    ]

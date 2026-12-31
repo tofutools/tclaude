@@ -8,14 +8,14 @@
     108,
     57,
     84,
-    54
+    41
    ]
   },
   {
    "say": "Open Waiting for you.",
    "at": [
     33,
-    174,
+    161,
     223,
     29
    ]
@@ -24,7 +24,7 @@
    "say": "Here are the questions from all your teams. Answer dora with a click.",
    "at": [
     344,
-    246,
+    233,
     192,
     36
    ]
@@ -33,7 +33,7 @@
    "say": "Done. For a moment you can still undo it. Then the next question.",
    "look": [
     281,
-    191,
+    178,
     678,
     284
    ]

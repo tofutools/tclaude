@@ -6,7 +6,7 @@ on the host. [Audit](permissions-and-audit.md#the-audit-trail) records the call.
 
 1. In [Config › Git & forges](dashboard-config.md#git-forges), add the exact repository
    to `allowed_remotes`. Check [branch protection](#operator-configuration).
-2. In [Access](dashboard-access.md), scope both `proxy.git.read` and `proxy.git.push` to that remote.
+2. In [Diagnostics → Access](dashboard-access.md), scope both `proxy.git.read` and `proxy.git.push` to that remote.
 3. Ask Ben to run `tclaude proxy git remotes` and check the verdict before pushing.
 
 **Ben pushes with the daemon’s credentials.** Protect the main branch and check

@@ -104,10 +104,10 @@ nav:
           - Chat: chat.md
           - Collab and terminals: dashboard-terminals.md
           - Automations and Plugins: dashboard-automations.md
-          - Access: dashboard-access.md
           - Messages: dashboard-messages.md
           - Usage: dashboard-usage.md
           - Diagnostics: dashboard-diagnostics.md
+          - Diagnostics → Access: dashboard-access.md
           - Config: dashboard-config.md
       - The Steward:
           - Companion and Steward: companion.md
