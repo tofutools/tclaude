@@ -20,12 +20,12 @@ function terminal(box, steps) {
     <div class="console">
       <div class="console-title"><b></b><small></small></div>
       <div class="transcript" aria-hidden="true"><div class="typed"></div><div class="response"></div></div>
+      <div class="controls">
+        <button type="button" class="back" aria-label="Previous command" title="Previous command">←</button>
+        <button type="button" class="perform">Enter</button>
+      </div>
     </div>
-    <div class="caption" role="status" aria-atomic="true"><span></span></div>
-    <div class="controls">
-      <button type="button" class="back">Back</button>
-      <button type="button" class="perform"></button>
-    </div>`;
+    <div class="caption" role="status" aria-atomic="true"></div>`;
   const back = $('.back', box);
   const next = $('.perform', box);
   const typed = $('.typed', box);
@@ -39,8 +39,9 @@ function terminal(box, steps) {
   // Build the selector from the demo. The guide may also list other command
   // variants or configuration that the demo doesn't run.
   const commands = [];
-  if (!details && steps.length > 1) {
+  if (steps.length > 1) {
     const list = document.createElement('div');
+    list.innerHTML = '<div>Steps</div>';
     list.className = 'demo-commands';
     list.setAttribute('role', 'group');
     list.setAttribute('aria-label', 'Replay a command');
@@ -60,7 +61,7 @@ function terminal(box, steps) {
     // Keep the original block and its copy-all control within reach.
     const demo = box.parentElement;
     const block = demo.nextElementSibling;
-    if (block?.matches('.highlight') && demo.parentElement.childElementCount === 2) {
+    if (!details && block?.matches('.highlight') && demo.parentElement.childElementCount === 2) {
       const reference = document.createElement('details');
       reference.innerHTML = '<summary>Full command reference</summary>';
       block.before(reference);
@@ -81,7 +82,8 @@ function terminal(box, steps) {
     $('small', box).textContent = `Sample output · ${index + 1} / ${steps.length}`;
     back.disabled = index === 0;
     const target = steps[index + 1]?.shell;
-    next.textContent = last ? 'Replay' : target !== label ? `Switch to ${target}` : 'Next command';
+    next.textContent = last ? 'Replay' : target !== label ? `Switch to ${target}` : 'Enter';
+    next.title = last ? 'Replay demo' : 'Next command';
     typed.textContent = '';
     output.textContent = '';
     caption.textContent = intro;
