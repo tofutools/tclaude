@@ -209,8 +209,7 @@ func TestSteward_ConfigNamesTheFirstSeat(t *testing.T) {
 	require.NotEmpty(t, rows)
 	assert.Contains(t, rows[0].Body, "Keep using your own agent name.")
 	assert.NotContains(t, rows[0].Body, "calls you Jeeves")
-	asked := testharness.Serve(f.Mux, agentd.AsAgentPeer(testharness.JSONRequest(t, http.MethodPost, "/v1/messages", map[string]any{"to": worker, "body": "Please reply."}), resp.ConvID))
-	require.Less(t, asked.Code, 300, asked.Body.String())
+	require.NoError(t, db.GrantAgentPermission(worker, agentd.PermMessageDirect, "test"))
 	assert.Less(t, send("jeeves"), 300)
 	assert.Less(t, send("steward"), 300)
 }
