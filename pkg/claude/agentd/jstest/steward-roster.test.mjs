@@ -19,10 +19,10 @@ function snapshot(active) {
   };
 }
 
-test('the seat, not the listing order, picks the Steward and carries the name', () => {
+test('the seat identifies the Steward without renaming its agent', () => {
   const agents = companionAgents(snapshot(B));
   assert.equal(stewardAgent(agents).agentId, B);
-  assert.equal(agents.get(B).name, 'Ada', 'a promoted agent listed first in its own group still takes the name');
+  assert.equal(agents.get(B).name, 'worker', 'missing roster name falls back to the member title');
   assert.equal(agents.get(A).name, 'steward-1', 'a Steward without the seat keeps its own');
   assert.equal(agents.get(B).scribe, true, 'it gets a companion tab like any Steward');
 });
@@ -33,12 +33,12 @@ test('an offline Steward in the seat stays the Steward', () => {
   assert.equal(stewardAgent(companionAgents(snap)).agentId, B);
 });
 
-test('with nobody seated the newest behaviour stands', () => {
+test('with nobody seated the remaining agent also keeps its own name', () => {
   const snap = snapshot('');
   snap.groups[1].members.pop();
   const agents = companionAgents(snap);
   assert.equal(stewardAgent(agents).agentId, A);
-  assert.equal(agents.get(A).name, 'Ada');
+  assert.equal(agents.get(A).name, 'steward-1');
 });
 
 test('a member of the group named steward whom the daemon does not call a Steward is none', () => {
@@ -130,4 +130,18 @@ test('the dialog controller can open the confirmation', async (t) => {
   const actions = createActionDialogActions({ state, fetchImpl: async () => ({}), refresh: async () => {}, notify: () => {} });
   assert.equal(actions.openStewardHandover({ agent: A, label: 'worker' }), true);
   assert.equal(state.dialog.value.kind, 'steward-handover');
+});
+
+test('the tab and dock follow a third agent by id, independent of roster position and alias', () => {
+  for (const id of [B, C, A]) {
+    const snap = snapshot(id);
+    snap.steward_roster = [C, A, B].map(key => ({
+      agent_id: key, name: 'actual-' + key.at(-1), seat: key === id ? 'active' : 'standby',
+    }));
+    const people = companionAgents(snap);
+    assert.equal(stewardAgent(people).agentId, id);
+    for (const key of [A, B, C]) {
+      assert.equal(people.get(key).name, key === id ? 'actual-' + key.at(-1) : { [A]: 'steward-1', [B]: 'worker', [C]: 'other' }[key]);
+    }
+  }
 });

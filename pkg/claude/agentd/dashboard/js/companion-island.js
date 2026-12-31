@@ -243,12 +243,13 @@ export function CompanionApp({
 }) {
   const agents = useMemo(() => companionAgents(snapshot.value), [snapshot.value]);
   const customName = snapshot.value?.steward_name || '';
-  const stewardLabel = customName || 'the Steward';
   // The steward opt-out (steward.disabled) takes out only what is the Steward's:
   // the chips, summoning it, Ctrl+. and its phrase. The windows stay.
   const stewardsOn = snapshot.value?.stewards_disabled !== true;
   const steward = useMemo(() => stewardAgent(agents), [agents]);
   const stewardRoster = snapshot.value?.steward_roster || [];
+  const displayName = steward?.name || customName;
+  const stewardLabel = displayName || 'the Steward';
   const sessionPrefs = useMemo(() => {
     if (sessionPrefsImpl) return sessionPrefsImpl;
     try { return win?.sessionStorage ?? null; } catch { return null; }
@@ -352,7 +353,7 @@ export function CompanionApp({
   const wakeDoor = useRef(null);
   wakeDoor.current = {
     refusal() {
-      const name = customName || 'The Steward';
+      const name = displayName || 'The Steward';
       if (!stewardsOn) return 'Stewards are turned off in Config › Steward.';
       if (!steward?.online || steward.agentId === shutDown?.agentId) return `${name} isn’t running. Start it from the companion.`;
       // Only Bring it back here takes a detached agent from its window.
@@ -1178,20 +1179,15 @@ export function CompanionApp({
     setSwitching(false);
     if (why === 'escape') switchAnchor.current?.focus();
   };
-  const seat = stewardRoster.find(entry => entry.seat === 'active') || steward;
-  const harness = seat?.harness || steward?.harness;
-  const limit = stewardLimit({ harness }, snapshot.value?.usage);
+  const limit = stewardLimit(steward, snapshot.value?.usage);
   const withSwitcher = (chip) => !canSwitch ? chip : html`<span class="steward-dock">
     ${chip}
     <${Button} domRef=${switchAnchor} class="steward-dock-toggle" icon size="sm" variant="ghost"
       aria-haspopup="dialog" aria-expanded=${String(switching)} aria-label="Switch Steward" title="Switch Steward"
       onMouseEnter=${stopPeek} onClick=${() => { stopPeek(); setSwitching(!switching); }}><${Chevron} size=${12} /><//>
   </span>`;
-  const provider = harness && harness[0].toUpperCase() + harness.slice(1);
-  const dockName = canSwitch && seat?.name;
-  const dockLabel = canSwitch && [dockName || chipAgent?.name, provider, limit?.label].filter(Boolean).join(', ');
+  const dockLabel = canSwitch && [displayName, limit?.label].filter(Boolean).join(', ');
   const chipDetails = canSwitch && html`
-    ${provider && html`<span class="steward-provider">${provider}</span>`}
     ${limit && html`<span class="steward-limit" title=${limit.hint}>${limit.label}</span>`}`;
   const chips = stewardsOn && !stewardShown && html`<div ref=${chipRow} class=${`companion-chips companion-spot-${shownSpot}${inFooter ? ' compact' : ''}${chipDrag.slots ? ' dragging' : ''}`}
     style=${inFooter ? `left:${footerSpotLeft(shownSpot, footerRest.room, footerRest.width)}px` : null}
@@ -1216,16 +1212,16 @@ export function CompanionApp({
         onBlur=${stopPeek}
         onClick=${(event) => onChipClick(peekAt, event)}>
         <${Avatar} agent=${chipAgent} />
-        <span class="companion-chip-name">${behind ? behind.name : dockName || chipAgent.name}</span>
+        <span class="companion-chip-name">${behind ? behind.name : chipAgent.name}</span>
         ${!behind && chipDetails}
         ${elevatedAccess(snapshot.value, chipAgent) && html`<span title="Elevated access">🔓</span>`}
-        ${status === 'needs' ? html`<span class="companion-chip-needs">${behind ? 'needs you' : approvals(chipAgent).length ? '🔑 approval' : decisions(chipAgent).length ? 'decide' : 'needs you'}</span>` : html`<${StatusDot} status=${status} />`}
+        ${status === 'needs' ? html`<span class="companion-chip-needs">${behind ? 'needs you' : approvals(chipAgent).length ? '🔑 approval' : decisions(chipAgent).length ? 'decide' : 'needs you'}</span>` : status !== 'idle' && html`<${StatusDot} status=${status} />`}
       </button>`);
     })()}
     ${!chipAgent && withSwitcher(html`<button data-ui-exempt type="button" class="companion-chip companion-chip-steward"
-      aria-label=${withShortcut(dockLabel ? 'Open the companion, ' + dockLabel : 'Open the companion', 'steward')} title=${`${customName || 'Steward'}: your helper for all of tclaude (${shortcutText('steward')})`}
+      aria-label=${withShortcut(dockLabel ? 'Open the companion, ' + dockLabel : 'Open the companion', 'steward')} title=${`${displayName || 'Steward'}: your helper for all of tclaude (${shortcutText('steward')})`}
       onClick=${(event) => onChipClick('', event)}>
-      <span class="companion-avatar steward" aria-hidden="true">✦</span><span class="companion-chip-name">${dockName || customName || 'Steward'}</span>${chipDetails}
+      <span class="companion-avatar steward" aria-hidden="true">✦</span><span class="companion-chip-name">${displayName || 'Steward'}</span>${chipDetails}
     </button>`)}
     ${queue.length > 0 && html`<button data-ui-exempt type="button" class=${`companion-chip companion-chip-decide${arrivals.ringing ? ' ringing' : ''}`}
       aria-label=${`${queue.length} ${queue.length === 1 ? 'decision' : 'decisions'} to make. Open them`}
@@ -1294,14 +1290,14 @@ export function CompanionApp({
       title: `${markTitle(name, mark)}: ${agent ? companionStatusLabel(tabStatus) : 'not on this node any more'}`,
     };
   };
-  const stewardHome = { win, steward, shutDown, returning, busy, stewardLabel, customName, snapshot };
+  const stewardHome = { win, steward, shutDown, returning, busy, stewardLabel, customName: displayName, snapshot };
   const tabKinds = {
     [CHAT_WINDOW_KIND]: { view: chatView, asksToClose: ({ agent }) => !!(agents.get(agent)?.steward && agents.get(agent).online), ...shownTerminal, fetchImpl, notify, closeTerminalPanes, onSeparateWindow: detachWindow ? detachToWindow : null, onFloat: floatTab, onStewardDown: stewardShutDown, stewardRoster, openPermissions, openSudo, openGroupPermissions, openStewardHandover, showAgent, DecisionCard, StatusDot, ...chatTabTools },
     [TERMINAL_WINDOW_KIND]: { ...shownTerminal, notify },
     [DRAWING_BOARD_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [PROCESS_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [PAGE_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
-    [START_WINDOW_KIND]: { Body: StartTab, view: () => ({ label: customName || 'Steward', lead: html`<span class="companion-avatar steward" aria-hidden="true">✦</span>`, title: customName || 'Steward' }), ...stewardHome, onResume: resumeSteward, onSummon: summonSteward },
+    [START_WINDOW_KIND]: { Body: StartTab, view: () => ({ label: displayName || 'Steward', lead: html`<span class="companion-avatar steward" aria-hidden="true">✦</span>`, title: displayName || 'Steward' }), ...stewardHome, onResume: resumeSteward, onSummon: summonSteward },
     [DECIDE_WINDOW_KIND]: { Body: DecideTab, view: () => ({ label: `${queue.length} to decide`, lead: html`<span class="companion-decide-mark" aria-hidden="true">◆</span>`, title: 'Decisions agents are waiting on' }), snapshot, queue, askerName, fetchImpl, notify, DecisionCard, onAnswered: (decision) => { lastAnswered.current = decision; } },
   };
   const addTab = (window) => html`<${AddTab} window=${window} agents=${agents} tabs=${held} steward=${steward} stewardsOn=${stewardsOn} busy=${busy}
