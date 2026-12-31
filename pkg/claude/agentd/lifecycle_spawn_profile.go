@@ -69,6 +69,9 @@ type spawnParams struct {
 	// materialises. Empty on ordinary inline spawns, whose actor is allocated
 	// together with the conv-id.
 	AgentID string
+	// retainStartedIdentity is for a synchronous caller that saved this
+	// agent ID before launch. A late reply must settle that same launch.
+	retainStartedIdentity bool
 	// routeHelperLaunchGeneration is daemon-owned intent, recovered from the
 	// exact wrapper session row when the pending sweeper resumes enrollment.
 	routeHelperLaunchGeneration string
