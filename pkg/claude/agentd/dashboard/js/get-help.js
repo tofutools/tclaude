@@ -89,7 +89,7 @@ export function stewardHelper(snapshotValue) {
   if (!steward) return null;
   const roster = Array.isArray(snapshotValue?.steward_roster) ? snapshotValue.steward_roster : [];
   const known = steward.active || roster.some((entry) => entry?.agent_id === steward.agentId);
-  if (!known || (!steward.online && stewardToResume(roster)?.agent_id !== steward.agentId)) return null;
+  if (!known || (!steward.online && stewardToResume(snapshotValue)?.agent_id !== steward.agentId)) return null;
   const record = (Array.isArray(snapshotValue?.agents) ? snapshotValue.agents : []).find((agent) => agent?.agent_id === steward.agentId);
   return {
     id: steward.agentId, convId: steward.convId, label: steward.name, online: steward.online,

@@ -130,11 +130,14 @@ export function stewardAgent(agents) {
   return all.find((agent) => agent.active) || stewards.find((agent) => agent.online) || stewards[0] || null;
 }
 
-// stewardToResume is the roster's Steward that can be brought back: the one in
-// the seat, or one running without the seat, once it is not running. A Steward
-// on standby is a normal agent, and a retired one is not listed at all.
-export function stewardToResume(roster) {
-  return (roster || []).find((entry) => (entry.seat === 'active' || entry.seat === 'alongside') && !entry.online) || null;
+// Resolve the address first. Never choose a different offline roster
+// member just because that member is listed before the seat holder.
+export function stewardToResume(snapshot, justStopped = '') {
+  const roster = snapshot?.steward_roster || [];
+  const active = snapshot?.steward_active;
+  const entry = active ? roster.find((row) => row.agent_id === active)
+    : roster.find((row) => row.seat === 'active');
+  return entry && (!entry.online || entry.agent_id === justStopped) ? entry : null;
 }
 
 // syncHelperTabs follows the live scribes and Stewards, whichever summoned

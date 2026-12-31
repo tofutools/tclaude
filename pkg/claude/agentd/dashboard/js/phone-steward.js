@@ -47,8 +47,8 @@ export function stewardFab(snapshot) {
   if (snapshot.stewards_disabled === true && !online) return null;
   const status = companionStatus(agent);
   const count = online ? decisionsFor(snapshot, agent).length + approvalsFor(snapshot, agent).length : 0;
-  const entry = online ? null : stewardToResume(snapshot.steward_roster);
-  const label = agent?.name || String(snapshot.steward_name || '') || 'Steward';
+  const entry = online ? null : stewardToResume(snapshot);
+  const label = entry?.name || agent?.name || String(snapshot.steward_name || '') || 'Steward';
   return {
     agent: online ? agent : null,
     label,

@@ -532,34 +532,33 @@ export function CompanionApp({
   // A pill peeks upwards from its right edge, in the footer as over the room.
   peekRef.current = (agentId, element) => { if (agents.has(agentId)) startPeek(agentId, element, element?.closest?.('footer') ? 'footer-right' : DEFAULT_ROOM_CHIP_SPOT); };
 
-  // A shut-down Steward can come back without this window: from the Agents tab,
-  // the CLI, or by the seat going to another agent. Then there is nothing left
-  // to offer. Seeing it offline first tells that from the snapshot still showing
-  // it online for a poll after the shut-down.
+  // The local stop bridges one stale online poll, but never a move of
+  // the role to a different agent. The snapshot owns both name and target.
+  const justStopped = shutDown?.agentId;
+  const currentStop = justStopped && justStopped === steward?.agentId ? shutDown : null;
   const shutDownSeen = useRef(false);
   useEffect(() => {
-    if (!shutDown) {
+    if (!currentStop) {
       shutDownSeen.current = false;
+      if (shutDown) setShutDown(null);
       return;
     }
-    const entry = stewardRoster.find((candidate) => candidate.agent_id === shutDown.agentId);
-    if (!entry || entry.seat === 'standby') setShutDown(null);
+    const entry = stewardRoster.find((row) => row.agent_id === justStopped);
+    if (!entry || entry.seat !== 'active') setShutDown(null);
     else if (!entry.online) shutDownSeen.current = true;
     else if (shutDownSeen.current) {
       setShutDown(null);
-      setHelperClosed(shutDown.agentId, false);
+      setHelperClosed(justStopped, false);
     }
   });
 
-  // The Steward that can come back, by Resume. One just shut down can still show
-  // as online for a poll, so it stands in for the roster until then.
-  const rosterReturn = steward?.online && steward.agentId !== shutDown?.agentId ? null : stewardToResume(stewardRoster);
+  const candidate = stewardToResume(snapshot.value, currentStop?.agentId);
   // One already resuming offers no second start: Start fresh would make two.
-  const returning = (shutDown || rosterReturn) && !resuming.has(shutDown?.agentId || rosterReturn.agent_id) ? {
-    agentId: shutDown?.agentId || rosterReturn.agent_id,
-    name: shutDown?.name || (rosterReturn.agent_id === steward?.agentId ? steward.name : rosterReturn.name),
-    lastRan: stewardRoster.find((entry) => entry.agent_id === (shutDown?.agentId || rosterReturn.agent_id))?.last_ran || '',
-    keeps: stewardRoster.find((entry) => entry.agent_id === (shutDown?.agentId || rosterReturn.agent_id))?.keeps || [],
+  const returning = candidate && !resuming.has(candidate.agent_id) ? {
+    agentId: candidate.agent_id,
+    name: candidate.name || agents.get(candidate.agent_id)?.name || candidate.agent_id,
+    lastRan: candidate.last_ran || '',
+    keeps: candidate.keeps || [],
   } : null;
 
   const summonSteward = useCallback(async () => {
@@ -858,7 +857,7 @@ export function CompanionApp({
   }
 
   async function resumeSteward() {
-    if (!returning || busy) return;
+    if (!returning || busy || stewardToResume(snapshot.peek(), currentStop?.agentId)?.agent_id !== returning.agentId) return;
     setBusy(true);
     try {
       if (await resume(returning)) {
@@ -1290,14 +1289,14 @@ export function CompanionApp({
       title: `${markTitle(name, mark)}: ${agent ? companionStatusLabel(tabStatus) : 'not on this node any more'}`,
     };
   };
-  const stewardHome = { win, steward, shutDown, returning, busy, stewardLabel, customName: displayName, snapshot };
+  const stewardHome = { win, steward, shutDown: currentStop, returning, busy, stewardLabel, customName: returning?.name || displayName, snapshot };
   const tabKinds = {
     [CHAT_WINDOW_KIND]: { view: chatView, asksToClose: ({ agent }) => !!(agents.get(agent)?.steward && agents.get(agent).online), ...shownTerminal, fetchImpl, notify, closeTerminalPanes, onSeparateWindow: detachWindow ? detachToWindow : null, onFloat: floatTab, onStewardDown: stewardShutDown, stewardRoster, openPermissions, openSudo, openGroupPermissions, openStewardHandover, showAgent, DecisionCard, StatusDot, ...chatTabTools },
     [TERMINAL_WINDOW_KIND]: { ...shownTerminal, notify },
     [DRAWING_BOARD_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [PROCESS_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
     [PAGE_WINDOW_KIND]: { snapshot, fetchImpl, notify, win },
-    [START_WINDOW_KIND]: { Body: StartTab, view: () => ({ label: displayName || 'Steward', lead: html`<span class="companion-avatar steward" aria-hidden="true">✦</span>`, title: displayName || 'Steward' }), ...stewardHome, onResume: resumeSteward, onSummon: summonSteward },
+    [START_WINDOW_KIND]: { Body: StartTab, view: () => ({ label: returning?.name || displayName || 'Steward', lead: html`<span class="companion-avatar steward" aria-hidden="true">✦</span>`, title: returning?.name || displayName || 'Steward' }), ...stewardHome, onResume: resumeSteward, onSummon: summonSteward },
     [DECIDE_WINDOW_KIND]: { Body: DecideTab, view: () => ({ label: `${queue.length} to decide`, lead: html`<span class="companion-decide-mark" aria-hidden="true">◆</span>`, title: 'Decisions agents are waiting on' }), snapshot, queue, askerName, fetchImpl, notify, DecisionCard, onAnswered: (decision) => { lastAnswered.current = decision; } },
   };
   const addTab = (window) => html`<${AddTab} window=${window} agents=${agents} tabs=${held} steward=${steward} stewardsOn=${stewardsOn} busy=${busy}
