@@ -268,7 +268,14 @@ body.wizard .elevated-rows { border-top-color: rgba(217, 180, 90, 0.5); }
   position: absolute; top: 44px; right: 10px; z-index: 1; padding: 3px 8px; border-radius: 6px;
   background: var(--cmp-bar); border: 1px solid var(--cmp-line); color: var(--cmp-muted); font-size: 11px;
 }
-.companion-empty { margin: auto; max-width: 420px; padding: 20px; text-align: center; color: var(--cmp-text); font-size: 13px; line-height: 1.5; }
+.companion-empty {
+  display: grid; justify-items: center; gap: 16px; min-height: 0; overflow: auto;
+  box-sizing: border-box; margin: auto; padding: 20px; width: min(100%, 440px);
+  text-align: center; color: var(--cmp-text); font-size: 13px; line-height: 1.5;
+}
+.companion-empty p, .companion-empty .ui-btn { margin: 0; max-width: 100%; overflow-wrap: anywhere; }
+.companion-start-option { display: grid; justify-items: center; gap: 6px; min-width: 0; }
+.companion-start-option .ui-btn { white-space: normal; justify-content: center; }
 .companion-empty-title { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; }
 .companion-empty-note { color: var(--cmp-muted); font-size: 12px; }
 .companion-primary {

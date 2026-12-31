@@ -72,6 +72,33 @@ test('shutting a Steward down asks first, retires it, and offers a new one', asy
   assert.equal(calls.at(-1)[1], `/api/agents/${encodeURIComponent(S)}/resume`, 'Resume is the same agent');
 });
 
+test('Resume follows a seat change after shutdown even with the former Steward first', async (t) => {
+  const calls = [];
+  const fetchImpl = async (url) => {
+    calls.push(url);
+    return { ok: true, text: async () => '', json: async () => ({}) };
+  };
+  const { view, harness, controller, snap } = await setup(t, { fetchImpl, snapshot: snapshotWith({ steward: true }) });
+  await harness.act(() => controller().open(S));
+  await harness.act(() => view.container.querySelector('.steward-shutdown-open').click());
+  await harness.act(async () => { view.container.querySelector('.steward-shutdown-actions .ui-btn-danger').click(); });
+  const next = snapshotWith({ steward: true });
+  next.groups[1].members[0].online = false;
+  next.groups[0].members[0].online = false;
+  next.steward_name = 'Stewie';
+  next.steward_active = A;
+  next.steward_roster = [
+    { agent_id: S, seat: 'alongside', name: 'former', online: false },
+    { agent_id: A, seat: 'active', name: 'astra', online: false },
+  ];
+  await harness.act(() => { snap.value = next; });
+  const button = view.container.querySelector('.companion-resume-steward');
+  assert.equal(button.textContent, 'Resume astra');
+  assert.equal(view.container.querySelector('.companion-empty-title').textContent.trim().endsWith('astra'), true);
+  await harness.act(async () => { button.click(); });
+  assert.equal(calls.at(-1), `/api/agents/${encodeURIComponent(A)}/resume`);
+});
+
 test('a Steward tab – only minimizes, and the tab stays pinned', async (t) => {
   const prefs = memoryPrefs();
   const { view, harness, controller } = await setup(t, { prefs, snapshot: snapshotWith({ steward: true }) });

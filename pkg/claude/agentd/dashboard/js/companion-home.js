@@ -46,15 +46,19 @@ export function StartTab({ instance, overlay, strip, close, minimize, snapshot, 
   return html`<${HomeWindow} instance=${instance} overlay=${overlay} strip=${strip} close=${close} minimize=${minimize} snapshot=${snapshot} label="Companion">
     <div class="companion-empty">
       <p class="companion-empty-title"><span class="companion-avatar steward" aria-hidden="true">✦</span> ${customName || 'The Steward'}</p>
-      ${shutDown && html`<p class="companion-shutdown-note" role="status"><b>${shutDown.name}</b> is shut down. You can pick its conversation back up.</p>`}
-      <p>An always-available helper for all of tclaude. Ask what you can do on this page, how your
-        groups are set up, or to help you set up groups, profiles, processes or your sandbox.</p>
-      <p class="companion-empty-note">Config > Steward sets what it can do without asking. Once it is running, ⚙ in the title bar changes its access.</p>
-      ${returning ? html`<${Button} size="sm" variant="primary" class="companion-primary companion-resume-steward" disabled=${busy} onClick=${onResume}>${busy ? 'Working…' : `Resume ${returning.name}`}<//>
-        <p class="companion-empty-note">${stewardReturnNote(returning)}</p>
-        <${Button} size="sm" class="companion-secondary companion-fresh-steward" disabled=${busy} onClick=${onSummon}>Start fresh<//>
-        <p class="companion-empty-note">${stewardFreshNote(returning)}</p>`
-      : html`<${Button} size="sm" variant="primary" class="companion-primary" disabled=${busy} onClick=${onSummon}>${busy ? 'Summoning…' : `${steward?.online ? 'Open' : 'Summon'} ${stewardLabel}`}<//>`}
+      ${returning ? html`
+        <p class="companion-shutdown-note" role="status">${shutDown ? 'The active Steward is shut down.' : 'The active Steward is offline.'}</p>
+        <div class="companion-start-option">
+          <${Button} size="sm" variant="primary" class="companion-primary companion-resume-steward" disabled=${busy} onClick=${onResume}>${busy ? 'Working…' : 'Resume ' + returning.name}<//>
+          <p class="companion-empty-note">${stewardReturnNote(returning)}</p>
+        </div>
+        <div class="companion-start-option">
+          <${Button} size="sm" class="companion-secondary companion-fresh-steward" disabled=${busy} onClick=${onSummon}>Start fresh<//>
+          <p class="companion-empty-note">${stewardFreshNote(returning)}</p>
+        </div>` : html`
+        <p>Ask about this page, your groups, profiles, processes or sandbox.</p>
+        <p class="companion-empty-note">Config → Steward controls access. Once it is running, ⚙ in the title bar changes its access.</p>
+        <${Button} size="sm" variant="primary" class="companion-primary" disabled=${busy} onClick=${onSummon}>${busy ? 'Summoning…' : `${steward?.online ? 'Open' : 'Summon'} ${stewardLabel}`}<//>`}
       <p class="companion-empty-note">Or press ＋ to pin any live agent here.</p>
     </div>
   <//>`;
