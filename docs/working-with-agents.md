@@ -1,11 +1,8 @@
 # Working with your agents
 
-Some days you want to read every line that an agent writes. Other days you want to hear
-only when a decision is yours. Both work, with the same agents.
-
-This page follows a day with the team from
-[Your organization changes](changing-organization.md): in the group `webshop`, ada leads,
-ben develops, and cleo reviews.
+Customers are leaving the webshop at checkout. Ask ada to investigate,
+watch ben test a fix and decide when the change can go live.
+[Meet the team](changing-organization.md#a-team) if you’re new here.
 
 ## What needs you?
 
@@ -94,8 +91,7 @@ tclaude session attach <id>   # Ctrl+B D leaves it again
 
 ## Each project as it needs it
 
-Your shop has real customers. The prototype next to it has none. So you want to be asked in
-one, and left alone in the other. Tell each group once, in its **startup context**.
+Save instructions for every new agent in the shop’s **startup context**.
 
 In the dashboard:
 
@@ -128,17 +124,12 @@ tclaude agent groups set-context prototype \
 
 </details>
 
-- **New agents** begin with it. Those that are running already get it only after their next
-  compaction, so tell them in the channel.
-- **It's a wish, not a lock.** What an agent *can't* do without you is set elsewhere: see
-  [How much they may do](how-much-they-may-do.md).
-
-[Set up your team](learn/team-setup.md) has more about it.
+- **Running agents** receive changes after their next compaction. Post urgent changes in Chat.
+- **Enforce limits** with [permissions](how-much-they-may-do.md). Agents can overlook written instructions.
 
 ## What comes next
 
-When there's more to do than fits in your head, put it on the group's
-[task board](taskboard-guide.md).
+Track the next changes on the group’s [task board](taskboard-guide.md).
 
 In the dashboard:
 
@@ -159,8 +150,7 @@ tclaude agent taskboard ls webshop
 
 </details>
 
-You see who has what, what's blocked and what's done. Drag a task to change the order. Or
-leave all of it to ada:
+Drag tasks to reorder them or ask ada in Chat.
 
 > **You, in #webshop:**
 > **“@ada Put these on the board, in this order: the address form, faster search, the

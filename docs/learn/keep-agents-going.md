@@ -1,7 +1,8 @@
 # Keep agents going
 
-An agent like alice runs for hours or days. Its context fills up, it's stopped and woken again,
-and now and then it needs a reminder. Here is what you do then.
+Choose what to keep. [Stop and wake](#3-stop-and-wake) keeps the conversation,
+[cloning](#4-make-a-copy) gives another agent a copy, and a
+[fresh start](#5-start-fresh) lets alice hand over just the essentials.
 
 **You need:** alice, leading `hello`, from [Start: one agent, then a team](start.md).
 
@@ -10,11 +11,9 @@ agent, stops or wakes it, changes its model or brings it back, unless you allowe
 
 ## 1. Watch the context
 
-An agent can hold only so much in mind: its **context**. The small bars beside its state in
-**Groups** show how full that is. Point at them for the numbers.
-
-When it's full, the harness makes room by itself: it **compacts** the conversation into a
-summary. You can do that sooner, for example before a new piece of work.
+Hover over the bars beside alice in **Groups** to see how much of the
+conversation still fits. Before a large task, **compact** the conversation
+to summarize it and free space.
 
 > **You, to the Steward:**
 > **“alice's context is nearly full. Tell it to compact before it takes the next task.”**

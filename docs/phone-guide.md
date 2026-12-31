@@ -1,13 +1,15 @@
 # Answer from your phone
 
-An agent asks, and you're on the sofa. The dashboard opens on your phone too, with a layout of its own. At first it can
-only be opened on the machine where tclaude runs, so you let your phone in once.
+Use **Now** to answer a question or review access while you’re away.
+Already connected? [Jump to the first question](#answer-a-question).
 
 ## Let your phone in
 
-Your phone gets a door of its own, beside the dashboard you know. It opens only for a device with your **key file**, and
-then asks for your **passphrase**. Without the file, nobody gets as far as that question. Whoever has both can do all
-that you can: approve requests, type into terminals, change the settings. So your phone needs a screen lock.
+Set a screen lock first. Anyone with your key file and passphrase can
+approve requests, type in terminals and change settings.
+
+On a public server, bind to its VPN address. The example below listens
+on every network interface.
 
 In the dashboard:
 
@@ -73,20 +75,24 @@ A single device can't be shut out, so make everything new:
 
 - **From the road,** use a VPN that both devices are in. Add your machine's name there under **Add host name(s)**, and
   restart agentd. Don't open a port in your router for it.
-- **A rented server** often has a public address, and `0.0.0.0` includes that one. Nobody gets in without a key, but
-  it's better to write the server's VPN address there.
+
 - **The key file stays on your machine too,** and the dashboard offers it for download. Once it's on the phone, delete
   it in `~/.tclaude/data/remote-access/clients/`, and the copy among your downloads.
 - **A second device** gets a key of its own: **Add device** in the same place. A key is good for two years.
 - **No answer at all?** The phone is in another network, or a firewall on your machine blocks port 8443.
 
+<details markdown="1">
+<summary>Device testing and feedback</summary>
+
 Who gets in, and that a lost key no longer does, was tried on Linux. The steps on the phone come from what Apple and
 Google describe. They weren't tried on a real phone, and the names in its settings can differ.
 
-## Answer a question
+We haven't tried these steps on a real phone yet. If they don't work on yours, please
+[tell us](https://github.com/tofutools/tclaude/issues).
 
-What waits for you comes first, whichever team it's from. Three things wait here: two questions, and a request to allow
-something.
+</details>
+
+## Answer a question
 
 1. Open the dashboard. In **Now**, tap a question under **Needs you**.
 2. Tap one of its answers, or write your own and tap **Send**. The phone's own Back leads to **Now** again.
@@ -138,28 +144,12 @@ add tclaude to the Home Screen (**Share › Add to Home Screen**) and open it fr
 
 ![Phone push on a phone: a switch for this device, and a list of what to be told about](assets/phone-push.png)
 
-**What anyone can read on your locked phone** is who needs you, and for what kind of thing:
+**On the lock screen**, a question can show its title, sender and group.
+An access request can name the permission. Turn on **Content-free** to
+show only “tclaude needs you”.
 
-| What happens | What the phone shows |
-|---|---|
-| dora asks you in the chat | **tclaude: dora asks you** · # search |
-| ada asks for a right | **tclaude: access request** · ada asks for groups.create |
-| dora asks in its terminal | **Claude: Awaiting permission** · dora |
-| ben has a question on a task | **tclaude:** and the question's title · ben · webshop |
-
-An agent whose name is more than one word is called by its folder. A message or a question shows its group's name too, and
-its title as the agent wrote it. What a chat post says isn't in it, nor an agent's reason for a request.
-To show even less, tick **Content-free**: then it only says **tclaude needs you**.
-
-**Whose service it goes through:** on an iPhone, Apple's. On Android, Google's, or Mozilla's if you use Firefox. The message
-is encrypted, so they can't read it. They do see that tclaude on your computer sent one, when, and to which device.
-
-**To open what it tells you about,** the phone has to reach your computer, as in [Let your phone in](#let-your-phone-in).
-The message itself arrives anywhere. If your phone is offline for more than 10 minutes, it's dropped. **Now** still shows
-what is still waiting; a request for a right may have run out by then.
-
-We haven't tried these steps on a real phone yet. If they don't work on yours, please
-[tell us](https://github.com/tofutools/tclaude/issues).
+Alerts can arrive away from home. To answer, [connect to your machine](#let-your-phone-in).
+After ten minutes offline, check **Now** for missed alerts. Some requests may have expired.
 
 More: [every kind of message, and the commands](notifications.md#push-to-your-phone-web-push).
 

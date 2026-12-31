@@ -1,12 +1,12 @@
 # Set up your team
 
-Say it once, instead of to each new agent: what your project is, and how your agents run. After
-that, a new one starts with a name and a task.
+Give each new agent the same project instructions and save your model
+and sandbox choices. Test both by starting one more agent.
 
 **You need:** alice in the group `hello`, from [Start: one agent, then a team](start.md).
 
-If you leave it to your Steward, it asks for your OK in the dashboard before it changes any of
-this, unless you allowed it more.
+The Steward asks for approval before making these changes unless you’ve
+already granted permission.
 
 ## 1. Give the group a startup context
 
@@ -34,8 +34,8 @@ tclaude agent groups set-context hello --file brief.md
 
 </details>
 
-Each agent that starts in `hello` from now on gets this in its first message, next to its own
-task. Those already at work get it after their context is next compacted.
+New agents get the brief with their first task. Running agents receive it
+after their next compaction. Send time-sensitive changes in Chat.
 
 <details markdown="1">
 <summary>What happens in a long task?</summary>
@@ -48,8 +48,7 @@ brief may get lost in it. So tclaude sends it again after each compaction. That'
 
 ## 2. Save a spawn profile
 
-Which harness, which model, how much effort, which sandbox: mostly you want the same. A
-**spawn profile** keeps all that under a name.
+Save your coding CLI, model, effort and sandbox settings as a **spawn profile**.
 
 > **You, to the Steward:**
 > **“Save a spawn profile named worker: Claude Code with high effort.”**
