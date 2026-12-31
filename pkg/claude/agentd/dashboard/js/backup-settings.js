@@ -31,7 +31,9 @@ function EveryControl({ ui, id, label }) {
 export function BackupSettings({ ui }) {
   const { Group, Setting, Toggle, ConfigInput, ConfigSelect, ConfigTextarea, ConfigButton } = ui;
   return html`
-    <${Group} title="Encrypted backup" lede="Everything needed to bring this machine back: tclaude’s own data and each harness’s conversations and settings, without logins. Only changed on this machine.">
+    <${Group} title="Encrypted backup"
+      lede=${html`<strong class="backup-warn">Built-in backups are in beta and still incomplete.</strong> Keep an independent backup and test restoring it.<br />
+        Includes tclaude’s data and each harness’s conversations and settings. Excludes logins. Edit these settings on this machine.`}>
       <div class="cfg-errors" id="cfg-backup-no-restic" hidden><strong>restic is not installed</strong>, so no backup can be made. Install it (<code>apt install restic</code>, <code>brew install restic</code>). You can save before that: backups then start within 10 minutes after it is installed.
         <${ConfigButton} type="button" class="ui-btn ui-sm" id="cfg-backup-check-restic">Check again</${ConfigButton}></div>
       <${Setting} title="Back up on schedule" forId="cfg-backup-enabled" k="backup.enabled" summary="The first one starts within a minute of saving, and can take a while.">
