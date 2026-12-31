@@ -146,7 +146,7 @@ func editStewardDirectory(conv, id, raw string) error {
 			return errors.New("stop the agent before changing its start directory")
 		}
 	}
-	profile, err := db.ConversationResumeProfileForConv(conv)
+	profile, expected, err := db.ConversationResumeProfileRaw(conv)
 	if err != nil || profile == nil {
 		return errors.New("resume profile unavailable")
 	}
@@ -168,5 +168,5 @@ func editStewardDirectory(conv, id, raw string) error {
 	if err != nil {
 		return err
 	}
-	return db.EditResumeDirectory(id, conv, *profile, prov.Cwd.Path, encoded)
+	return db.EditResumeDirectory(id, conv, expected, prov.Cwd.Path, encoded)
 }

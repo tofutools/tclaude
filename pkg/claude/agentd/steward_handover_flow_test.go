@@ -373,9 +373,16 @@ func TestStewardDirectory(t *testing.T) {
 	appServer = false
 	require.NoError(t, db.SetAgentRelaunchProfile(id, launch))
 	save(id, dir+"/missing", 409)
+	// json_set appends the folder flag after the source watermark.
+	// Re-saving that same record must accept the database's own key order.
+	profile.SourceSessionID = "original-launch"
+	require.NoError(t, db.SetConversationResumeProfile(handoverWorker, profile))
+	first := testutil.CanonicalTempDir(t)
+	save(id, first, 200)
 	save(id, dir, 200)
 	after, err := db.ConversationResumeProfileForConv(handoverWorker)
 	require.NoError(t, err)
+	require.Equal(t, "original-launch", after.SourceSessionID)
 	require.Equal(t, dir, after.Cwd)
 	require.True(t, after.ExplicitResumeDir)
 	p, err := resumeprovenance.Decode(after.ResumeProvenance)

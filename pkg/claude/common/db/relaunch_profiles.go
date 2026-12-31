@@ -277,20 +277,28 @@ func ConversationResumeCwds(harnessName string) ([]string, error) {
 // ConversationResumeProfileForConv loads conversation-owned resume facts. It
 // never consults sessions and works for conversations without an agent.
 func ConversationResumeProfileForConv(convID string) (*ConversationResumeProfile, error) {
+	profile, _, err := ConversationResumeProfileRaw(convID)
+	return profile, err
+}
+
+// ConversationResumeProfileRaw returns the stored bytes as a compare-and-swap
+// token. Re-encoding can change key order, escaping or unknown fields.
+func ConversationResumeProfileRaw(convID string) (*ConversationResumeProfile, string, error) {
 	d, err := Open()
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	var raw string
 	err = d.QueryRow(`SELECT profile_json FROM conversation_resume_profiles WHERE conv_id = ?`,
 		strings.TrimSpace(convID)).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil, "", nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	return decodeConversationResumeProfile(raw)
+	profile, err := decodeConversationResumeProfile(raw)
+	return profile, raw, err
 }
 
 func SetAgentRelaunchProfile(agentID string, profile AgentRelaunchProfile) error {
@@ -709,12 +717,8 @@ func assignAgentSandboxImplementation(
 
 // EditResumeDirectory changes only start-folder facts. Reject a concurrent
 // projection or a conversation switch instead of replacing newer launch intent.
-func EditResumeDirectory(agentID, convID string, expected ConversationResumeProfile, dir, provenance string) error {
+func EditResumeDirectory(agentID, convID, expectedRaw, dir, provenance string) error {
 	d, err := Open()
-	if err != nil {
-		return err
-	}
-	raw, err := encodeRelaunchProfile(expected)
 	if err != nil {
 		return err
 	}
@@ -723,7 +727,7 @@ func EditResumeDirectory(agentID, convID string, expected ConversationResumeProf
  updated_at=?
  WHERE conv_id=? AND profile_json=? AND EXISTS (
  SELECT 1 FROM agents WHERE agent_id=? AND current_conv_id=?
- )`, dir, provenance, dbTime(time.Now().UTC()), convID, raw, agentID, convID)
+ )`, dir, provenance, dbTime(time.Now().UTC()), convID, expectedRaw, agentID, convID)
 	if err != nil {
 		return err
 	}
