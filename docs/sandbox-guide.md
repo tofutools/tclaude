@@ -6,14 +6,18 @@ one. [How much they may do](how-much-they-may-do.md#what-may-it-touch) shows how
 
 ## What may this agent reach?
 
-Each agent's row has a sign for it, right after its model.
+In **Groups**, click the lock or warning icon beside the agent’s model to see
+its sandbox status and launch warnings. On a phone, choose **Sandbox details**
+from the agent’s menu. Opening the details leaves the agent running.
+
+To inspect the assigned profile from the settings menu, try this walkthrough.
 
 In the dashboard:
 
-1. In **Groups**, look at the sign in the agent's row. **Point** at it to read what holds. A click on 🔒 is
-   for something else: it asks whether to restart the agent without its sandbox.
-2. For more, open the row's **⚙** menu and choose **🧩 sandbox implementation / profile…**
-3. **current** marks who sets up the wall, and below are the profiles that apply. **Cancel** changes nothing.
+1. Open the **⚙** menu on ben’s row.
+2. Choose **🧩 sandbox implementation / profile…**
+3. Select the implementation marked **current** to see the profile and where
+   it came from. Choose **Cancel** to leave the settings unchanged.
 
 ![The sandbox of ben: tclaude's own, with the profile private-folders from its group](assets/sandbox-see.png)
 
