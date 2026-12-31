@@ -1,0 +1,28 @@
+{% macro exercise(steps, intro) -%}
+<div class="exercise" data-terminal>
+  <div class="starting">{{ intro }}</div>
+  <ol>
+  {%- for command, output, note in steps %}
+    <li><code>{{ command }}</code> <strong>{{ output }}</strong> <span>{{ note }}</span></li>
+  {%- endfor %}
+  </ol>
+</div>
+{%- endmacro %}
+{% if examples %}
+<section class="practice" aria-label="Demo terminal">
+  <div class="practice-title">Demo terminal <span>Simulation · no changes to your setup</span></div>
+  {% for title, demo in examples %}
+  <details>
+    <summary>{{ title }}</summary>
+    {{ exercise(demo.steps, demo.start) }}
+  </details>
+  {% endfor %}
+</section>
+{% elif steps %}
+<div class="practice inline">{{ exercise(steps, "Simulation · no commands run on your machine") }}</div>
+{% elif reply %}
+<details class="sample-dm">
+  <summary>Show sample reply <span>Nothing is sent</span></summary>
+  <div class="answer"><b>Steward</b>{{ reply }}</div>
+</details>
+{% endif %}

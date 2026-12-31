@@ -45,7 +45,12 @@ tclaude federation offers import OFFER_ID --cwd "$PWD" --name received-reviewer 
 
 </details>
 
-### Moving an agent
+## Moving an agent
+
+In the dashboard:
+
+1. In **Groups**, open the worker’s **⚙ → move to…** and choose the receiving group.
+2. Preview the offer on the destination. Check the folder and confirm the worker is running before retrying a move.
 
 A move needs native history. The source retires once the destination confirms the new
 launch is running. If the connection drops, check the move ID on the source and verify

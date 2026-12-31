@@ -8,6 +8,14 @@ These examples use Alice and Bob from [Connect and share](federation-peers.md).
 
 ## Remote sessions
 
+In the dashboard:
+
+1. Open **Groups** and find the connected machine.
+2. Check the shared group for a waiting reviewer. If a session is missing, verify what the peer shares.
+
+> **You, to the Steward:**
+> **“How do I watch for waiting sessions in Bob’s builders group?”**
+
 Start with a list of sessions. Bob can share just the builders. Alice can keep the list
 open to hear when someone needs attention.
 

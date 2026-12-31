@@ -1,0 +1,124 @@
+backup.md#set-it-up:
+  steps:
+    - ["tclaude backup run", "Snapshot saved", "The repository and password file are already configured in this example."]
+    - ["tclaude backup status", "Last run succeeded", "Look for a recent successful run before relying on the schedule."]
+  reply: "Keep a second copy of the password off this machine. When the first scheduled backup finishes, check the timestamp in Config › Backups."
+federation-peers.md#joining:
+  steps:
+    - ["tclaude federation join --code-stdin --name alice --preview", "Invitation preview", "Paste the code on standard input and compare the hub details with the sender. The node has not joined."]
+    - ["tclaude federation join --code-stdin --name alice", "Alice joined", "Supply the verified invitation again. Joining lets the machines discover each other."]
+    - ["tclaude federation peers", "Bob found", "Compare fingerprints over a trusted channel before granting access."]
+federation-peers.md#peer-grants-what-a-peer-may-see-and-do:
+  steps:
+    - ["tclaude federation grant alice message.direct --scope group=builders --for 7d", "Grant added on Bob’s machine", "Alice can send direct messages to builders. Other groups remain private."]
+    - ["tclaude federation grants alice", "builders · 7 days", "Check the group and expiry. Sharing the roster would need another grant."]
+federation-work.md#remote-sessions:
+  steps:
+    - ["Bob · tclaude federation grant alice sessions.read --scope group=builders", "Session list shared", "Alice can inspect sessions belonging to builders."]
+    - ["Alice · tclaude federation sessions bob", "Reviewer waiting", "The list shows the waiting session. Reading it does not grant permission to answer."]
+    - ["Alice · tclaude federation sessions bob --notify", "Watching for changes", "New waits trigger a notification. Press Ctrl+C to stop watching."]
+  reply: "Get Bob’s permission to list sessions in builders first. Then watch the list for new waits. You still need separate permission to answer."
+federation-models.md#usage-sharing-a-dollar-cap-on-a-peers-gateway-grant:
+  steps:
+    - ["tclaude federation grant alice models.proxy --scope http_proxy=team-key --max-usd 20 --for 7d", "Alice · $20 limit", "The grant applies to this proxy for seven days."]
+    - ["tclaude federation grants alice", "Cap and expiry listed", "Verify both limits before Alice starts work."]
+    - ["tclaude federation models usage", "Usage recorded on the gateway", "After the first request, check the paying machine to see the usage."]
+federation-models.md#model-gateways:
+  steps:
+    - ["tclaude federation models status", "anthropic · available", "Check the provider and restrictions before sharing."]
+    - ["tclaude federation grant laptop models.proxy --scope http_proxy=anthropic", "laptop · anthropic", "The laptop must also authorise its own worker."]
+federation-boards.md#content-board-membership:
+  steps:
+    - ["tclaude federation boards create --name tools", "Board created", "Use the board ID in place of ID below."]
+    - ["tclaude federation boards publish --board ID --name review --only skills/review", "Review skill published", "Only the selected skill is in this example."]
+    - ["tclaude federation boards invite --board ID --role reader --ttl 1h", "One-use invitation ready", "Send it privately. It unlocks the board key and expires in an hour."]
+federation-moving.md#moving-an-agent:
+  steps:
+    - ["Source · tclaude federation move-agent worker peer-name --group receiving-group", "Move offered", "On the receiver, preview the import and choose a local working folder."]
+    - ["Receiver · tclaude federation offers import OFFER_ID --cwd /local/project", "Import preview", "Check the proposed folder, permissions and agent name before applying."]
+    - ["Receiver · tclaude federation offers import OFFER_ID --cwd /local/project --apply", "Destination starts the worker", "The original retires when the new launch is confirmed running."]
+    - ["Source · tclaude federation moves show OFFER_ID", "Move confirmed", "If the connection drops, verify both ends before abandoning or retrying."]
+learn/move-team.md#move-an-agent-between-machines:
+  steps:
+    - ["Source · tclaude federation move-agent worker peer-name --group receiving-group", "Move offered", "On the receiver, preview the import and choose a local working folder."]
+    - ["Receiver · tclaude federation offers import OFFER_ID --cwd /local/project", "Import preview", "Check the proposed folder, permissions and agent name before applying."]
+    - ["Receiver · tclaude federation offers import OFFER_ID --cwd /local/project --apply", "Destination starts the worker", "The original retires when the new launch is confirmed running."]
+    - ["Source · tclaude federation moves show OFFER_ID", "Move confirmed", "If the connection drops, verify both ends before abandoning or retrying."]
+backup.md#use-it:
+  steps:
+    - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
+    - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
+    - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
+  reply: "Check the last successful run, then list the snapshots and check the repository. Verify that working folders were included or copied separately."
+learn/move-team.md#back-up-the-team:
+  steps:
+    - ["tclaude backup run", "Snapshot saved", "Wait for the run to finish before checking the repository."]
+    - ["tclaude backup ls", "Today’s snapshot listed", "Match the date to your last changes."]
+    - ["tclaude backup check", "Repository check passed", "Keep the password separately. Verify that working folders were included or copied elsewhere."]
+  reply: "Keep the backup password off the old machine. Verify the latest snapshot and copy unpushed work separately if the backup omits working folders."
+paf.md#exporting-and-importing-an-agent:
+  steps:
+    - ["tclaude paf validate reviewer.paf", "Archive valid", "Validation checks the format. Verify the sender and inspect the contents separately."]
+    - ["tclaude paf inspect reviewer.paf", "History included", "Treat the file as private. It may contain conversation text."]
+    - ["tclaude paf import --file reviewer.paf --cwd . --group team", "Preview only", "Check the destination group and working folder. No agent starts without applying the plan."]
+learn/move-team.md#copy-a-group-or-agent:
+  steps:
+    - ["tclaude agent groups export team --out team.paf", "Group archive ready", "Take the archive to the destination and choose a project directory."]
+    - ["tclaude agent groups import team.paf --dry-run --into . --as team-copy", "Import plan", "Check how the paths and names map on the destination."]
+    - ["tclaude agent groups import team.paf --into . --as team-copy", "team-copy created", "The original team remains independent."]
+  reply: "Use a group export for a second team. Copy the code separately, preview the import and choose a new group name so the original can keep working."
+federation-admin.md#updating-local-and-linked-nodes:
+  steps:
+    - ["tclaude update --node laptop --check", "New release available", "Confirm the target and check that updating will not overwrite local edits."]
+    - ["tclaude update --node laptop --apply", "laptop · updated", "The peer downloads its own release. Wait for the daemon to reconnect."]
+federation-admin.md#how-tclaude-updates-itself:
+  steps:
+    - ["tclaude update config show", "Schedule · disabled", "This example already uses releases. Check the update method before scheduling."]
+    - ["tclaude update config set weekday sunday", "Sunday selected", "Set the window before enabling the schedule."]
+    - ["tclaude update config set window 03:00-05:00", "03:00–05:00", "Choose a window that leaves time to verify the update."]
+    - ["tclaude update config set schedule weekly", "Weekly · Sunday", "Check the configuration again after saving."]
+federation-hub.md#remote-hub-administration:
+  steps:
+    - ["tclaude federation hub status", "Hub available", "A hub administrator can inspect admissions and access."]
+    - ["tclaude federation hub admins list", "One administrator", "Review the instance ID and capabilities before granting new access."]
+federation-peers.md#pairing:
+  steps:
+    - ["Desktop · tclaude federation identity", "Desktop fingerprint · …82A1", "Compare the complete value through a trusted channel. This example abbreviates it."]
+    - ["Laptop · tclaude federation peers", "desktop · …82A1", "Stop if any part of the full fingerprint differs."]
+federation-peers.md#agent-grants-what-your-agents-may-do-remotely:
+  steps:
+    - ["tclaude agent permissions grant lead message.direct --scope peer=bob/builders", "lead · direct messages to bob/builders", "Bob must also allow messages from this machine."]
+    - ["tclaude agent permissions ls lead", "message.direct · bob/builders", "Review the scope before sending a real message."]
+  reply: "Check that Bob shares builders for mail, then check lead’s messaging grant for bob/builders. Both sides must allow delivery."
+federation-setup.md#2-join-the-hub:
+  steps:
+    - ["tclaude federation join --code-stdin --name laptop --preview", "Invitation preview", "Paste the code on standard input and compare the hub details with the sender. The node has not joined."]
+    - ["tclaude federation join --code-stdin --name laptop", "Laptop joined", "Supply the verified invitation again. Joining lets the machines discover each other."]
+    - ["tclaude federation status", "Connected", "Check the hub before pairing the two machines."]
+federation.md#join-a-hub:
+  steps:
+    - ["tclaude federation join --code-stdin --name laptop --preview", "Invitation preview", "Paste the code on standard input and compare the hub details with the sender. The node has not joined."]
+    - ["tclaude federation join --code-stdin --name laptop", "Laptop joined", "Supply the verified invitation again. Joining lets the machines discover each other."]
+    - ["tclaude federation status", "Connected", "Check the hub before pairing the two machines."]
+federation-setup.md#3-trust-each-other:
+  steps:
+    - ["Desktop · tclaude federation identity", "Desktop fingerprint · …82A1", "Compare the complete value through a trusted channel. This example abbreviates it."]
+    - ["Laptop · tclaude federation peers", "desktop · …82A1", "Stop if any part of the full fingerprint differs."]
+federation.md#compare-fingerprints:
+  steps:
+    - ["Desktop · tclaude federation identity", "Desktop fingerprint · …82A1", "Compare the complete value through a trusted channel. This example abbreviates it."]
+    - ["Laptop · tclaude federation peers", "desktop · …82A1", "Stop if any part of the full fingerprint differs."]
+federation-setup.md#4-share-a-group:
+  steps:
+    - ["tclaude federation grant desktop message.direct --scope group=hello", "Mail allowed", "The desktop may send messages into hello."]
+    - ["tclaude federation grant desktop groups.roster.read --scope group=hello", "Roster visible", "The desktop can look up group members."]
+    - ["tclaude federation grant desktop groups.presence.read --scope group=hello", "Presence visible", "Check the grant list before sharing more groups."]
+federation-setup.md#5-let-alice-write-there:
+  steps:
+    - ["tclaude federation remote", "desktop · builders", "Check what the remote node makes available."]
+    - ["tclaude agent permissions peer-reach add --group hello --peer desktop/builders --slug message.direct", "hello → desktop/builders", "Allow agents in hello to send mail to the shared group."]
+remote.md#remote-dashboard-access:
+  steps:
+    - ["tclaude remote-access setup --host server.example.net --client phone", "Setup prompts open", "Choose a dashboard passphrase and a separate bundle password. Check the bind address before proceeding. The default listens on all interfaces."]
+    - ["tclaude service restart", "Listener started", "Apply the settings on the host. A restart can briefly interrupt the dashboard."]
+    - ["tclaude remote-access status", "HTTPS · port 8443", "Install the certificate bundle privately on the phone and use the dashboard passphrase to sign in."]

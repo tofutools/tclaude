@@ -15,6 +15,9 @@ S3-compatible service. Save the repository password in a file only you can
 read. **Keep a second copy of the password off the machine.** You need it to
 restore the team.
 
+> **You, to the Steward:**
+> “What should I check before relying on the new backup schedule?”
+
 In the dashboard:
 
 1. On the machine you're backing up, open **Config › Backups**.
@@ -62,8 +65,16 @@ Changes take effect within a minute.
 
 ## Use it
 
-Check the age of the last successful backup in the dashboard footer.
-Click it for details. On a phone, open **More › Backups**.
+In the dashboard:
+
+1. Check the age of the last successful backup in the dashboard footer.
+2. Click it for details. On a phone, open **More › Backups**.
+
+> **You, to the Steward:**
+> **“How do I check that yesterday’s backup is usable?”**
+
+<details markdown="1">
+<summary>With commands</summary>
 
 ```bash
 tclaude backup run
@@ -71,6 +82,8 @@ tclaude backup status
 tclaude backup ls
 tclaude backup check
 ```
+
+</details>
 
 Look for today's snapshot and a clean check. To read back a sample of the
 data, run `tclaude backup check --read-data 10%`.
