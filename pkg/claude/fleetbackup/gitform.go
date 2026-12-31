@@ -273,6 +273,7 @@ func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
 		if last.Credentials == nil { // Also what a count of nothing is saved as.
 			last.Credentials = map[string]map[string]int{}
 		}
+		reportPhase(ctx, "exporting")
 		res, err := repo.writeGitForm(ctx, database, m, last.Credentials, last.Counted == "")
 		if err != nil {
 			last.Counted = ""
@@ -293,6 +294,7 @@ func RunGit(ctx context.Context, cfg config.BackupGitConfig) (State, error) {
 			}
 		}
 		if cfg.Push {
+			reportPhase(ctx, "pushing")
 			if _, err := repo.git(ctx, "push", "-q", "origin", "HEAD"); err != nil {
 				return State{}, fmt.Errorf("the copy in %s is up to date, but was not pushed: %w", dir, err)
 			}

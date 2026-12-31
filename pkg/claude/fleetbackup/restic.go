@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
@@ -152,6 +153,9 @@ func (r *Restic) run(ctx context.Context, dir string, args ...string) ([]byte, [
 	cmd.WaitDelay = 20 * time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	if report, ok := ctx.Value(progressKey{}).(func(Progress)); ok && args[0] == "backup" {
+		cmd.Stdout = io.MultiWriter(&stdout, &resticStatus{report: report})
+	}
 	err := cmd.Run()
 	said := resticMessages(stderr.Bytes())
 	if err == nil {
@@ -228,8 +232,13 @@ func (r *Restic) Backup(ctx context.Context, req BackupRequest) (BackupResult, e
 	if err = errors.Join(err, excludes.Close()); err != nil {
 		return BackupResult{}, err
 	}
-	args := []string{"backup", "--json", "--no-scan", "--retry-lock", "2m", "--group-by", "host,tags",
+	args := []string{"backup", "--json", "--retry-lock", "2m", "--group-by", "host,tags",
 		"--tag", req.Tag, "--host", req.Host, "--exclude-file", excludes.Name(), "--"}
+	// Only scan for callers showing totals. Scheduled and command-line
+	// backups otherwise keep their low-I/O pass.
+	if ctx.Value(progressKey{}) == nil {
+		args = append([]string{"backup", "--no-scan"}, args[1:]...)
+	}
 	out, said, err := r.run(ctx, req.Dir, append(args, req.Paths...)...)
 	var exit *exec.ExitError
 	incomplete := errors.As(err, &exit) && exit.ExitCode() == resticIncomplete

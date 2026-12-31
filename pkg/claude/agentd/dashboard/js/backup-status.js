@@ -8,6 +8,8 @@
 // this only words it.
 // Without a `backup` (a peer that does not share it) nothing shows.
 
+import { useState } from 'preact/hooks';
+import { requestJSON } from './request-json.js';
 import { h } from 'preact';
 import htm from 'htm';
 import { InstallPart } from './config-installation.js';
@@ -102,6 +104,7 @@ function FormFacts({ name, form, note = '' }) {
 function BackupFacts({ view, setUp = html`Set it up in <strong>Config › Backups</strong> on a computer.` }) {
   const { backup } = view;
   if (backup.state === 'broken') return html`<p class="backup-hint">Correct <code>~/.tclaude/data/config.json</code>. Backups then go on.</p>`;
+  if (backup.state === 'off' && backup.manual_encrypted) return null;
   if (backup.state === 'off') return html`<p class="backup-hint">${setUp}</p>`;
   return html`<dl class="backup-facts">
     ${backup.held && html`${backup.held.host && html`<dt>Restored from</dt><dd>a backup of ${backup.held.host}${backup.held.backup_time ? `, ${at(backup.held.backup_time)}` : ''}</dd>`}
@@ -116,14 +119,75 @@ const PART_STATES = { ok: 'ok', warn: 'warn', never: 'warn', broken: 'warn', hel
 
 // BackupPart is the status on Config › Backups. snapshot is the Signal, read
 // here, so that a poll does not render the whole settings form again.
-export function BackupPart({ snapshot }) {
+export function BackupPart({ snapshot, local = true, dirtyPanels }) {
+  const [pending, setPending] = useState(null);
+  const [error, setError] = useState('');
   const view = backupView(snapshot.value);
   if (!view) {
     return html`<${InstallPart} id="backups" title="Status" state="unknown"
       status=${snapshot.value ? 'This node does not share how its backups are doing.' : 'Loading…'} />`;
   }
+  const { backup } = view;
+  // An older poll can arrive after the 202 response.
+  const newer = pending?.started && (!backup.run || Date.parse(pending.started) > Date.parse(backup.run.started));
+  const run = newer ? pending : backup.run;
+  const busy = pending?.sending || run?.running || backup.encrypted?.started || backup.git?.started;
+  const dirty = dirtyPanels?.value?.includes('backups');
+  const forms = [];
+  if (backup.manual_encrypted || backup.encrypted?.on) forms.push('encrypted backup');
+  if (backup.git?.on) forms.push('readable Git copy');
+  const available = local && forms.length > 0 && !['held', 'broken'].includes(view.state);
+  async function start() {
+    setError('');
+    setPending({ sending: true });
+    try {
+      setPending(await requestJSON('/api/backups/run', { method: 'POST', body: {} }));
+    } catch (e) {
+      setPending(null);
+      setError(e.message);
+    }
+  }
   return html`<${InstallPart} id="backups" title="Status" state=${PART_STATES[view.state]}
-    status=${html`<div>${view.line}</div><${BackupFacts} view=${view} setUp="Set it up below." />`} />`;
+    actions=${available && html`<${Button} size="sm" variant="primary" id="cfg-backup-now"
+      disabled=${!!busy || dirty} onClick=${start}>${busy ? 'Backing up…' : 'Back up now'}<//>`}
+    status=${html`<div>${backup.manual_encrypted && view.state === 'off' ? 'Encrypted backup schedule off' : view.line}</div>
+      ${available && html`<p class="backup-hint">${dirty ? 'Save changes before backing up.' : 'Runs the ' + forms.join(' and ') + ' once using saved settings.'}</p>`}
+      ${local && run && html`<div class="backup-run" role="status">
+        <strong>${run.running ? 'Backing up' : 'Last manual run'} · ${at(run.started)}</strong>
+        <${BackupStep} label="Encrypted backup" step=${run.encrypted} />
+        <${BackupStep} label="Readable Git copy" step=${run.git} />
+      </div>`}
+      ${error && html`<div class="backup-bad" role="alert">${error}</div>`}
+      <${BackupFacts} view=${view} setUp="Set it up below." />`} />`;
+}
+
+const phases = {
+  skipped: 'Skipped after settings changed', waiting: 'Waiting', preparing: 'Preparing', exporting: 'Writing database files', pushing: 'Pushing to Git', scanning: 'Scanning files', copying: 'Processing files',
+  finalizing: 'Finalizing snapshot', verifying: 'Checking the saved manifest', cleanup: 'Applying retention',
+  done: 'Complete', failed: 'Failed',
+};
+
+function BackupStep({ label, step }) {
+  if (!step) return null;
+  const { phase, bytes_done: bytes = 0, total_bytes: total, files_done: files = 0, total_files: count } = step;
+  const progress = phase === 'copying' && total > bytes;
+  const percent = progress ? Math.floor(100 * bytes / total) : null;
+  const details = [];
+  if (bytes || total) details.push(total ? `${size(bytes)} of ${size(total)}` : size(bytes));
+  if (files || count) details.push(count ? `${files.toLocaleString('en-US')} of ${plural(count, 'file')}` : plural(files, 'file'));
+  if (phase === 'done') {
+    if (details.length) details[details.length - 1] += ' processed';
+    if (step.added != null) details.push(`${step.added ? size(step.added) : '0 B'} added (packed)`);
+    details.push(took(step.seconds || 0));
+  }
+  return html`<div class="backup-step">
+    <div><strong>${label}</strong> · ${phases[phase]}${progress && ' · ' + percent + '%'}</div>
+    ${['exporting', 'pushing', 'scanning', 'copying', 'finalizing', 'preparing', 'verifying', 'cleanup'].includes(phase) &&
+      html`<progress aria-label=${label} max=${progress ? total : 1} value=${progress ? bytes : undefined}></progress>`}
+    ${details.length > 0 && html`<div class="backup-volume">${details.join(' · ')}</div>`}
+    ${step.error && html`<div class="backup-bad">${step.error}</div>`}
+    ${step.warnings > 0 && html`<div class="backup-warn">${plural(step.warnings, 'warning')} · See tclaude backup status.</div>`}
+  </div>`;
 }
 
 function BackupSheet({ snapshot }) {

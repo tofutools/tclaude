@@ -14,6 +14,8 @@ import (
 // (docs/backup.md). It rides on the poll, so it is read from the settings and
 // the record that each pass leaves; no restic or Git runs for it.
 type dashboardBackup struct {
+	ManualEncrypted bool           `json:"manual_encrypted,omitempty"`
+	Run             *backupReceipt `json:"run,omitempty"`
 	// State is "off", "ok", "warn" (the operator should look), "held" (after a
 	// restore), "broken" (no settings to read, so none are taken) or, before the first good backup, "running", "waiting" (about to
 	// start) or "never" (it failed, or did not start in time).
@@ -58,7 +60,7 @@ const fleetBackupStale = 24 * time.Hour
 func dashboardBackupStatus(cfg *config.Config, cfgErr error, now time.Time) *dashboardBackup {
 	b := cfg.BackupSettings()
 	g := b.GitSettings()
-	out := &dashboardBackup{State: "off"}
+	out := &dashboardBackup{State: "off", Run: machineBackups.status(), ManualEncrypted: canRunEncrypted(b)}
 	var states [2]string
 	out.Encrypted, states[0] = dashboardBackupFormStatus(fleetbackup.Encrypted, b.Enabled, b.Repository, b.EveryDuration(), now)
 	out.Git, states[1] = dashboardBackupFormStatus(fleetbackup.GitForm, g.Enabled, g.Repository, g.EveryDuration(), now)
@@ -140,6 +142,8 @@ func fleetBackupsWereTaken() bool {
 
 // hideForPeer leaves out where the backups go, also as an error names it.
 func (b *dashboardBackup) hideForPeer() {
+	b.ManualEncrypted = false
+	b.Run = nil
 	b.Encrypted.Address = ""
 	b.Encrypted.Error, b.Git.Error = "", ""
 }

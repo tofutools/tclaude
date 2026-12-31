@@ -44,22 +44,32 @@ func startFleetBackup(stop <-chan struct{}) {
 // fleetBackupLoop runs what is due at each tick. A backup that hangs must not
 // keep the operator from hearing of it, so it runs on the side, one at a time.
 func fleetBackupLoop(ctx context.Context, ticks <-chan time.Time) {
-	running := make(chan struct{}, 1)
+	machineBackups.Lock()
+	machineBackups.ctx = ctx
+	machineBackups.receipt = nil
+	machineBackups.Unlock()
 	for {
 		select {
 		case <-ctx.Done():
-			running <- struct{}{} // The pass that is running stops, and records it.
+			machineBackups.Lock()
+			machineBackups.ctx = nil
+			done := machineBackups.done
+			machineBackups.Unlock()
+			if done != nil {
+				<-done
+			}
 			return
 		case now := <-ticks:
 			tellAboutFleetBackup(now)
-			select {
-			case running <- struct{}{}:
+			machineBackups.Lock()
+			if machineBackups.done == nil {
+				machineBackups.done = make(chan struct{})
 				go func() {
-					defer func() { <-running }()
+					defer machineBackups.finish()
 					runDueFleetBackup(ctx, now)
 				}()
-			default:
 			}
+			machineBackups.Unlock()
 		}
 	}
 }
@@ -90,7 +100,7 @@ type fleetBackupJob struct {
 	kind    fleetbackup.Kind
 	name    string
 	every   time.Duration
-	run     func(context.Context)
+	run     func(context.Context) (fleetbackup.State, error)
 }
 
 // fleetBackupJobs are the backups that are switched on.
@@ -102,17 +112,28 @@ func fleetBackupJobs() []fleetBackupJob {
 	if err != nil {
 		return nil // Not a guess about where the operator's data goes.
 	}
+	return configuredBackupJobs(cfg, false)
+}
+
+// The schedule switch only controls automatic encrypted backups. A
+// readable copy can push, so it always needs an explicit opt-in.
+func canRunEncrypted(b config.BackupConfig) bool {
+	return b.Repository != "" && (b.PasswordFile != "" || b.PasswordCommand != "")
+}
+
+func configuredBackupJobs(cfg *config.Config, manual bool) []fleetBackupJob {
 	var jobs []fleetBackupJob
 	b := cfg.BackupSettings()
-	if b.Enabled {
+	if b.Enabled || (manual && canRunEncrypted(b)) {
 		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.Encrypted, address: b.Repository, name: "backup", every: b.EveryDuration(),
-			run: func(ctx context.Context) { runFleetBackup(ctx, b) }})
+			run: func(ctx context.Context) (fleetbackup.State, error) { return runFleetBackup(ctx, b) }})
 	}
 	if g := b.GitSettings(); g.Enabled {
 		jobs = append(jobs, fleetBackupJob{kind: fleetbackup.GitForm, address: g.Repository, name: "readable Git copy", every: g.EveryDuration(),
-			run: func(ctx context.Context) {
+			run: func(ctx context.Context) (fleetbackup.State, error) {
 				state, err := fleetbackup.RunGit(ctx, g)
 				logFleetBackup("git", state, err)
+				return state, err
 			}})
 	}
 	return jobs
@@ -204,13 +225,14 @@ func tellAboutFleetBackup(now time.Time) {
 	}
 }
 
-func runFleetBackup(ctx context.Context, b config.BackupConfig) {
+func runFleetBackup(ctx context.Context, b config.BackupConfig) (fleetbackup.State, error) {
 	store, err := openFleetBackupStore(b)
 	if err != nil {
 		store = fleetbackup.Unavailable(err)
 	}
 	state, err := fleetbackup.Run(ctx, b, store)
 	logFleetBackup("restic", state, err)
+	return state, err
 }
 
 func logFleetBackup(kind string, state fleetbackup.State, err error) {

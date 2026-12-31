@@ -205,6 +205,7 @@ func Run(ctx context.Context, cfg config.BackupConfig, store Store) (State, erro
 			return State{}, err
 		}
 		state := State{Snapshot: res.SnapshotID, Files: res.Files, Bytes: res.Bytes, Added: res.Added, LastPrune: last.LastPrune}
+		reportPhase(ctx, "cleanup")
 		// The backup itself is good; a failed cleanup only costs space.
 		prune := start.Sub(last.LastPrune) >= pruneEvery
 		host, _ := os.Hostname()
@@ -334,10 +335,12 @@ func backupOnce(ctx context.Context, cfg config.BackupConfig, store Store) (Back
 	for _, r := range plan.Roots {
 		req.Paths = append(req.Paths, plan.argument(r))
 	}
+	reportPhase(ctx, "scanning")
 	res, err := store.Backup(ctx, req)
 	if err != nil {
 		return BackupResult{}, nil, err
 	}
+	reportPhase(ctx, "verifying")
 	// Read the manifest back: a snapshot without it cannot be restored.
 	if _, err := readManifest(ctx, store, res.SnapshotID); err != nil {
 		return BackupResult{}, nil, fmt.Errorf("the new backup %s cannot be read back: %w", res.SnapshotID, err)
