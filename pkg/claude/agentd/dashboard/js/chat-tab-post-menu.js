@@ -56,8 +56,8 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
   return [[
     onThread && (there || post.state) && { key: 'thread', icon: '💬', sign: 'thread', label: isThread(post.state) ? 'Open the thread' : 'Answer in thread', run: () => onThread(post.id),
       bar: !isThread(post.state) && { words: 'Thread', title: 'Open the thread of this post', class: 'chat-post-reply' } },
-    there && reply && { key: 'reply', icon: '↩', sign: 'reply', label: 'Reply', run: () => reply(post), bar: { words: 'Reply', title: 'Reply to this post: only its author is told, unless you say otherwise', class: 'chat-post-answer' } },
     there && react && { key: 'react', icon: '☺', sign: 'react', label: 'React…', run: (from) => react(post, from), bar: { words: 'Add a reaction', class: 'chat-post-react' } },
+    there && reply && { key: 'reply', icon: '↩', sign: 'reply', label: 'Reply', run: () => reply(post), bar: { words: 'Reply', title: 'Reply to this post: only its author is told, unless you say otherwise', class: 'chat-post-answer' } },
   ], [
     first && onMute && mute && { key: 'unmute', icon: '🔔', label: 'Unmute', run: () => actions.unmute({ kind: 'thread', id: post.id, name: 'The thread' }) },
     first && onMute && { key: 'mute', icon: '🔕', label: mute ? `${muteText(mute)}…` : 'Mute…', run: () => onMute(post.id) },
@@ -87,7 +87,7 @@ export function postEntries({ post, channel, onThread, writing, actions, edit, r
 
 // What is about the whole thread, in the menu's order. The rest is about the post itself.
 const OF_THREAD = ['done', 'propose', 'rename', 'unmute', 'mute', 'line', 'task', 'pr', 'new-task', 'start-agent'];
-const OF_POST = ['reply', 'thread', 'react', 'copy', 'link', 'new-thread', 'unread', 'end', 'ask-again', 'edit'];
+const OF_POST = ['react', 'reply', 'thread', 'copy', 'link', 'new-thread', 'unread', 'end', 'ask-again', 'edit'];
 
 // menuParts are postEntries for the menu: { title, items }, the post, its thread, and Delete by
 // itself at the end. A post without anything of a thread has no titles.
