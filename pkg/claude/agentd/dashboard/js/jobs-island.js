@@ -1,6 +1,7 @@
 import { UNGROUPED_VKEY } from './virtual-groups.js';
 import { jumpToGroup, showAgentInGroups, showPeerInGroups } from './cross-links.js';
 import { buildGroupsView, groupsState } from './groups-state.js';
+import { fleetOwnName } from './fleet-merged-model.js';
 import { groupMembersView } from './groups-view-model.js';
 import { AutomationRow } from './automation-trash.js';
 import { JobFilters } from './jobs-filters.js';
@@ -52,42 +53,45 @@ function ExportStepper({ status }) {
   </span>`;
 }
 
-// Read the latest roster on click. An old job may outlive its agent or group,
-// and the Groups filter may hide just one of an agent's memberships.
-function showCronTarget(job, peer, name) {
-  const isGroup = job.target_kind === 'group';
-  const group = isGroup ? job.group_name : '';
-  const id = isGroup ? '' : job.target_agent || job.target_conv;
-  const unavailable = () => shellToast(`Couldn’t show ${name} in Groups. Check the Groups filters and hidden groups.`, true);
-  if (!id && !group) return unavailable();
-  const missing = () => {
-    if (dashboardState.activeTab.value === 'groups') {
-      unavailable();
-    }
-  };
-  if (peer) return showPeerInGroups({ node: peer, group, id }, missing);
-  const snapshot = dashboardState.snapshot.value;
-  const matches = row => job.target_agent ? row.agent_id === job.target_agent : row.conv_id === job.target_conv;
-  if (id && snapshot?.retired?.some(matches)) return shellToast(`${name} is retired. Turn on “Show retired” in Groups.`, true);
-  const agent = id && snapshot?.agents?.find(matches);
-  if (!snapshot || (id && !agent)) {
-    return shellToast(`Couldn’t find ${name} in Groups. Check hidden groups and retired agents.`, true);
-  }
-  const { groups } = buildGroupsView(snapshot, groupsState.visibility.value, groupsState.query.value, undefined, groupsState.held.value);
+// Use the Groups view's own filters, including each group's offline override.
+// A job may point to a member of several groups, only one of them visible.
+function cronDestination(snapshot, node, group, matches, preferred) {
+  const view = buildGroupsView(snapshot, groupsState.visibility.value, groupsState.query.value, undefined, groupsState.held.value);
+  const groups = node ? view.groups.filter(row => row.fleet_node?.id === node) : view.groups;
   if (group) {
-    if (!groups.some(row => !row.virtual && row.name === group)) {
-      return shellToast(`Couldn’t show ${name} in Groups. Check the group name and Groups filters.`, true);
-    }
-    return jumpToGroup(group, missing);
+    return groups.some(row => !row.virtual && fleetOwnName(row) === group) ? { group, node, header: true } : null;
   }
   const visible = groups.filter(row => {
     if (row.virtual && row.key !== UNGROUPED_VKEY) return false;
     const showOffline = row.virtual ? offlineDefault('groups') : groupShowOffline(row.name);
     return groupMembersView(row, showOffline).visible.some(matches);
   });
-  const destination = visible.find(row => row.name === job.group_name) || visible[0];
-  if (!destination) return unavailable();
-  return showAgentInGroups({ id: agent.agent_id || id, group: destination.virtual ? '' : destination.name, node: '' }, missing);
+  const row = visible.find(item => fleetOwnName(item) === preferred) || visible[0];
+  if (!row) return null;
+  const agent = row.members.find(matches);
+  return { id: agent.agent_id || agent.conv_id, group: row.virtual ? '' : fleetOwnName(row), node };
+}
+
+function showCronTarget(job, peer, name) {
+  const isGroup = job.target_kind === 'group';
+  const group = isGroup ? job.group_name : '';
+  const matches = row => job.target_agent ? row.agent_id === job.target_agent : row.conv_id === job.target_conv;
+  const unavailable = () => shellToast(`Couldn’t show ${name} in Groups. Check the Groups filters and hidden groups.`, true);
+  if (isGroup && !group) return unavailable();
+  const missing = () => {
+    if (dashboardState.activeTab.value === 'groups') unavailable();
+  };
+  const resolve = snapshot => cronDestination(snapshot, peer, group, matches, job.group_name);
+  if (peer) return showPeerInGroups(peer, resolve, missing);
+  // Read the latest roster on click. An old job may outlive its agent or group.
+  const snapshot = dashboardState.snapshot.value;
+  if (!isGroup && snapshot?.retired?.some(matches)) return shellToast(`${name} is retired. Turn on “Show retired” in Groups.`, true);
+  if (!snapshot || (!isGroup && !snapshot.agents?.some(matches))) {
+    return shellToast(`Couldn’t find ${name} in Groups. Check hidden groups and retired agents.`, true);
+  }
+  const target = resolve(snapshot);
+  if (!target) return unavailable();
+  return group ? jumpToGroup(group, missing) : showAgentInGroups(target, missing);
 }
 
 function CronTarget({ job, peer }) {
