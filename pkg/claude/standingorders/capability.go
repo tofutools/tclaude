@@ -85,10 +85,11 @@ func CapabilityFor(timing, event, harnessName string) Capability {
 	if harnessName == harness.ShellName {
 		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: "shell has no hook event source for standing orders"}
 	}
-	// Even the message path needs the trigger to be observed, and nothing
-	// reports a Vibe session start, prompt or tool call to tclaude yet.
-	if harnessName == harness.VibeName {
-		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: "vibe has no hook event source for standing orders yet"}
+	// Vibe's per-launch plugin forwards session_start but discards the
+	// callback's stdout. Only the portable next-turn boundary is verified.
+	if harnessName == harness.VibeName && event != db.StandingTriggerSessionStart {
+		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone,
+			Detail: "vibe supports only next-turn SessionStart standing orders"}
 	}
 	actionTrigger := false
 	openCodeQueuedAction := false
