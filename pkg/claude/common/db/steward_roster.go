@@ -66,6 +66,14 @@ func PauseStewardStandbyJobs(agentID string) (int, error) {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	value, err := pauseStandbyJobsTx(tx, agentID)
+	if err != nil {
+		return 0, err
+	}
+	return value, tx.Commit()
+}
+
+func pauseStandbyJobsTx(tx *sql.Tx, agentID string) (int, error) {
 	jobs, err := tx.Exec(`UPDATE agent_cron_jobs SET enabled = 0, disabled_reason = ?
 		WHERE owner_agent = ? AND (enabled = 1 OR disabled_reason = ?)`,
 		CronDisabledReasonStewardStandby, agentID, CronDisabledReasonGroupRetired)
@@ -77,9 +85,6 @@ func PauseStewardStandbyJobs(agentID string) (int, error) {
 		WHERE owner_agent = ? AND (enabled = 1 OR disabled_reason = ?)`,
 		StandingDisabledReasonStewardStandby, formatStandingTime(time.Now()), agentID, StandingDisabledReasonGroupRetired)
 	if err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
 		return 0, err
 	}
 	paused, _ := jobs.RowsAffected()
@@ -120,6 +125,14 @@ func ResumeStewardStandbyJobs(agentID string, emptyGroups []int64) (int, error) 
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	value, err := resumeStandbyJobsTx(tx, agentID, emptyGroups)
+	if err != nil {
+		return 0, err
+	}
+	return value, tx.Commit()
+}
+
+func resumeStandbyJobsTx(tx *sql.Tx, agentID string, emptyGroups []int64) (int, error) {
 	now := formatStandingTime(time.Now())
 	for _, group := range emptyGroups {
 		if _, err := tx.Exec(`UPDATE agent_cron_jobs SET disabled_reason = ?
@@ -144,9 +157,6 @@ func ResumeStewardStandbyJobs(agentID string, emptyGroups []int64) (int, error) 
 	if err != nil {
 		return 0, err
 	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
 	resumed, _ := jobs.RowsAffected()
 	resumedOrders, _ := orders.RowsAffected()
 	return int(resumed + resumedOrders), nil
@@ -164,6 +174,13 @@ func SetActiveSteward(agentID, by string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := setActiveStewardTx(tx, agentID, by); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func setActiveStewardTx(tx *sql.Tx, agentID, by string) error {
 	if _, err := tx.Exec(`DELETE FROM steward_roster WHERE seat = ? OR agent_id = ?`, StewardSeatActive, agentID); err != nil {
 		return err
 	}
@@ -171,7 +188,7 @@ func SetActiveSteward(agentID, by string) error {
 		agentID, StewardSeatActive, dbTime(time.Now()), by); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // SetStewardStandby puts an agent on the roster, out of the active seat.
@@ -180,7 +197,11 @@ func SetStewardStandby(agentID, by string) error {
 	if err != nil {
 		return err
 	}
-	_, err = d.Exec(`INSERT INTO steward_roster (agent_id, seat, since, set_by) VALUES (?, ?, ?, ?)
+	return setStewardStandby(d, agentID, by)
+}
+
+func setStewardStandby(d dbExecQuerier, agentID, by string) error {
+	_, err := d.Exec(`INSERT INTO steward_roster (agent_id, seat, since, set_by) VALUES (?, ?, ?, ?)
 		ON CONFLICT(agent_id) DO UPDATE SET seat = excluded.seat, since = excluded.since, set_by = excluded.set_by`,
 		agentID, StewardSeatStandby, dbTime(time.Now()), by)
 	return err
@@ -230,12 +251,19 @@ func CloseStewardRecord(agentID string, slugs ...string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := closeStewardRecordTx(tx, agentID, slugs...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func closeStewardRecordTx(tx *sql.Tx, agentID string, slugs ...string) error {
 	for _, slug := range append(slugs, StewardRecordOpened, StewardRecordPromoted) {
 		if _, err := tx.Exec(`DELETE FROM steward_offered_permissions WHERE agent_id = ? AND slug = ?`, agentID, slug); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // EndInheritedStewardSudo revokes the temporary grants an agent holds only by
@@ -250,6 +278,14 @@ func EndInheritedStewardSudo(agentID, inheritedBy string) ([]string, error) {
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	value, err := endInheritedStewardSudoTx(tx, agentID, inheritedBy)
+	if err != nil {
+		return nil, err
+	}
+	return value, tx.Commit()
+}
+
+func endInheritedStewardSudoTx(tx *sql.Tx, agentID, inheritedBy string) ([]string, error) {
 	now := dbTime(time.Now())
 	rows, err := tx.Query(`SELECT slug FROM agent_sudo_grants
 		WHERE agent_id = ? AND granted_by = ? AND revoked_at IS NULL AND expires_at > ?`, agentID, inheritedBy, now)
@@ -272,5 +308,5 @@ func EndInheritedStewardSudo(agentID, inheritedBy string) ([]string, error) {
 		WHERE agent_id = ? AND granted_by = ? AND revoked_at IS NULL`, now, agentID, inheritedBy); err != nil {
 		return nil, err
 	}
-	return slugs, tx.Commit()
+	return slugs, nil
 }

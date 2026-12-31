@@ -32,6 +32,10 @@ func AddAgentGroupMember(m *AgentGroupMember) error {
 	if agentID == "" {
 		return fmt.Errorf("AddAgentGroupMember: no actor for conv %s", m.ConvID)
 	}
+	return addGroupMemberByAgent(db, agentID, m)
+}
+
+func addGroupMemberByAgent(db dbExecQuerier, agentID string, m *AgentGroupMember) error {
 	// Who is in the group already keeps joined_at: what is unread in its chat counts from it.
 	res, err := db.Exec(`INSERT INTO agent_group_members
 		(group_id, agent_id, role, descr, joined_at)
@@ -107,6 +111,10 @@ func RemoveAgentGroupMember(groupID int64, convID string) error {
 	if agentID == "" {
 		return nil
 	}
+	return removeGroupMemberByAgent(db, groupID, agentID)
+}
+
+func removeGroupMemberByAgent(db dbExecQuerier, groupID int64, agentID string) error {
 	res, err := db.Exec(`DELETE FROM agent_group_members WHERE group_id = ? AND agent_id = ?`,
 		groupID, agentID)
 	if err != nil {

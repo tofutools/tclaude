@@ -112,7 +112,7 @@ func InsertSudoGrantForAgent(g *SudoGrant) (int64, error) {
 	return insertSudoGrantForAgent(d, g, agentID)
 }
 
-func insertSudoGrantForAgent(d *sql.DB, g *SudoGrant, agentID string) (int64, error) {
+func insertSudoGrantForAgent(d dbExecQuerier, g *SudoGrant, agentID string) (int64, error) {
 	res, err := d.Exec(`INSERT INTO agent_sudo_grants
 		(agent_id, slug, granted_at, expires_at, granted_by, reason, revoked_at, scope_json, carried_id, uses_limit, uses_left)
 		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? FROM agents WHERE agent_id = ? AND retired_at IS NULL`,

@@ -399,7 +399,7 @@ var peerViewOwnNodeRoutes = []string{
 	// Who this node's Steward is, is its local operator's to say.
 	"GET /api/steward/alternatives", "POST /api/steward/alternatives", "DELETE /api/steward/alternatives/{id}",
 	"POST /api/steward/start", "POST /api/steward/check",
-	"GET /api/steward/handover", "POST /api/steward/handover", "POST /api/steward/step-down", "GET /api/steward/default-permissions", "PUT /api/steward/default-permissions", "POST /api/steward/roster/remove",
+	"GET /api/steward/handover", "POST /api/steward/handover", "POST /api/steward/switch", "POST /api/steward/switch/cleanup", "POST /api/steward/step-down", "GET /api/steward/default-permissions", "PUT /api/steward/default-permissions", "POST /api/steward/roster/remove",
 	// Presence and captures belong to the local operator's own open tabs.
 	"POST /api/companion/presence", "POST /api/companion/capture/{id}",
 	"POST /api/companion/marks/dismiss", "POST /api/companion/marks/{id}/dismiss", "POST /api/companion/marks/{id}/acknowledge", "POST /api/companion/marks/{id}/reply",

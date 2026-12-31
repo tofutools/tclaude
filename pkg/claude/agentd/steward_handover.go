@@ -191,7 +191,7 @@ func adoptSummonedSteward(conv string) {
 		if err := db.SetStewardStandby(agentID, granterLabel("")); err != nil {
 			slog.Warn("steward: put offline Steward on the roster failed", "conv", short8(offline), "error", err)
 		}
-		tellStoodDown(offline, agentwire.FreshTitle(conv), demotion, true, pauseStandbyJobs(agentID))
+		_ = tellStoodDown(offline, agentwire.FreshTitle(conv), demotion, true, pauseStandbyJobs(agentID)) // Delivery failures are logged after the seat moves.
 	}
 	pruneDeadScribes(g, conv)
 	agentID, err := db.AgentIDForConv(conv)
@@ -340,6 +340,8 @@ type stewardPrevious struct {
 
 // stewardHandoverPreview is what the confirmation shows.
 type stewardHandoverPreview struct {
+	plan    *stewardAccessPlan
+	offered []string
 	AgentID string `json:"agent_id"`
 	Name    string `json:"name"`
 	Harness string `json:"harness,omitempty"`
@@ -393,11 +395,11 @@ func stewardPreview(cfg *config.Config, res *agentwire.Resolved) (*stewardHandov
 	if err != nil {
 		return nil, err
 	}
-	plan, _, err := planStewardAccess(cfg, conv, agentID, state)
+	plan, offered, err := planStewardAccess(cfg, conv, agentID, state)
 	if err != nil {
 		return nil, err
 	}
-	out := &stewardHandoverPreview{
+	out := &stewardHandoverPreview{plan: plan, offered: offered,
 		AgentID: agentID, Name: shownTitle(conv, agentwire.FreshTitle(conv)), Online: pickAliveSession(conv) != nil,
 		Refused: stewardRefusal(conv, agentID, h), AlreadyActive: seat == agentID && slices.Contains(stewardConvs(), conv),
 		Gains: append([]string{}, plan.Gains...), Denied: plan.Denied, Withheld: plan.Withheld,
@@ -547,13 +549,7 @@ func seatSteward(cfg *config.Config, res *agentwire.Resolved, then, by string) (
 	resumed := resumeStandbyJobs(agentID)
 	name := shownTitle(conv, agentwire.FreshTitle(conv))
 	out := &stewardHandoverOutcome{AgentID: agentID, Name: name}
-	note := "The operator made you their Steward. You keep this conversation, your working directory, your groups and what you already held. " +
-		"Finish or park what you were doing as they prefer. From now on this is your role:\n\n"
-	if resumed > 0 {
-		note = fmt.Sprintf("Your %d paused scheduled job(s) are running again. ", resumed) + note
-	}
-	if _, err := queueAgentMessage(&db.AgentMessage{GroupID: g.ID, ToConv: conv, Subject: "You are now the Steward",
-		Body: stewardBrief(note+stewardRoleBrief(), cfg), ToRecipients: []string{conv}}); err != nil {
+	if err := sendStewardBrief(cfg, g.ID, conv, resumed); err != nil {
 		out.Warning = "could not send the Steward's brief: " + err.Error()
 	}
 	autoFetchKnowledgeSource(cfg)
@@ -567,6 +563,19 @@ func seatSteward(cfg *config.Config, res *agentwire.Resolved, then, by string) (
 		return out, "", nil
 	}
 	return out, retiring, nil
+}
+
+func sendStewardBrief(cfg *config.Config, groupID int64, conv string, resumed int) error {
+	note := "The operator made you their Steward. You keep this conversation, your working directory, your groups and what you already held. " +
+		"Finish or park what you were doing as they prefer. From now on this is your role:\n\n"
+	if resumed > 0 {
+		note = fmt.Sprintf("Your %d paused scheduled job(s) are running again. ", resumed) + note
+	}
+	if _, err := queueAgentMessage(&db.AgentMessage{GroupID: groupID, ToConv: conv, Subject: "You are now the Steward",
+		Body: stewardBrief(note+stewardRoleBrief(), cfg), ToRecipients: []string{conv}}); err != nil {
+		return err
+	}
+	return nil
 }
 
 // leaveStewardSeat demotes a Steward and carries out the operator's choice for
@@ -599,7 +608,7 @@ func leaveStewardSeat(g *db.AgentGroup, conv, successor, then, by string) (strin
 	if then == stewardThenRoster {
 		paused = pauseStandbyJobs(agentID)
 	}
-	tellStoodDown(conv, successor, demotion, then == stewardThenRoster, paused)
+	_ = tellStoodDown(conv, successor, demotion, then == stewardThenRoster, paused) // Delivery failures are logged after the seat moves.
 	return "", nil
 }
 
@@ -644,11 +653,11 @@ func resumeStandbyJobs(agentID string) int {
 // reconcileOwnedStandingOrderHooks redeclares the native hooks after the agent's
 // orders changed state in bulk: they are declared from enabled orders only, so
 // an order that comes back to a pruned hook would otherwise never fire.
-func reconcileOwnedStandingOrderHooks(agentID string) {
+func reconcileOwnedStandingOrderHooks(agentID string) string {
 	orders, err := db.ListStandingOrders()
 	if err != nil {
 		slog.Warn("steward: read standing orders for hooks failed", "agent", agentID, "error", err)
-		return
+		return "could not read standing orders for hooks"
 	}
 	harnesses := map[string]bool{}
 	for _, order := range orders {
@@ -661,12 +670,14 @@ func reconcileOwnedStandingOrderHooks(agentID string) {
 	}
 	if warning := reconcileStandingOrderHookHarnesses(harnesses); warning != "" {
 		slog.Warn("steward: standing-order hook reconciliation failed", "agent", agentID, "warning", warning)
+		return warning
 	}
+	return ""
 }
 
 // tellStoodDown tells a former Steward what happened. One that is not running
 // reads it when it resumes, on a conversation that still says it is the Steward.
-func tellStoodDown(conv, successor string, demotion *stewardDemotion, onRoster bool, paused int) {
+func tellStoodDown(conv, successor string, demotion *stewardDemotion, onRoster bool, paused int) error {
 	body := "The operator stood you down as Steward"
 	if successor != "" {
 		body = "The operator made " + successor + " the Steward in your place"
@@ -681,9 +692,11 @@ func tellStoodDown(conv, successor string, demotion *stewardDemotion, onRoster b
 	if paused > 0 {
 		body += fmt.Sprintf(" Your %d scheduled job(s) are paused until you take the seat again.", paused)
 	}
-	if _, err := queueAgentMessage(&db.AgentMessage{ToConv: conv, Subject: "You are no longer the Steward", Body: body}); err != nil {
+	_, err := queueAgentMessage(&db.AgentMessage{ToConv: conv, Subject: "You are no longer the Steward", Body: body})
+	if err != nil {
 		slog.Warn("steward: stand-down message failed", "conv", short8(conv), "error", err)
 	}
+	return err
 }
 
 // routes
@@ -733,6 +746,18 @@ func handleStewardHandoverPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, ok := stewardRequestConfig(w)
 	if !ok {
+		return
+	}
+	if r.URL.Path == "/api/steward/handover" {
+		scribeSummonMu.Lock()
+		defer scribeSummonMu.Unlock()
+		review, err := reviewStewardSwitch(cfg, res)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "io", err.Error())
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, review)
 		return
 	}
 	preview, err := stewardPreview(cfg, res)

@@ -185,6 +185,10 @@ func InheritStewardCarriedSudo(agentID string, g *CarriedSudoGrant, by string) (
 	if err != nil {
 		return 0, err
 	}
+	return inheritStewardCarriedSudo(d, agentID, g, by)
+}
+
+func inheritStewardCarriedSudo(d dbExecQuerier, agentID string, g *CarriedSudoGrant, by string) (int64, error) {
 	return insertSudoGrantForAgent(d, &SudoGrant{
 		Slug: g.Slug, ScopeJSON: g.ScopeJSON, GrantedAt: g.GrantedAt, ExpiresAt: g.ExpiresAt,
 		GrantedBy: by, Reason: g.Reason, CarriedID: g.ID, UsesLimit: g.UsesLimit, UsesLeft: g.UsesLeft,
@@ -222,12 +226,19 @@ func OfferStewardPermissions(agentID string, slugs ...string) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := offerStewardPermissionsTx(tx, agentID, slugs...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func offerStewardPermissionsTx(tx *sql.Tx, agentID string, slugs ...string) error {
 	for _, slug := range slugs {
 		if _, err := tx.Exec(`INSERT OR IGNORE INTO steward_offered_permissions (agent_id, slug) VALUES (?, ?)`, agentID, slug); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ListStewardOfferedPermissions returns what a Steward's levels have given it.
