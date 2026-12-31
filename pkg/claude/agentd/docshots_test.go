@@ -32,6 +32,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
@@ -171,7 +173,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org-map", "org", "org-workflow", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
+	case "org-cron-results", "org-map", "org", "org-workflow", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -340,6 +342,27 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 	case "org-checkout", "story-clone":
 		s := &sandboxSeeder{t: t, f: f}
 		s.api(http.MethodPost, "/v1/groups", map[string]any{"name": "checkout", "parent": "webshop", "default_cwd": docHome + "/git/webshop"}, nil)
+	case "org-cron-results":
+		seedOrgChat(t, f)
+		dash := &sandboxSeeder{t: t, f: f, dash: agentd.BuildDashboardHandlerForTest()}
+		for _, name := range []string{"standup-ping", "weekly-review"} {
+			dash.dashAPI(http.MethodPost, "/api/cron", map[string]any{
+				"target": "group:webshop", "interval": "1h", "name": name,
+				"body": "Post a short update in the team chat.", "enabled": name == "standup-ping",
+			}, nil)
+		}
+		jobs, err := db.ListAgentCronJobs()
+		require.NoError(t, err)
+		for _, job := range jobs {
+			if job.Name != "standup-ping" {
+				continue
+			}
+			at := time.Now().Add(-3 * time.Hour)
+			_, err := db.InsertAgentCronRun(&db.AgentCronRun{JobID: job.ID, FiredAt: at, Status: "send_failed",
+				ErrorMsg: "queue message for webshop: database is locked"})
+			require.NoError(t, err)
+			require.NoError(t, db.UpdateAgentCronJobLastRun(job.ID, at, "send_failed"))
+		}
 	case "org-board":
 		seedOrgChat(t, f)
 		seedOrgBoard(t, f)
