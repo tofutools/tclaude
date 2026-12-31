@@ -1,0 +1,61 @@
+{
+ "width": 1150,
+ "height": 866,
+ "frames": [
+  {
+   "say": "Drag the hello group header onto the Library to take a snapshot of the team.",
+   "at": [
+    24,
+    159,
+    838,
+    34
+   ],
+   "to": [
+    899,
+    230,
+    124,
+    17
+   ]
+  },
+  {
+   "say": "Give the copy a new name. The original group keeps its name and members.",
+   "at": [
+    360,
+    91,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "checkout-checks"
+  },
+  {
+   "say": "Write what this team does so you can find it for the next release.",
+   "at": [
+    360,
+    133,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "Implement a checkout change and give it an independent review."
+  },
+  {
+   "say": "Check the roster, owner flags and launch profiles. Save the template without starting another team.",
+   "at": [
+    759,
+    792,
+    113,
+    30
+   ]
+  },
+  {
+   "say": "The new card shows how many agents this team would start. Drag it to another group when you need them.",
+   "look": [
+    895,
+    789,
+    247,
+    48
+   ]
+  }
+ ]
+}

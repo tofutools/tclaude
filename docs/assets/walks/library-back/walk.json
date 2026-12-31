@@ -1,0 +1,50 @@
+{
+ "width": 1150,
+ "height": 820,
+ "frames": [
+  {
+   "say": "Keep alice in hello. Drag her row onto Agent profiles to copy the launch settings.",
+   "at": [
+    62,
+    294,
+    800,
+    56
+   ],
+   "to": [
+    899,
+    230,
+    124,
+    17
+   ]
+  },
+  {
+   "say": "The editor shows alice’s settings. Give the profile a reusable name.",
+   "at": [
+    360,
+    89,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "alice-base"
+  },
+  {
+   "say": "Review the harness, model and sandbox, then save the profile.",
+   "at": [
+    775,
+    748,
+    97,
+    30
+   ]
+  },
+  {
+   "say": "There is alice-base in the Library. Alice remains in hello and can keep working.",
+   "look": [
+    895,
+    254,
+    247,
+    69
+   ]
+  }
+ ]
+}

@@ -1,0 +1,12 @@
+'learn/use-the-library.md#save-a-group-as-a-template':
+  steps:
+    - ["tclaude agent templates from-group hello checkout-checks", "checkout-checks · 3 agents", "Save the current roster for reuse."]
+    - ["tclaude agent templates show checkout-checks", "alice · hello-builder · hello-reviewer", "Check the roster and fill in missing task briefs before deploying."]
+'learn/use-the-library.md#start-one-agent':
+  steps:
+    - ['tclaude agent profiles ls', 'sol-codex · Codex CLI', 'Find a saved profile by name.']
+    - ['tclaude agent spawn hello --profile sol-codex --name oliver --initial-message "Read the last change. Name one missing test. Do not edit any files."', 'hello · oliver starting', 'Give the new reviewer a specific question.']
+'learn/use-the-library.md#add-a-mixed-team':
+  steps:
+    - ['tclaude agent templates show review-pair', 'builder · sonnet-dev / reviewer · sol-codex', 'Inspect the roles and launch profiles.']
+    - ['tclaude agent templates reinforce review-pair --group hello --task "Add a regression test for an empty cart. Propose a fix and review the patch."', 'hello-builder and hello-reviewer joined hello', 'Both new agents receive the task.']

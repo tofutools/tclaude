@@ -33,6 +33,7 @@ In the dashboard:
 ## When you need it
 
 - **Repeating instructions?** [Set up a shared brief and save a profile](team-setup.md).
+- **Need a second opinion?** [Drag a reviewer or a whole team into your group](use-the-library.md).
 - **Conversation getting long?** [Make room or hand off the task](keep-agents-going.md).
 - **Ready to delegate?** [Follow a shop through a summer sale](../changing-organization.md)
   or [set limits on access and spending](../how-much-they-may-do.md).
