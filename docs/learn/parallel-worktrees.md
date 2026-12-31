@@ -35,7 +35,7 @@ In the dashboard:
 <summary>With commands</summary>
 
 ```bash
-tclaude agent spawn hello --name greeter --worktree greeter \
+tclaude agent spawn hello --name greeter --worktree greeter --worktree-base main \
   --initial-message "Add a short greeting to the README and commit it."
 ```
 
@@ -67,7 +67,7 @@ to bring both changes into `main`.
 <summary>Start the second agent with a command</summary>
 
 ```bash
-tclaude agent spawn hello --name checker --worktree checker \
+tclaude agent spawn hello --name checker --worktree checker --worktree-base main \
   --initial-message "Add a test for a missing configuration file and commit it."
 ```
 

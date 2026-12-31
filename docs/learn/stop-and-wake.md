@@ -6,6 +6,8 @@ save its work first.
 
 ## Stop the group
 
+In the dashboard:
+
 1. Open **Groups**, expand **hello** and find **Agents**. Use the controls on
    that line. The controls at the top of the page cover more than one group.
 2. Click 🛑 **Shutdown**. Check the group name and the number of running agents
@@ -14,15 +16,39 @@ save its work first.
    beside stopped agents, turn on **▾ view → show offline**. If the group
    still hides them, open its **⚙** menu and set **offline** to **shown**.
 
-Shutdown interrupts working agents too. It tries a clean exit and can kill a
-session that takes too long. Files already on disk stay there. An interrupted
-command may leave a change half done. An agent in two groups goes offline in both.
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups stop hello
+```
+
+This asks each running agent to exit. Check **Groups** for any still running.
+
+</details>
+
+The dashboard can force a session to close if a clean exit takes too long.
+Files already on disk stay there. An interrupted command may leave a change
+half done. An agent in two groups goes offline in both.
 
 ## Wake the team
 
-On the same **Agents** line, click 🟢 **Power on**. Check the count in
-**Power on?** and click **Power on … agents**. This includes agents that were
-already offline before shutdown, even if hidden. Running agents keep going.
+This includes agents that were already offline before shutdown, even if
+hidden. Running agents keep going.
+
+In the dashboard:
+
+1. Under **Groups → hello → Agents**, click 🟢 **Power on**.
+2. Check the count in **Power on?** and click **Power on … agents**.
+
+<details markdown="1">
+<summary>With commands</summary>
+
+```bash
+tclaude agent groups resume hello
+```
+
+</details>
 
 To wake just one, click its ○ instead. Check that the agent comes online and
 open its terminal to see the resumed conversation. Ask it to check the files
