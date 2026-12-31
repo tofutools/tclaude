@@ -16,7 +16,7 @@ const THEN_CHOICES = [
 ];
 
 // Folded is a long list of slugs, as a count until asked for.
-function Folded({ label, slugs }) {
+export function Folded({ label, slugs }) {
   if (!slugs?.length) return null;
   return html`<details class="steward-handover-line">
     <summary><b>${label} ${slugs.length} ${slugs.length === 1 ? 'permission' : 'permissions'}</b></summary>
@@ -24,7 +24,7 @@ function Folded({ label, slugs }) {
   </details>`;
 }
 
-function Slugs({ label, slugs, warn = false }) {
+export function Slugs({ label, slugs, warn = false }) {
   if (!slugs?.length) return null;
   return html`<p class=${`steward-handover-line${warn ? ' warn' : ''}`}><b>${label}</b> ${slugs.map((slug, index) => html`${index ? ', ' : ''}<code>${slug}</code>`)}</p>`;
 }

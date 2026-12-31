@@ -1,4 +1,4 @@
-// The Steward roster: who holds the seat, who stands by, and the one-click
+// The Steward roster: who holds the seat, who stands by, and the reviewed
 // switch between them, in the Steward window's header. Making any other agent
 // the Steward goes through its confirmation (steward-handover-dialog.js); the
 // daemon takes these calls from the operator's browser and refuses agents.
@@ -10,14 +10,14 @@ import { useDismissablePopover } from './hover-popover.js';
 
 const html = htm.bind(h);
 
-async function stewardCall(fetchImpl, path, init = {}) {
+export async function stewardCall(fetchImpl, path, init = {}) {
   const response = await fetchImpl(path, { credentials: 'same-origin', ...init });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message || result.error || `${response.status} ${response.statusText}`);
   return result;
 }
 
-function stewardPost(fetchImpl, path, body) {
+export function stewardPost(fetchImpl, path, body) {
   return stewardCall(fetchImpl, path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 }
 
@@ -84,17 +84,6 @@ export function StewardRoster({ roster, agents, fetchImpl, notify, openHandover,
     }
   }
   const handOverTo = (entry) => { setOpen(false); openHandover(entry.agent_id, entry.name); };
-  // Switching back is reversible and shows nothing new, so one click does it. An
-  // agent that picked up more access since gets the confirmation that says so.
-  const switchTo = (entry) => run(entry.agent_id, async () => {
-    const preview = await loadStewardHandover(fetchImpl, entry.agent_id);
-    if (preview.refused) throw new Error(preview.refused);
-    if (holdsMoreThanSteward(preview)) { handOverTo(entry); return; }
-    const outcome = await handOverSteward(fetchImpl, entry.agent_id, 'roster');
-    notify(handoverSummary(outcome));
-    setOpen(false);
-    showAgent?.(entry.agent_id);
-  });
   const stepDown = (entry) => run(entry.agent_id, async () => {
     await stepDownSteward(fetchImpl, entry.agent_id, 'roster');
     notify(`${entry.name} stood down and is on the roster.`);
@@ -113,7 +102,7 @@ export function StewardRoster({ roster, agents, fetchImpl, notify, openHandover,
         <span class="steward-roster-who"><b>${entry.name}</b><small>${SEAT_LABEL[entry.seat] || entry.seat}${entry.online ? '' : ', offline'}</small></span>
         ${entry.seat === 'active'
           ? html`<${Button} size="sm" disabled=${!!busy} title="Remove its Steward access and put it on the roster. It keeps running." onClick=${() => stepDown(entry)}>Stand down<//>`
-          : html`<${Button} size="sm" variant="primary" disabled=${!!busy} title="Make this the active Steward. The current one goes on the roster." onClick=${() => switchTo(entry)}>${busy === entry.agent_id ? 'Switching…' : 'Switch'}<//>`}
+          : html`<${Button} size="sm" variant="primary" disabled=${!!busy} title="Make this the active Steward. The current one goes on the roster." onClick=${() => handOverTo(entry)}>Review handover<//>`}
         ${entry.seat === 'standby' && html`<${Button} size="sm" variant="ghost danger" icon=${true} class="steward-roster-remove" disabled=${!!busy} aria-label=${`Take ${entry.name} off the roster`} title="Take off the roster. It stays a normal agent." onClick=${() => remove(entry)}>×<//>`}
       </div>`)}
       <input name="find-an-agent-to-make" type="search" class="steward-roster-filter" placeholder="Make another agent the Steward…" aria-label="Find an agent to make the Steward"

@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createPreactHarness } from './preact-harness.mjs';
+
+const active = { name: 'Stewie', agent_id: 'agt_1', harness: 'claude', online: true };
+const target = { name: 'Astra', agent_id: 'agt_2', harness: 'codex', online: true };
+const checks = { agt_2: { state: 'ready' } };
+
+test('the roster hides the active alternative and separates agents with retained access', async (t) => {
+  const harness = await createPreactHarness(t);
+  const { stewardPeople } = await harness.importDashboardModule('js/steward-switch-model.js');
+  const profile = { id: 's1', profile: 'codex', name: 'Alt' };
+  const saved = { id: 's2', ...target };
+  const old = { seat: 'alongside', agent_id: 'agt_3' };
+  const data = stewardPeople({ active, alternatives: [profile, saved, active, old] }, [old, { ...target, seat: 'standby' }]);
+  assert.deepEqual(data.alternatives.map(a => a.id), ['s1', 's2']);
+  assert.deepEqual(data.retained, [old]);
+});
+
+async function roster(t, fetchImpl, overrides = {}) {
+  const harness = await createPreactHarness(t);
+  const { StewardRosterPanel } = await harness.importDashboardModule('js/steward-switch.js');
+  const model = { active, alternatives: [target], retained: [], checks, reload: async () => {}, fetchImpl, ...overrides };
+  const panel = (current) => harness.html`<${StewardRosterPanel} model=${current} />`;
+  const { container, rerender } = await harness.mount(panel(model));
+  const click = async (label) => {
+    const button = [...harness.document.querySelectorAll('button')].find((item) => item.textContent.includes(label));
+    assert.ok(button, label + ': ' + container.textContent);
+    await harness.act(async () => { button.click(); await new Promise(resolve => setImmediate(resolve)); });
+    await harness.act(async () => { await new Promise(resolve => setImmediate(resolve)); });
+  };
+  return { harness, container, click, refresh: (agent) => rerender(panel({ ...model, active: agent })) };
+}
+
+test('saving a profile does not invent an agent ID and failed start never moves the role', async (t) => {
+  const requests = [];
+  const { container, click } = await roster(t, async (url, init) => {
+    requests.push([url, JSON.parse(init.body)]);
+    return new Response(JSON.stringify({ error: 'Check sign-in' }), { status: 400 });
+  }, { alternatives: [{ id: 'p1', profile: 'codex', name: 'Astra', online: false }] });
+  assert.doesNotMatch(container.querySelectorAll('.st-switch-person')[1].textContent, /agt_/);
+  await click('Start and check');
+  assert.match(container.textContent, /Check sign-in/);
+  assert.deepEqual(requests, [['/api/steward/start', { id: 'p1' }]]);
+});
+
+test('a switch reviews the actual work and requires confirmation with a fresh token', async (t) => {
+  const calls = [];
+  const { click, harness } = await roster(t, async (url, init = {}) => {
+    calls.push([url, init.body && JSON.parse(init.body)]);
+    if (init.method === 'POST') return new Response(JSON.stringify({ error: 'Review changed' }), { status: 409 });
+    return new Response(JSON.stringify({
+      review_token: 'fresh', agent_id: target.agent_id, name: target.name, previous: active,
+      readiness: 'ready', jobs: { pause: [{ kind: 'cron', id: 1, name: 'Morning' }] },
+    }));
+  });
+  await click('Review switch');
+  assert.equal(calls.length, 1);
+  assert.match(harness.document.body.textContent, /Morning/);
+  await click('Switch to Astra');
+  assert.deepEqual(calls[1], ['/api/steward/switch', { agent: 'agt_2', review_token: 'fresh' }]);
+  assert.match(harness.document.body.textContent, /Review changed/);
+  await click('Review again');
+  assert.equal(calls[2][0], '/api/steward/handover?agent=agt_2');
+});
+
+test('retained permissions require acknowledgement before sending the reviewed switch', async (t) => {
+  const posts = [];
+  const { click, harness, refresh } = await roster(t, async (url, init = {}) => {
+    if (init.method === 'POST') {
+      posts.push(JSON.parse(init.body));
+      return Response.json({ name: target.name, agent_id: target.agent_id, warnings: ['Brief queued'] });
+    }
+    return Response.json({ review_token: 'fresh', agent_id: target.agent_id, name: target.name,
+      previous: active, readiness: 'ready', extra: { standing: ['repo.update'] } });
+  });
+  await click('Review switch');
+  await click('Switch to Astra');
+  assert.equal(posts.length, 0);
+  assert.match(harness.document.body.textContent, /repo.update/);
+  const ack = harness.document.querySelector('.st-switch-warn input[type=checkbox]');
+  await harness.act(() => { ack.checked = true; harness.fireEvent(ack, 'change'); });
+  await click('Switch to Astra');
+  assert.deepEqual(posts, [{ agent: target.agent_id, review_token: 'fresh', accept_extra: true }]);
+  await refresh(target);
+  assert.match(harness.document.body.textContent, /Brief queued/);
+  await refresh(active);
+  assert.doesNotMatch(harness.document.body.textContent, /Brief queued/);
+});
+
+test('retained access cleanup uses the active review and identifies both sides', async (t) => {
+  const previous = { name: 'Former', agent_id: 'agt_3' };
+  const writes = [];
+  const { click, harness } = await roster(t, async (url, init = {}) => {
+    if (init.method === 'POST') {
+      writes.push([url, JSON.parse(init.body)]);
+      return Response.json(active);
+    }
+    assert.equal(url, '/api/steward/handover?agent=agt_1');
+    return Response.json({ review_token: 'remove', agent_id: active.agent_id, already_active: true,
+      retained_access: [{ ...previous, loses: ['role.temp'] }] });
+  }, { retained: [previous] });
+  await click('Review access');
+  assert.match(harness.document.body.textContent, /role.temp/);
+  await click('Remove retained access');
+  assert.deepEqual(writes, [['/api/steward/switch/cleanup', { agent: 'agt_3', active_agent: 'agt_1', review_token: 'remove' }]]);
+});
