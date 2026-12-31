@@ -20,8 +20,10 @@ Save unpushed work separately or [include the working folders](../backup.md#what
 
 In the dashboard:
 
-1. In **Config › Backups**, check the time of the last successful backup.
-2. Click the backup age in the footer later to see whether the schedule ran.
+1. Click the backup age in the footer on the machine you are backing up.
+2. Read **Status** in **Config › Backups**. Check when the last successful run finished.
+
+![Open the backup status from the footer and check the most recent run](../assets/check-backup.png)
 
 <details markdown="1">
 <summary>With commands</summary>
@@ -63,6 +65,8 @@ In the dashboard:
 3. Choose **Import (offline)** for an agent. Groups arrive offline together.
    Resume one member and ask it to describe the last change in the project.
 
+![Choose whether to include conversation history before downloading alice’s archive](../assets/export-agent-file.png)
+
 <details markdown="1">
 <summary>With commands</summary>
 
@@ -81,10 +85,13 @@ For one agent, see [preview and import](../paf.md#exporting-and-importing-an-age
 
 ## Move an agent between machines
 
-In the dashboard: On linked machines, choose **Groups › ⚙ › move to…** on the agent.
-Pick a receiving group and follow the [move instructions](../federation-moving.md#moving-an-agent)
-to preview and accept the offer. Work and messages received after the offer
-stay on the source.
+In the dashboard:
+
+1. In **Groups**, drag the worker onto a group on the other machine. You can also choose **⚙ › move to…**.
+2. Check both machines in the confirmation. The demo cancels here so the original stays put.
+3. For a real transfer, follow the [move instructions](../federation-moving.md#moving-an-agent) to preview and accept the offer. Work and messages received after the offer stay on the source.
+
+![Check the destination on the desktop and cancel the move](../assets/move-peer-agent.png)
 
 <details markdown="1">
 <summary>With commands</summary>
