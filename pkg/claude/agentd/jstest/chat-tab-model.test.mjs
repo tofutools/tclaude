@@ -54,7 +54,7 @@ test('what the operator wrote on another machine says so, also right below a pos
   assert.deepEqual(timeline(posts).filter((i) => i.kind === 'post').map((i) => [authorName(i.post), i.follows]), [['You', false], ['You, from hub', false], ['You, from hub', true]]);
 });
 
-test('a channel reads by day, with following posts joined and notices folded', () => {
+test('a direct conversation reads by day, with following posts joined and notices folded', () => {
   const now = new Date(2026, 5, 16, 12).getTime();
   const items = timeline([
     post(1, { created_at: new Date(2026, 5, 15, 9).toISOString() }),
