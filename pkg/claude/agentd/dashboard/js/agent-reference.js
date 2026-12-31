@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { Button } from './ui-components.js';
 import { writeClipboard } from './insecure-origin.js';
 import { shellToast } from './shell-state.js';
 import htm from 'htm';
@@ -35,10 +36,10 @@ export function SelectedAgent({ reference, id }) {
   }
   return html`<span class="selected-agent">
     ${reference}
-    <button type="button" class="agent-copy" title=${'Copy ' + id} aria-label=${'Copy ' + id} onClick=${copy}>
+    <${Button} variant="ghost" class="agent-copy" title=${'Copy ' + id} aria-label=${'Copy ' + id} onClick=${copy}>
       <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
         <rect x="5" y="5" width="9" height="9" rx="1.5"/><path d="M3 11H2V2h9v1"/>
       </svg>
-    </button>
+    <//>
   </span>`;
 }
