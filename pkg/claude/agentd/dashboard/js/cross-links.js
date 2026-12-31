@@ -127,7 +127,7 @@ function land(find, { mark = blip, missing = null } = {}) {
 
 // Fused views fetch the peer roster only after Groups opens. Resolve against
 // that node once it arrives, even if a local agent has the same ID or name.
-export async function showPeerInGroups({ node, group, id }) {
+export async function showPeerInGroups({ node, group, id }, missing) {
   const { findGroupRoute } = await import('./agent-route.js');
   if (!node || !await findGroupRoute('') || !live()) return;
   let target;
@@ -145,37 +145,39 @@ export async function showPeerInGroups({ node, group, id }) {
       }
       revealDropTarget(id ? agentTarget(target) : target);
     }
-    return id ? findAgent(target, fallback) : findLanded(target, fallback);
-  });
+    return id ? findAgent(target, missing ? false : fallback) : findLanded(target, fallback);
+  }, { missing });
 }
 
 // jumpToAgent shows an agent's row in a group: {group, node, id}.
-export function jumpToAgent(target) {
+export function jumpToAgent(target, missing) {
   if (!live() || !target?.id) return;
   try {
     revealDropTarget(agentTarget(target));
-    land((fallback) => findAgent(target, fallback));
-  } catch (_) { /* a link must never break the page */ }
+    // A folded header is a useful fallback for some links. Callers reporting
+    // a missing agent need a hit on the actual row.
+    land((fallback) => findAgent(target, missing ? false : fallback), { missing });
+  } catch (_) { missing?.(); }
 }
 
 // showAgentInGroups leaves for the Groups tab, from any other, and shows the agent's row there.
-export async function showAgentInGroups(target) {
+export async function showAgentInGroups(target, missing) {
   if (!target?.id) return;
   const { findAgentRoute } = await import('./agent-route.js');
   await findAgentRoute(target.id);
-  jumpToAgent(target);
+  jumpToAgent(target, missing);
 }
 
 // jumpToGroup leaves for the Groups tab and shows a group of this node there; the phone
 // opens the group's page (agent-route.js).
-export async function jumpToGroup(group) {
+export async function jumpToGroup(group, missing) {
   const { findGroupRoute } = await import('./agent-route.js');
   if (!group || !await findGroupRoute(group) || !live()) return;
   try {
     const target = { group, node: '', header: true };
     revealDropTarget(target);
-    land((fallback) => findLanded(target, fallback));
-  } catch (_) { /* a link must never break the page */ }
+    land((fallback) => findLanded(target, fallback), { missing });
+  } catch (_) { missing?.(); }
 }
 
 // jumpToTask shows a task on its group's board: {shown, group, node, taskId}.

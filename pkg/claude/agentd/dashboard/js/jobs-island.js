@@ -1,4 +1,7 @@
+import { UNGROUPED_VKEY } from './virtual-groups.js';
 import { jumpToGroup, showAgentInGroups, showPeerInGroups } from './cross-links.js';
+import { buildGroupsView, groupsState } from './groups-state.js';
+import { groupMembersView } from './groups-view-model.js';
 import { AutomationRow } from './automation-trash.js';
 import { JobFilters } from './jobs-filters.js';
 import { Fragment, h, render } from 'preact';
@@ -9,7 +12,7 @@ import { JOBS_PAGE_SIZES } from './jobs-state.js';
 import { AutomationsSubnav, PROCESSES_SUBTAB, automationsSubnavEntries, openAutomationsEntry } from './automations-subnav.js';
 import { cronRunSucceeded, formatJobInterval } from './jobs-format.js';
 import { EXPORT_STEPS, activeExportStepIndex, fmtBytes } from './export-progress.js';
-import { idTooltip, relTime, shortAgentId } from './helpers.js';
+import { groupShowOffline, offlineDefault, idTooltip, relTime, shortAgentId } from './helpers.js';
 import { AsyncLoadState } from './async-load-state.js';
 import { JobsCronDialogRoot } from './jobs-dialog-island.js';
 import { JobsStandingOrderDialogRoot } from './jobs-standing-order-dialog-island.js';
@@ -49,23 +52,55 @@ function ExportStepper({ status }) {
   </span>`;
 }
 
+// Read the latest roster on click. An old job may outlive its agent or group,
+// and the Groups filter may hide just one of an agent's memberships.
+function showCronTarget(job, peer, name) {
+  const isGroup = job.target_kind === 'group';
+  const group = isGroup ? job.group_name : '';
+  const id = isGroup ? '' : job.target_agent || job.target_conv;
+  const unavailable = () => shellToast(`Couldn’t show ${name} in Groups. Check the Groups filters and hidden groups.`, true);
+  if (!id && !group) return unavailable();
+  const missing = () => {
+    if (dashboardState.activeTab.value === 'groups') {
+      unavailable();
+    }
+  };
+  if (peer) return showPeerInGroups({ node: peer, group, id }, missing);
+  const snapshot = dashboardState.snapshot.value;
+  const matches = row => job.target_agent ? row.agent_id === job.target_agent : row.conv_id === job.target_conv;
+  if (id && snapshot?.retired?.some(matches)) return shellToast(`${name} is retired. Turn on “Show retired” in Groups.`, true);
+  const agent = id && snapshot?.agents?.find(matches);
+  if (!snapshot || (id && !agent)) {
+    return shellToast(`Couldn’t find ${name} in Groups. Check hidden groups and retired agents.`, true);
+  }
+  const { groups } = buildGroupsView(snapshot, groupsState.visibility.value, groupsState.query.value, undefined, groupsState.held.value);
+  if (group) {
+    if (!groups.some(row => !row.virtual && row.name === group)) {
+      return shellToast(`Couldn’t show ${name} in Groups. Check the group name and Groups filters.`, true);
+    }
+    return jumpToGroup(group, missing);
+  }
+  const visible = groups.filter(row => {
+    if (row.virtual && row.key !== UNGROUPED_VKEY) return false;
+    const showOffline = row.virtual ? offlineDefault('groups') : groupShowOffline(row.name);
+    return groupMembersView(row, showOffline).visible.some(matches);
+  });
+  const destination = visible.find(row => row.name === job.group_name) || visible[0];
+  if (!destination) return unavailable();
+  return showAgentInGroups({ id: agent.agent_id || id, group: destination.virtual ? '' : destination.name, node: '' }, missing);
+}
+
 function CronTarget({ job, peer }) {
   if (job.target_kind === 'group') {
-    const label = html`<span class="tag">${groupScopeLabel(job.group_name, job.group_id)}</span>`;
-    return !job.group_name ? label : html`<${Button} variant="link" class="cron-link"
-      title="Show group in Groups" onClick=${() => peer ? showPeerInGroups({ node: peer, group: job.group_name }) : jumpToGroup(job.group_name)}>${label}<//>`;
+    const name = groupScopeLabel(job.group_name, job.group_id);
+    return html`<${Button} variant="link" class="cron-link" title="Show group in Groups"
+      onClick=${() => showCronTarget(job, peer, name)}><span class="tag">${name}</span><//>`;
   }
   if (job.target_conv || job.target_agent) {
     const name = job.target_label || shortAgentId(job.target_agent, job.target_conv);
     const title = idTooltip(job.target_agent, job.target_conv);
-    if (peer) return html`<${Button} variant="link" class="cron-link rowname" title=${`Show in Groups · ${title}`}
-      onClick=${() => showPeerInGroups({ node: peer, id: job.target_agent || job.target_conv })}>${name}<//>`;
-    const agent = dashboardState.snapshot.value?.agents?.find((row) =>
-      job.target_agent ? row.agent_id === job.target_agent : row.conv_id === job.target_conv);
-    if (!agent?.agent_id) return html`<span class="rowname" title=${title}>${name}</span>`;
-    const group = agent.groups?.includes(job.group_name) ? job.group_name : agent.groups?.[0] || '';
     return html`<${Button} variant="link" class="cron-link rowname" title=${`Show in Groups · ${title}`}
-      onClick=${() => showAgentInGroups({ id: agent.agent_id, group, node: '' })}>${name}<//>`;
+      onClick=${() => showCronTarget(job, peer, name)}>${name}<//>`;
   }
   return html`<span class="muted">(no target)</span>`;
 }

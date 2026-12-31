@@ -56,6 +56,41 @@ function page(name = 'Daily summary') {
   };
 }
 
+test('unavailable cron targets report the clicked name and stay in Automations', async (t) => {
+  holdClock(t);
+  const harness = await createPreactHarness(t);
+  const { createJobsState } = await harness.importDashboardModule('js/jobs-state.js');
+  const { JobsApp } = await harness.importDashboardModule('js/jobs-island.js');
+  const { dashboardState } = await harness.importDashboardModule('js/snapshot-store.js');
+  const { groupsState } = await harness.importDashboardModule('js/groups-state.js');
+  const { shellState } = await harness.importDashboardModule('js/shell-state.js');
+  const data = page();
+  const agent = { agent_id: 'agt_stevie', title: 'Stevie', online: true, groups: ['alpha'] };
+  data.jobs.push({ kind: 'cron', cron: { id: 8, name: 'nightly', target_agent: agent.agent_id, target_label: agent.title } });
+  dashboardState.activeTab.value = 'jobs';
+  dashboardState.snapshot.value = data;
+  const state = createJobsState({ snapshot: dashboardState.snapshot, prefs: prefs() });
+  state.initialize();
+  state.beginRequest(1);
+  state.commitRequest(1);
+  const mounted = await harness.mount(harness.html`<${JobsApp} state=${state} actions=${{}} />`);
+  const click = async (name, pattern) => {
+    const target = getByRole(mounted.container, 'button', { name });
+    await harness.act(() => target.click());
+    assert.match(shellState.toast.value.message, pattern);
+    assert.equal(dashboardState.activeTab.value, 'jobs');
+  };
+  await click('Stevie', /find Stevie in Groups/);
+  await click('group:alpha', /show group:alpha in Groups/);
+  dashboardState.snapshot.value = { ...data, retired: [agent] };
+  await click('Stevie', /Stevie is retired/);
+  dashboardState.snapshot.value = { ...data, agents: [agent], groups: [{ name: 'alpha', members: [agent] }] };
+  groupsState.query.value = 'unrelated';
+  await click('Stevie', /show Stevie in Groups/);
+  assert.equal(groupsState.query.value, 'unrelated');
+  await mounted.unmount();
+});
+
 test('Jobs island renders reactively and preserves keyed DOM/focus across polls', async (t) => {
   holdClock(t);
   const harness = await createPreactHarness(t);
