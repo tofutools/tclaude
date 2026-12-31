@@ -60,12 +60,14 @@ It opens in your browser, already signed in. Run the command again when you need
 
 ## 5. Look at Doctor
 
-A number on **Diagnostics** means that tclaude has a question or found a problem. Open
-**Diagnostics**, then **Doctor**, which tells you what to do. A red one, such as a missing
-`bubblewrap`, stops agents from starting.
+A number on **Diagnostics** means that tclaude has a question or found a problem.
+Open **Diagnostics**, then **Doctor**. Red issues stop agents from starting.
+Follow the suggested fix, then select **Re-check**.
 
-**On Linux**, run `tclaude setup --check` to check for `bwrap` and `socat`.
-For tclaude’s built-in sandbox, see [Optional Linux sandbox setup](#optional-linux-sandbox-setup).
+![Open Diagnostics, choose Doctor and find Re-check](assets/install-doctor.png)
+
+**On Linux**, if you plan to use tclaude’s built-in sandbox, run `tclaude setup --check`
+to check for `bwrap` and `socat`. See [Optional Linux sandbox setup](#optional-linux-sandbox-setup).
 
 When you're happy with tclaude, let it start by itself: **Config › Installation › Start on
 login…**
@@ -97,7 +99,7 @@ agent’s lock or warning icon to read the launch warnings. On a phone, choose
 **Sandbox details** from the agent’s menu.
 A missing helper or an older `pasta` can leave the agent with unrestricted network access.
 
-**On Ubuntu 24.04** you get a red one also with `bubblewrap` installed, as Ubuntu blocks it.
+**On Ubuntu 24.04**, Doctor may flag `bubblewrap` even after installation because Ubuntu blocks it.
 Doctor shows the command that solves it, and
 [Ubuntu blocks `bwrap`](sandboxing.md#ubuntu-blocks-bwrap) explains it.
 

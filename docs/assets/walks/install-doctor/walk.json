@@ -1,0 +1,33 @@
+{
+ "width": 1100,
+ "height": 740,
+ "frames": [
+  {
+   "say": "Open Diagnostics from the dashboard.",
+   "at": [
+    688,
+    87,
+    108,
+    54
+   ]
+  },
+  {
+   "say": "Choose Doctor to see the checks for this machine.",
+   "at": [
+    258,
+    161,
+    70,
+    30
+   ]
+  },
+  {
+   "say": "Read the result of a check. Use Re-check after fixing a problem.",
+   "look": [
+    993,
+    221,
+    66,
+    22
+   ]
+  }
+ ]
+}
