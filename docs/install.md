@@ -79,8 +79,10 @@ login…**
 
 ## Optional Linux sandbox setup
 
-If you skip the built-in sandbox, [choose a different implementation](sandboxing.md#who-enforces-sandbox-impl)
-when you start the agent. Choosing `off` removes confinement and persists across relaunches.
+On a new installation, tclaude starts agents in a sandbox by default.
+The built-in sandbox uses the operating system to enforce a profile’s rules.
+For example, you can let an agent edit its project while keeping your Documents
+folder private. [Check which rules apply to an agent](sandbox-guide.md#what-may-this-agent-reach).
 
 For the built-in sandbox on Linux, you need `bubblewrap` (`bwrap`) and working user namespaces.
 On Ubuntu 26.04, install it with:
@@ -106,6 +108,9 @@ A missing helper or an older `pasta` can leave the agent with unrestricted netwo
 **On Ubuntu 24.04**, Doctor may flag `bubblewrap` even after installation because Ubuntu blocks it.
 Doctor shows the command that solves it, and
 [Ubuntu blocks `bwrap`](sandboxing.md#ubuntu-blocks-bwrap) explains it.
+
+If you skip the built-in sandbox, [choose a different implementation](sandboxing.md#who-enforces-sandbox-impl)
+when you start the agent. Choosing `off` removes confinement and persists across relaunches.
 
 ## All the options
 
