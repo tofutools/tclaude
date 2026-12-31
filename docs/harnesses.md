@@ -60,7 +60,7 @@ pass `--harness` there or use `conv resume`.)
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
-| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ⚠️ send-keys only, not yet exercised against a live pane | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
+| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ❌ not wired yet | ❌ no hook source |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
@@ -136,6 +136,8 @@ Copilot supports interactive sessions, search, hooks and [one-off questions](ask
 ## Gemini CLI
 
 If a pane stops at folder trust, review the directory in the terminal. In an untrusted folder Gemini disables hooks and refuses headless questions. Use `--trust-dir` only after reviewing the project.
+
+We tested Gemini CLI 0.62.0 and 0.74.1 in real Linux tmux panes with synthetic replies and network access blocked. A multiline message and a message starting with `--` each arrived once, in order. Resuming the same session kept both turns. Gemini emitted an `AfterAgent` hook after each reply. This checks terminal delivery. Model behavior and provider authentication remain untested.
 
 Gemini supports search, resume and one-shot questions in beta. Save important instructions before compaction. Gemini gives no completion signal for tclaude to repeat the startup brief.
 
