@@ -46,6 +46,8 @@ type BackupRequest struct {
 
 // BackupResult is what taking a snapshot did.
 type BackupResult struct {
+	harnesses  []string
+	extra      int
 	SnapshotID string `json:"snapshot_id"`
 	Files      int64  `json:"total_files_processed"`
 	Bytes      int64  `json:"total_bytes_processed"`

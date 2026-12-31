@@ -8,7 +8,7 @@
 // this only words it.
 // Without a `backup` (a peer that does not share it) nothing shows.
 
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { requestJSON } from './request-json.js';
 import { h } from 'preact';
 import htm from 'htm';
@@ -119,7 +119,7 @@ const PART_STATES = { ok: 'ok', warn: 'warn', never: 'warn', broken: 'warn', hel
 
 // BackupPart is the status on Config › Backups. snapshot is the Signal, read
 // here, so that a poll does not render the whole settings form again.
-export function BackupPart({ snapshot, local = true, dirtyPanels }) {
+export function BackupPart({ snapshot, local = true, dirtyPanels, open = false }) {
   const [pending, setPending] = useState(null);
   const [error, setError] = useState('');
   const view = backupView(snapshot.value);
@@ -152,13 +152,15 @@ export function BackupPart({ snapshot, local = true, dirtyPanels }) {
       disabled=${!!busy || dirty} onClick=${start}>${busy ? 'Backing up…' : 'Back up now'}<//>`}
     status=${html`<div>${backup.manual_encrypted && view.state === 'off' ? 'Encrypted backup schedule off' : view.line}</div>
       ${available && html`<p class="backup-hint">${dirty ? 'Save changes before backing up.' : 'Runs the ' + forms.join(' and ') + ' once using saved settings.'}</p>`}
-      ${local && run && html`<div class="backup-run" role="status">
-        <strong>${run.running ? 'Backing up' : 'Last manual run'} · ${at(run.started)}</strong>
+      ${local && run && (!open || run.running) && html`<div class="backup-run" role="status">
+        <strong>Backing up · ${at(run.started)}</strong>
         <${BackupStep} label="Encrypted backup" step=${run.encrypted} />
         <${BackupStep} label="Readable Git copy" step=${run.git} />
       </div>`}
       ${error && html`<div class="backup-bad" role="alert">${error}</div>`}
-      <${BackupFacts} view=${view} setUp="Set it up below." />`} />`;
+      <${BackupFacts} view=${view} setUp="Set it up below." />`}>
+    ${local && open && html`<${BackupHistory} backup=${backup} />`}
+  <//>`;
 }
 
 const phases = {
@@ -188,6 +190,68 @@ function BackupStep({ label, step }) {
     ${step.error && html`<div class="backup-bad">${step.error}</div>`}
     ${step.warnings > 0 && html`<div class="backup-warn">${plural(step.warnings, 'warning')} · See tclaude backup status.</div>`}
   </div>`;
+}
+
+// A new snapshot object arrives on every poll. Re-read only when a pass
+// finishes, not at every file count. Older pages keep their ID cursor.
+function BackupHistory({ backup }) {
+  const [rows, setRows] = useState([]);
+  const [more, setMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const manual = !backup.run?.running && backup.run?.started;
+  const encrypted = backup.encrypted?.last_attempt;
+  const git = backup.git?.last_attempt;
+  const version = [manual, encrypted, git].join('/');
+  const [cursor, setCursor] = useState(null);
+  const before = cursor?.version === version ? cursor.before : 0;
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setError('');
+    const url = '/api/backups/history' + (before ? '?before=' + before : '');
+    requestJSON(url, { cache: 'no-store' }).then(page => {
+      if (!current) return;
+      const runs = page.runs || [];
+      setRows(old => before ? [...old, ...runs] : runs);
+      setMore(page.more);
+    }).catch(e => { if (current) setError(e.message); }).finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [cursor, version]);
+  if (!rows.length && !error) return null;
+  return html`<div class="backup-history" role="region" aria-label="Recent backups">
+    <strong>Recent runs</strong>
+    <div class="backup-hint">The last 500 runs on this machine. Older snapshots may have expired.</div>
+    ${rows.map(row => html`<${PastBackup} key=${row.id} row=${row} />`)}
+    ${error && html`<div class="backup-bad" role="alert">${error}</div>`}
+    ${(more || error) && html`<${Button} size="sm" disabled=${loading} onClick=${() => setCursor({ version, before: error ? before : rows[rows.length - 1].id })}>${error ? 'Try again' : 'Show more'}<//>`}
+  </div>`;
+}
+
+function PastBackup({ row }) {
+  const encrypted = row.kind === 'state';
+  const warning = !!row.warnings?.length;
+  const summary = row.problem ? 'Failed' : warning ? 'Complete with warnings' : 'Complete';
+  const scope = encrypted ? ['tclaude data', ...(row.harnesses || []), row.extra && plural(row.extra, 'extra folder')].filter(Boolean).join(' · ')
+    : 'Readable database export only';
+  return html`<details class="backup-past">
+    <summary><time dateTime=${row.started}>${new Date(row.started).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'medium' })}</time>
+      <span>${encrypted ? 'Encrypted backup' : 'Readable Git copy'} · ${row.source === 'scheduled' ? 'Scheduled' : 'Manual'}</span>
+      <strong class=${row.problem ? 'backup-bad' : warning ? 'backup-warn' : ''}>${summary}</strong>
+    </summary>
+    <dl class="backup-facts">
+      <dt>Destination</dt><dd>${row.destination} · ${row.target.slice(0, 8)}</dd>
+      <dt>Duration</dt><dd>${took(row.seconds)}</dd>
+      ${row.problem ? html`<dt>Problem</dt><dd class="backup-bad">${row.problem}</dd>` : html`
+        <dt>Included</dt><dd>${scope}</dd>
+        <dt>Processed</dt><dd>${plural(row.files || 0, 'file')} · ${size(row.bytes || 0)}</dd>
+        ${encrypted && html`<dt>Added (packed)</dt><dd>${row.added ? size(row.added) : '0 B'}</dd>`}
+        ${row.snapshot && html`<dt>${encrypted ? 'Snapshot' : 'Commit'}</dt><dd><code>${row.snapshot}</code></dd>`}
+        ${row.pushed && html`<dt>Git push</dt><dd>Sent to origin</dd>`}
+        ${warning && html`<dt>Warnings</dt><dd class="backup-warn">${row.warnings.join(' ')}</dd>`}
+      `}
+    </dl>
+  </details>`;
 }
 
 function BackupSheet({ snapshot }) {

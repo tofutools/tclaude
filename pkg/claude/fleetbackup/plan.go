@@ -65,6 +65,9 @@ type Plan struct {
 	// Warnings say what could not be planned.
 	Warnings []string
 
+	// Extra folders added after discovering the harnesses.
+	extra int
+
 	outside []string // links to folders that are not backed up
 }
 
@@ -314,6 +317,7 @@ func (p *Plan) addExtraFolders(folders, loginDirs []string) error {
 			}
 		}
 		p.addRoot(rel, real)
+		p.extra++
 	}
 	return nil
 }

@@ -1463,7 +1463,7 @@ export function ConfigFormMarkup({ lists = {}, onListChange = () => {}, onFormEv
     </${Panel}>
 
     <${Panel} id="backups" active=${shown}>
-      <${BackupPart} snapshot=${dashboardState.snapshot} local=${!configPeerTarget()} dirtyPanels=${dirtyPanels} />
+      <${BackupPart} snapshot=${dashboardState.snapshot} open=${shown === 'backups'} local=${!configPeerTarget()} dirtyPanels=${dirtyPanels} />
       <${BackupSettings} ui=${{ Group, Setting, Toggle, ConfigInput, ConfigSelect, ConfigTextarea, ConfigButton }} />
     </${Panel}>
 

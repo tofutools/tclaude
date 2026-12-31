@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 
@@ -244,4 +245,44 @@ func TestDashboardBackup_OneSlot(t *testing.T) {
 	rec := testharness.Serve(agentd.BuildDashboardHandlerForTest(), testharness.JSONRequest(t, http.MethodPost, "/api/backups/run", nil))
 	assert.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	assert.Empty(t, blocking.started)
+}
+
+// A row is the result at the time. Switching repositories must not relabel
+// a success, and a failure must not inherit the previous snapshot's size.
+func TestDashboardBackupHistory(t *testing.T) {
+	store := &fleetbackuptest.Store{}
+	newBackupFlow(t, store).HaveGroup("past")
+	enableBackup(t, true)
+	now := time.Now()
+	for i := 0; i < 4; i++ {
+		agentd.RunFleetBackupTickForTest(now.Add(time.Duration(i) * 2 * time.Hour))
+	}
+	store.Err = errors.New("open /private/source: permission denied")
+	agentd.RunFleetBackupTickForTest(now.Add(10 * time.Hour))
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	cfg.Backup.Repository = "/different/repo"
+	require.NoError(t, config.Save(cfg))
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	mux := agentd.BuildDashboardHandlerForTest()
+	page := func(query string) []fleetbackup.History {
+		response := testharness.Serve(mux, testharness.JSONRequest(t, http.MethodGet, "/api/backups/history"+query, nil))
+		require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+		assert.Equal(t, "no-store", response.Header().Get("Cache-Control"))
+		assert.NotContains(t, response.Body.String(), "/private/source")
+		var result struct{ Runs []fleetbackup.History }
+		require.NoError(t, json.Unmarshal(response.Body.Bytes(), &result))
+		return result.Runs
+	}
+	rows := page("")
+	require.Len(t, rows, 3)
+	assert.NotEmpty(t, rows[0].Problem)
+	assert.Empty(t, rows[0].Snapshot)
+	assert.Equal(t, "scheduled", rows[1].Source)
+	assert.Equal(t, "/made-up/repo", rows[1].Destination)
+	assert.NotEmpty(t, rows[1].Snapshot)
+	assert.NotZero(t, rows[1].Files)
+	older := page("?before=" + strconv.FormatUint(rows[2].ID, 10))
+	require.Len(t, older, 2)
+	assert.Less(t, older[0].ID, rows[2].ID)
 }

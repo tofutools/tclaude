@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -162,4 +163,29 @@ func (b *backupRunner) run(ctx context.Context, jobs []fleetBackupJob) {
 		}
 		publish(step)
 	}
+}
+
+// History is fetched only while this node's Backups panel is open. It
+// contains repository information, so never put it in a shared snapshot.
+func handleBackupHistory(w http.ResponseWriter, r *http.Request) {
+	if !checkDashboardAuth(w, r) {
+		return
+	}
+	var before uint64
+	limit := 3
+	if cursor := r.URL.Query().Get("before"); cursor != "" {
+		id, err := strconv.ParseUint(cursor, 10, 64)
+		if err != nil || id == 0 {
+			writeError(w, http.StatusBadRequest, "cursor", "Invalid history cursor.")
+			return
+		}
+		before, limit = id, 10
+	}
+	rows, more, err := fleetbackup.PastRuns(before, limit)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "history", "Could not read the backup history.")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"runs": rows, "more": more})
 }
