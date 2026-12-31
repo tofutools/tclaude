@@ -67,7 +67,7 @@ Remove a departing board member:
     - ["tclaude federation boards members --board ID", "Member located", "Match the contractor’s instance ID before removing access."]
     - ["tclaude federation boards remove-member --board ID --instance INSTANCE_ID", "Membership removed", "Files they already downloaded remain on their machine."]
     - ["tclaude federation boards rotate-key --board ID", "New key for future posts", "Old invitations stop working. Issue fresh ones where needed."]
-Copy a reviewer to Bob:
+Preview a reviewer on Bob’s machine:
   pages: [federation-moving.md, learn/move-team.md]
   start: Bob accepts agent offers into reviewers. Alice wants to keep her original.
   steps:
@@ -107,5 +107,5 @@ Copy a group under a new name:
   start: A second project needs the same team setup alongside the original.
   steps:
     - ["tclaude agent groups export team --out team.paf", "Group archive ready", "Take the archive to the destination and choose a project directory."]
-    - ["tclaude agent groups import team.paf --dry-run --into .", "Import plan", "Check how the paths and names map on the destination."]
+    - ["tclaude agent groups import team.paf --dry-run --into . --as team-copy", "Import plan", "Check how the paths and names map on the destination."]
     - ["tclaude agent groups import team.paf --into . --as team-copy", "team-copy created", "The original team remains independent."]
