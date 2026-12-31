@@ -1,0 +1,53 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "You remember the checkout error but forgot who investigated it. Open conversation search.",
+   "at": [
+    272,
+    133,
+    144,
+    22
+   ]
+  },
+  {
+   "say": "Search for the part of the error you remember.",
+   "at": [
+    37,
+    183,
+    895,
+    32
+   ],
+   "value": "Checkout timed out"
+  },
+  {
+   "say": "The line about checkout.go belongs to alice. Close search to find the agent.",
+   "at": [
+    940,
+    187,
+    23,
+    25
+   ]
+  },
+  {
+   "say": "Filter the member list by the name you found.",
+   "at": [
+    24,
+    128,
+    240,
+    32
+   ],
+   "value": "alice"
+  },
+  {
+   "say": "The solid dot means alice is online. Use the gear on this row to open the session.",
+   "look": [
+    62,
+    307,
+    914,
+    56
+   ]
+  }
+ ]
+}

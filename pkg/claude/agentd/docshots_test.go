@@ -176,7 +176,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep",
+	case "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep", "learn-power", "learn-find",
 		"learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared":
 		repo = learnRepo
 		prs = map[string]docPR{
@@ -207,13 +207,22 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
 	} else if _, linked := linkFixtures[fixture]; linked || fixture == "learn-lead" {
 		seedLearnAlone(t, f, learnProject)
-	} else if fixture == "learn-setup" || fixture == "learn-keep" {
-		// alice alone, in a folder that is there: an agent can start in it.
+	} else if fixture == "learn-setup" || fixture == "learn-keep" || fixture == "learn-power" || fixture == "learn-find" {
+		// A real folder lets the dashboard restart a stopped agent.
 		project := filepath.Join(f.World.HomeDir, "code/my-project")
 		haveLearnRepo(t, project)
 		seedLearnAlone(t, f, project)
-		if fixture == "learn-keep" {
+		switch fixture {
+		case "learn-keep":
 			seedLearnEarlier(t, f)
+		case "learn-power":
+			const bob = "1ea40000-0000-4000-8000-0000000b0b01"
+			seedLearnSession(t, f, learnAgent{conv: bob, title: "bob", model: "Sonnet 5.5", status: "idle", dir: project, age: 10 * time.Minute, last: time.Minute})
+			f.HaveMemberWithRole("hello", bob, "developer")
+		case "learn-find":
+			if err := f.World.CCs.GetByLabel("lbl-alice").WriteUserTurn("checkout.go: Checkout timed out after 30s. Check the payment retry loop."); err != nil {
+				t.Fatalf("checkout transcript: %v", err)
+			}
 		}
 	} else {
 		seedLearnTeam(t, f)

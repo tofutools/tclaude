@@ -15,17 +15,20 @@ discussion with the team?
 
 ## If you remember a phrase
 
-In **Groups**, clear the filter and click **📜 search conversations**.
-Enter at least three characters. Try a distinctive word such as `checkout`
-or an exact error message. The search checks conversation titles, summaries,
-first prompts and transcript text on this machine.
+Try finding a timeout from just one line of the error.
 
-Check the date and the matching text. For an existing agent, use its name
-in **Filter groups & members**. For a retired agent choose **reinstate**.
-If you find a conversation that never had an agent, use **promote** to give
-it a name and a group.
+1. In **Groups**, clear the filter and click **📜 search conversations**.
+2. Enter `Checkout timed out`. Search checks titles and transcripts on this
+   machine as you type. Use at least three characters.
+3. Check the date and the matching line. Here, `checkout.go` tells you that
+   alice was working on the right problem.
 
-![Bring back a retired agent or promote a past conversation](../assets/keep-back.png)
+![Search for Checkout timed out and find alice’s message about checkout.go](../assets/find-checkout.png)
+
+**To pick up the work**, type `alice` in **Filter groups & members** and
+[open the terminal](#if-you-remember-the-agent). For a retired agent, choose
+**reinstate**. For a conversation that never had an agent, use **promote** to
+give it a name and a group.
 
 Results are limited. Try a more specific phrase or use the
 [conversation commands](../conversations.md) to narrow the time range.

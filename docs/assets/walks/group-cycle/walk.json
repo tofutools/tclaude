@@ -1,0 +1,63 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "Both agents have saved their work. Click the red stop sign on hello’s Agents line.",
+   "at": [
+    149,
+    278,
+    32,
+    22
+   ]
+  },
+  {
+   "say": "Check that the dialog names hello and counts two agents. Shut them down.",
+   "at": [
+    568,
+    426,
+    147,
+    30
+   ],
+   "dialog": [
+    260,
+    224,
+    480,
+    253
+   ]
+  },
+  {
+   "say": "Both circles are empty. The next morning, click the green button to wake the team.",
+   "at": [
+    113,
+    278,
+    32,
+    22
+   ]
+  },
+  {
+   "say": "This starts every offline agent in hello. Confirm the count.",
+   "at": [
+    576,
+    416,
+    139,
+    30
+   ],
+   "dialog": [
+    260,
+    233,
+    480,
+    234
+   ]
+  },
+  {
+   "say": "Both dots are green again. Open each terminal to check where work stopped.",
+   "look": [
+    62,
+    307,
+    914,
+    82
+   ]
+  }
+ ]
+}
