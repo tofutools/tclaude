@@ -1,5 +1,5 @@
 import { AutomationRow } from './automation-trash.js';
-import { useRulePage } from './jobs-filters.js';
+import { useRuleList, useRulePage } from './jobs-filters.js';
 import { Fragment, h } from 'preact';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { usePageMark } from './page-marks.js';
@@ -294,22 +294,10 @@ function TriggerRow({ rule, selected, actions, onSelect, onEdit, onChanged }) {
 }
 
 export function TriggerWorkspace({ state, actions }) {
-  const [rules, setRules] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
-  const revision = state.triggerRevision.value;
-  const load = async () => {
-    // Keep the last authoritative rows visible during a post-mutation reload;
-    // only the first load needs to replace the table with a spinner.
-    if (rules.length === 0) setLoading(true);
-    setError('');
-    try { setRules(await actions.loadTriggers()); }
-    catch (err) { setError(err.message || String(err)); }
-    finally { setLoading(false); }
-  };
-  useEffect(() => { void load(); }, [revision]);
+  const [selected, setSelected] = useState(null);
+  const { rows: rules, loading, error, load } = useRuleList(actions.loadTriggers, state.triggerRevision.value);
+  const ready = !loading && !error;
   const shown = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return rules;
@@ -317,13 +305,13 @@ export function TriggerWorkspace({ state, actions }) {
       ...(rule.actions || []).map(actionSummary)].some((value) => String(value || '').toLowerCase().includes(needle)));
   }, [rules, query]);
   const { controls, total, page } = useRulePage(shown, (state.view?.value.dashboard?.groups || []).filter(g => !g.virtual),
-    query, rule => rule.scope === 'group' ? rule.group : '');
+    query, rule => rule.scope === 'group' ? rule.group : '', ready);
   return html`<div class="triggers-workspace">
     ${controls}
     <div class="filter-bar trigger-filter-bar">
       <${Input} type="search" aria-label="Filter triggers" placeholder="Filter triggers (name + source + scope + action)"
         value=${query} onInput=${(event) => setQuery(event.currentTarget.value)} />
-      <span class="filter-count">${total}${query || total !== rules.length ? ` / ${rules.length}` : ` trigger${rules.length === 1 ? '' : 's'}`}</span>
+      <span class="filter-count">${ready && html`${total}${query || total !== rules.length ? ` / ${rules.length}` : ` trigger${rules.length === 1 ? '' : 's'}`}`}</span>
       <button data-ui-exempt class="clear-filter" title="Clear trigger filter" onClick=${() => setQuery('')}>×</button>
       <span class="spacer"></span>
       <${Button} id="trigger-create-open" variant="primary" onClick=${() => state.openTriggerCreate()}>+ new trigger<//>

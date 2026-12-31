@@ -542,7 +542,7 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
   // Triggers and wheels have views of their own, with their own filter.
   const ownView = displayKind === 'trigger' || displayKind === 'wheel';
   const filtered = current.query || Object.values(current.filters).some(Boolean);
-  const count = ownView ? '' : filtered
+  const count = ownView || !current.request.hasLoaded ? '' : filtered
     ? `${total} / ${totalAll}`
     : `${totalAll} ${displayKind === 'all'
       ? `item${totalAll === 1 ? '' : 's'}`
@@ -591,11 +591,11 @@ export function JobsApp({ state, actions, fleet = fleetState, activeTab = dashbo
     : displayKind === 'trigger' ? (triggersReady
       ? html`<${TriggerWorkspace} state=${state} actions=${actions} />`
       : html`<div class="empty">Loading triggers…</div>`) : html`<${Fragment}>
-    <${AsyncLoadState} label="Automations" request=${current.request}
+    <${AsyncLoadState} label=${displayKind === 'all' ? 'Automations' : JOB_KIND_COUNT_LABELS[displayKind][1]} request=${current.request}
       retry=${() => void actions.refresh()} errorClass="jobs-error ui-error-box" />
     ${current.request.hasLoaded && (total > 0 || state.offset.value > 0) && html`<${JobsPager} state=${state} paging=${paging} refresh=${actions.refresh}
       disabled=${(paging.offset || 0) !== state.offset.value} />`}
-    <div id="jobs-list" aria-busy=${current.request.phase === 'loading' ? 'true' : 'false'}>
+    <div id="jobs-list" aria-busy=${!current.request.hasLoaded && current.request.phase === 'loading' ? 'true' : 'false'}>
       ${!current.request.hasLoaded
         ? null
         : current.rows.length === 0 && !fusedPeers
