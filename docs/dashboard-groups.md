@@ -20,8 +20,10 @@ Use **▾ view** to choose columns, **$** for costs and
 ### What ▾ view controls
 
 **show offline** and **show ungrouped** are on by default. The others are off:
-**show retired**, **show conversations**, **show replaced generations** and
-**show offline scribes**. Your choices are saved by the daemon. A group's ⚙ menu
+**show retired**, **show conversations**, **show replaced generations**,
+**show offline scribes** and **show offline stewards**. The last two settings
+are independent. A scribe or Steward group with an online member stays visible.
+Your choices are saved by the daemon. A group's ⚙ menu
 overrides **show offline** for that group: click 💤 to cycle through the tab
 default, shown and hidden.
 

@@ -29,7 +29,8 @@ func TestDashboardScribeVisibilityWiring(t *testing.T) {
 		}
 	}
 	if !strings.Contains(string(groupsIsland), "${option.label}") ||
-		!strings.Contains(string(groupsState), "label: 'show offline scribes'") {
+		!strings.Contains(string(groupsState), "label: 'show offline scribes'") ||
+		!strings.Contains(string(groupsState), "label: 'show offline stewards'") {
 		t.Error("scribe visibility checkbox does not describe its offline-only effect")
 	}
 }

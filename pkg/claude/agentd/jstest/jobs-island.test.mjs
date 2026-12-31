@@ -84,6 +84,11 @@ test('unavailable cron targets report the clicked name and stay in Automations',
   await click('group:alpha', /show group:alpha in Groups/);
   dashboardState.snapshot.value = { ...data, retired: [agent] };
   await click('Stevie', /Stevie is retired/);
+  dashboardState.snapshot.value = {
+    ...data, agents: [agent], groups: [{ name: 'steward', scribe: true, online: 0, members: [{ ...agent, online: false }] }],
+  };
+  groupsState.visibility.value = { ...groupsState.visibility.value, scribe: true, steward: false };
+  await click('Stevie', /show Stevie in Groups/);
   dashboardState.snapshot.value = { ...data, agents: [agent], groups: [{ name: 'alpha', members: [agent] }] };
   groupsState.query.value = 'unrelated';
   await click('Stevie', /show Stevie in Groups/);
