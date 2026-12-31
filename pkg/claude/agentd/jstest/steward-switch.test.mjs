@@ -270,3 +270,16 @@ test('Start and check posts the started agent ID and waits without holding the o
   ]);
   assert.equal(container.querySelector('[role=alert]'), null);
 });
+
+test('the offline assignment receipt stops suggesting Start after the selected agent comes online', async t => {
+  const { click, container, refresh } = await roster(t, async (_, init) => Response.json(init.method === 'POST'
+    ? { ...target, offline: true }
+    : { previous: active, agent_id: target.agent_id, offline: true, review_token: 'offline' }),
+  { alternatives: [{ ...target, online: false }] });
+  await click('Make current');
+  await click('Make current', 1);
+  await refresh({ ...target, online: false });
+  assert.match(container.textContent, /Start Astra when you want a reply/);
+  await refresh(target);
+  assert.doesNotMatch(container.textContent, /Start Astra when you want a reply/);
+});

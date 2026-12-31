@@ -154,7 +154,7 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
       compact=${compact} manage=${review} review=${() => review({ target: agent })} remove=${() => review({ remove: agent })} />`)}
     ${!model.alternatives.length && html`<p>Save a profile or choose a running agent for when the current Steward reaches a limit.</p>`}
     ${receipt && receipt.agent_id === model.active?.agent_id && html`<div role="status"><strong>${receipt.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
-      ${receipt.offline && html`<p>Offline. Start ${receipt.name} when you want a reply.</p>`}
+      ${receipt.offline && !model.active.online && html`<p>Offline. Start ${receipt.name} when you want a reply.</p>`}
       ${receipt.note_sent && !receipt.offline && html`<p>Handoff note sent.</p>`}
       ${(receipt.warnings || []).map((warning) => html`<p class="st-switch-warn">${warning}</p>`)}
     </div>`}
