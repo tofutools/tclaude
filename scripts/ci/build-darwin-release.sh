@@ -71,4 +71,27 @@ tar -xzf "$toolchain/$releaser_archive" -C "$toolchain" goreleaser
 [ "$(command -v goreleaser)" = "$toolchain/goreleaser" ]
 go version
 goreleaser --version
-goreleaser build --single-target --snapshot --clean
+
+# Linking stopped with "no space left on device" three times on one day
+# (2027-01-01), with 120 GB free just before and just after. So the three
+# binaries are linked one after the other, and the log says how low the free
+# space went meanwhile and how big the build's own temporary files got.
+space="$TMPDIR/../space"
+: > "$space"
+(
+  while sleep 1; do
+    free="$(df -Pk "$TMPDIR" | awk 'NR == 2 {print int($4 / 1024)}')"
+    used="$({ du -sk "$TMPDIR" 2>/dev/null || true; } | awk 'END {print int($1 / 1024)}')"
+    echo "$free $used"
+  done >> "$space"
+) &
+watcher=$!
+report_space() {
+  kill "$watcher" 2>/dev/null || true
+  wait "$watcher" 2>/dev/null || true
+  awk 'NR == 1 || $1 < low {low = $1} $2 > high {high = $2}
+    END {if (NR) printf "During the build: at least %d MB free, at most %d MB in the temp folder (%d samples)\n", low, high, NR}' "$space"
+  df -Pi "$TMPDIR" | awk 'NR == 2 {print "Files free on the disk: " $(NF - 2)}' || true
+}
+trap report_space EXIT
+goreleaser build --single-target --snapshot --clean --parallelism 1
