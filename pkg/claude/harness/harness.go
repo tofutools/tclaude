@@ -67,8 +67,9 @@ const (
 // NoticePane is an unjoined snapshot of the visible terminal and its
 // zero-based cursor. A nil or unavailable cursor is never ready.
 type NoticePane struct {
-	Lines []string
-	X, Y  int
+	Lines          []string
+	X, Y           int
+	SessionCreated int64 // tmux session creation, Unix seconds
 }
 
 // Harness is a descriptor composing the segregated per-harness contracts

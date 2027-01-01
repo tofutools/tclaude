@@ -3,7 +3,9 @@ package harness
 import "strings"
 
 // OpenCode's previous idle_outcome survives the next turn, including
-// permission prompts. Only a matching, completed turn is a delivery point.
+// permission prompts. Killing a standalone instance can also leave time_busy
+// set forever. A turn predating this tmux session belonged to a previous
+// process. A same-second start is ambiguous and stays held.
 func openCode2NoticeReady(conv string, pane NoticePane, draft string) bool {
 	if !IsPrefixedLaunchID(conv) || !openCode2Composer(pane, draft) {
 		return false
@@ -14,8 +16,8 @@ func openCode2NoticeReady(conv string, pane NoticePane, draft string) bool {
 	}
 	defer func() { _ = conn.Close() }()
 	var ready bool
-	err = conn.QueryRow(`SELECT time_idle IS NOT NULL AND time_idle >= time_busy
- FROM session_v2 WHERE id=? AND time_archived IS NULL AND parent_id IS NULL`, conv).Scan(&ready)
+	err = conn.QueryRow(`SELECT (time_idle IS NOT NULL AND time_idle >= time_busy) OR (time_busy > 0 AND time_busy < ?)
+ FROM session_v2 WHERE id=? AND time_archived IS NULL AND parent_id IS NULL`, pane.SessionCreated*1000, conv).Scan(&ready)
 	return err == nil && ready
 }
 

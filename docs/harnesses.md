@@ -170,7 +170,8 @@ Configure your provider in the V2 UI or in
 With OpenCode 2.7.0, incoming messages wait for the conversation to finish
 its turn and for an empty prompt. A pending permission, menu or draft holds
 delivery. After you answer or cancel, tclaude checks again before pasting
-and submits once. Keep the original conversation open. If the prompt layout
+and submits once. If a redraw interrupts delivery and leaves a draft,
+clear it to let queued mail through. Keep the original conversation open. If the prompt layout
 is unrecognized or the local session record is unavailable, check
 `tclaude agent inbox ls` manually.
 

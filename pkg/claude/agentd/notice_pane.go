@@ -14,14 +14,14 @@ import (
 // Read both the visible grid and the cursor. A palette may cover only
 // part of the screen and leave the underlying chat footer visible.
 func captureNoticePane(target string) harness.NoticePane {
-	out, err := tmuxOutputWithTimeout("capture-pane", "-p", "-t", target, ";", "display-message", "-p", "-t", target, "#{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag} #{pane_in_mode} #{pane_dead}")
+	out, err := tmuxOutputWithTimeout("capture-pane", "-p", "-t", target, ";", "display-message", "-p", "-t", target, "#{pane_height} #{cursor_x} #{cursor_y} #{cursor_flag} #{pane_in_mode} #{pane_dead} #{session_created}")
 	if err != nil {
 		return harness.NoticePane{}
 	}
 	lines := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
 	var p harness.NoticePane
 	var height, visible, mode, dead int
-	_, err = fmt.Sscan(lines[len(lines)-1], &height, &p.X, &p.Y, &visible, &mode, &dead)
+	_, err = fmt.Sscan(lines[len(lines)-1], &height, &p.X, &p.Y, &visible, &mode, &dead, &p.SessionCreated)
 	if err != nil || height != len(lines)-1 || visible != 1 || mode != 0 || dead != 0 {
 		return harness.NoticePane{}
 	}

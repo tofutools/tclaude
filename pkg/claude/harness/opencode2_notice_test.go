@@ -24,7 +24,7 @@ func TestOpenCode2Composer(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			lines := append([]string{"", "  ┃"}, tt.content...)
 			lines = append(lines, "  ┃", "  ┃  Build · Mock lab", "  ╹▀▀▀", "  ctrl+p commands", "")
-			p := NoticePane{lines, tt.x, len(lines) - 6}
+			p := NoticePane{Lines: lines, X: tt.x, Y: len(lines) - 6}
 			if openCode2Composer(p, tt.draft) != tt.want {
 				t.Fatal("unexpected readiness")
 			}

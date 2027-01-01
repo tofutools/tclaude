@@ -31,6 +31,7 @@ func TestOpenCode2Notice(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.Exec(`INSERT INTO session_v2 VALUES(?,11,10,NULL,NULL,'succeeded')`, id)
 	require.NoError(t, err)
+	var created int64
 	slow := 0
 	ready := true
 	pasted := false
@@ -45,7 +46,7 @@ func TestOpenCode2Notice(t *testing.T) {
 		}
 		return nil
 	}, Notice: &GuardedNotice{ConvID: id, Capture: func() harness.NoticePane {
-		p := harness.NoticePane{Lines: []string{"  ┃", "  ┃", "  ┃", "  ┃  Build · Mock lab", "  ╹▀▀▀", "  /tmp  ctrl+p commands", ""}, X: 5, Y: 1}
+		p := harness.NoticePane{SessionCreated: created, Lines: []string{"  ┃", "  ┃", "  ┃", "  ┃  Build · Mock lab", "  ╹▀▀▀", "  /tmp  ctrl+p commands", ""}, X: 5, Y: 1}
 		if pasted {
 			p.Lines[1] += "  " + text
 			p.X += len(text)
@@ -77,6 +78,15 @@ func TestOpenCode2Notice(t *testing.T) {
 	pasted = false // human clears the draft
 	slow = 2
 	sent = nil
+	require.NoError(t, inject())
+	require.Equal(t, []string{"paste", "Enter"}, sent)
+	_, err = c.Exec("UPDATE session_v2 SET time_busy=1555, time_idle=NULL")
+	require.NoError(t, err)
+	pasted = false
+	sent = nil
+	created = 1
+	require.ErrorIs(t, inject(), ErrAwaitingHumanInput)
+	created = 2
 	require.NoError(t, inject())
 	require.Equal(t, []string{"paste", "Enter"}, sent)
 }
