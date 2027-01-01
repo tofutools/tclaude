@@ -160,6 +160,8 @@ type Harness struct {
 	// PinCheckedExecutable runs the exact path that passed CheckVersion,
 	// even if a pre-launch script changes PATH.
 	PinCheckedExecutable bool
+	// FreshPromptOnly means a resumed CLI may leave --prompt in the composer.
+	FreshPromptOnly bool
 	// Sandbox names the launch-time harness-builtin sandbox modes this harness accepts
 	// (Codex's --sandbox) and its secure default. nil for harnesses whose
 	// sandbox is configured out of band (Claude Code → settings.json), in

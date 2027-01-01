@@ -37,6 +37,7 @@ func TestOpenCode2SeparateLaunch(t *testing.T) {
 	require.False(t, h.AcceptsServerID("ses_abc"))
 	require.True(t, v1.AcceptsServerID("ses_abc"))
 	require.NoError(t, os.WriteFile(binary, []byte(`#!/bin/sh
+[ "$XDG_CONFIG_HOME" = /test/config ] && [ "$XDG_CACHE_HOME" = /test/cache ] && [ -z "$OPENCODE_DB" ] || exit 3
 if [ "$1" = session ]; then
  [ "$2" = export ] && [ "$3" = --standalone ] && [ "$4" = "$EXISTS" ]
  exit $?
@@ -44,6 +45,9 @@ fi
 printf '%s\n' "$XDG_DATA_HOME" "$@"
 `), 0755))
 	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", "/test/config")
+	t.Setenv("XDG_CACHE_HOME", "/test/cache")
+	t.Setenv("OPENCODE_DB", "/test/v1")
 	s := SpawnSpec{ExecutablePath: binary, SessionID: id, InitialPrompt: "--dash ' $(exit 4)\nnext"}
 	run := func() (string, error) {
 		out, err := exec.Command("/bin/sh", "-c", h.Spawn.BuildCommand(s)).Output()

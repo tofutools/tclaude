@@ -22,6 +22,7 @@ func init() {
 		Spawn:                         openCode2Spawner{},
 		Models:                        openCode2Models{},
 		CheckVersion:                  checkOpenCode2Version,
+		FreshPromptOnly:               true,
 		PinCheckedExecutable:          true,
 		LaunchEnrollment:              true,
 		PresetSessionID:               PresetSessionIDPrefixed,
@@ -57,7 +58,13 @@ func (s openCode2Spawner) BuildCommand(spec SpawnSpec) string {
 		binary = s.Binary()
 	}
 	binary = clcommon.ShellQuoteArg(binary)
-	prefix := spec.EnvExports + spec.PreLaunchScript + `unset OPENCODE_CONFIG OPENCODE_CONFIG_CONTENT OPENCODE_CONFIG_DIR; export XDG_DATA_HOME="$HOME/.local/share/tclaude-opencode2" XDG_STATE_HOME="$HOME/.local/state/tclaude-opencode2" XDG_CACHE_HOME="$HOME/.cache/tclaude-opencode2" XDG_CONFIG_HOME="$HOME/.config/tclaude-opencode2"; `
+	// OPENCODE_DB alone still imports legacy credentials from the data root.
+	// Keep data and state separate, but leave XDG_CONFIG_HOME and XDG_CACHE_HOME
+	// alone so tools such as git, gh and Go retain their configuration and caches.
+	prefix := spec.EnvExports + spec.PreLaunchScript +
+		`unset OPENCODE_DB OPENCODE_CONFIG OPENCODE_CONFIG_CONTENT; ` +
+		`export OPENCODE_CONFIG_DIR="$HOME/.config/tclaude-opencode2/opencode" ` +
+		`XDG_DATA_HOME="$HOME/.local/share/tclaude-opencode2" XDG_STATE_HOME="$HOME/.local/state/tclaude-opencode2"; `
 	id := spec.SessionID
 	if spec.ResumeID != "" {
 		id = spec.ResumeID

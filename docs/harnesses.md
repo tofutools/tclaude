@@ -125,14 +125,17 @@ Keep V1 on your PATH as `opencode`. Install the V2 executable under the name
 or run `tclaude session new --harness opencode2`. Select the model in the TUI.
 
 Each pane starts a private server. V2 uses separate directories under
-`~/.config/tclaude-opencode2`, `~/.local/share/tclaude-opencode2`,
-`~/.local/state/tclaude-opencode2` and `~/.cache/tclaude-opencode2`.
+`~/.config/tclaude-opencode2`, `~/.local/share/tclaude-opencode2` and
+`~/.local/state/tclaude-opencode2`. Tools started by V2 inherit these data and
+state roots. They keep their usual configuration and cache directories.
 Configure your provider in the V2 UI or in
 `~/.config/tclaude-opencode2/opencode/opencode.json`. Project files still apply.
 
 Send a first message before closing the pane. Resume with
 `tclaude session new --harness opencode2 --resume <full-session-id>` in the
-original directory. A missing session fails the export check. The CLI alone
+original directory. Send your next message in the pane. Version 2.7.0 can
+leave a resume prompt unsent, so automatic first prompts are limited to fresh
+sessions. A missing session fails the export check. The CLI alone
 would silently create an empty one.
 
 Tested with 2.7.0 and a local mock provider. Use only in trusted directories.
