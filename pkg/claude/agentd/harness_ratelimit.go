@@ -157,11 +157,12 @@ var harnessUsageWindowReaders = map[string]func(time.Duration, time.Time) []harn
 }
 
 var harnessUsageWindowUnavailable = map[string]string{
-	harness.GeminiName:   "Gemini account quota is not persisted in its session usage log",
-	harness.OpenCodeName: "OpenCode has no single account quota across provider keys",
-	harness.ShellName:    "shell has no model",
-	harness.PiName:       "pi has no single account quota across the providers it talks to",
-	harness.VibeName:     "Vibe plan usage is not captured in its session store",
+	harness.GeminiName:    "Gemini account quota is not persisted in its session usage log",
+	harness.OpenCodeName:  "OpenCode has no single account quota across provider keys",
+	harness.ShellName:     "shell has no model",
+	harness.PiName:        "pi has no single account quota across the providers it talks to",
+	harness.OpenCode2Name: "OpenCode 2 has no single account quota across providers",
+	harness.VibeName:      "Vibe plan usage is not captured in its session store",
 }
 
 func harnessUsageWindows(harnessName string, idleTimeout time.Duration, now time.Time) []harnessUsageWindow {

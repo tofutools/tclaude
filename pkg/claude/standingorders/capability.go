@@ -54,7 +54,7 @@ func (c Capability) Supported() bool { return c.Status != StatusUnsupported }
 var KnownHarnesses = func() []string {
 	var names []string
 	for _, name := range harness.Names() {
-		if name != harness.ShellName {
+		if name != harness.ShellName && name != harness.OpenCode2Name {
 			names = append(names, name)
 		}
 	}
@@ -82,8 +82,8 @@ var KnownHarnesses = func() []string {
 // Guessing upward would mean promising a timing guarantee tclaude has never
 // tested on that harness.
 func CapabilityFor(timing, event, harnessName string) Capability {
-	if harnessName == harness.ShellName {
-		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: "shell has no hook event source for standing orders"}
+	if harnessName == harness.ShellName || harnessName == harness.OpenCode2Name {
+		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: harnessName + " has no hook event source for standing orders"}
 	}
 	// Vibe's per-launch plugin forwards session_start but discards the
 	// callback's stdout. Only the portable next-turn boundary is verified.

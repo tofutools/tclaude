@@ -101,6 +101,9 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 		}
 	}
 
+	if h.FreshPromptOnly && params.Resume != "" && params.InitialPrompt != "" {
+		return nil, fmt.Errorf("%s may leave a resume prompt unsent; resume first and send the message in the pane", h.DisplayName)
+	}
 	// --session-id pins a fresh conversation id for a harness that declares a
 	// preset shape (Harness.PresetSessionID): a UUID for Claude Code, Copilot
 	// CLI and Gemini CLI, an agentd-minted ses_ id for OpenCode. Codex
@@ -116,7 +119,7 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 	// fresh launch that was not handed one gets one here and is known from
 	// the first moment, exactly like a launch-enrolled daemon spawn.
 	if h.MintsFreshLaunchSessionID() && params.SessionID == "" && params.Resume == "" {
-		params.SessionID = convops.GenerateUUID()
+		params.SessionID = h.FreshLaunchID(convops.GenerateUUID())
 	}
 	params.CwdWriteProof = strings.TrimSpace(params.CwdWriteProof)
 	if params.CwdWriteProof != "" && !isValidSpawnCwdProofToken(params.CwdWriteProof) {
