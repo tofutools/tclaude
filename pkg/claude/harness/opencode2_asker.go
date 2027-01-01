@@ -11,7 +11,7 @@ import (
 type openCode2Asker struct{}
 
 func (openCode2Asker) PreMintsConvID() bool     { return true }
-func (openCode2Asker) NoisyCaptureStderr() bool { return false }
+func (openCode2Asker) NoisyCaptureStderr() bool { return true }
 
 func (openCode2Asker) BuildAskArgv(spec AskSpec) []string {
 	id := spec.SessionID
@@ -53,7 +53,10 @@ func (openCode2Asker) DirectAskLaunch(spec AskSpec) (string, []string, error) {
 		}
 		env = append(env, pair)
 	}
-	env = append(env, "OPENCODE_CONFIG_DIR="+filepath.Join(home, ".config/tclaude-opencode2/opencode"), "XDG_DATA_HOME="+filepath.Join(home, ".local/share/tclaude-opencode2"), "XDG_STATE_HOME="+filepath.Join(home, ".local/state/tclaude-opencode2"))
+	// Plan alone still permits shell writes. Override Plan itself because
+	// project agent permissions can override a top-level denial.
+	env = append(env, `OPENCODE_CONFIG_CONTENT={"agent":{"plan":{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow"}}}}`,
+		"OPENCODE_CONFIG_DIR="+filepath.Join(home, ".config/tclaude-opencode2/opencode"), "XDG_DATA_HOME="+filepath.Join(home, ".local/share/tclaude-opencode2"), "XDG_STATE_HOME="+filepath.Join(home, ".local/state/tclaude-opencode2"))
 	if err := checkOpenCode2VersionEnv(binary, env); err != nil {
 		return "", nil, err
 	}

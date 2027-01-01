@@ -40,8 +40,9 @@ func TestAskOpenCode2Standalone(t *testing.T) {
 	require.True(t, harness.IsPrefixedLaunchID(thread.ConvID))
 	require.Equal(t, []string{binary, "run", "--standalone", "--session", thread.ConvID, "--agent", "plan", "--", "--leading"}, f.last().Argv)
 	require.Contains(t, f.last().Env, "XDG_DATA_HOME="+filepath.Join(os.Getenv("HOME"), ".local/share/tclaude-opencode2"))
+	require.Contains(t, f.last().Env, `OPENCODE_CONFIG_CONTENT={"agent":{"plan":{"permission":{"*":"deny","read":"allow","glob":"allow","grep":"allow"}}}}`)
 	for _, e := range f.last().Env {
-		require.False(t, strings.HasPrefix(e, "OPENCODE_DB=") || strings.HasPrefix(e, "OPENCODE_CONFIG_CONTENT=") || e == "XDG_DATA_HOME=legacy")
+		require.False(t, strings.HasPrefix(e, "OPENCODE_DB=") || e == "OPENCODE_CONFIG_CONTENT=legacy" || e == "XDG_DATA_HOME=legacy")
 	}
 	forceConvExists(t, true)
 	require.ErrorContains(t, runAsk(in, aio), "missing history")
