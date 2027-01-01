@@ -2,6 +2,9 @@ package agentd
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -67,6 +70,40 @@ func TestRunAutoNameNamesAPiSessionWithAReadOnlyEphemeralOneShot(t *testing.T) {
 	actor, err := db.GetAgent(agentID)
 	require.NoError(t, err)
 	assert.Equal(t, "tidy-pi-session-names", actor.PendingName)
+}
+
+func TestRunAutoNameUsesVibeWithoutToolsAndRemovesItsSession(t *testing.T) {
+	setupTestDB(t)
+	home := t.TempDir()
+	t.Setenv("VIBE_HOME", home)
+	agentID, _, err := db.EnsureAgentForConv("conv-auto-name-vibe", "session-start")
+	require.NoError(t, err)
+	fallback := session.FreeFloatingAgentName(time.Date(2026, 7, 28, 12, 17, 33, 0, time.UTC), agentID)
+	require.NoError(t, db.SetAgentPendingName(agentID, fallback))
+
+	oldRunner := runAutoNameHarness
+	t.Cleanup(func() { runAutoNameHarness = oldRunner })
+	var argv []string
+	stored := ""
+	runAutoNameHarness = func(_ context.Context, plan SeanceExecPlan) SeanceExecResult {
+		argv = plan.Argv
+		at := slices.Index(argv, "--session-id")
+		require.GreaterOrEqual(t, at, 0)
+		stored = filepath.Join(home, "logs", "session", "unified", argv[at+1])
+		require.NoError(t, os.MkdirAll(stored, 0o700))
+		return SeanceExecResult{Stdout: "tidy-vibe-session-names\n", Started: true}
+	}
+
+	runAutoName(agentID, "conv-auto-name-vibe", harness.VibeName, t.TempDir(), fallback, "tidy session names")
+
+	require.Contains(t, argv, "vibe")
+	assert.Contains(t, argv, "--disabled-tools=*")
+	assert.Equal(t, harness.VibeApprovalAsk, argv[slices.Index(argv, "--approval-policy")+1])
+	assert.True(t, strings.HasPrefix(argv[len(argv)-1], "--prompt="), "headless: %q", argv[len(argv)-1])
+	assert.NoDirExists(t, stored, "the naming turn leaves no conversation")
+	actor, err := db.GetAgent(agentID)
+	require.NoError(t, err)
+	assert.Equal(t, "tidy-vibe-session-names", actor.PendingName)
 }
 
 func TestRunAutoNameRejectsMalformedOutputAndPreservesExplicitRename(t *testing.T) {
@@ -152,7 +189,7 @@ func TestAutoNameHarnessCoverageAndUnsupportedNoCall(t *testing.T) {
 		return SeanceExecResult{}
 	}
 	for _, name := range harness.Names() {
-		if name == harness.DefaultName || name == harness.CodexName || name == harness.PiName {
+		if name == harness.DefaultName || name == harness.CodexName || name == harness.PiName || name == harness.VibeName {
 			continue
 		}
 		require.NotEmpty(t, autoNameUnsupported[name], "declare an unattended naming posture or reason for %s", name)
