@@ -51,6 +51,7 @@ func init() {
 		// The endpoint is what Vibe's settings give the model's provider
 		// (vibe_model_transport.go).
 		ModelTransport:      vibeModelTransport{},
+		ModelProxyProtocol:  "openai-responses-v1",
 		Life:                vibeLifecycle{},
 		RuntimeProcessNames: []string{vibeRuntimeProcess},
 		ResumeKeepsModel:    true,

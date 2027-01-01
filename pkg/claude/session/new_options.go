@@ -98,6 +98,11 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 				return nil, err
 			}
 		}
+		if h.Name == harness.VibeName {
+			if _, err := harness.VibeGatewayModel(params.Model, params.Effort, params.Resume, nil); err != nil {
+				return nil, err
+			}
+		}
 		if h.Name == harness.CopilotName && (strings.TrimSpace(params.Model) == "" || params.Model == "auto") {
 			return nil, errors.New("copilot model gateway requires an explicit --model; automatic model selection is unavailable offline")
 		}

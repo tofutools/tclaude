@@ -253,6 +253,9 @@ func modelProxyCompetingEnvironmentForHarness(name, harnessName string) bool {
 	if harnessName == harness.PiName {
 		return name == harness.PiAgentDirEnvVar || name == harness.PiSessionDirEnvVar || name == "PI_OFFLINE"
 	}
+	if harnessName == harness.VibeName {
+		return harness.VibeGatewayCompetingVariable(name)
+	}
 	if harnessName != harness.CopilotName {
 		return false
 	}

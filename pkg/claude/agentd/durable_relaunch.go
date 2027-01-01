@@ -395,6 +395,11 @@ func durableRelaunchConfigFromProfiles(
 			return nil, err
 		}
 	}
+	if h.Name == harness.VibeName && modelProxy != "" && modelProxy != "off" {
+		if _, err := harness.VibeGatewayModel(model, strings.TrimSpace(derefString(agentProfile.Effort)), convID, nil); err != nil {
+			return nil, err
+		}
+	}
 	askTimeout := ""
 	if agentProfile.AskUserQuestionTimeout != nil {
 		askTimeout, err = harness.ResolveAskTimeoutMode(h, *agentProfile.AskUserQuestionTimeout)
