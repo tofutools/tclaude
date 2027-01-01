@@ -10,6 +10,7 @@ import (
 )
 
 func TestProbeInstalledHarnessVersions(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	dir := testutil.CanonicalTempDir(t)
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "codex"), []byte("#!/bin/sh\n[ \"$1\" = --version ] || exit 1\nprintf 'codex 1.2.3\\n'\n"), 0700))
 	require.NoError(t, os.WriteFile(filepath.Join(dir, "claude"), []byte("#!/bin/sh\nexit 1\n"), 0700))
