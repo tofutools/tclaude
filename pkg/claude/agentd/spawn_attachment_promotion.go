@@ -12,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
@@ -190,8 +191,10 @@ func sweepStalePrivateAttachmentRoots() {
 		implementation, normalizeErr := sandboxpolicy.NormalizeImplementation(
 			row.SandboxImplementation,
 		)
+		h, harnessErr := harness.Resolve(row.Harness)
+		ownUploads := harnessErr == nil && h.OwnUploadDir
 		if normalizeErr != nil ||
-			implementation != sandboxpolicy.ImplementationTclaudeLayer {
+			implementation != sandboxpolicy.ImplementationTclaudeLayer && !ownUploads {
 			continue
 		}
 		if _, live := liveTmux[row.TmuxSession]; live && row.TmuxSession != "" {

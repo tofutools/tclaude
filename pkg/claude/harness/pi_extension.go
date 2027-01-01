@@ -40,7 +40,10 @@ const (
 	PiHookBinEnvVar = "TCLAUDE_PI_HOOK_BIN"
 	// PiManagedRulesEnvVar names a managed launch's RULES.md, which the
 	// status extension appends to the system prompt.
-	PiManagedRulesEnvVar      = "TCLAUDE_PI_MANAGED_RULES"
+	PiManagedRulesEnvVar = "TCLAUDE_PI_MANAGED_RULES"
+	// PiUploadDirEnvVar names the session's own upload folder, whose pictures
+	// the status extension attaches to a message that names them.
+	PiUploadDirEnvVar         = "TCLAUDE_PI_UPLOAD_DIR"
 	piExtensionFile           = "tclaude-pi.ts"
 	piPermissionExtensionFile = "tclaude-pi-permissions.ts"
 )

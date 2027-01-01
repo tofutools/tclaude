@@ -2,6 +2,7 @@ package session
 
 import (
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 
@@ -75,5 +76,29 @@ func TestPiToolsRequireGate(t *testing.T) {
 		spec := harness.SpawnSpec{ToolGovernance: mode}
 		_, err := FinishHarnessSpawnSpec(&pi, &spec, "", false, sandboxpolicy.RootHostInherited, "", nil)
 		require.ErrorContains(t, err, "cannot materialize gate")
+	}
+}
+
+// The session's upload folder reaches the command line of the harnesses that
+// take one, and only theirs.
+func TestPrepareUploadDir(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for name, want := range map[string]string{
+		harness.PiName:      "export " + harness.PiUploadDirEnvVar + "=%s; ",
+		harness.GeminiName:  " --include-directories=%s",
+		harness.DefaultName: "",
+	} {
+		h := harness.MustGet(name)
+		spec := harness.SpawnSpec{SessionID: "conv", StatusExtensionPath: "/x/ext"}
+		created := PrepareUploadDir(h, &spec, "session-"+name)
+		assert.Equal(t, created, spec.UploadDir)
+		assert.Empty(t, PrepareUploadDir(h, &spec, "session-"+name), "only the call that made it may undo it")
+		command := h.Spawn.BuildCommand(spec)
+		if want == "" {
+			assert.Empty(t, spec.UploadDir)
+			continue
+		}
+		require.DirExists(t, spec.UploadDir)
+		assert.Contains(t, command, fmt.Sprintf(want, spec.UploadDir))
 	}
 }

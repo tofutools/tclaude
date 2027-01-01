@@ -73,6 +73,9 @@ func (piSpawner) BuildCommand(spec SpawnSpec) string {
 			prefix = "export " + PiHookBinEnvVar + "=" + clcommon.ShellQuoteArg(spec.TclaudeExecutable) + "; "
 		}
 	}
+	if spec.StatusExtensionPath != "" && spec.UploadDir != "" {
+		prefix += "export " + PiUploadDirEnvVar + "=" + clcommon.ShellQuoteArg(spec.UploadDir) + "; "
+	}
 	if spec.ExecutablePath != "" {
 		// A CLI pinned from pi's managed install gets what its launcher would
 		// have exported (ResolvePiLaunchExecutable starts the CLI directly).

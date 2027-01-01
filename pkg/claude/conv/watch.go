@@ -2627,6 +2627,8 @@ func resumeLaunchCmdWithEffectiveSandbox(
 	if err != nil {
 		return "", "", nil, err
 	}
+	// An unused folder is left to the attachment sweep.
+	session.PrepareUploadDir(h, &spec, sessionID)
 	cleanupPath := ""
 	var splitCapability *harness.CodexSplitPolicyCapability
 	if !outerLayer && h.Name == harness.CodexName && harnessBuiltinMode == harness.SandboxManagedProfile {

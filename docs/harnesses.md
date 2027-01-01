@@ -65,6 +65,7 @@ pass `--harness` there or use `conv resume`.)
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ❌ | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ⚠️ portable SessionStart only, next-turn | ❌ no hook source |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | — multiple providers | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
+| [Pictures pasted into the dashboard's terminal](dashboard-terminals.md#sending-things-to-an-agent) | ✅ | ✅ | ✅ | ❌ not tested | ✅ | ⚠️ 0.62.0; 0.74.1 skips them | ✅ | ✅ | — |
 | Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ❌ | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
 | Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ❌ | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
 | [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ❌ | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ no compaction event | ❌ |
@@ -163,6 +164,8 @@ Copilot supports interactive sessions, search, hooks and [one-off questions](ask
 If a pane stops at folder trust, review the directory in the terminal. In an untrusted folder Gemini disables hooks and refuses headless questions. Use `--trust-dir` only after reviewing the project.
 
 We tested Gemini CLI 0.62.0 and 0.74.1 in real Linux tmux panes with synthetic replies and network access blocked. A multiline message and a message starting with `--` each arrived once, in order. Resuming the same session kept both turns. Gemini emitted an `AfterAgent` hook after each reply. This checks terminal delivery. Model behavior and provider authentication remain untested.
+
+Paste a picture into the terminal and Gemini 0.62.0 sends it to the model without asking. Version 0.74.1 has a fault of its own: it skips every picture named by its full path. There, ask Gemini to read the file.
 
 Gemini supports search, resume and one-shot questions in beta. Save important instructions before compaction. Gemini gives no completion signal for tclaude to repeat the startup brief.
 

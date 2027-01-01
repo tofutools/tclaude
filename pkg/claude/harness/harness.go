@@ -149,6 +149,12 @@ type Harness struct {
 	// SpawnSpec.StatusExtensionPath. It is the alternative to Hooks for a
 	// harness with no hook configuration; nil means none.
 	StatusExtension func() (string, error)
+	// OwnUploadDir gives each session a folder of its own for the files that
+	// are pasted into its terminal, and names it to the CLI at launch
+	// (SpawnSpec.UploadDir): pi attaches the pictures in it, and Gemini reads
+	// them without asking. Any other harness outside tclaude's sandbox shares
+	// one folder.
+	OwnUploadDir bool
 	// ConfinedApprovals lists the approval postures that may launch only
 	// inside tclaude's own sandbox, because they run commands unattended
 	// and the harness has no sandbox of its own (pi's auto). Outside it, a
