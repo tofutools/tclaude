@@ -37,7 +37,7 @@ func openCode2Composer(p NoticePane, draft string) bool {
 	if draft == "" {
 		return p.X == 5 && p.Lines[y] == "  ┃" && p.Lines[y-1] == "  ┃" && (y < 2 || !strings.HasPrefix(p.Lines[y-2], "  ┃"))
 	}
-	// V2 collapses long and multiline bracketed pastes to a chip.
+	// Only accept visible drafts. A collapsed paste hides its contents.
 	const prefix = "  ┃  "
 	first := y
 	for first > 0 && strings.HasPrefix(p.Lines[first-1], prefix) {
@@ -45,10 +45,6 @@ func openCode2Composer(p NoticePane, draft string) bool {
 	}
 	if first == 0 || p.Lines[first-1] != "  ┃" || !strings.HasPrefix(p.Lines[y], prefix) {
 		return false
-	}
-	text := strings.TrimPrefix(p.Lines[y], prefix)
-	if first == y && strings.HasPrefix(text, "[Pasted ") && strings.HasSuffix(text, " lines]") {
-		return true
 	}
 	// Word-wrap may remove the space between adjacent lines. Match each
 	// displayed fragment in order, never a partial or modified draft.

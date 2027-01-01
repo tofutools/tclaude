@@ -62,3 +62,14 @@ func injectNotice(s *db.SessionRow, text string) error {
 		Notice: &paneinput.GuardedNotice{ConvID: s.ConvID, Capture: func() harness.NoticePane { return captureNoticePane("=" + target) }},
 	})
 }
+
+func needsNoticePointer(text string) bool {
+	return len(text) > 240 || strings.ContainsAny(text, "\r\n\t")
+}
+
+func noticePointer(msgs []*db.AgentMessage) string {
+	if len(msgs) == 1 {
+		return fmt.Sprintf("[system: new agent message #%d for you. fetch with: tclaude agent inbox read %d]", msgs[0].ID, msgs[0].ID)
+	}
+	return fmt.Sprintf("[system: %d messages wait for you (#%d to #%d). All: tclaude agent inbox status]", len(msgs), msgs[0].ID, msgs[len(msgs)-1].ID)
+}

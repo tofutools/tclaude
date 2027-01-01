@@ -18,7 +18,7 @@ func TestOpenCode2Composer(t *testing.T) {
 		{"wrapped", []string{"  ┃  [system: hello", "  ┃  world]"}, 11, message, true},
 		{"truncated", []string{"  ┃  [system:"}, 13, message, false},
 		{"changed", []string{"  ┃  " + message + "extra"}, 31, message, false},
-		{"collapsed", []string{"  ┃  [Pasted ~1 lines]"}, 23, message, true},
+		{"collapsed", []string{"  ┃  [Pasted ~1 lines]"}, 23, message, false},
 		{"awaiting input", []string{"  ┃  △ Permission required"}, 7, message, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

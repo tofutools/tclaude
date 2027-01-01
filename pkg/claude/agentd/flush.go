@@ -340,6 +340,18 @@ func deliverNotice(convID string, msgs []*db.AgentMessage, gap bool, send flushS
 		nudge, toldSilent = withSilentMail(convID, nudge)
 		nudge, told = theChat.Notices.WithNews(convID, nudge)
 	}
+	// These editors can collapse a paste to an opaque label or clip
+	// earlier lines. Leave the original mail unread and any extra news
+	// pending when only a pointer can be verified before Enter.
+	if needsNoticePointer(nudge) {
+		if sess, _ := db.FindSessionByConvID(convID); sess != nil {
+			if h, ok := harness.Get(sess.Harness); ok && h.NoticeReady != nil {
+				nudge = noticePointer(claimed)
+				consumed = false
+				told, toldSilent = func() {}, func() {}
+			}
+		}
+	}
 	var before *db.AgentNotice
 	if gap {
 		before, _ = db.LastAgentNotice(convID)
