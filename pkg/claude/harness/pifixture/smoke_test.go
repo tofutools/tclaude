@@ -614,3 +614,34 @@ func TestPiToolGovernance(t *testing.T) {
 	require.Contains(t, w.Mock.LastMessages(), "tool calls are disabled")
 	require.NotContains(t, w.Mock.LastMessages(), "extension executed")
 }
+
+// tmux drops a copy that pi prints bare. In a tmux pane the extension wraps
+// it, and nothing else that pi prints; outside tmux it changes nothing.
+func TestPiExtensionWrapsCopiesForTmux(t *testing.T) {
+	w := NewWorld(t)
+	probe := filepath.Join(filepath.Dir(w.Project), "probe.ts")
+	require.NoError(t, os.WriteFile(probe, []byte(`
+import { writeFileSync } from "node:fs";
+export default function () {
+	process.stdout.write("\x1b]52;c;aGVq\x07");
+	process.stdout.write("\x1b[1mplain\x1b[0m");
+	writeFileSync(process.env.PROBE_FLAG!, process.env.PI_CLIPBOARD_OSC52 ?? "");
+}
+`), 0o600))
+	flag := filepath.Join(filepath.Dir(w.Project), "flag")
+	const bare, wrapped = "\x1b]52;c;aGVq\x07", "\x1bPtmux;\x1b\x1b]52;c;aGVq\x07\x1b\\"
+	args := []string{"-p", "hello", "--model", MockModel, "--extension", materializedExtension(t), "--extension", probe}
+
+	w.ExtraEnv = []string{"PROBE_FLAG=" + flag}
+	out, err := w.Run(w.Project, args...)
+	require.NoError(t, err, "pi failed:\n%s", out)
+	assert.Contains(t, out, bare+"\x1b[1mplain")
+
+	w.ExtraEnv = append(w.ExtraEnv, "TMUX=/tmp/none,1,0")
+	out, err = w.Run(w.Project, args...)
+	require.NoError(t, err, "pi failed:\n%s", out)
+	assert.Contains(t, out, wrapped+"\x1b[1mplain")
+	set, err := os.ReadFile(flag)
+	require.NoError(t, err)
+	assert.Equal(t, "1", string(set), "pi is told to print its copies")
+}
