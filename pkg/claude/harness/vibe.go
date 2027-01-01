@@ -36,6 +36,7 @@ const vibeRuntimeProcess = "vibe-rs"
 func init() {
 	Register(&Harness{
 		Name:                      VibeName,
+		ToolGovernance:            vibeToolGovernance{},
 		DisplayName:               "Mistral Vibe",
 		Backup:                    vibeBackup,
 		AvailabilityCredentialEnv: []string{"MISTRAL_API_KEY"},

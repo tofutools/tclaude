@@ -66,10 +66,6 @@ type AskSpec struct {
 	// from LaunchPosture: the predecessor keeps its recorded authority while
 	// remaining retired.
 	Ephemeral bool
-	// NoTools keeps every tool from the turn, for a text question that nobody
-	// watches. Only Vibe's asker honours it: the others are held by a sandbox
-	// or read-only tools in LaunchPosture.
-	NoTools bool
 	// ResumeFile is a copy of the conversation to continue in a FRESH
 	// session, for a harness that implements Ephemeral by forking rather than
 	// by a no-persistence flag (EphemeralResumer). When set it replaces

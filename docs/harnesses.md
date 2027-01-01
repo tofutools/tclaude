@@ -82,7 +82,7 @@ pass `--harness` there or use `conv resume`.)
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ |
 | Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ❌ | ✅ | ✅ | ✅ | ✅ | — |
-| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ allow, ask, deny | ❌ | ❌ |
+| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ allow, ask, deny | ✅ allow, deny | ❌ |
 | Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ❌ | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — | — n/a |
 
@@ -226,6 +226,8 @@ Daemon spawns default to `smart-approve`. Use `--ask-for-approval` to choose a p
 | `accept-edits` | File edits run automatically. Shell commands still need approval. |
 | `auto-approve` | All tools can run without prompting. An unconfined launch requires the operator’s explicit override. |
 | `inherit` | Vibe uses its configuration or saved session policy. That can allow automatic execution without the explicit `auto-approve` check. |
+
+Use `--tools deny` for conversation only, under any policy. Vibe then refuses files, shell, web and plugin tools, also for subagents, and the agent can’t run `tclaude agent` commands.
 
 Check the policy in the pane. Organization settings can override your choice. Changing the policy in the pane lasts until the next launch with an explicit policy.
 

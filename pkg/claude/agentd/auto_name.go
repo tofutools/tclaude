@@ -166,7 +166,7 @@ func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {
 		// No tool at all: Vibe has no sandbox, and its read-only policy would
 		// leave it files and the web. Its session is removed after the turn.
 		posture.ApprovalPolicy, err = harness.ResolveApprovalPolicy(h, harness.VibeApprovalAsk)
-		ask.NoTools = true
+		posture.ToolGovernance = harness.VibeToolsDeny
 		ask.SessionID = uuid.NewString()
 	default:
 		slog.Warn("automatic naming posture is undeclared", "harness", h.Name, "module", "agentd")
