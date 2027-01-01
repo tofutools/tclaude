@@ -276,6 +276,7 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 	"darwin": {
 		DefaultName:  {"TestPinnedProxyHarnessCooperationDarwin"},
 		CodexName:    {"TestPinnedProxyHarnessCooperationDarwin"},
+		GeminiName:   {"TestPinnedProxyHarnessCooperationDarwin"},
 		PiName:       {"TestPinnedProxyHarnessCooperationDarwin"},
 		OpenCodeName: {"TestOpenCodeProxyCooperationDarwin"},
 	},
@@ -290,7 +291,6 @@ var proxyEngineUnavailableReasons = map[string]map[string]string{
 		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
 	},
 	"darwin": {
-		GeminiName:    "No Gemini-specific Darwin proxy carriage smoke has activated this target",
 		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
 		ShellName:     "No shell-specific Darwin proxy carriage smoke has activated this target",
 		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",

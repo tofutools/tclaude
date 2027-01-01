@@ -55,11 +55,12 @@ fi
 
 cooperation_log="$RUNNER_TEMP/pinned-proxy-harness-cooperation-darwin.log"
 set +e
-go test ./pkg/claude/session -run '^TestPinnedProxyHarnessCooperationDarwin$' -count=1 -v -timeout=780s |
+go test ./pkg/claude/session -run '^TestPinnedProxyHarnessCooperationDarwin$' -count=1 -v -timeout=960s |
   tee "$cooperation_log"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 if [[ "${pipeline_status[0]}" -ne 0 || "${pipeline_status[1]}" -ne 0 ]] ||
+  ! grep -qE '^[[:space:]]+--- PASS: TestPinnedProxyHarnessCooperationDarwin/gemini ' "$cooperation_log" ||
   ! grep -qE '^[[:space:]]+--- PASS: TestPinnedProxyHarnessCooperationDarwin/pi ' "$cooperation_log" ||
   ! grep -qE '^[[:space:]]+--- PASS: TestPinnedProxyHarnessCooperationDarwin/pi-resume ' "$cooperation_log" ||
   ! grep -q '^--- PASS: TestPinnedProxyHarnessCooperationDarwin ' "$cooperation_log"; then

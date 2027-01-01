@@ -61,7 +61,20 @@ func TestPinnedProxyHarnessCooperationDarwin(t *testing.T) {
 
 	claude := requirePinnedDarwinProxyHarness(t, "claude", darwinProxyClaudePinnedVersion)
 	codex := requirePinnedDarwinProxyHarness(t, "codex", darwinProxyCodexPinnedVersion)
+	gemini := requirePinnedDarwinProxyHarness(t, "gemini", harness.GeminiPinnedVersion)
 	scenarios := []darwinProxyCooperationScenario{
+		{
+			name: "gemini", binary: gemini, version: harness.GeminiPinnedVersion,
+			args:   []string{"--model=gemini-2.5-flash", "--prompt=Reply with exactly ok."},
+			origin: "generativelanguage.googleapis.com",
+			// Match Gemini's off mode inside tclaude's Seatbelt launcher.
+			// Node needs explicit proxy opt-in for the model request.
+			env: []string{"GEMINI_API_KEY=invalid-ci-evidence-key", "GEMINI_CLI_TRUST_WORKSPACE=true",
+				"GEMINI_SANDBOX=false", "SANDBOX=", "NODE_USE_ENV_PROXY=1"},
+			prepare: func(t *testing.T, workspace string) []string {
+				return []string{"GEMINI_CLI_HOME=" + workspace}
+			},
+		},
 		{
 			name: "claude", binary: claude, version: darwinProxyClaudePinnedVersion,
 			args:   []string{"--print", "--model", "sonnet", "Reply with exactly ok."},

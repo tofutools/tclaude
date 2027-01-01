@@ -214,7 +214,7 @@ on another interface can still be reached. The proxy’s protection is partial.
 | Proxy filtering | Harnesses with enforcement |
 |---|---|
 | Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi, Vibe |
-| macOS (partial) | Claude Code, Codex, OpenCode |
+| macOS (partial) | Claude Code, Codex, OpenCode, Gemini CLI, pi |
 
 Other combinations can start **without filtering** and show a notice.
 Linux defaults to packet filtering. Select the proxy explicitly on macOS.
@@ -238,7 +238,9 @@ rules for Copilot stops the launch.
 ## Gemini CLI
 
 Use `net-google-gemini-api` for an API key or `net-google-gemini-login` for Google
-sign-in. Both engines work on Linux only. Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
+sign-in. Linux supports both engines. On macOS, use the proxy with tclaude’s
+Seatbelt sandbox. The smoke test covers API key authentication.
+Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
 client behind the proxy can send a localhost request to the host. Check the
 loopback rule if a local test hits the wrong server.
 
