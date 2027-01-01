@@ -115,6 +115,8 @@ type askInput struct {
 	ModelGlobal      bool
 	EffortGlobal     bool
 	GlobalHarness    string
+	// ModelFlagged is whether --model or --effort was given for this question.
+	ModelFlagged     bool
 	ForceInteractive bool
 	New              bool
 	// Verbose keeps the harness's capture-mode stderr transcript visible
@@ -205,6 +207,7 @@ func runFromCLI(p *Params, args []string) error {
 		ModelGlobal:      target.ModelGlobal,
 		EffortGlobal:     target.EffortGlobal,
 		GlobalHarness:    target.GlobalHarness,
+		ModelFlagged:     p.Model != "" || p.Effort != "",
 		SandboxSetting:   cfg.AskSandboxSetting(),
 		LaunchProfiles:   target.LaunchProfiles,
 		ForceInteractive: p.Interactive,
@@ -495,6 +498,15 @@ func runAsk(in askInput, aio askIO) error {
 		if _, err := h.Models.ValidateEffort(effort); err != nil {
 			effort = ""
 		}
+	}
+
+	// Such a harness refuses a model on a resume. A configured default belongs
+	// to fresh threads then; one asked for by flag cannot be had.
+	if !fresh && h.ResumeKeepsModel {
+		if in.ModelFlagged {
+			return fmt.Errorf("%s keeps a conversation's model and effort: add --new to start a fresh thread with other ones", h.DisplayName)
+		}
+		model, effort = "", ""
 	}
 
 	// Stream the answer live only when a human is actually watching it arrive:

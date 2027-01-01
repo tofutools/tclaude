@@ -778,6 +778,34 @@ func TestAsk_ResumedConfiguredDefaultsRemainPinned(t *testing.T) {
 		"Codex translates configured effort to its reasoning-effort override")
 }
 
+// Vibe refuses a model on a resumed thread, so a configured one is for fresh
+// threads only, and one given by flag is refused with the way out.
+func TestAsk_VibeThreadKeepsItsModel(t *testing.T) {
+	setupAskTestDB(t)
+	forceConvExists(t, true)
+	f := &fakeRun{answer: "ok\n", started: true}
+	f.install(t)
+	in := ttyInput("term-vibe", "/repo/x", "first")
+	in.Harness, in.Model, in.Effort = harness.VibeName, "devstral", "high"
+	aio, _, _ := io2buf()
+	require.NoError(t, runAsk(in, aio))
+	model, ok := argvValue(f.last().Argv, "--model")
+	require.True(t, ok)
+	assert.Equal(t, "devstral", model)
+	id, ok := argvValue(f.last().Argv, "--session-id")
+	require.True(t, ok)
+
+	in.Question = "second"
+	require.NoError(t, runAsk(in, aio))
+	resumed, _ := argvValue(f.last().Argv, "--resume")
+	assert.Equal(t, id, resumed)
+	assert.NotContains(t, f.last().Argv, "--model")
+	assert.NotContains(t, f.last().Argv, "--thinking")
+
+	in.ModelFlagged = true
+	require.ErrorContains(t, runAsk(in, aio), "--new")
+}
+
 // TestAsk_CodexFreshNoConv_NoMapping: if a fresh Codex ask creates no
 // conversation (e.g. the run errored before writing one), discovery returns
 // "" and no dangling mapping is recorded — the next ask starts fresh.

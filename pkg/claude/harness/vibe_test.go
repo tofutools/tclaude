@@ -39,7 +39,8 @@ func TestVibeDescriptor(t *testing.T) {
 	require.NotNil(t, h.StatusExtension, "live status comes from tclaude's Vibe plugin")
 	assert.True(t, h.SessionEndBestEffort, "a killed Vibe never reports session_end")
 
-	assert.False(t, h.SupportsAsk())
+	assert.True(t, h.SupportsAsk())
+	assert.False(t, h.CanReplayOneShotLaunchPosture(), "no séance yet")
 	assert.False(t, h.SupportsHooks())
 	assert.True(t, h.SupportsConvs())
 	assert.Nil(t, h.Sandbox)
