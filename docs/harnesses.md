@@ -47,6 +47,9 @@ pass `--harness` there or use `conv resume`.)
 
 ## Capability matrix
 
+[Antigravity CLI](ask.md#antigravity-cli) currently supports only
+`tclaude ask --harness agy` in print mode. The table covers pane launchers.
+
 <details markdown="1">
 <summary>Compare features across all harnesses</summary>
 
