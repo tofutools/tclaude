@@ -229,6 +229,9 @@ func sendUnreadReminder(conv string, sess *db.SessionRow, list []*db.AgentMessag
 		}
 	}
 	text, told := theChat.Notices.WithNews(conv, unreadReminderText(list))
+	if pointer, short := compactNotice(sess, list, text); short {
+		text, told = pointer, func() {}
+	}
 	// A number of its own: a harness that keeps the ids of what it was sent would
 	// take the message's own for a repeat.
 	if !sendNudgeBracket(conv, &db.AgentMessage{ID: -now.UnixNano(), ToConv: conv, ToAgent: list[0].ToAgent}, text) {

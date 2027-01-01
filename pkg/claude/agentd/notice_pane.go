@@ -63,8 +63,10 @@ func injectNotice(s *db.SessionRow, text string) error {
 	})
 }
 
+// OpenCode 2.7.0 folds pastes above 150 characters. Use a conservative
+// byte bound across guarded panes and never send a multiline draft.
 func needsNoticePointer(text string) bool {
-	return len(text) > 240 || strings.ContainsAny(text, "\r\n\t")
+	return len(text) > 150 || strings.ContainsAny(text, "\r\n\t")
 }
 
 func noticePointer(msgs []*db.AgentMessage) string {
@@ -72,4 +74,13 @@ func noticePointer(msgs []*db.AgentMessage) string {
 		return fmt.Sprintf("[system: new agent message #%d for you. fetch with: tclaude agent inbox read %d]", msgs[0].ID, msgs[0].ID)
 	}
 	return fmt.Sprintf("[system: %d messages wait for you (#%d to #%d). All: tclaude agent inbox status]", len(msgs), msgs[0].ID, msgs[len(msgs)-1].ID)
+}
+
+func compactNotice(sess *db.SessionRow, msgs []*db.AgentMessage, text string) (string, bool) {
+	if sess != nil && needsNoticePointer(text) {
+		if h, ok := harness.Get(sess.Harness); ok && h.NoticeReady != nil {
+			return noticePointer(msgs), true
+		}
+	}
+	return text, false
 }
