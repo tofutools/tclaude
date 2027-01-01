@@ -25,7 +25,7 @@ HARNESS_OPENCODE_VERSION="1.18.6"
 HARNESS_GEMINI_VERSION="0.62.0"
 # The pi that scripts/ci/pi pins (and so the pi fixture and sandbox smokes
 # install). Keep in step with filteredPiPinnedVersion in
-# pkg/claude/session/filtered_network_model_endpoint_smoke_test.go. This is
+# pkg/claude/session/filtered_pi_version_test.go. This is
 # the CI-tested pi, not harness.PiMinimumVersion (the oldest pi tclaude accepts).
 HARNESS_PI_VERSION="1.12.0"
 

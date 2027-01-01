@@ -65,6 +65,7 @@ runs:
           @openai/codex@0.145.0
         claude --version | grep -qF '2.1.220'
         codex --version | grep -qF '0.145.0'
+        scripts/ci/install-pi.sh
 
     # The runner's macOS version and IPv4 interfaces: the smoke's loopback
     # and same-port non-loopback controls depend on both, and a self-hosted
