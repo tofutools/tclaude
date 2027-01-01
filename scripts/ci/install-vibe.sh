@@ -7,6 +7,9 @@
 #     --python-version 3.12 --generate-hashes --no-header \
 #     -o scripts/ci/vibe/requirements.txt
 #
+# Vibe demands exact versions of what it uses, so no package in the list can be
+# updated alone: renovate.json leaves the folder out.
+#
 # It makes a virtual environment of Vibe's own, as uv and pipx do, which is
 # what tclaude's sandbox expects, and links `vibe` into <bin-dir>, a directory
 # on PATH. A failed install is retried once, for an index that answers 404
