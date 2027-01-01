@@ -149,7 +149,9 @@ pane, tclaude still tracks and resumes the original ID. Open a separate
 session for a different conversation. A launch failure after allocation can leave
 an empty Antigravity conversation. With Antigravity 1.6.7, incoming messages
 wait for the empty terminal prompt and its `? for shortcuts` hint. After
-you answer or cancel a question, tclaude checks the prompt again. If
+you answer or cancel a question, tclaude checks the prompt again. Notices
+over 150 bytes or containing line breaks or tabs use an inbox command
+so a collapsed paste cannot hide the text being submitted. If
 you see an unfinished paste, clear the draft to let delivery retry.
 Other automated keystrokes stay off. If the prompt looks different or
 a startup briefing is too long for the launch prompt, read it
