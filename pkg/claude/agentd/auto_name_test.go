@@ -230,7 +230,7 @@ func TestRunAutoNameSkipsASessionWithARestrictedNetwork(t *testing.T) {
 			snapshot := sandboxpolicy.EmptySnapshot()
 			snapshot.Effective.Network = tc.network
 			require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &snapshot))
-			require.NoError(t, db.SetAgentRelaunchProfile(agentID, db.AgentRelaunchProfile{ModelProxy: &tc.gateway}))
+			require.NoError(t, db.SetAgentRelaunchProfile(agentID, db.AgentRelaunchProfile{Version: db.RelaunchProfileVersion, ModelProxy: &tc.gateway}))
 
 			oldRunner := runAutoNameHarness
 			t.Cleanup(func() { runAutoNameHarness = oldRunner })
