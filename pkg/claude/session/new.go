@@ -87,7 +87,7 @@ type NewParams struct {
 	// an omitted value from the global default spawn profile; if that is also
 	// blank the harness receives no override. A non-empty value is normalized
 	// and validated by the harness catalog in runNew.
-	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex or Copilot"`
+	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex, Copilot or pi"`
 	// ClaudeSubscription is set by agentd for an agent that runs on a peer
 	// operator's own Claude subscription; the token never passes through here.
 	ClaudeSubscription bool   `long:"claude-subscription" optional:"true" hidden:"true" help:"Run Claude Code on the agent's peer-provided subscription token"`
@@ -217,7 +217,7 @@ type NewParams struct {
 	// (dashboard checkbox / this flag). Rejected for a harness with no
 	// dir-trust dialog. The write is atomic + idempotent
 	// (harness.EnsureDirTrustedForLaunch).
-	TrustDir bool `long:"trust-dir" help:"Pre-trust the launch directory so a detached pane doesn't freeze on the harness's trust-folder dialog: codex gets [projects.\"<cwd>\"] trust_level=\"trusted\" in ~/.codex/config.toml, claude gets projects.<cwd>.hasTrustDialogAccepted=true in ~/.claude/.claude.json, copilot gets the directory appended to trustedFolders in $COPILOT_HOME/config.json, and gemini and pi record it in their own trust stores. Off by default; edits that harness's config, so opt-in only"`
+	TrustDir bool `long:"trust-dir" help:"Pre-trust the launch directory so a detached pane doesn't freeze on the harness's trust-folder dialog: codex gets [projects.\"<cwd>\"] trust_level=\"trusted\" in ~/.codex/config.toml, claude gets projects.<cwd>.hasTrustDialogAccepted=true in ~/.claude/.claude.json, copilot gets the directory appended to trustedFolders in $COPILOT_HOME/config.json, and gemini, pi and vibe record it in their own trust stores. Off by default; edits that harness's config, so opt-in only"`
 
 	// RemoteControl arms Claude Code's built-in Remote Access at launch
 	// (`claude --remote-control`), so the session is reachable from
@@ -628,6 +628,11 @@ func runNew(params *NewParams) error {
 	// Placed after the pass-through branch above, which starts no session and
 	// therefore has no recorded posture to contradict.
 	if params.ModelProxy != "" {
+		if h.Name == harness.PiName {
+			if err := harness.ValidatePiGateway(params.Model, params.Effort, extraArgs); err != nil {
+				return err
+			}
+		}
 		if h.Name == harness.CodexName {
 			if flag, ok := providerChangingArg(extraArgs, map[string]bool{"-c": true, "--config": true, "-p": true, "--profile": true, "--oss": false, "--local-provider": true, "--remote": false}); ok {
 				return fmt.Errorf("model gateway cannot combine with Codex provider override %s", flag)
@@ -956,6 +961,9 @@ func runNew(params *NewParams) error {
 		return err
 	}
 	harnessReadPaths = append(harnessReadPaths, extensionReadPaths...)
+	if created := PrepareUploadDir(h, &spawnSpec, sessionID); created != "" {
+		launchUndo.Add(func() { _ = os.Remove(created) }) // only while empty
+	}
 	spawnSpec.NetworkFiltered = networkFiltered
 	layerSpec, err := prepareTclaudeLayerLaunch(tclaudeLayerLaunchStepInput{
 		h: h, sessionID: sessionID, cwd: cwd, convID: rowConvID, outerLayer: outerLayer,

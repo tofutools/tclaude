@@ -82,6 +82,11 @@ func (geminiSpawner) BuildCommand(spec SpawnSpec) string {
 	if arg := geminiApprovalArg(spec.ApprovalPolicy); arg != "" {
 		cmd += " " + arg
 	}
+	if spec.UploadDir != "" {
+		// Gemini asks before it reads a file outside its workspace, each
+		// time, so a pasted picture would wait for an answer.
+		cmd += " " + clcommon.ShellQuoteArg("--include-directories="+spec.UploadDir)
+	}
 	if len(spec.ExtraArgs) > 0 {
 		quoted := make([]string, len(spec.ExtraArgs))
 		for i, a := range spec.ExtraArgs {

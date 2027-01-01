@@ -22,10 +22,10 @@
 // Keep it dependency-free: pi loads it with jiti, outside any project.
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, openSync, readFileSync, realpathSync } from "node:fs";
 import { request } from "node:http";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { dirname, isAbsolute, join, normalize } from "node:path";
 
 export const TCLAUDE_PI_EXTENSION_VERSION = 4;
 
@@ -66,6 +66,56 @@ const SHUTDOWN_FLUSH_MS = 3_000;
 const PRECOMPACT_DECISION_MS = 2_000;
 const MAX_FIELD_BYTES = 32 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
+
+// A picture pasted into tclaude's terminal arrives as the path of its upload.
+// pi sends such a path on as plain text, so the picture is attached here; pi
+// then scales it, or leaves it out where the model takes none. Only files in
+// this session's own upload folder count, which tclaude names at launch, and
+// only in what is typed or pasted into the pane.
+const UPLOAD_DIR = process.env.TCLAUDE_PI_UPLOAD_DIR ?? "";
+const PATHS = /'(\/(?:[^'\n]|'\\'')*)'|(\/[\w@%+=:,.\/-]+)/g;
+const MAX_PICTURES = 10;
+const MAX_PICTURES_BYTES = 30 * 1024 * 1024;
+
+function pictureType(data: Buffer): string {
+	if (data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
+	if (data.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) return "image/jpeg";
+	if (/^GIF8[79]a$/.test(data.toString("latin1", 0, 6))) return "image/gif";
+	if (data.toString("latin1", 0, 4) === "RIFF" && data.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+	return "";
+}
+
+function uploadedPictures(text: string): { type: "image"; data: string; mimeType: string }[] {
+	const pictures: { type: "image"; data: string; mimeType: string }[] = [];
+	if (!isAbsolute(UPLOAD_DIR) || !text.includes(UPLOAD_DIR)) return pictures;
+	const seen = new Set<string>();
+	let left = MAX_PICTURES_BYTES;
+	for (const match of text.matchAll(PATHS)) {
+		const path = normalize(match[1]?.replaceAll("'\\''", "'") ?? match[2]);
+		if (seen.has(path) || !path.startsWith(UPLOAD_DIR + "/")) continue;
+		seen.add(path);
+		let file: number | undefined;
+		try {
+			// No link on the way out of the folder, nor as the file itself.
+			if (!(realpathSync(dirname(path)) + "/").startsWith(realpathSync(UPLOAD_DIR) + "/")) continue;
+			file = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+			const info = fstatSync(file);
+			if (!info.isFile() || info.size > left) continue;
+			const data = readFileSync(file);
+			if (data.length > left) continue; // grew meanwhile
+			const mimeType = pictureType(data);
+			if (!mimeType) continue;
+			left -= data.length;
+			pictures.push({ type: "image", data: data.toString("base64"), mimeType });
+		} catch {
+			// The path stays in the text; the agent can still see what was meant.
+		} finally {
+			if (file !== undefined) closeSync(file);
+		}
+		if (pictures.length === MAX_PICTURES) break;
+	}
+	return pictures;
+}
 
 // Copies leave tmux only in its passthrough envelope, which tclaude allows for
 // every harness pane. pi prints them bare, and tmux drops those. Only a copy is
@@ -560,7 +610,10 @@ export default function tclaudePi(pi: any): void {
 	// slash text that does (a prompt template, a skill, an unknown command) is
 	// a real turn for the model.
 	pi.on("input", (event: any, ctx: any) => {
-		emit("UserPromptSubmit", ctx, { prompt: typeof event?.text === "string" ? event.text : "" });
+		const text = typeof event?.text === "string" ? event.text : "";
+		emit("UserPromptSubmit", ctx, { prompt: text });
+		const pictures = event?.source === "interactive" ? uploadedPictures(text) : [];
+		if (pictures.length > 0) return { action: "transform", text, images: [...(event.images ?? []), ...pictures] };
 	});
 
 	pi.on("tool_execution_start", (event: any, ctx: any) => {

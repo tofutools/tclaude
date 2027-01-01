@@ -51,6 +51,9 @@ type SpawnSpec struct {
 	OpenCodeControlSocketDevice int64
 	OpenCodeControlSocketInode  int64
 	OpenCodeServerPID           int
+	// UploadDir is the session's own folder for pasted files, set when the
+	// harness declares OwnUploadDir and the folder could be made.
+	UploadDir string
 	// StatusExtensionPath is the harness's materialized tclaude status
 	// extension (Harness.StatusExtension). Empty launches without it, and
 	// therefore without live status.

@@ -31,7 +31,7 @@ const vibeRuntimeProcess = "vibe-rs"
 // Spawner, a ModelCatalog and the lifecycle tokens, plus LaunchEnrollment.
 // Live status followed as tclaude's own Vibe plugin (vibe_status.go).
 // The conversation list reads its session store (vibe_convstore.go).
-// Ask and Sandbox stay nil until each is backed by its
+// One-shot questions are vibe_asker.go. Sandbox stays nil until backed by its
 // own fixture-backed slice.
 func init() {
 	Register(&Harness{
@@ -41,10 +41,12 @@ func init() {
 		AvailabilityCredentialEnv: []string{"MISTRAL_API_KEY"},
 		Spawn:                     vibeSpawner{},
 		Convs:                     vibeConvStore{},
+		Ask:                       vibeAsker{},
 		Models:                    vibeModels{},
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},
 		ResumeKeepsModel:          true,
+		DirTrust:                  true,
 		Approval:                  vibeApproval{},
 		ConfinedApprovals:         []string{VibeApprovalAutoApprove},
 		// Live status, model and context use come from tclaude's Vibe plugin,
@@ -119,8 +121,11 @@ func (vibeLifecycle) SignalExitKeys() []string {
 
 // vibeHome resolves VIBE_HOME the way Vibe does (expanded and resolved), with
 // the default ~/.vibe. Empty means it cannot be determined.
-func vibeHome() string {
-	if dir := strings.TrimSpace(os.Getenv("VIBE_HOME")); dir != "" {
+func vibeHome() string { return vibeHomeFrom(os.Getenv) }
+
+// vibeHomeFrom is vibeHome in a launch's environment.
+func vibeHomeFrom(getenv func(string) string) string {
+	if dir := strings.TrimSpace(getenv("VIBE_HOME")); dir != "" {
 		if strings.HasPrefix(dir, "~/") {
 			if home := backupHome(); home != "" {
 				dir = filepath.Join(home, dir[2:])

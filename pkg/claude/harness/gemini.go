@@ -59,6 +59,8 @@ func init() {
 		// tclaude's vocabulary; nothing here needs a translator per field.
 		Hooks: geminiHookInstaller{},
 
+		OwnUploadDir: true,
+
 		// Gemini fires SessionEnd from its exit cleanup and explicitly does
 		// not wait for it (hookSystem: "best effort"), and a killed process
 		// never fires it at all. Exit detection stays with the reaper.

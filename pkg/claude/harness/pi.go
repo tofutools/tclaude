@@ -25,6 +25,7 @@ func init() {
 		History:         piHistory{},
 		Transcript:      piTranscript{},
 		StatusExtension: MaterializePiExtension,
+		OwnUploadDir:    true,
 		// `tclaude ask`, auto-naming and the séance; see pi_asker.go. A
 		// generation recorded under tclaude's sandbox replays inside it.
 		Ask:               piAsker{},
@@ -32,8 +33,9 @@ func init() {
 		ConfinedApprovals: []string{PiApprovalAuto},
 		CheckVersion:      CheckPiVersion,
 		// The model's provider names one endpoint; see pi_model_transport.go.
-		ModelTransport: piModelTransport{},
-		Life:           piLifecycle{},
+		ModelTransport:     piModelTransport{},
+		ModelProxyProtocol: "openai-responses-v1",
+		Life:               piLifecycle{},
 
 		// `pi --session-id <id>` opens the session with that exact id, creating
 		// it when it does not exist, so the id is known before the pane starts.

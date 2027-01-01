@@ -66,12 +66,21 @@ func (piSpawner) BuildCommand(spec SpawnSpec) string {
 		}
 	}
 	args := []string{}
+	if spec.ModelProxy != "" {
+		if ValidatePiGateway(spec.Model, spec.Effort, spec.ExtraArgs) != nil {
+			return "exit 1"
+		}
+		args = append(args, "--no-extensions", "--provider", PiGatewayProvider)
+	}
 	prefix := ""
 	if spec.StatusExtensionPath != "" {
 		args = append(args, "--extension", spec.StatusExtensionPath)
 		if spec.TclaudeExecutable != "" {
 			prefix = "export " + PiHookBinEnvVar + "=" + clcommon.ShellQuoteArg(spec.TclaudeExecutable) + "; "
 		}
+	}
+	if spec.StatusExtensionPath != "" && spec.UploadDir != "" {
+		prefix += "export " + PiUploadDirEnvVar + "=" + clcommon.ShellQuoteArg(spec.UploadDir) + "; "
 	}
 	if spec.ExecutablePath != "" {
 		// A CLI pinned from pi's managed install gets what its launcher would
