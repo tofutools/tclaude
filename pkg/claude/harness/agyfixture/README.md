@@ -18,12 +18,20 @@ to a disposable signed-in home to test creation. This mode skips print, starts
 two ACP sessions in one temporary directory and requires distinct IDs. It
 leaves those sessions in the lab account. It sends no ACP model prompts.
 
-## Evidence and remaining checks
+## Loopback provider
 
-Two interactive `agy --no-server` panes in the same folder both stopped at
-the login chooser. Signed-out ACP advertised session loading, and each
-`session/new` returned error -32000. The signed-out probe passed on Linux.
-Before registering the harness, demonstrate that each returned ID opens its
-own conversation via `agy --conversation <id>` after restart. Check that the
-two transcripts stay separate. Never use `--continue` or the newest file
-in a directory to guess which session belongs to a caller.
+`TestLocalProvider` always uses a separate temporary home, even when you
+specify a signed-in lab home. It selects [Gemini API key mode](https://antigravity.google/docs/install/?tab=cli)
+in the CLI settings and provides a dummy key and a loopback Gemini endpoint.
+No Google account is required. Run the test binary in a network namespace
+with only loopback available if you need to rule out other network traffic.
+
+The test opens two sessions through ACP in the same folder, stops ACP,
+and asks questions in separate print processes with explicit conversation
+IDs. It checks which prompts the provider sees, cumulative token counts,
+and refusal of an unknown ID. The mock also requests a shell command and
+a file write. Both must be refused by the explicit deny rules and leave
+no marker files. This checks those tools only, not OS isolation.
+
+Run this before changing the pinned CLI. It does not exercise interactive
+pane adoption, real Google credentials, or live provider billing.
