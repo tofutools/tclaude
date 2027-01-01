@@ -11,6 +11,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
@@ -84,22 +85,29 @@ func TestRunAutoNameUsesVibeWithoutToolsAndRemovesItsSession(t *testing.T) {
 	oldRunner := runAutoNameHarness
 	t.Cleanup(func() { runAutoNameHarness = oldRunner })
 	var argv []string
-	stored := ""
+	stored, ranIn, project := "", "", t.TempDir()
+	require.NoError(t, os.MkdirAll(config.DataDir(), 0o700))
 	runAutoNameHarness = func(_ context.Context, plan SeanceExecPlan) SeanceExecResult {
 		argv = plan.Argv
 		at := slices.Index(argv, "--session-id")
 		require.GreaterOrEqual(t, at, 0)
 		stored = filepath.Join(home, "logs", "session", "unified", argv[at+1])
 		require.NoError(t, os.MkdirAll(stored, 0o700))
+		ranIn = plan.Cwd
+		entries, err := os.ReadDir(ranIn)
+		require.NoError(t, err)
+		assert.Empty(t, entries, "the naming turn's folder")
 		return SeanceExecResult{Stdout: "tidy-vibe-session-names\n", Started: true}
 	}
 
-	runAutoName(agentID, "conv-auto-name-vibe", harness.VibeName, t.TempDir(), fallback, "tidy session names")
+	runAutoName(agentID, "conv-auto-name-vibe", harness.VibeName, project, fallback, "tidy session names")
 
 	require.Contains(t, argv, "vibe")
 	assert.Contains(t, argv, "--disabled-tools=*")
 	assert.Equal(t, harness.VibeApprovalAsk, argv[slices.Index(argv, "--approval-policy")+1])
 	assert.True(t, strings.HasPrefix(argv[len(argv)-1], "--prompt="), "headless: %q", argv[len(argv)-1])
+	assert.Equal(t, config.DataDir(), filepath.Dir(ranIn), "not in the project, whose hooks Vibe would run")
+	assert.NoDirExists(t, ranIn)
 	assert.NoDirExists(t, stored, "the naming turn leaves no conversation")
 	actor, err := db.GetAgent(agentID)
 	require.NoError(t, err)

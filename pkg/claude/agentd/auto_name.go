@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -164,7 +165,16 @@ func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {
 		posture.ApprovalPolicy, err = harness.ResolveApprovalPolicy(h, harness.PiApprovalReadOnly)
 	case harness.VibeName:
 		// No tool at all: Vibe has no sandbox, and its read-only policy would
-		// leave it files and the web. Its session is removed after the turn.
+		// leave it files and the web. Nor the project's folder, whose hooks and
+		// instructions Vibe loads itself once the folder is trusted: an empty
+		// one where no agent can write. Its session is removed after the turn.
+		empty, dirErr := os.MkdirTemp(config.DataDir(), "naming-")
+		if dirErr != nil {
+			slog.Warn("automatic session naming has no folder to run in", "error", dirErr, "module", "agentd")
+			return
+		}
+		defer func() { _ = os.RemoveAll(empty) }()
+		cwd = empty
 		posture.ApprovalPolicy, err = harness.ResolveApprovalPolicy(h, harness.VibeApprovalAsk)
 		posture.ToolGovernance = harness.VibeToolsDeny
 		ask.SessionID = uuid.NewString()
