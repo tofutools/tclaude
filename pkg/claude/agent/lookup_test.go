@@ -971,17 +971,25 @@ func TestResolveAgentForResume(t *testing.T) {
 	})
 }
 
-// An agent called "b" is meant by "b", also when another's ID starts with b.
-// From eight characters on, the ID wins: nobody takes it over with a name.
-func TestResolveSelector_ShortNameBeforeIDPrefix(t *testing.T) {
+// A message to "b" goes to the agent called b, also when another's ID starts
+// with b. From eight characters on, the ID wins. What isn't an address, rights
+// for example, is looked up as before: an ID's start comes first.
+func TestResolveAddress_ShortNameBeforeIDPrefix(t *testing.T) {
 	setupTestDB(t)
 	const other, named, posing = "b7434c80-1111-4222-8333-444444444444", "03f9dc56-1111-4222-8333-444444444444", "c340a42a-1111-4222-8333-444444444444"
 	upsertConvIndex(t, other, "ann", "", "")
 	upsertConvIndex(t, named, "b", "", "")
 	upsertConvIndex(t, posing, "b7434c80", "", "")
-	for selector, want := range map[string]string{"b": named, "b7": other, "b7434c80": other, "ann": other} {
+	for selector, want := range map[string][2]string{
+		"b": {named, other}, "b7": {other, other}, "b7434c80": {other, other}, "ann": {other, other},
+	} {
+		for _, resolve := range []func(string) (*agentwire.Resolved, []*agentwire.Resolved, error){agentwire.ResolveAddress, agentwire.ResolveAddressCached} {
+			r, _, err := resolve(selector)
+			require.NoError(t, err, selector)
+			assert.Equal(t, want[0], r.ConvID, "a message to %s", selector)
+		}
 		r, _, err := agentwire.ResolveSelector(selector)
 		require.NoError(t, err, selector)
-		assert.Equal(t, want, r.ConvID, selector)
+		assert.Equal(t, want[1], r.ConvID, "anything else about %s", selector)
 	}
 }

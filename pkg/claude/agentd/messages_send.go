@@ -359,7 +359,7 @@ func dispatchSend(w http.ResponseWriter, r *http.Request, fromID string, req *se
 		handleMulticast(w, fromID, req)
 		return
 	}
-	target, matches, err := agentwire.ResolveSelector(req.To)
+	target, matches, err := agentwire.ResolveAddress(req.To)
 	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error":      "target matches multiple conversations",
@@ -528,7 +528,7 @@ func handleMultiRecipient(w http.ResponseWriter, r *http.Request, fromID, primar
 		if sel == "" {
 			continue
 		}
-		t, matches, err := agentwire.ResolveSelector(sel)
+		t, matches, err := agentwire.ResolveAddress(sel)
 		if errors.Is(err, agentwire.ErrAmbiguous) {
 			writeJSON(w, http.StatusConflict, map[string]any{
 				"error":      fmt.Sprintf("CC selector %q matches multiple conversations", sel),

@@ -46,7 +46,7 @@ func resolveChatDirect(by chatseam.Caller, ref string) (*db.ChatChannel, error) 
 		}
 	}
 	if !need.Who.OperatorsName(name) {
-		found, matches, err := agentwire.ResolveSelectorCached(name)
+		found, matches, err := agentwire.ResolveAddressCached(name)
 		if err != nil {
 			e := &chatRefError{status: http.StatusNotFound, code: "not_found", message: err.Error()}
 			if len(matches) > 0 {

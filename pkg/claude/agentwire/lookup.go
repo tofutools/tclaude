@@ -116,6 +116,43 @@ func stampAgentIDs(matches []*Resolved) []*Resolved {
 	return matches
 }
 
+// minConvIDPrefix is the shortest start of a conversation ID that the command
+// line documents as a selector.
+const minConvIDPrefix = 8
+
+// ResolveAddress is ResolveSelector for whom a message goes to. With fewer
+// characters than an ID's start is meant to have, an exact name is tried first:
+// a message to the agent called "b" must not go to one whose ID happens to
+// start with b. Only an address is read this way. Agents choose their names, so
+// what gives rights or decides who somebody is keeps to ResolveSelector.
+func ResolveAddress(selector string) (*Resolved, []*Resolved, error) {
+	if r, matches, err := resolveShortName(selector); r != nil || err != nil {
+		return r, matches, err
+	}
+	return ResolveSelector(selector)
+}
+
+// ResolveAddressCached is ResolveAddress without the refresh on a miss, see
+// ResolveSelectorCached.
+func ResolveAddressCached(selector string) (*Resolved, []*Resolved, error) {
+	if r, matches, err := resolveShortName(selector); r != nil || err != nil {
+		return r, matches, err
+	}
+	return ResolveSelectorCached(selector)
+}
+
+func resolveShortName(selector string) (*Resolved, []*Resolved, error) {
+	if selector == "" || selector == "." || selector == "-" || len(selector) >= minConvIDPrefix ||
+		strings.HasPrefix(selector, db.AgentIDPrefix) {
+		return nil, nil, nil
+	}
+	if head, err := db.ResolveHeadAlias(selector); err == nil && head != "" {
+		return nil, nil, nil
+	}
+	r, matches, err := resolveTitle(selector)
+	return stampAgentID(redirectResolvedToLatest(r)), stampAgentIDs(matches), err
+}
+
 // redirectResolvedToLatest follows the agent_conv_succession chain
 // from r.ConvID forward and returns a resolved pointing at the live
 // conv. Returns r unchanged when there's no chain edge (the common
@@ -140,10 +177,6 @@ func redirectResolvedToLatest(r *Resolved) *Resolved {
 	}
 	return out
 }
-
-// minConvIDPrefix is the shortest start of a conversation ID that the command
-// line documents as a selector.
-const minConvIDPrefix = 8
 
 // TryResolve runs the cached lookup chain (UUID → prefix → title →
 // group-member conv-id/prefix) without touching disk beyond the SQLite
@@ -199,26 +232,14 @@ func TryResolve(selector string) (*Resolved, []*Resolved, error) {
 		return &Resolved{ConvID: row.ConvID, Row: row}, nil, nil
 	}
 
-	// 1.5) A selector shorter than an ID prefix is meant to be is a name first:
-	//      an agent called "b" must not lose to a conversation whose ID happens
-	//      to start with b. From that length on the ID wins, so that nobody can
-	//      take over another's ID by using its start as a name.
-	if len(selector) < minConvIDPrefix {
-		if r, matches, err := resolveTitle(selector); r != nil || err != nil {
-			return r, matches, err
-		}
-	}
-
 	// 2) prefix match (uniqueness enforced by db.FindConvIndexByPrefix)
 	if row, err := db.FindConvIndexByPrefix(selector); err == nil && row != nil {
 		return &Resolved{ConvID: row.ConvID, Row: row}, nil, nil
 	}
 
 	// 3) the current display title
-	if len(selector) >= minConvIDPrefix {
-		if r, matches, err := resolveTitle(selector); r != nil || err != nil {
-			return r, matches, err
-		}
+	if r, matches, err := resolveTitle(selector); r != nil || err != nil {
+		return r, matches, err
 	}
 
 	// 4) fallback to agent_group_members so a freshly-spawned conv is
