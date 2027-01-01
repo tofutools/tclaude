@@ -14,7 +14,8 @@ import (
 
 // materializeHashedFiles writes files, keyed by slash-separated paths
 // relative to the directory, read-only under root in a directory named by
-// their content hash, and returns that directory. Every call checks each file
+// their content hash, and returns that directory. A script ("#!") is made
+// executable as well. Every call checks each file
 // against its embedded bytes and replaces one that differs (tampered with, or
 // truncated by a crash) rather than leaving it to be loaded. The hash covers
 // every name and content, so a new version gets a directory of its own. A
@@ -106,8 +107,15 @@ func materializeHashedFile(dir, name string, source []byte) error {
 		}
 	}
 	path := filepath.Join(dir, name)
+	mode := os.FileMode(0o444)
+	if bytes.HasPrefix(source, []byte("#!")) {
+		mode = 0o555
+	}
 	if current, err := readNoFollow(path); err == nil && bytes.Equal(current, source) {
-		return nil
+		// A script restored without its execute bits is replaced too.
+		if info, err := os.Lstat(path); err == nil && info.Mode().Perm()&0o111 == mode&0o111 {
+			return nil
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -121,7 +129,7 @@ func materializeHashedFile(dir, name string, source []byte) error {
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(0o444); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()
 		return err
 	}

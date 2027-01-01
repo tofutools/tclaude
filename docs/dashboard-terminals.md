@@ -72,8 +72,10 @@ Plain shells accept only PNG, JPEG and WebP images.
 
 ## Copying text
 
-Hold **Option** on Mac or **Shift** on Linux and Windows while dragging
-over the text. Then use your browser's Copy command.
+Drag over the text. It is copied when you let go.
+
+Gemini doesn't copy that way. There, hold **Option** on Mac or **Shift** on
+Linux and Windows while you drag. Then use your browser's Copy command.
 
 ## Images
 
