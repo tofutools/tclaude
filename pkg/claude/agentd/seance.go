@@ -232,6 +232,11 @@ func handleWhoamiSeanceRun(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_arg", "invalid --effort: "+err.Error())
 		return
 	}
+	if h.ResumeKeepsModel && (model != "" || effort != "") {
+		writeError(w, http.StatusBadRequest, "invalid_arg",
+			fmt.Sprintf("harness %q keeps the model and effort of the conversation it resumes; leave out --model and --effort", h.Name))
+		return
+	}
 	select {
 	case seanceSlots <- struct{}{}:
 		defer func() { <-seanceSlots }()

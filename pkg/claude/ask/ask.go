@@ -550,7 +550,7 @@ func runAsk(in askInput, aio askIO) error {
 		// (Two concurrent asks from the same terminal+cwd would each mint their
 		// own and the last write wins, orphaning one empty conv — an accepted
 		// MVP corner, not corruption.)
-		convID = uuid.NewString()
+		convID = h.FreshLaunchID(uuid.NewString())
 		spec.SessionID = convID
 	default:
 		resolveFresh = newFreshConvResolver(h, in.Cwd)
@@ -588,6 +588,16 @@ func runAsk(in askInput, aio askIO) error {
 	}
 	if prepared != nil {
 		plan.Argv, plan.Env, plan.Preparation = prepared.Argv, prepared.Env, prepared
+	} else if direct, ok := h.Ask.(harness.DirectAskLauncher); ok {
+		binary, env, err := direct.DirectAskLaunch(spec)
+		if err != nil {
+			return err
+		}
+		if len(plan.Argv) == 0 {
+			return fmt.Errorf("invalid %s ask invocation", h.Name)
+		}
+		plan.Argv[0] = binary
+		plan.Env = env
 	}
 
 	// In streaming mode the harness's stdout is its raw event stream, not the

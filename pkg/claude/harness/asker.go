@@ -22,7 +22,7 @@ type AskSpec struct {
 	ResumeID string
 	// SessionID pins the conv-id of a FRESH ask thread (Claude Code's
 	// `--session-id <uuid>`), so the caller can record the (terminal,cwd)→
-	// conv mapping it just minted. Must be a valid UUID. Mutually exclusive
+	// conv mapping it just minted. Uses FreshLaunchID. Mutually exclusive
 	// with ResumeID.
 	SessionID string
 	// Model is a validated, normalized model token, or "" to omit the flag
@@ -129,6 +129,13 @@ type EphemeralResumer interface {
 // AskSpec.SessionID) once an ephemeral one-shot is done.
 type EphemeralSessionRemover interface {
 	RemoveEphemeralSession(convID string)
+}
+
+// DirectAskLauncher can pin the executable and environment of an unconfined
+// foreground ask. A sandbox owns its own launch and may never fall back to this.
+type DirectAskLauncher interface {
+	Asker
+	DirectAskLaunch(AskSpec) (binary string, env []string, err error)
 }
 
 // AskEnvScrubber is an optional Asker capability: a harness whose containment

@@ -1,0 +1,293 @@
+{
+ "meta": {
+  "archived_at": null,
+  "artifacts": [],
+  "awaiting_answer_from": null,
+  "bumped_at": null,
+  "checkout_root": null,
+  "child_sessions": [],
+  "cleared_into": null,
+  "config": {},
+  "context_tokens": null,
+  "context_tokens_position": null,
+  "context_usage": null,
+  "created_worktree": null,
+  "dismissed_artifacts": [],
+  "earlier_session_ids": [],
+  "end_time": null,
+  "environment": {},
+  "experiments": null,
+  "first_prompt_preview": null,
+  "git_branch": null,
+  "git_commit": null,
+  "import_provenance": null,
+  "loops": [],
+  "origin_directory": null,
+  "owed_replies": [],
+  "parent_session_id": null,
+  "pending_context_notes": [],
+  "pinned_at": null,
+  "project": null,
+  "repository_root": null,
+  "retried_turn_ids": [],
+  "runtime": "local",
+  "runtime_path": "session_api",
+  "seen_at": null,
+  "session_id": "",
+  "skill_pins": [],
+  "spawned_by_session_id": null,
+  "start_time": null,
+  "started_by_session_id": null,
+  "started_session_ids": [],
+  "title": null,
+  "title_source": "auto",
+  "token_usage": null,
+  "unseen_at": null,
+  "username": "",
+  "worktrees": []
+ },
+ "projection_state": {
+  "projection_state_version": 1,
+  "session_api": {
+   "agent_config": {
+    "autoCompactThreshold": 202144,
+    "bashTimeout": null,
+    "builtins": {
+     "backgroundProcesses": null,
+     "programmaticToolCalling": true,
+     "skills": true,
+     "subagents": true
+    },
+    "completion": {
+     "context_window": 262144,
+     "input_modalities": [
+      "text",
+      "image"
+     ],
+     "max_images": 8,
+     "model": "",
+     "reasoning_effort": "off",
+     "temperature": 1,
+     "type": ""
+    },
+    "connectors": null,
+    "firstOutputTimeoutSeconds": null,
+    "hooks": [],
+    "instructions": "",
+    "maxIdenticalToolFailures": null,
+    "maxIterations": null,
+    "mcps": {},
+    "name": "sdk_agent",
+    "permissionPolicy": null,
+    "sandbox": null,
+    "sandboxAccess": null,
+    "skillCatalogFingerprint": null,
+    "skillSources": [],
+    "skills": [],
+    "subagentPolicy": null,
+    "subagents": {},
+    "tools": [],
+    "workdir": ""
+   },
+   "history_positions": {},
+   "message_receipts": {},
+   "metadata_version": 1,
+   "next_history_index": 0,
+   "sparse_history": {},
+   "turn_outcomes": {}
+  },
+  "session_id": "",
+  "snapshot": {
+   "activeCallbacks": [],
+   "format": "harness.public-session-state/v1",
+   "history": {
+    "cursor": {
+     "after": null,
+     "before": null
+    },
+    "entries": [],
+    "range": "latest"
+   },
+   "latestTurn": null,
+   "session": {
+    "contextUsage": null,
+    "createdAt": 0,
+    "id": "",
+    "parentSessionId": null,
+    "preview": null,
+    "rootSessionId": "",
+    "status": {
+     "type": "idle"
+    },
+    "title": null,
+    "titleSource": "auto",
+    "tokenUsage": null,
+    "updatedAt": 0
+   },
+   "turnQueue": {
+    "items": [],
+    "maxItems": 32,
+    "paused": false
+   }
+  },
+  "snapshot_sequence": 0,
+  "watermark": 0
+ },
+ "runtime_state": {
+  "actions": [],
+  "callbacks": [],
+  "children": [],
+  "command_receipts": [],
+  "core_capabilities": null,
+  "core_last_input_id": 0,
+  "core_plugins": [],
+  "core_settings": {
+   "context": {
+    "compaction": {
+     "mode": "automatic"
+    },
+    "model_facts": {
+     "compaction_threshold": 202144,
+     "compaction_threshold_max": 238144,
+     "context_window": 262144,
+     "image_cost": {
+      "kind": "fixed",
+      "tokens": 8192
+     },
+     "input_modalities": [
+      "text",
+      "image"
+     ],
+     "max_images": 8
+    },
+    "notifications": {
+     "pending_bytes": 1048576,
+     "pending_count": 1000,
+     "recent_ids": 1000
+    }
+   },
+   "tools": {
+    "background_processes": {
+     "mode": "enabled"
+    },
+    "bash": {
+     "descriptions": {
+      "mode": "enabled"
+     }
+    },
+    "bash_timeout": {
+     "default_seconds": 120,
+     "max_seconds": 300
+    },
+    "command_environment": {
+     "mode": "unix"
+    },
+    "file_system": {
+     "mode": "enabled",
+     "read_file": {
+      "images": "native"
+     }
+    },
+    "large_output": {
+     "max_output_tokens": 4000,
+     "mode": "filesystem",
+     "model_visible_output_tokens": 2000
+    },
+    "max_wait_ms": 3600000,
+    "model_wait": {
+     "mode": "enabled"
+    },
+    "programmatic": {
+     "max_effects": 128,
+     "max_elapsed_ms": 60000,
+     "max_operations": 1024,
+     "max_sleep_ms": 30000
+    },
+    "subagents": {
+     "conversation_forking": false,
+     "mode": "enabled"
+    }
+   },
+   "turn": {
+    "max_iterations": 1000,
+    "output_limit_recovery": {
+     "max_retries": 6,
+     "mode": "retry"
+    }
+   }
+  },
+  "core_system_instructions": "",
+  "core_task_id": null,
+  "identity": {
+   "depth": 0,
+   "kind": "root",
+   "parent_session_id": null,
+   "root_session_id": "",
+   "session_id": ""
+  },
+  "import_provenance": null,
+  "lifecycle": {
+   "type": "active"
+  },
+  "parent_command_receipts": {},
+  "pending_transition": null,
+  "plugin_lock": {
+   "lock_version": 1,
+   "plugins": []
+  },
+  "processes": [],
+  "provider_operations": [],
+  "runtime_state_version": 3,
+  "session_id": "",
+  "session_metadata": {
+   "active_model": "",
+   "agent_name": "default",
+   "approval_policy": "",
+   "completion_catalogue": null,
+   "cwd": "",
+   "external_import": null,
+   "hook_bindings": [],
+   "origin_cwd": null,
+   "parent_session_id": null,
+   "reasoning_effort": null,
+   "root_session_id": "",
+   "subagent_policy_ceiling_digest": null,
+   "subagent_spawn_key": null,
+   "subagent_template_digest": null
+  },
+  "snapshot_sequence": 0,
+  "storage_lifetime": "persistent",
+  "subagents": {
+   "children": {},
+   "next_operation_sequence": 0,
+   "notifications": {
+    "last_committed_sequence": 0,
+    "next_sequence": 1,
+    "pending": []
+   },
+   "operation_receipts": {},
+   "policy_ceiling": {
+    "allowed_connector_authentication": [],
+    "allowed_connector_execution_identities": [],
+    "allowed_connector_ids": [],
+    "allowed_environment_names": [],
+    "approval_bypass": false,
+    "completion_grants": {},
+    "connector_policy_digest": "4c735b3324ca0a3912c5a831df4b337b693b5373e49f887902a551e305daf857",
+    "hook_grants": {},
+    "max_output_tokens": null,
+    "max_turn_iterations": 1000,
+    "mcp_grants": {},
+    "network_access": false,
+    "read_roots": [],
+    "sandbox_authority_digest": "48645aa663ac7057563c350614e078a06e7a1612e892087ac0c6ed782e1e2214",
+    "sandbox_binding_id": "local-workspace",
+    "skill_grants": {},
+    "tool_grants": {},
+    "workdir": "",
+    "write_roots": []
+   }
+  },
+  "submitted_process_notifications": []
+ }
+}
