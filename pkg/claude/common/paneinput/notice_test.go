@@ -31,6 +31,7 @@ func TestOpenCode2Notice(t *testing.T) {
 	require.NoError(t, err)
 	_, err = c.Exec(`INSERT INTO session_v2 VALUES(?,11,10,NULL,NULL,'succeeded')`, id)
 	require.NoError(t, err)
+	slow := 0
 	ready := true
 	pasted := false
 	var sent []string
@@ -49,6 +50,11 @@ func TestOpenCode2Notice(t *testing.T) {
 			p.Lines[1] += "  " + text
 			p.X += len(text)
 		}
+		if pasted && slow > 0 {
+			slow--
+			p.Lines[1] = "  ┃"
+			p.X = 5
+		}
 		if !ready && pasted {
 			p.Lines[1] = "  ┃  △ Permission required"
 		}
@@ -66,7 +72,10 @@ func TestOpenCode2Notice(t *testing.T) {
 	require.ErrorIs(t, inject(), ErrAwaitingHumanInput)
 	require.Equal(t, []string{"paste"}, sent, "never submit into a changed prompt")
 	ready = true
-	pasted = false
+	require.ErrorIs(t, inject(), ErrAwaitingHumanInput, "never take over a stale draft")
+	require.Equal(t, []string{"paste"}, sent)
+	pasted = false // human clears the draft
+	slow = 2
 	sent = nil
 	require.NoError(t, inject())
 	require.Equal(t, []string{"paste", "Enter"}, sent)

@@ -145,7 +145,18 @@ func WithLock(tmuxTarget string, opts Options, fn func(run Runner, exactTarget s
 				}
 				draft = opts.noticeText
 			}
-			if err := checkInput(lockTarget, opts.Notice, draft); err != nil {
+			// An editor can take more than one redraw to process a paste.
+			// Recheck the whole guard under the same lock. Never retry
+			// send-keys itself or submit an old draft on a later flush.
+			err := checkInput(lockTarget, opts.Notice, draft)
+			if draft != "" {
+				deadline := time.Now().Add(3 * time.Second)
+				for errors.Is(err, ErrAwaitingHumanInput) && time.Now().Before(deadline) {
+					time.Sleep(100 * time.Millisecond)
+					err = checkInput(lockTarget, opts.Notice, draft)
+				}
+			}
+			if err != nil {
 				return err
 			}
 			if opts.CapturePane != nil {
