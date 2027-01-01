@@ -121,15 +121,15 @@ func (s openCode2ConvStore) Exists(id, _ string) (bool, error) {
 }
 
 func (s openCode2ConvStore) Title(id string) (string, error) {
-	if id == "" {
+	if !IsPrefixedLaunchID(id) {
 		return "", nil
+	}
+	if row, err := db.GetConvIndex(id); err == nil && row != nil && row.Harness == OpenCode2Name && row.CustomTitle != "" {
+		return row.CustomTitle, nil
 	}
 	rows, err := s.read("", id)
 	if err != nil || len(rows) == 0 {
 		return "", err
-	}
-	if row, err := db.GetConvIndex(id); err == nil && row != nil && row.Harness == OpenCode2Name && row.CustomTitle != "" {
-		return row.CustomTitle, nil
 	}
 	return rows[0].DisplayTitle(), nil
 }
@@ -138,12 +138,10 @@ func (s openCode2ConvStore) SetTitle(id, title string) error {
 	if strings.TrimSpace(title) == "" {
 		return fmt.Errorf("empty OpenCode 2 title")
 	}
-	ok, err := s.Exists(id, "")
-	if err != nil {
-		return err
-	}
-	if !ok {
-		return fmt.Errorf("unknown OpenCode 2 conversation %q", id)
+	// The pane can wait indefinitely for a first message before V2 writes
+	// the session. Preserve a spawn title even while native history is absent.
+	if !IsPrefixedLaunchID(id) {
+		return fmt.Errorf("invalid OpenCode 2 conversation %q", id)
 	}
 	return db.SetConvIndexCustomTitle(id, title, OpenCode2Name)
 }

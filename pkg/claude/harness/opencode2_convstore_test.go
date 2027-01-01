@@ -31,6 +31,11 @@ func TestOpenCode2History(t *testing.T) {
 	defer conn.Close()
 	const a = "ses_eb20f3d2-3823-4142-a457-b73a486016b2"
 	const b = "ses_eb20f3d2-3823-4142-a457-b73a486016b3"
+	require.Error(t, store.SetTitle("ses_opaque", "foreign"))
+	require.NoError(t, store.SetTitle(b, "early"))
+	early, err := store.Title(b)
+	require.NoError(t, err)
+	require.Equal(t, "early", early)
 	_, err = conn.Exec(`CREATE TABLE session_v2(id TEXT, directory TEXT,title TEXT,time_created INT,time_updated INT,parent_id TEXT,time_archived INT);
  CREATE TABLE session_message(session_id TEXT,seq INT,type TEXT,data TEXT);
  INSERT INTO session_v2 VALUES
@@ -50,7 +55,8 @@ func TestOpenCode2History(t *testing.T) {
 	require.Equal(t, OpenCode2Name, entries[0].Harness)
 	require.Equal(t, 3, entries[0].MessageCount)
 	require.Equal(t, "first", entries[0].DisplayTitle())
-	require.Equal(t, "Second", entries[1].DisplayTitle())
+	require.Equal(t, "Second", entries[1].Summary)
+	require.Equal(t, "early", entries[1].DisplayTitle())
 	_, err = store.Resolve("ses_eb", "/one", true)
 	require.ErrorContains(t, err, "ambiguous")
 	ref, err := store.Resolve("ses_eb", "/one", false)

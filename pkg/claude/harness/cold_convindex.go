@@ -8,12 +8,9 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 )
 
-// syncColdConvIndex mirrors the listing into tclaude's conv_index cache and
-// overlays the two tclaude-owned columns onto the returned entries: the archived flag and
-// the custom title (Gemini has no title store, so a tclaude rename lives only
-// here). Upsert-only, for the reason Copilot's sync gives: GEMINI_CLI_HOME can
-// be repointed, and evicting rows the current home does not mention would
-// destroy tclaude state for conversations under another home.
+// syncColdConvIndex overlays tclaude-owned titles and archive flags.
+// A scan may cover only one directory or harness home, so it must never
+// evict unlisted rows. Local titles can be the only copy of a rename.
 func syncColdConvIndex(harness string, entries []convops.SessionEntry) {
 	if len(entries) == 0 {
 		return
