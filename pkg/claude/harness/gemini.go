@@ -122,10 +122,11 @@ func init() {
 		ResumeFullIDWithoutStore: true,
 		ResumeTiedToFolder:       true,
 
-		// Gemini CLI is an Ink TUI that renders its own scroll-back (it has a
-		// dedicated copy mode and mouse handling), so tmux mouse mode would
-		// fight it exactly as it would for Claude Code.
-		TmuxScrollback: false,
+		// By default Gemini CLI writes its conversation into the terminal's
+		// own scroll-back and leaves the mouse alone. With its setting
+		// ui.useAlternateBuffer on it takes the whole screen and asks for the
+		// mouse, and then tmux passes the wheel and drags on to it.
+		TmuxScrollback: true,
 	})
 }
 

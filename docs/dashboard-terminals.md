@@ -74,8 +74,9 @@ Plain shells accept only PNG, JPEG and WebP images.
 
 Drag over the text. It is copied when you let go.
 
-Gemini doesn't copy that way. There, hold **Option** on Mac or **Shift** on
-Linux and Windows while you drag. Then use your browser's Copy command.
+Gemini in its full-screen mode (`ui.useAlternateBuffer`) doesn't copy that way.
+There, hold **Option** on Mac or **Shift** on Linux and Windows while you drag.
+Then use your browser's Copy command.
 
 ## Images
 

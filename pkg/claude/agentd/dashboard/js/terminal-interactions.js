@@ -497,6 +497,12 @@ function breaksAfterSlash(line, end, next, cols) {
   return col >= 0 && /[/?#=&]/.test(piece) && col + 1 + word.length > cols - WRAP_MARGIN;
 }
 
+// fillsRow is whether a URL's piece begins right after its row's indent, and
+// that indent is the next row's: a word too long for a row gets one of its own.
+function fillsRow(seg, line, lead) {
+  return seg.start === lead.length && line.text.startsWith(lead);
+}
+
 // oscRuns is a line's OSC 8 hyperlinks: each run of cells drawn with one
 // target, as { start, end, text: target, kind, osc }. The target, not the
 // cells, is the link: a hard-wrapped URL's every piece carries all of it.
@@ -529,7 +535,7 @@ function oscRuns(line) {
 // have moved it whole onto the next row rather than broken it. A URL that
 // fits can still end flush at the edge, so a last piece (one not filling its
 // row) must read as URL text too: a digit or one of / ? # = & % _ ~ - in it,
-// and not a path starting its line; and a capital after the URL's sentence
+// and not a path starting its line unless the row above is all URL; and a capital after the URL's sentence
 // punctuation is the next sentence. Where in doubt it stays unjoined: a piece
 // that opens only its own part, as before, rather than the wrong address.
 export function screenLinks(lines) {
@@ -555,8 +561,9 @@ export function screenLinks(lines) {
       const full = broken(j + 1, lead.length + piece.length);
       // A URL that fits ends flush at the edge as often as a broken one does,
       // so a last piece (one that does not fill its row) must read as URL
-      // text: not a word ("and"), and not a path starting a line of its own.
-      if (!full && (!/[0-9/?#=&%_~-]/.test(piece) || piece.startsWith('/'))) break;
+      // text: not a word ("and"), and not a path starting a line of its own,
+      // unless the URL filled the row before from the same indent on.
+      if (!full && (!/[0-9/?#=&%_~-]/.test(piece) || (piece.startsWith('/') && !fillsRow(segments[j - i], lines[j], lead)))) break;
       segments.push({ line: j + 1, start: lead.length, end: lead.length + piece.length });
       joined += piece;
       if (!full) break;
