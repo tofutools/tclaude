@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -202,5 +203,44 @@ func TestAutoNameHarnessCoverageAndUnsupportedNoCall(t *testing.T) {
 		}
 		require.NotEmpty(t, autoNameUnsupported[name], "declare an unattended naming posture or reason for %s", name)
 		runAutoName("agent", "conv", name, t.TempDir(), "fallback", "prompt")
+	}
+}
+
+// The naming turn would carry the prompt to this node's default model, which
+// such a session may not reach.
+func TestRunAutoNameSkipsASessionWithARestrictedNetwork(t *testing.T) {
+	for name, tc := range map[string]struct {
+		network *sandboxpolicy.NetworkRules
+		gateway string
+		named   bool
+	}{
+		"no rules": {named: true},
+		"open":     {network: &sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeOpen}, named: true},
+		"gateway":  {gateway: "lab@peer"},
+		"closed":   {network: &sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeClosed}},
+		"list": {network: &sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeList,
+			Allow: []sandboxpolicy.NetworkAllowEntry{{Domain: "example.com", Ports: []int{443}}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setupTestDB(t)
+			agentID, _, err := db.EnsureAgentForConv("conv-auto-name-net", "session-start")
+			require.NoError(t, err)
+			fallback := session.FreeFloatingAgentName(time.Now(), agentID)
+			require.NoError(t, db.SetAgentPendingName(agentID, fallback))
+			snapshot := sandboxpolicy.EmptySnapshot()
+			snapshot.Effective.Network = tc.network
+			require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &snapshot))
+			require.NoError(t, db.SetAgentRelaunchProfile(agentID, db.AgentRelaunchProfile{ModelProxy: &tc.gateway}))
+
+			oldRunner := runAutoNameHarness
+			t.Cleanup(func() { runAutoNameHarness = oldRunner })
+			ran := false
+			runAutoNameHarness = func(context.Context, SeanceExecPlan) SeanceExecResult {
+				ran = true
+				return SeanceExecResult{Stdout: "some-session-name", Started: true}
+			}
+			runAutoName(agentID, "conv-auto-name-net", harness.DefaultName, t.TempDir(), fallback, "a prompt")
+			assert.Equal(t, tc.named, ran)
+		})
 	}
 }

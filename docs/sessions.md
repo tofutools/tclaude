@@ -232,7 +232,9 @@ timestamp plus a stable agent-id suffix). A solo launch — `--no-daemon`, or
 no daemon running — stays a plain session with no agent identity, mail, or
 permissions; it can be promoted later. The opt-in `session.auto_name_from_prompt` config setting
 (default false, since it costs a model call) instead infers a short name from
-the session's first prompt. An explicit rename always wins.
+the session's first prompt. The prompt goes to this machine's default model for that
+harness, so a session with a restricted network or a model gateway keeps its generated name.
+An explicit rename always wins.
 
 ## Claude Code session machinery
 

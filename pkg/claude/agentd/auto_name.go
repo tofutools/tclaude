@@ -17,6 +17,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
 	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -138,6 +139,30 @@ var autoNameUnsupported = map[string]string{
 	harness.OpenCode2Name: "OpenCode 2 has no verified unattended naming path",
 }
 
+// autoNameWouldLeak reports whether the session may not reach the model that a
+// naming turn would use. That turn runs beside the session, with this node's
+// own login and default model, and carries the first prompt there: not for a
+// session held to certain destinations or to a model gateway.
+func autoNameWouldLeak(convID string) (bool, error) {
+	relaunch, err := db.AgentRelaunchProfileForConv(convID)
+	if err != nil {
+		return true, err
+	}
+	if relaunch != nil && relaunch.ModelProxy != nil && *relaunch.ModelProxy != "" && *relaunch.ModelProxy != "off" {
+		return true, nil
+	}
+	snapshot, err := db.AgentEffectiveSandboxConfigForConv(convID)
+	if err != nil || snapshot == nil {
+		return err != nil, err
+	}
+	axes, err := sandboxpolicy.PlannedEffectiveAccessAxes(snapshot.Effective)
+	if err != nil {
+		return true, err
+	}
+	posture, err := sandboxpolicy.NetworkPostureForRules(axes.Network)
+	return err != nil || posture != sandboxpolicy.NetworkHostOpen && !sandboxpolicy.NetworkRulesArePrivateRoutedOpen(axes.Network), err
+}
+
 func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {
 	h, err := harness.Resolve(harnessName)
 	if err != nil || !h.SupportsAsk() {
@@ -145,6 +170,10 @@ func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {
 	}
 	if reason, unsupported := autoNameUnsupported[h.Name]; unsupported {
 		slog.Info("automatic session naming kept generated fallback", "harness", h.Name, "reason", reason, "module", "agentd")
+		return
+	}
+	if leaks, err := autoNameWouldLeak(convID); leaks {
+		slog.Info("automatic session naming kept generated fallback: the session's network or model is restricted", "conv_id", convID, "error", err, "module", "agentd")
 		return
 	}
 	posture := harness.SpawnSpec{}
