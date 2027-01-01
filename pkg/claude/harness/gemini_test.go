@@ -32,7 +32,7 @@ func TestGeminiDescriptor(t *testing.T) {
 
 	require.NotNil(t, h.Convs, "the cold store reads Gemini's own chat files")
 	require.NotNil(t, h.Ask, "headless --prompt backs the one-shot ask surface")
-	assert.False(t, h.SupportsAskStream(), "stream-json parsing is not contracted")
+	assert.True(t, h.SupportsAskStream())
 	assert.True(t, h.CanReplayOneShotLaunchPosture())
 	assert.True(t, h.ReplaysOneShotInsideTclaudeLayer(), "a tclaude-layer generation is replayed inside the layer")
 	require.NotNil(t, h.Hooks, "settings.json hooks back live status")

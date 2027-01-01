@@ -183,7 +183,8 @@ workspace:
   turn finishes without it. tclaude also unsets `COPILOT_ALLOW_ALL` for
   every ask so that variable cannot promote the turn from your environment.
   This is Copilot's own headless fallback, not an OS sandbox.
-- **Gemini** print runs headless `gemini --prompt`, buffered. Like Copilot,
+- **Gemini** print streams the answer on a terminal. Pipes and redirections
+  keep the plain output of `gemini --prompt`. Like Copilot,
   headless Gemini denies any tool call that would need approval. Gemini
   refuses to run headless in a directory it does not trust.
 - **pi** print runs `pi --print`, or streams through `pi --mode json` on a
@@ -207,7 +208,7 @@ swallowed.
 Codex mints its conversation id on the first turn, so tclaude discovers a
 fresh Codex thread's id after the run completes.
 
-Claude's terminal stream uses a paced typewriter renderer; disable that
+The Claude, Gemini and pi terminal streams use a paced typewriter renderer; disable that
 presentation layer with `--no-smoothing` or `TCLAUDE_ASK_SMOOTH=0` (piped
 output is never smoothed).
 
@@ -225,6 +226,6 @@ output is never smoothed).
 | `-e`, `--effort` | Override reasoning effort for this turn |
 | `-w`, `--where` | Print the current ask bucket and exit |
 | `-v`, `--verbose` | Keep the harness's capture transcript on stderr |
-| `--no-smoothing` | Disable the paced Claude terminal render |
+| `--no-smoothing` | Disable paced terminal output |
 
 </details>

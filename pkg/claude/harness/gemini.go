@@ -46,11 +46,9 @@ func init() {
 		History:    geminiHistory{},
 		Transcript: geminiTranscript{},
 
-		// One-shot `tclaude ask`, buffered only. Headless `--prompt=` writes
+		// One-shot `tclaude ask`, streamed on a terminal. Headless `--prompt=` writes
 		// the answer to stdout and turns every ask_user approval into a deny,
-		// and `--session-id` pins a fresh ask's id up front. StreamAsker is
-		// deliberately not implemented: `--output-format stream-json` exists,
-		// but parsing it is its own contract. See gemini_asker.go.
+		// and `--session-id` pins a fresh ask's id up front.
 		Ask:           geminiAsker{},
 		OneShotReplay: OneShotReplayTclaudeLayer,
 

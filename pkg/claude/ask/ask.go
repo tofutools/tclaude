@@ -649,6 +649,17 @@ func runAsk(in askInput, aio askIO) error {
 		if flushErr := streamFlush.Flush(); flushErr != nil && runErr == nil {
 			fmt.Fprintf(aio.Stderr, "ask: warning: could not finish streaming output: %v\n", flushErr)
 		}
+		// A protocol failure is separate from an output write error. Preserve
+		// the process exit status (including cancellation) if it already failed.
+		if stream, ok := streamFlush.(harness.AskStreamResult); ok && started {
+			if failure := stream.StreamError(); failure != nil {
+				if runErr == nil {
+					runErr = failure
+				} else if !errors.Is(failure, io.ErrUnexpectedEOF) {
+					fmt.Fprintln(plan.Stderr, failure)
+				}
+			}
+		}
 	}
 	if spinner != nil {
 		// Tear the indicator down and join its goroutine. The filter already
