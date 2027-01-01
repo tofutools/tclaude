@@ -266,6 +266,12 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 			"TestPinnedProxyHarnessCooperation",
 			"TestPinnedProxyToolEgress",
 		},
+		// Vibe's arm runs the CI-pinned Vibe (scripts/ci/vibe) with a provider on
+		// a host of its own. It honours the proxy variables as they are.
+		VibeName: {
+			"TestPinnedProxyHarnessCooperation",
+			"TestPinnedProxyToolEgress",
+		},
 	},
 	"darwin": {
 		DefaultName:  {"TestPinnedProxyHarnessCooperationDarwin"},
@@ -282,7 +288,6 @@ var proxyEngineUnavailableReasons = map[string]map[string]string{
 		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
 		ShellName:     "No shell-specific proxy carriage smoke has activated this target",
 		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
-		VibeName:      "No Vibe-specific proxy carriage smoke has activated this target",
 	},
 	"darwin": {
 		GeminiName:    "No Gemini-specific Darwin proxy carriage smoke has activated this target",

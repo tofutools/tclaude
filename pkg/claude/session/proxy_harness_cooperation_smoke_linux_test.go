@@ -58,6 +58,7 @@ import (
 //	api.anthropic.com                 -> TCLAUDE_FILTERED_ALLOWED_ADDR
 //	api.openai.com                    -> TCLAUDE_FILTERED_ALLOWED_ADDR
 //	generativelanguage.googleapis.com -> TCLAUDE_FILTERED_ALLOWED_ADDR
+//	vibe-model.example.com -> TCLAUDE_FILTERED_ALLOWED_ADDR
 //
 // pi needs no line of its own: its scenario uses the anthropic provider.
 //
@@ -115,6 +116,7 @@ func TestPinnedProxyHarnessCooperation(t *testing.T) {
 	codex := requirePinnedFilteredHarness(t, "codex", filteredCodexPinnedVersion)
 	gemini := requirePinnedFilteredHarness(t, "gemini", filteredGeminiPinnedVersion)
 	pi := requirePinnedFilteredHarness(t, "pi", filteredPiPinnedVersion)
+	vibe := requirePinnedFilteredHarness(t, "vibe", harness.VibePinnedVersion)
 
 	carriageByHarness := map[string][]string{}
 	for _, scenario := range []proxyCooperationScenario{
@@ -205,6 +207,28 @@ func TestPinnedProxyHarnessCooperation(t *testing.T) {
 				return map[string]string{harness.PiAgentDirEnvVar: filepath.Join(workspace, ".pi-agent")}
 			},
 		},
+		{
+			// Vibe with a provider on a host of its own: its connectors and
+			// telemetry also ask for api.mistral.ai, which would pass for the
+			// model route. Here that is undeclared and must be refused.
+			name:    "vibe",
+			binary:  vibe,
+			version: harness.VibePinnedVersion,
+			args:    []string{"--prompt=Reply with exactly ok."},
+			env:     map[string]string{"MISTRAL_API_KEY": "invalid-ci-evidence-key"},
+			origins: []string{"vibe-model.example.com"},
+			prepare: func(t *testing.T, home, workspace string) map[string]string {
+				t.Helper()
+				// Only the workspace is visible inside the constructed root.
+				vibeHome := filepath.Join(workspace, ".vibe-home")
+				require.NoError(t, os.MkdirAll(vibeHome, 0o700))
+				require.NoError(t, os.WriteFile(filepath.Join(vibeHome, "config.toml"), []byte(
+					"active_model = \"smoke\"\n"+
+						"[[providers]]\nname = \"smoke\"\napi_base = \"https://vibe-model.example.com/v1\"\napi_key_env_var = \"MISTRAL_API_KEY\"\n"+
+						"[[models]]\nname = \"smoke\"\nprovider = \"smoke\"\nalias = \"smoke\"\n"), 0o600))
+				return map[string]string{"VIBE_HOME": vibeHome}
+			},
+		},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
 			decisions := runProxyCooperationScenario(
@@ -276,7 +300,7 @@ func TestPinnedProxyHarnessCooperation(t *testing.T) {
 		})
 	}
 
-	require.Len(t, carriageByHarness, 4,
+	require.Len(t, carriageByHarness, 5,
 		"every declared harness scenario must have produced a carriage record")
 }
 
