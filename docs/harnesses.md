@@ -60,7 +60,7 @@ pass `--harness` there or use `conv resume`.)
 | Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
-| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ⚠️ V2 titles and first prompts | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
+| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ⚠️ V2 titles and first prompts | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ❌ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ❌ | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ⚠️ portable SessionStart only, next-turn | ❌ no hook source |
@@ -74,7 +74,7 @@ pass `--harness` there or use `conv resume`.)
 | [Task runner](tasks.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Native sandbox-profile path rules / reopen beneath deny | ✅ sandbox on; caveats | ✅ managed Linux profile + probe | ⚠️ soft tool permissions only | ❌ | ❌ native command sandbox does not cover file tools; use tclaude-layer | ❌ fixed native sandbox profile; use tclaude-layer | ❌ no native sandbox | ❌ no native sandbox | ❌ use tclaude-layer |
 | Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy |
-| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux only; no Darwin carriage smoke | ⚠️ Linux only; no Darwin carriage smoke | ❌ no carriage smoke yet | ❌ no shell carriage smoke |
+| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux only; no Darwin carriage smoke | ⚠️ Linux and macOS (Seatbelt partial) | ❌ no carriage smoke yet | ❌ no shell carriage smoke |
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ |
 | [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ❌ | ✅ | ✅ | ✅ the only boundary | ❌ not yet | ✅ |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ | ❌ |
@@ -172,6 +172,14 @@ Gemini supports search, resume and one-shot questions in beta. Save important in
 
 ## pi
 
+The default delivery path types into the pane. With experimental `--pi-drive`,
+the extension takes messages directly. A follow-up waits for the busy turn to
+finish. If the connection drops, tclaude holds deliveries until it reconnects.
+It never retries a drive message as keystrokes.
+
+For standing orders, use **Session boundary** and **Next turn**. The order
+arrives as a queued message. pi cannot insert it into a running turn.
+
 Use pi 1.1.0 or newer. Choose `--ask-for-approval ask` to confirm edits and shell commands in the pane. Choose `read-only` for inspection. **The default `auto` runs tools unattended.** Use `--sandbox-impl tclaude-layer` to confine it. Without that boundary a new auto launch requires explicit human acceptance of unenforced rules.
 
 Use `--tools ask` to confirm **every** model tool call, including reads and extension tools. A call without a human to confirm it is blocked. Use `--tools deny` for conversation only. The agent then cannot run `tclaude agent` commands. Omitting `--tools` or choosing `allow` keeps your approval settings, including `read-only`. These controls govern model calls. Extensions still run code in the Pi process.
@@ -189,7 +197,7 @@ Only the operator can start a Vibe worker or change its approval policy with a m
 
 If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Approve only a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`.
 
-Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use the Vibe terminal to find old sessions. Vibe lacks conversation indexing and `tclaude ask`.
+Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use `tclaude conv ls` to find previous conversations. A name you give while no pane runs stays in tclaude; Vibe's own list doesn't show it. Vibe lacks `tclaude ask`.
 
 **Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
 

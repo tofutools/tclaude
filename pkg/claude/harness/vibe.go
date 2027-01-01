@@ -30,7 +30,8 @@ const vibeRuntimeProcess = "vibe-rs"
 // The first Vibe wave was the MINIMUM BAR from docs/adding-a-harness.md: a
 // Spawner, a ModelCatalog and the lifecycle tokens, plus LaunchEnrollment.
 // Live status followed as tclaude's own Vibe plugin (vibe_status.go).
-// ConvStore, Ask and Sandbox stay nil until each is backed by its
+// The conversation list reads its session store (vibe_convstore.go).
+// Ask and Sandbox stay nil until each is backed by its
 // own fixture-backed slice.
 func init() {
 	Register(&Harness{
@@ -39,6 +40,7 @@ func init() {
 		Backup:                    vibeBackup,
 		AvailabilityCredentialEnv: []string{"MISTRAL_API_KEY"},
 		Spawn:                     vibeSpawner{},
+		Convs:                     vibeConvStore{},
 		Models:                    vibeModels{},
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},

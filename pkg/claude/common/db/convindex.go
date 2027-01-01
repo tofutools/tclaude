@@ -169,6 +169,20 @@ func SetConvIndexCustomTitle(convID, title, harness string) error {
 	return err
 }
 
+// ReplaceConvIndexCustomTitle sets a conversation's display title only while it
+// is still previous, so a scan that read the row earlier cannot undo a rename
+// that came in between. A missing row stays missing.
+func ReplaceConvIndexCustomTitle(convID, previous, title, harness string) error {
+	conn, err := Open()
+	if err != nil {
+		return err
+	}
+	_, err = conn.Exec(`UPDATE conv_index SET custom_title = ?, indexed_at = ?
+		WHERE conv_id = ? AND harness = ? AND COALESCE(custom_title, '') = ?`,
+		title, dbTime(time.Now().UTC()), convID, harness, previous)
+	return err
+}
+
 // UpsertConvIndexBranchSnapshot records an out-of-band live observation for a
 // conversation without clobbering title/prompt metadata owned by the normal
 // conversation scanners. This is used by harnesses whose live branch is not
