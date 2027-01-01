@@ -24,6 +24,7 @@ import (
 
 	"github.com/gofrs/flock"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 	"github.com/tofutools/tclaude/pkg/federation/terminal"
 )
@@ -33,9 +34,17 @@ import (
 // DefaultRunner.
 type Runner func(args ...string) error
 
+// GuardedNotice binds a message to the current session inside the lock.
+type GuardedNotice struct {
+	ConvID  string
+	Capture func() harness.NoticePane
+}
+
 // Options selects the command boundary and timing policy for one injection.
 // Zero values use the production defaults.
 type Options struct {
+	Notice     *GuardedNotice
+	noticeText string
 	// AnswerHumanInput is reserved for an explicit operator-authorized dialog
 	// answer (agentd auto-permit). Lifecycle/message injection never sets it.
 	AnswerHumanInput bool
@@ -129,7 +138,14 @@ func WithLock(tmuxTarget string, opts Options, fn func(run Runner, exactTarget s
 	defer func() { _ = fileLock.Unlock() }()
 	run := func(args ...string) error {
 		if len(args) > 0 && (args[0] == "send-keys" || args[0] == "paste-buffer") && !opts.AnswerHumanInput && !cancelOnlyKeys(args) {
-			if err := CheckHumanInput(lockTarget); err != nil {
+			var draft string
+			if opts.Notice != nil && args[0] == "send-keys" {
+				if len(args) != 4 || args[3] != "Enter" || opts.noticeText == "" {
+					return ErrAwaitingHumanInput
+				}
+				draft = opts.noticeText
+			}
+			if err := checkInput(lockTarget, opts.Notice, draft); err != nil {
 				return err
 			}
 			if opts.CapturePane != nil {
@@ -201,6 +217,10 @@ func bufferParts(text string) []string {
 // long-standing paste-coalescing workaround.
 func InjectTextAndSubmit(tmuxTarget, text string, opts Options) error {
 	opts = opts.resolved()
+	if opts.Notice != nil {
+		opts.noticeText = text
+		opts.ForceBracketedPaste = true
+	}
 	return WithLock(tmuxTarget, opts, func(run Runner, target string) error {
 		if len(opts.PrefixKeys) > 0 {
 			for _, key := range opts.PrefixKeys {
@@ -237,6 +257,9 @@ func InjectTextAndSubmit(tmuxTarget, text string, opts Options) error {
 		time.Sleep(opts.SettleDelay)
 		if err := run("send-keys", "-t", target, "Enter"); err != nil {
 			return fmt.Errorf("send-keys submit: %w", err)
+		}
+		if opts.Notice != nil {
+			return nil
 		}
 		time.Sleep(opts.SettleDelay)
 		// The first Enter already submitted. A dialog raised by that turn

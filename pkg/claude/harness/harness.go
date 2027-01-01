@@ -64,6 +64,13 @@ const (
 	OneShotReplayTclaudeLayer
 )
 
+// NoticePane is an unjoined snapshot of the visible terminal and its
+// zero-based cursor. A nil or unavailable cursor is never ready.
+type NoticePane struct {
+	Lines []string
+	X, Y  int
+}
+
 // Harness is a descriptor composing the segregated per-harness contracts
 // plus capability flags. A nil sub-contract means "this harness does not
 // provide that capability"; the Supports* helpers fold those into simple
@@ -433,6 +440,10 @@ type Harness struct {
 	// ManualPaneOnly holds automated pane input for a CLI whose composer
 	// cannot yet be reliably distinguished from a modal prompt.
 	ManualPaneOnly bool
+
+	// NoticeReady permits one guarded message paste in an otherwise manual
+	// pane. Recheck with the expected text before the single submit.
+	NoticeReady func(conv string, pane NoticePane, draft string) bool
 }
 
 // SupportsDirTrust reports whether tclaude can pre-trust a launch directory

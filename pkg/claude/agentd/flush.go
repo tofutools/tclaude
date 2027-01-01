@@ -137,7 +137,7 @@ func flushAgent(agentID string) int {
 			msgs, err := db.ListUndeliveredForAgent(agentID)
 			return theChat.Notices.WithoutOld(agentID, msgs, func() bool { return theChat.Notices.MayGoTo(agentID, head) }), err
 		},
-		func() bool { return core.DeliverablePane(head) },
+		func() bool { return canDeliverNotice(head, "agent:"+agentID) },
 		func(m *db.AgentMessage, nudge string) bool { return sendNudgeBracket(head, m, nudge) })
 }
 
@@ -165,7 +165,7 @@ func flush(convID string, send flushSender) int {
 	}
 	return flushQueue(convID, "conv:"+convID,
 		func() ([]*db.AgentMessage, error) { return db.ListUndeliveredForExactConv(convID) },
-		func() bool { return core.DeliverablePane(convID) },
+		func() bool { return canDeliverNotice(convID, "conv:"+convID) },
 		send)
 }
 
@@ -553,7 +553,7 @@ func sendNudgeBracket(toConv string, m *db.AgentMessage, nudge string) bool {
 	// This recheck belongs to the exact row selected for injection: the
 	// pre-claim gate may have observed a different live session, or this pane
 	// may have entered a human-input dialog meanwhile.
-	if err := injectBracketedTextAndSubmit(sess.TmuxSession+":0.0", nudge); err != nil {
+	if err := injectNotice(sess, nudge); err != nil {
 		if standingOrderOrigin != nil {
 			_ = db.CancelPendingStandingOrderTurnOrigin(
 				m.ToAgent, toConv, m.ID, standingOrderOrigin.OpenCodeMessageID)
