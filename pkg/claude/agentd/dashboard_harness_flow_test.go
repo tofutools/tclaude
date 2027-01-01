@@ -285,3 +285,18 @@ func TestDashboardSpawn_ClaudeSandboxAndApprovalBodyContract(t *testing.T) {
 	assert.Equal(t, "plan", gotApproval,
 		"the dialog's {approval} body must thread the Claude permission mode to the spawner")
 }
+
+func TestDashboardAgyOptIn(t *testing.T) {
+	t.Cleanup(agentd.SetPopupBaseURLForTest("http://127.0.0.1:0"))
+	newFlow(t)
+	t.Cleanup(harness.SetExperimentalHarnessEnabledForTest(harness.AgyName, false))
+	handler := agentd.BuildDashboardHandlerForTest()
+	require.Nil(t, findDashHarness(fetchDashSnapshot(t, handler), harness.AgyName))
+	t.Cleanup(harness.SetExperimentalHarnessEnabledForTest(harness.AgyName, true))
+	agy := findDashHarness(fetchDashSnapshot(t, handler), harness.AgyName)
+	require.NotNil(t, agy)
+	assert.False(t, agy.CanSandbox)
+	assert.False(t, agy.CanCompact)
+	assert.False(t, agy.CanBuiltinOSSandbox)
+	assert.False(t, agy.CanObserveAwaitingInput)
+}

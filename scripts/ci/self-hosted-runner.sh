@@ -68,6 +68,8 @@ print_sizes() {
 # The load too: another project's runner works beside this one.
 uptime
 echo "Free space: $(free_gb) GB"
+# The runner's own temp folder may be a disk of its own, in memory and far smaller.
+df -Pk "$RUNNER_TEMP" | awk 'NR == 2 {print "Free in the runner'"'"'s temp folder: " int($4 / 1024) " MB"}'
 print_sizes "$work" "$work/_tool" "$HOME/go/pkg/mod" "$cache" "$shared_cache"
 echo "The account's temp folder:"
 python3 "$(dirname "$0")/temp_folder_summary.py" "${TMPDIR:-/tmp}" "$sizes_seconds" || true

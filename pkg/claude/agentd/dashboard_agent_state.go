@@ -478,6 +478,7 @@ func stateForConvInSessionsBatched(
 	refreshCopilotContextSnapshotOnRead(pick, alive)
 	// Gemini's session file carries per-call usage; see gemini_context_refresh.go.
 	refreshGeminiContextSnapshotOnRead(pick, alive)
+	refreshVibeUsageOnRead(pick, alive)
 	codexInterruptedSubagents := codexRefresh.interruptedSubagents
 	if codexRefresh.hasFastMode {
 		fastMode := codexRefresh.fastMode

@@ -14,10 +14,12 @@ For a script that needs a single answer, check [ask support](ask.md). For a comm
 | `claude` (default) | Claude Code | `claude` |
 | `codex` | OpenAI Codex CLI | `codex` |
 | `opencode` | OpenCode | managed `opencode serve` + an `attach` client |
+| `opencode2` | OpenCode 2 | private server per pane with `--standalone` |
 | `copilot` | GitHub Copilot CLI | `copilot` |
 | `gemini` | Google Gemini CLI (beta) | `gemini` |
 | `pi` | pi (beta) | `pi` |
 | `vibe` | Mistral Vibe (beta) | `vibe` |
+| `agy` | [Antigravity CLI](#antigravity-cli) (experimental) | `agy --no-server` |
 | `shell` | ordinary shell (no model) | `$SHELL` or `/bin/sh` |
 
 ## How capabilities work
@@ -51,38 +53,39 @@ pass `--harness` there or use `conv resume`.)
 
 ✅ yes · ⚠️ partial / with caveats · ❌ no
 
-| Capability | Claude Code | Codex CLI | OpenCode | Copilot CLI | Gemini CLI | pi | Vibe | Shell |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | Yes, HTTP Responses BYOK | No: native Gemini dialect | No: not yet bound | No: not yet bound | No |
-| Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
-| One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ✅ buffered | ✅ buffered | ✅ live-streamed | ❌ not yet | ❌ |
-| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
-| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
-| [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
-| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
-| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
-| Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
-| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ⚠️ portable SessionStart only, next-turn | ❌ no hook source |
-| Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ account quota is not captured | ❌ no model |
-| Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
-| Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
-| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ no compaction event | ❌ |
-| Séance (ask posture) replay | ✅ | ✅ | ❌ | ❌ | ✅ fork of a copy | ✅ continues a copy | ❌ | ❌ |
-| [Remote control](remote.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| [Status line](utilities.md#status-line) | ✅ command-backed | ⚠️ curated built-in items | ⚠️ OpenCode's own TUI status | ❌ | ❌ | ⚠️ extension footer segment: tclaude's pinned-window context meter | ❌ | ❌ |
-| [Task runner](tasks.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| Native sandbox-profile path rules / reopen beneath deny | ✅ sandbox on; caveats | ✅ managed Linux profile + probe | ⚠️ soft tool permissions only | ❌ native command sandbox does not cover file tools; use tclaude-layer | ❌ fixed native sandbox profile; use tclaude-layer | ❌ no native sandbox | ❌ no native sandbox | ❌ use tclaude-layer |
-| Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy |
-| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ private routed posture does not enforce destination rules | ⚠️ Linux only; no Darwin carriage smoke | ⚠️ Linux only; no Darwin carriage smoke | ❌ no carriage smoke yet | ❌ no shell carriage smoke |
-| Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ |
-| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ | ✅ | ✅ the only boundary | ❌ not yet | ✅ |
-| Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ | ❌ |
-| Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
-| Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ |
-| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ✅ | ✅ | ✅ | ❌ not yet; see [Mistral Vibe](#mistral-vibe) | — |
-| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ✅ allow, ask, deny | ❌ | ❌ |
-| Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — | — n/a |
+| Capability | Claude Code | Codex CLI | OpenCode | OpenCode 2 | Copilot CLI | Gemini CLI | pi | Vibe | Shell | Antigravity CLI |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | Yes, explicit Responses model | No | ❌ |
+| Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ⚠️ standalone, exact ID | ✅ | ✅ | ✅ | ✅ | ✅ spawn only | ⚠️ opt-in, exact UUID |
+| One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ⚠️ buffered Plan only | ✅ buffered | ✅ live-streamed | ✅ live-streamed | ✅ buffered | ❌ | ⚠️ print only |
+| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ | ❌ |
+| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ | ❌ |
+| [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ✅ | ❌ | ❌ |
+| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ⚠️ V2 titles and first prompts | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ | ❌ |
+| Agent groups & messaging | ✅ | ✅ | ✅ | ❌ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell | ⚠️ group spawn, delivery unverified |
+| Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ✅ one-shot without tools | ❌ no model | ❌ |
+| Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ❌ | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ✅ inline or next-turn; before a tool next-turn only | ❌ no hook source | ❌ |
+| Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | — multiple providers | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ Vibe shows a plan budget only to a signed-in account; tclaude doesn’t read it | ❌ no model | ❌ |
+| [Pictures pasted into the dashboard's terminal](dashboard-terminals.md#sending-things-to-an-agent) | ✅ | ✅ | ✅ | ❌ not tested | ✅ | ⚠️ 0.62.0; 0.74.1 skips them | ✅ | ✅ | — | ⚠️ unverified |
+| Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ❌ | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ | ❌ |
+| Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ❌ | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ | ❌ |
+| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ❌ | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ✅ with the next prompt, from Vibe's own count | ❌ | ❌ |
+| Séance (ask posture) replay | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ fork of a copy | ✅ continues a copy | ✅ continues a copy, always under `ask` | ❌ | ❌ |
+| [Remote control](remote.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ Vibe’s own `teleport` isn’t available in 3.2.9 | ❌ | ❌ |
+| [Status line](utilities.md#status-line) | ✅ command-backed | ⚠️ curated built-in items | ⚠️ OpenCode's own TUI status | ⚠️ own TUI | ❌ | ❌ | ⚠️ extension footer segment: tclaude's pinned-window context meter | ❌ Vibe has no command for one | ❌ | ❌ |
+| [Task runner](tasks.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Native sandbox-profile path rules / reopen beneath deny | ✅ sandbox on; caveats | ✅ managed Linux profile + probe | ⚠️ soft tool permissions only | ❌ | ❌ native command sandbox does not cover file tools; use tclaude-layer | ❌ fixed native sandbox profile; use tclaude-layer | ❌ no native sandbox | ❌ no native sandbox | ❌ use tclaude-layer | ❌ |
+| Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy | ❌ |
+| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux and macOS (tclaude Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ Linux only; no Darwin carriage smoke | ❌ no shell carriage smoke | ❌ |
+| Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ | ❌ |
+| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ❌ | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ❌ |
+| Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ⚠️ what-if cost, without subagents; see [Mistral Vibe](#mistral-vibe) | ❌ | ❌ |
+| Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ | ✅ shared skills |
+| Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ | ❌ |
+| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ❌ | ✅ | ✅ | ✅ | ✅ | — | ❌ |
+| Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ allow, ask, deny | ✅ allow, deny | ❌ | ❌ |
+| Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ Vibe has none | ❌ | ❌ |
+| API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ❌ | ⚠️ experimental `--copilot-api` | ❌ ACP reload failed on 0.62.0 | ⚠️ experimental `--pi-drive` | ❌ Vibe has an app server and ACP; tclaude uses the terminal | — n/a | ❌ ACP for identity only |
 
 </details>
 
@@ -117,9 +120,82 @@ CLAUDE_CONFIG_DIR=~/.claude claude mcp remove my-server
 
 Run `tclaude setup --harness codex` to install status hooks. For native permission problems, follow the [registry verification and repair steps](codex-native-permission-registry.md#verification).
 
+## Antigravity CLI
+
+[Print questions](ask.md#antigravity-cli) work without enabling interactive sessions.
+For a pane, install `agy` 1.6.7 and run it once in the project. Complete
+setup and decide whether to trust the directory yourself. Use only a trusted
+workspace. Antigravity can run project hooks, and this integration has no
+verified OS sandbox. A fresh setup or a new folder can leave a detached
+pane waiting for your decision.
+
+For a single direct launch in a trusted directory with no sandbox profile, run the following command.
+
+```bash
+TCLAUDE_EXPERIMENTAL_HARNESSES=agy tclaude session new --harness agy --sandbox-impl off
+```
+
+For the dashboard, add `"agy"` to the `experimental_harnesses` list in
+tclaude's config and restart the daemon. In Groups, choose **Spawn agent**
+and select **Antigravity CLI**. The account comes from the launching
+environment. The daemon needs its own access to the chosen account.
+To select a model, use a model ID from `agy models`.
+
+For resume, supply `--resume` with the full conversation UUID from the
+same account, in the same project. tclaude uses the Agent Client Protocol
+to create or check the exact conversation before opening the pane.
+It never resumes by recency. If you change conversations inside a running
+pane, tclaude still tracks and resumes the original ID. Open a separate
+session for a different conversation. A launch failure after allocation can leave
+an empty Antigravity conversation. Use the terminal directly. Automatic
+pane input stays off because the CLI can show a question while reporting
+idle. If a startup briefing is too long for the launch prompt, read it
+with `tclaude agent inbox ls` and `tclaude agent inbox read <id>`.
+Fleet backups omit Antigravity's own conversation store. Conversation
+search, status hooks and sandbox profiles are still unverified.
+
+## OpenCode 2
+
+Keep V1 on your PATH as `opencode`. Install the V2 executable under the name
+`opencode2` or make a symlink with that name. Choose **OpenCode 2** in Spawn
+or run `tclaude session new --harness opencode2`. Select the model in the TUI.
+
+Each pane starts a private server. V2 uses separate directories under
+`~/.config/tclaude-opencode2`, `~/.local/share/tclaude-opencode2` and
+`~/.local/state/tclaude-opencode2`. Tools started by V2 inherit these data and
+state roots. They keep their usual configuration and cache directories.
+Configure your provider in the V2 UI or in
+`~/.config/tclaude-opencode2/opencode/opencode.json`. Project files still apply.
+
+Use `tclaude conv list -g` to find standalone sessions created by tclaude.
+The list reads V2 titles and first prompts. Renames stay in tclaude.
+Subagents and archived V2 sessions are excluded.
+
+Clones and agent bundles can copy finished V2 text conversations, including
+recorded tool results, errors and edit patches. Reasoning text stays, but
+provider-specific signatures and replay handles are omitted. Each copy gets a new
+session and new message IDs. The source stays in place. Wait for the agent
+to finish before copying. For attachments, interrupted turns, unsupported
+records or exports above 16 MiB, clone with `--no-copy-conv` instead.
+Tool inputs and outputs travel with the transcript, so check for sensitive
+text before sharing it.
+
+Send a first message before closing the pane. Resume with
+`tclaude session new --harness opencode2 --resume <full-session-id>` in the
+original directory. Send your next message in the pane. Version 2.7.0 can
+leave a resume prompt unsent, so automatic first prompts are limited to fresh
+sessions. A missing session fails the export check. The CLI alone
+would silently create an empty one.
+
+Tested with 2.7.0 and a local mock provider. Use only in trusted directories.
+This adapter has no verified OS sandbox. Fleet backups cover the global
+AGENTS.md only. Keep a separate backup of your V2 conversations.
+
 ## OpenCode
 
 Start agentd before launching OpenCode. It manages the server for each session. The terminal attaches to that server. If a detached agent seems stuck, open its terminal and look for a question. OpenCode’s own permission filters leave file tools outside OS confinement. Use `tclaude-layer` when you need that boundary.
+
+On Linux, the first private OpenCode launch creates missing `opencode` directories under the XDG data, cache and state locations. The sandbox mounts empty directories over them. The agent writes to its own private storage.
 
 ### OpenCode under a filtered network
 
@@ -139,9 +215,19 @@ If a pane stops at folder trust, review the directory in the terminal. In an unt
 
 We tested Gemini CLI 0.62.0 and 0.74.1 in real Linux tmux panes with synthetic replies and network access blocked. A multiline message and a message starting with `--` each arrived once, in order. Resuming the same session kept both turns. Gemini emitted an `AfterAgent` hook after each reply. This checks terminal delivery. Model behavior and provider authentication remain untested.
 
-Gemini supports search, resume and one-shot questions in beta. Save important instructions before compaction. Gemini gives no completion signal for tclaude to repeat the startup brief.
+Paste a picture into the terminal and Gemini 0.62.0 sends it to the model. Gemini asks first, unless folder trust is off or you trust the folder where tclaude keeps pasted files: add `"/home/you/.tclaude/api/spawn-attachments": "TRUST_FOLDER"` with your own home directory to `~/.gemini/trustedFolders.json`. Version 0.74.1 has a fault of its own: it skips every picture named by its full path. There, ask Gemini to read the file.
+
+Gemini supports search, resume and one-shot questions in beta. Save important instructions before compaction. Gemini CLI 0.62.0 and 0.74.1 can report `PreCompress` several times during a short turn even when the conversation stays intact. Neither version signals completion, so tclaude skips automatic replay of the startup brief.
 
 ## pi
+
+The default delivery path types into the pane. With experimental `--pi-drive`,
+the extension takes messages directly. A follow-up waits for the busy turn to
+finish. If the connection drops, tclaude holds deliveries until it reconnects.
+It never retries a drive message as keystrokes.
+
+For standing orders, use **Session boundary** and **Next turn**. The order
+arrives as a queued message. pi cannot insert it into a running turn.
 
 Use pi 1.1.0 or newer. Choose `--ask-for-approval ask` to confirm edits and shell commands in the pane. Choose `read-only` for inspection. **The default `auto` runs tools unattended.** Use `--sandbox-impl tclaude-layer` to confine it. Without that boundary a new auto launch requires explicit human acceptance of unenforced rules.
 
@@ -154,15 +240,19 @@ Review changes to `.pi/extensions` carefully. pi loads project extensions at sta
 For a [standing order](automations.md#standing-orders), choose **Session boundary**
 and **Next turn**. A delivery record confirms that the reminder reached the agent's
 inbox. Check the agent's reply to see whether it acted on the reminder.
-Vibe cannot add instructions to the current turn. Native hook selectors remain unavailable.
+Standing orders reach Vibe in the same turn: with a prompt, after a tool, and with the first prompt of a session. Vibe shows a line in the pane when that happens.
 
-Only the operator can start a Vibe worker or change its approval policy with a morph. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
+Agents can start a Vibe worker only inside tclaude’s sandbox, and only a Vibe inside it can start others. Keep the shared app server off in organization settings so the daemon can identify the caller.
 
-If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Approve only a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`.
+If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Vibe asks in every folder with an `AGENTS.md` or a `.vibe` directory. Use `--trust-dir` to answer it beforehand, only for a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`. tclaude never overrides a “Don’t trust” there.
 
-Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use the Vibe terminal to find old sessions. Vibe lacks conversation indexing and `tclaude ask`.
+Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use `tclaude conv ls` to find previous conversations. A name you give while no pane runs stays in tclaude; Vibe's own list doesn't show it.
 
-**Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
+The Costs tab shows Vibe’s tokens after each turn, with an estimated cost. The price is the one in Vibe’s own settings (`input_price` and `output_price` in `config.toml`) or that of its built-in model. Without a price only the tokens are counted. Vibe keeps its subagents’ tokens apart, so they are missing here. tclaude can’t see how much of a Mistral plan is left.
+
+A clone or a bundle takes a Vibe conversation along up to its last finished turn, with its pictures. Folders, approvals, MCP servers, hooks and plugins stay behind. Vibe works those out from the receiver’s settings, and the tokens start at zero. If the receiver’s settings don’t name the model, Vibe uses its default one. Vibe keeps very long tool output in a file of the original session. The copy still points to that file, so it’s missing on another machine or once the original is deleted.
+
+**Run it in tclaude’s sandbox.** Vibe has none of its own, and its approval policies don’t confine what a tool does. Choose `--sandbox-impl tclaude-layer`, or make it [the default](sandboxing.md#the-install-default). Inside, Vibe keeps its conversations but can’t change its settings, hooks, plugins, tools or skills, so sign in and install plugins outside first. Settings files you don’t have yet are created empty to keep them out of its reach. On Linux you can [list the destinations](network-filtering.md#mistral-vibe) it may reach. A sandbox with its own file system needs a Vibe installed with uv, pipx or Homebrew. This is tested on Linux; on a Mac the same rules apply but haven’t been tried.
 
 Daemon spawns default to `smart-approve`. Use `--ask-for-approval` to choose a policy on launch or resume.
 
@@ -173,6 +263,8 @@ Daemon spawns default to `smart-approve`. Use `--ask-for-approval` to choose a p
 | `accept-edits` | File edits run automatically. Shell commands still need approval. |
 | `auto-approve` | All tools can run without prompting. An unconfined launch requires the operator’s explicit override. |
 | `inherit` | Vibe uses its configuration or saved session policy. That can allow automatic execution without the explicit `auto-approve` check. |
+
+Use `--tools deny` for conversation only, under any policy. Vibe then refuses files, shell, web and plugin tools, also for subagents, and the agent can’t run `tclaude agent` commands.
 
 Check the policy in the pane. Organization settings can override your choice. Changing the policy in the pane lasts until the next launch with an explicit policy.
 
@@ -188,7 +280,7 @@ Check the policy in the pane. Organization settings can override your choice. Ch
 
 ### Federated model gateway
 
-Claude Code, Codex and Copilot workers support `--model-proxy <name>@<peer>`
+Claude Code, Codex, Copilot, pi and Vibe workers support `--model-proxy <name>@<peer>`
 through a session-bound loopback gateway. Claude Code uses Anthropic Messages;
 Codex uses OpenAI Responses through a launch-only custom provider, covering its
 TUI and app-server drive. Copilot CLI 1.0.91 or newer uses HTTP Responses BYOK
@@ -196,6 +288,22 @@ with `COPILOT_OFFLINE=true`, covering its TUI and embedded API drive. Copilot
 requires an explicit model (`auto` is refused); offline mode disables GitHub
 login, telemetry, GitHub MCP and web tools. Provider headers, key commands,
 registry inputs and ambient authentication cannot replace the launch bearer.
+
+For pi, use a plain model ID such as `--model gpt-5.4` with an OpenAI Responses
+gateway. The launch uses a temporary pi configuration and keeps the normal
+session directory and project trust decisions. Personal provider settings,
+saved logins, global pi instructions, personal skills and auto-loaded extensions
+stay out of this launch. Use a text model and omit `--effort` or set it to
+`off`. The catalog assumes a 64,000-token context. The gateway sets the output
+limit and records billing.
+Provider prefixes, thinking suffixes and pass-through flags are refused.
+
+Vibe works the same way: a plain model ID such as `--model gpt-5.4`, no `--effort`,
+a 64,000-token context, text only. The launch gets a temporary Vibe home, so your
+settings, sign-in, hooks, plugins and skills stay out. Conversations remain in
+your usual list. A project or administrator config that changes the models or
+providers blocks the launch. To continue such a conversation later, keep the
+gateway: without it Vibe switches to your own default model and says so.
 
 ### Startup-context re-injection
 

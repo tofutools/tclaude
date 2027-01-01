@@ -216,6 +216,10 @@ func TestEveryHarnessHasABackupContract(t *testing.T) {
 		if name == harness.ShellName {
 			continue
 		}
+		if h.Experimental && h.BackupUnavailableReason != "" {
+			require.Nil(t, h.Backup, name)
+			continue
+		}
 		require.NotNil(t, h.Backup, name)
 		assert.NotEmpty(t, h.Backup.LoginFiles, name)
 		assert.NotEmpty(t, h.Backup.Stores(), name)

@@ -58,7 +58,7 @@ alongside the outer layer.
 | Choice | What protects the machine |
 |---|---|
 | `tclaude-layer` | tclaude wraps the executor with bubblewrap on Linux or Seatbelt on macOS. Linux needs a trusted `bwrap` and working user namespaces. If setup fails, launch stops. |
-| `harness-builtin` | Claude Code, Codex or (on macOS) Gemini CLI can supply their own OS sandbox. OpenCode, Copilot, pi and shell lack native OS confinement. |
+| `harness-builtin` | Claude Code, Codex or (on macOS) Gemini CLI can supply their own OS sandbox. OpenCode, Copilot, pi, Vibe and shell lack native OS confinement. |
 | `resource-only` | Linux cgroups track usage and can cap it. Single-file rules and remapped paths prevent launch. **No file or network restrictions.** |
 | `off` | **No confinement.** The choice persists across relaunches. Resource limits are refused. |
 
@@ -157,7 +157,7 @@ is per harness, persisted per conversation, and orthogonal to who enforces:
   confinement) | `tclaude-layer` | `off`. It has no built-in OS sandbox;
   tclaude's sandbox is its real confinement.
 - **Gemini CLI**: `inherit` (default) | `off` | `seatbelt` (macOS only).
-- **pi** and **shell**: `off` only; they have no sandbox of their own.
+- **pi**, **Vibe** and **shell**: `off` only; they have no sandbox of their own.
 
 Under tclaude’s sandbox the mode is derived (forced off/danger inside the wall),
 not an operator escape hatch.
@@ -730,7 +730,7 @@ Cgroup namespace isolation is best effort. Check PID isolation separately.
 **A host-open launch can expose local services and a read-only host filesystem.**
 On Linux, set `filesystem_root: separate` to keep host IP networking but limit visible
 files. This works under tclaude's sandbox for Claude Code, Codex, OpenCode, Copilot,
-Gemini CLI and shell. Other targets refuse it.
+Gemini CLI, Vibe and shell. Other targets refuse it.
 
 If a tool disappears, grant read access to its installation folder. A read-only
 mount can still expose a socket that accepts commands. Review [Unix socket rules](network-filtering.md#namespace-and-the-unix-socket-axis).

@@ -84,6 +84,9 @@ func resolveLaunchExecutable(params *NewParams, h *harness.Harness, outerLayer b
 				return launchExecutable{}, fmt.Errorf("find %s executable: %w", h.DisplayName, err)
 			}
 		}
+		if h.PinCheckedExecutable {
+			executablePath = binary
+		}
 		if err := h.CheckVersion(binary); err != nil {
 			return launchExecutable{}, err
 		}
@@ -103,7 +106,7 @@ type TclaudeLayerExecutable struct {
 
 // ResolveTclaudeLayerExecutable pins the harness executable a launch behind
 // tclaude's sandbox starts, for the harnesses that need one on Linux: Codex
-// and Claude always, Gemini and pi only under a constructed root. ok is false
+// and Claude always, Gemini, pi and Vibe only under a constructed root. ok is false
 // when the harness keeps resolving through PATH. `session new` and both conv
 // resume paths call it, so a resumed pane starts the same binary a new one
 // does.
@@ -141,6 +144,14 @@ func ResolveTclaudeLayerExecutable(harnessName string, root sandboxpolicy.RootPo
 			return TclaudeLayerExecutable{}, false, fmt.Errorf("resolve pi executable for tclaude’s sandbox: %w", resolveErr)
 		}
 		return TclaudeLayerExecutable{Path: resolvedPi.Path, Interpreter: resolvedPi.Interpreter, ReadPaths: resolvedPi.ReadPaths}, true, nil
+	case harnessName == harness.VibeName && root == sandboxpolicy.RootConstructed:
+		// As for pi, with Python: Vibe's virtual environment and the Python
+		// it was made with are absent there unless mounted.
+		resolvedVibe, resolveErr := harness.ResolveVibeLaunchExecutable()
+		if resolveErr != nil {
+			return TclaudeLayerExecutable{}, false, fmt.Errorf("resolve Vibe executable for tclaude’s sandbox: %w", resolveErr)
+		}
+		return TclaudeLayerExecutable{Path: resolvedVibe.Path, Interpreter: resolvedVibe.Interpreter, ReadPaths: resolvedVibe.ReadPaths}, true, nil
 	}
 	return TclaudeLayerExecutable{}, false, nil
 }

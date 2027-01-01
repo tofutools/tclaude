@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func fakeProbes(onPath map[string]bool, sandboxDefault string, decided bool) Probes {
@@ -40,6 +41,7 @@ func byID(checks []Check) map[string]Check {
 }
 
 func TestUndecidedSandboxDefaultIsADecision(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	got := byID(Run(fakeProbes(map[string]bool{"tmux": true, "git": true, "bwrap": true}, "", false)))
 	check := got["sandbox-default"]
 	assert.Equal(t, SeverityDecision, check.Severity)
@@ -48,6 +50,7 @@ func TestUndecidedSandboxDefaultIsADecision(t *testing.T) {
 }
 
 func TestDecidedSandboxDefaultIsOKAndCarriesTheValue(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	got := byID(Run(fakeProbes(map[string]bool{"tmux": true, "bwrap": true}, "harness", true)))
 	check := got["sandbox-default"]
 	assert.Equal(t, SeverityOK, check.Severity)
@@ -55,6 +58,7 @@ func TestDecidedSandboxDefaultIsOKAndCarriesTheValue(t *testing.T) {
 }
 
 func TestMissingBwrapBlocksOnlyWhenTheLayerIsTheDefault(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	if runtime.GOOS != "linux" {
 		t.Skip("bubblewrap is the Linux backend")
 	}
@@ -67,6 +71,7 @@ func TestMissingBwrapBlocksOnlyWhenTheLayerIsTheDefault(t *testing.T) {
 }
 
 func TestGitNotConfinedIsForInformation(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	p := fakeProbes(map[string]bool{"tmux": true, "bwrap": true}, "harness", true)
 	assert.Equal(t, SeverityOK, byID(Run(p))["git-confined"].Severity)
 	p.GitAttributes = func() error { return errors.New("no filters") }
@@ -80,6 +85,7 @@ func TestGitNotConfinedIsForInformation(t *testing.T) {
 }
 
 func TestNoHarnessInstalledIsBlocking(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	got := byID(Run(fakeProbes(map[string]bool{"tmux": true}, "harness", true)))
 	require.Contains(t, got, "harness-none")
 	assert.Equal(t, SeverityBlocking, got["harness-none"].Severity)

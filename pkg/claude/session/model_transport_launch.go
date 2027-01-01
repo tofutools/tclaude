@@ -59,6 +59,18 @@ func ResolveTclaudeLayerModelTransport(
 	if h.Name == harness.OpenCodeName && strings.TrimSpace(context.Model) == "" {
 		return harness.ResolvedModelTransport{}, nil
 	}
+	if h.Name == harness.PiName && context.ModelProxy != "" && context.ModelProxy != "off" {
+		if err := harness.ValidatePiGateway(context.Model, "", context.ExtraArgs); err != nil {
+			return harness.ResolvedModelTransport{}, err
+		}
+		return harness.ResolvedModelTransport{Model: context.Model, Provider: harness.PiGatewayProvider, ProviderResolved: true, SessionGateway: true}, nil
+	}
+	if h.Name == harness.VibeName && context.ModelProxy != "" && context.ModelProxy != "off" {
+		if len(context.ExtraArgs) != 0 {
+			return harness.ResolvedModelTransport{}, errors.New("vibe model gateway does not accept pass-through arguments")
+		}
+		return harness.ResolvedModelTransport{Model: context.Model, Provider: harness.VibeGatewayProvider, ProviderResolved: true, SessionGateway: true}, nil
+	}
 	if h.Name == harness.CopilotName && context.ModelProxy != "" && context.ModelProxy != "off" {
 		if strings.TrimSpace(context.Model) == "" || context.Model == "auto" {
 			return harness.ResolvedModelTransport{}, fmt.Errorf("copilot model gateway requires an explicit model; automatic GitHub model selection is unavailable offline")
@@ -141,6 +153,14 @@ func ResolveTclaudeLayerModelTransport(
 			BaseURL:          baseURL,
 			ProviderResolved: true,
 		}, nil
+	case harness.VibeName:
+		// Vibe's settings name the provider and its endpoint
+		// (vibe_model_transport.go).
+		resolved, err := harness.VibeLaunchModelRoute(environment, context.Model, context.Cwd)
+		if err != nil {
+			return harness.ResolvedModelTransport{}, modelTransportLaunchError(h, err.Error())
+		}
+		return resolved, nil
 	default:
 		return harness.ResolvedModelTransport{
 			Model: context.Model,

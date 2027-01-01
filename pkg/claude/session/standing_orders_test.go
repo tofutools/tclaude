@@ -835,20 +835,98 @@ func withoutReinjections(t *testing.T, convID string) []*db.AgentMessage {
 func TestGeminiNativeSelectorMatchesDirectAndBrokeredNormalization(t *testing.T) {
 	group := standingOrderFixture(t, harness.GeminiName)
 	insertOrder(t, group, func(o *db.StandingOrder) {
-		o.TriggerEvent = db.StandingTriggerHookEvent
-		o.TriggerSources = nil
+		o.TriggerSources = []string{db.StandingSourceCompact}
 		o.Timing = db.StandingTimingNextTurn
-		o.HookSelectors = []hookevents.Selector{{Harness: "gemini", Event: "BeforeAgent"}}
 	})
-	input, err := DecodeHookCallbackInput([]byte(`{"session_id":"conv-1","hook_event_name":"BeforeAgent","prompt":"fix it"}`))
+	orders := map[string]int64{}
+	for _, event := range harness.GeminiHookEvents {
+		orders[event] = insertOrder(t, group, func(o *db.StandingOrder) {
+			o.Name = event
+			o.TriggerEvent = db.StandingTriggerHookEvent
+			o.TriggerSources = nil
+			o.Timing = db.StandingTimingNextTurn
+			o.HookSelectors = []hookevents.Selector{{Harness: harness.GeminiName, Event: event}}
+		})
+	}
+	for event, fields := range map[string]string{
+		"SessionStart": `"source":"startup"`,
+		"BeforeAgent":  `"prompt":"fix it"`,
+		"BeforeTool":   `"tool_name":"read_file","tool_input":{"file_path":"file.txt"}`,
+		"AfterTool":    `"tool_name":"read_file","tool_input":{"file_path":"file.txt"},"tool_response":{"llmContent":"text","returnDisplay":""}`,
+		"AfterAgent":   `"prompt":"fix it","prompt_response":"done","stop_hook_active":false`,
+		"Notification": `"notification_type":"ToolPermission","message":"Allow?"`,
+		"SessionEnd":   `"reason":"exit"`,
+		"PreCompress":  `"trigger":"auto"`,
+	} {
+		t.Run(event, func(t *testing.T) {
+			input, err := DecodeHookCallbackInput([]byte(`{"session_id":"conv-1","hook_event_name":"` + event + `",` + fields + `}`))
+			require.NoError(t, err)
+			// A broker round trip drops NativeHookEvent. Match by the session's recorded harness.
+			encoded, err := json.Marshal(input)
+			require.NoError(t, err)
+			var brokered HookCallbackInput
+			require.NoError(t, json.Unmarshal(encoded, &brokered))
+			require.Empty(t, brokered.NativeHookEvent)
+			for _, callback := range []HookCallbackInput{input, brokered} {
+				pending := observe(callback)
+				if event == "PreCompress" {
+					// Advisory only. A failed compression starts the same way.
+					require.Empty(t, pending)
+					continue
+				}
+				require.Len(t, pending, 1)
+				require.Equal(t, orders[event], pending[0].OrderID)
+			}
+		})
+	}
+}
+
+// Vibe takes added text at a session's start, at a prompt and after a tool, in
+// its own spelling. Before a tool it takes none, and its other events reach
+// the model as a message.
+func TestVibeStandingOrdersInTheSameTurn(t *testing.T) {
+	groupID := standingOrderFixture(t, harness.VibeName)
+	insertOrder(t, groupID)
+	for name, event := range map[string]string{
+		"prompt": db.StandingTriggerUserPrompt, "before": db.StandingTriggerToolBefore, "after": db.StandingTriggerToolAfter,
+	} {
+		insertOrder(t, groupID, func(o *db.StandingOrder) {
+			o.Name, o.Summary, o.TriggerEvent, o.TriggerSources = name, "order "+name, event, nil
+		})
+	}
+	insertOrder(t, groupID, func(o *db.StandingOrder) {
+		o.Name, o.Summary, o.TriggerEvent, o.TriggerSources, o.Timing = "native", "order native", db.StandingTriggerHookEvent, nil, db.StandingTimingNextTurn
+		o.HookSelectors = []hookevents.Selector{{Harness: hookevents.HarnessVibe, Event: "post_agent"}}
+	})
+	for payload, want := range map[string]string{
+		`"session_start","source":"startup"`:         "Push the PR early",
+		`"pre_agent","prompt":"go"`:                  "order prompt",
+		`"pre_tool","tool_name":"file_system.bash"`:  "",
+		`"post_tool","tool_name":"file_system.bash"`: "order after",
+		`"post_llm"`:   "",
+		`"post_agent"`: "",
+	} {
+		input, err := DecodeHookCallbackInput([]byte(`{"session_id":"conv-1","hook_event_name":` + payload + `}`))
+		require.NoError(t, err)
+		for _, native := range []string{input.NativeHookEvent, ""} { // direct, and as a broker hands it on
+			input.NativeHookEvent = native
+			out := dispatch(t, input)
+			if want == "" {
+				assert.Empty(t, out, payload)
+				continue
+			}
+			var doc struct {
+				Output struct {
+					Context string `json:"additional_context"`
+				} `json:"hook_specific_output"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &doc), payload)
+			assert.Contains(t, doc.Output.Context, want, payload)
+			assert.NotContains(t, out, "hookSpecificOutput")
+		}
+	}
+	messages, err := db.ListAgentMessagesForConv("conv-1", 10)
 	require.NoError(t, err)
-	require.Len(t, observe(input), 1, "direct selector uses native event")
-	// The broker serializes HookCallbackInput; the internal native field is
-	// omitted, but the recorded Gemini identity must restore its vocabulary.
-	encoded, err := json.Marshal(input)
-	require.NoError(t, err)
-	var brokered HookCallbackInput
-	require.NoError(t, json.Unmarshal(encoded, &brokered))
-	require.Empty(t, brokered.NativeHookEvent)
-	require.Len(t, observe(brokered), 1, "brokered selector uses native event")
+	require.Len(t, messages, 2, "one per post_agent")
+	assert.Contains(t, messages[0].Body, "order native")
 }

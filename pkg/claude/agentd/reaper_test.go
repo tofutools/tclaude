@@ -19,6 +19,7 @@ import (
 // Code does; Codex and a plain shell do not, so a deliberate exit in either
 // must stay reasonless (no spurious "Exited" banner).
 func TestReaperFallbackExitReason(t *testing.T) {
+	assert.Empty(t, reaperFallbackExitReason(harness.OpenCode2Name))
 	assert.Equal(t, unexpectedExitReason, reaperFallbackExitReason("claude"))
 	assert.Equal(t, unexpectedExitReason, reaperFallbackExitReason(harness.PiName), "pi reports graceful SessionEnd; a missing callback is abnormal")
 	assert.Equal(t, unexpectedExitReason, reaperFallbackExitReason(""), "unknown harness is treated like Claude")

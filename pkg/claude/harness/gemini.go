@@ -46,11 +46,9 @@ func init() {
 		History:    geminiHistory{},
 		Transcript: geminiTranscript{},
 
-		// One-shot `tclaude ask`, buffered only. Headless `--prompt=` writes
+		// One-shot `tclaude ask`, streamed on a terminal. Headless `--prompt=` writes
 		// the answer to stdout and turns every ask_user approval into a deny,
-		// and `--session-id` pins a fresh ask's id up front. StreamAsker is
-		// deliberately not implemented: `--output-format stream-json` exists,
-		// but parsing it is its own contract. See gemini_asker.go.
+		// and `--session-id` pins a fresh ask's id up front.
 		Ask:           geminiAsker{},
 		OneShotReplay: OneShotReplayTclaudeLayer,
 
@@ -58,6 +56,8 @@ func init() {
 		// gemini_hooks.go). The callback maps Gemini's event names onto
 		// tclaude's vocabulary; nothing here needs a translator per field.
 		Hooks: geminiHookInstaller{},
+
+		OwnUploadDir: true,
 
 		// Gemini fires SessionEnd from its exit cleanup and explicitly does
 		// not wait for it (hookSystem: "best effort"), and a killed process
@@ -120,10 +120,11 @@ func init() {
 		ResumeFullIDWithoutStore: true,
 		ResumeTiedToFolder:       true,
 
-		// Gemini CLI is an Ink TUI that renders its own scroll-back (it has a
-		// dedicated copy mode and mouse handling), so tmux mouse mode would
-		// fight it exactly as it would for Claude Code.
-		TmuxScrollback: false,
+		// By default Gemini CLI writes its conversation into the terminal's
+		// own scroll-back and leaves the mouse alone. With its setting
+		// ui.useAlternateBuffer on it takes the whole screen and asks for the
+		// mouse, and then tmux passes the wheel and drags on to it.
+		TmuxScrollback: true,
 	})
 }
 

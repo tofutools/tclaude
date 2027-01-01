@@ -63,22 +63,15 @@ func TestCapabilityNextTurnReachesEveryHarness(t *testing.T) {
 	}
 }
 
-func TestVibeOnlyQueuesPortableSessionStart(t *testing.T) {
-	for _, event := range []string{db.StandingTriggerSessionStart, db.StandingTriggerUserPrompt, db.StandingTriggerToolBefore, db.StandingTriggerToolAfter, db.StandingTriggerHookEvent} {
-		for _, timing := range []string{db.StandingTimingSameContinuation, db.StandingTimingNextTurn} {
+func TestVibeTakesTextInTheSameTurnExceptBeforeATool(t *testing.T) {
+	for _, timing := range []string{db.StandingTimingSameContinuation, db.StandingTimingNextTurn} {
+		for _, event := range []string{db.StandingTriggerSessionStart, db.StandingTriggerUserPrompt, db.StandingTriggerToolAfter} {
 			c := CapabilityFor(timing, event, harness.VibeName)
-			if timing == db.StandingTimingNextTurn && event == db.StandingTriggerSessionStart {
-				assert.Equal(t, StatusSupported, c.Status)
-				assert.Equal(t, db.StandingTransportMessage, c.Transport)
-			} else {
-				assert.False(t, c.Supported(), "%s %s", timing, event)
-				assert.Equal(t, db.StandingTransportNone, c.Transport)
-			}
+			assert.True(t, c.Supported(), "%s %s", timing, event)
+			assert.Equal(t, db.StandingTransportHookContext, c.Transport)
 		}
+		assert.False(t, CapabilityFor(timing, db.StandingTriggerToolBefore, harness.VibeName).Supported())
 	}
-	native := &db.StandingOrder{Timing: db.StandingTimingNextTurn, TriggerEvent: db.StandingTriggerHookEvent,
-		HookSelectors: []hookevents.Selector{{Harness: harness.VibeName, Event: "session_start"}}}
-	assert.False(t, CapabilityForOrder(native, harness.VibeName).Supported())
 }
 
 // Getting the stronger channel than you asked for is not a degradation.
@@ -238,4 +231,12 @@ func TestReduceCapabilityEmptyListIsUnsupported(t *testing.T) {
 
 	assert.Equal(t, StatusUnsupported, c.Status)
 	assert.Equal(t, db.StandingTransportNone, c.Transport)
+}
+
+func TestPiDriveStandingOrderTiming(t *testing.T) {
+	next := CapabilityFor(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, harness.PiName)
+	assert.True(t, next.Supported())
+	assert.Equal(t, db.StandingTransportMessage, next.Transport)
+	same := CapabilityFor(db.StandingTimingSameContinuation, db.StandingTriggerSessionStart, harness.PiName)
+	assert.False(t, same.Supported())
 }

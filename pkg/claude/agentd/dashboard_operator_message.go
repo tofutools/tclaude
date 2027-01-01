@@ -81,7 +81,7 @@ func handleDashboardOperatorMessage(w http.ResponseWriter, r *http.Request) {
 	if !resolveOperatorStewardAddresses(w, &addressed) {
 		return
 	}
-	target, matches, err := agentwire.ResolveSelector(addressed.To)
+	target, matches, err := agentwire.ResolveAddress(addressed.To)
 	if errors.Is(err, agentwire.ErrAmbiguous) {
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"error": "target matches multiple conversations", "code": "ambiguous",

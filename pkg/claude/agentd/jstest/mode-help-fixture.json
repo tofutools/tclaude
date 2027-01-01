@@ -57,5 +57,8 @@
   "vibe/approval/ask": "every tool call that is not read-only asks a human in the pane",
   "vibe/approval/auto-approve": "every tool call, including shell commands, runs with no prompt. Vibe has no sandbox of its own, so it launches only inside tclaude's sandbox unless the human allows an unenforced launch",
   "vibe/approval/inherit": "no flag: default_approval_policy in ~/.vibe/config.toml (or a resumed session's saved policy) decides, which may be auto-approve with no sandbox check",
-  "vibe/approval/smart-approve": "a model classifies each tool call: safe calls run with no prompt, risky ones are denied back to the agent or put to a human. Vibe has no sandbox of its own, so what it runs is not confined"
+  "vibe/approval/smart-approve": "a model classifies each tool call: safe calls run with no prompt, risky ones are denied back to the agent or put to a human. Vibe has no sandbox of its own, so what it runs is not confined",
+  "vibe/sandbox/off": "Vibe has no sandbox of its own; tclaude's sandbox (--sandbox-impl tclaude-layer) is the only boundary",
+  "vibe/tools/allow": "Keep Vibe's tools and the chosen approval policy.",
+  "vibe/tools/deny": "Refuse every file, shell, web and plugin tool. The agent can only talk, and cannot run tclaude commands."
 }

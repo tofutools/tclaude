@@ -54,7 +54,7 @@ func (c Capability) Supported() bool { return c.Status != StatusUnsupported }
 var KnownHarnesses = func() []string {
 	var names []string
 	for _, name := range harness.Names() {
-		if name != harness.ShellName {
+		if name != harness.ShellName && name != harness.OpenCode2Name && name != harness.AgyName {
 			names = append(names, name)
 		}
 	}
@@ -69,6 +69,7 @@ var KnownHarnesses = func() []string {
 //   - Claude Code and Codex CLI both expose hooks whose stdout reaches the
 //     next model request inside the current turn, so both can meet
 //     same-continuation for the supported session/prompt/tool events.
+//   - So does Vibe, except before a tool.
 //   - OpenCode's SSE projection is an observation path with no response
 //     channel (see opencode_events.go — it calls ApplyHook and discards any
 //     result), so it has no same-continuation channel at all. SessionStart and
@@ -82,14 +83,12 @@ var KnownHarnesses = func() []string {
 // Guessing upward would mean promising a timing guarantee tclaude has never
 // tested on that harness.
 func CapabilityFor(timing, event, harnessName string) Capability {
-	if harnessName == harness.ShellName {
-		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: "shell has no hook event source for standing orders"}
+	if harnessName == harness.ShellName || harnessName == harness.OpenCode2Name || harnessName == harness.AgyName {
+		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: harnessName + " has no hook event source for standing orders"}
 	}
-	// Vibe's per-launch plugin forwards session_start but discards the
-	// callback's stdout. Only the portable next-turn boundary is verified.
-	if harnessName == harness.VibeName && event != db.StandingTriggerSessionStart {
+	if harnessName == harness.VibeName && event == db.StandingTriggerToolBefore {
 		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone,
-			Detail: "vibe supports only next-turn SessionStart standing orders"}
+			Detail: "vibe takes no added text before a tool runs, only after it"}
 	}
 	actionTrigger := false
 	openCodeQueuedAction := false
@@ -108,7 +107,7 @@ func CapabilityFor(timing, event, harnessName string) Capability {
 		}
 	}
 
-	sameContinuation := harnessName == harness.DefaultName || harnessName == harness.CodexName
+	sameContinuation := harnessName == harness.DefaultName || harnessName == harness.CodexName || harnessName == harness.VibeName
 	if actionTrigger && !sameContinuation &&
 		(harnessName != harness.OpenCodeName || !openCodeQueuedAction) {
 		detail := harnessName + " exposes this event only on an observation path"

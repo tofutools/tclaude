@@ -1,0 +1,28 @@
+#!/bin/sh
+# Vibe hands each copied text to wl-copy when it finds one. In a tclaude pane
+# it finds this one. Vibe also prints the text to its terminal itself, but
+# without the envelope that tmux lets through, so that copy never leaves tmux.
+#
+# The text goes to the pane's terminal in that envelope, and from there to the
+# terminal or browser that is attached. A computer with a display of its own
+# also gets it on its clipboard, as Vibe would have done.
+[ -z "$TCLAUDE_VIBE_COPYING" ] || exit 1
+export TCLAUDE_VIBE_COPYING=1
+text=$(base64 | tr -d '\n')
+copied=1
+if [ -n "$TMUX_PANE" ]; then
+	tty=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_tty}' 2>/dev/null)
+	if [ -c "$tty" ] && [ -w "$tty" ]; then
+		printf '\033Ptmux;\033\033]52;c;%s\007\033\\' "$text" >"$tty" && copied=0
+	fi
+fi
+PATH=${PATH#"$(dirname "$0")":}
+clipboard() { printf %s "$text" | base64 -d | "$@" >/dev/null 2>&1 && copied=0; }
+if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-copy >/dev/null; then
+	clipboard wl-copy "$@"
+elif [ -n "$DISPLAY" ] && command -v xclip >/dev/null; then
+	clipboard xclip -selection clipboard
+elif [ -n "$DISPLAY" ] && command -v xsel >/dev/null; then
+	clipboard xsel --clipboard --input
+fi
+exit $copied

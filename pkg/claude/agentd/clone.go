@@ -637,7 +637,8 @@ func (r *cloneRun) spawnNoCopy() (spawned cloneSpawnResult, cerr *cloneSpawnErro
 	// and the post-init flush deliver it over that server's prompt API.
 	var openCodeLaunch *openCodeLaunch
 	var queuedLaunchText int64
-	if cloneHarness, _ := harness.Resolve(relaunch.Harness); cloneHarness != nil && cloneHarness.UsesAuthoritativeServer() {
+	cloneHarness, _ := harness.Resolve(relaunch.Harness)
+	if cloneHarness != nil && cloneHarness.UsesAuthoritativeServer() {
 		var cleanupOpenCode func()
 		var startFail *cloneSpawnError
 		openCodeLaunch, cleanupOpenCode, startFail = r.startOpenCodeCloneServer(&proofArgs, label)
@@ -658,7 +659,7 @@ func (r *cloneRun) spawnNoCopy() (spawned cloneSpawnResult, cerr *cloneSpawnErro
 		proofArgs.SessionID = r.newConv
 		presetConv = true
 	} else if presetConv {
-		r.newConv = convops.GenerateUUID()
+		r.newConv = cloneHarness.FreshLaunchID(convops.GenerateUUID())
 		proofArgs.SessionID = r.newConv
 	}
 	if routeErr := r.prepareRouteHelper(&proofArgs); routeErr != nil {

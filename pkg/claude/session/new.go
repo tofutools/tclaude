@@ -87,7 +87,7 @@ type NewParams struct {
 	// an omitted value from the global default spawn profile; if that is also
 	// blank the harness receives no override. A non-empty value is normalized
 	// and validated by the harness catalog in runNew.
-	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex or Copilot"`
+	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex, Copilot, pi or Vibe"`
 	// ClaudeSubscription is set by agentd for an agent that runs on a peer
 	// operator's own Claude subscription; the token never passes through here.
 	ClaudeSubscription bool   `long:"claude-subscription" optional:"true" hidden:"true" help:"Run Claude Code on the agent's peer-provided subscription token"`
@@ -102,7 +102,7 @@ type NewParams struct {
 	// rest of runNew stays harness-agnostic. Direct `--harness shell` keeps the
 	// lightweight session path; agentd's managed form uses the registered shell
 	// pseudo-harness so profiles and tclaude's sandbox still apply. See shell.go.
-	Harness string `long:"harness" optional:"true" help:"Coding harness to launch: claude | codex | opencode | copilot | gemini | shell | pi | vibe. Unset = global profile, then an installed harness (claude preferred)"`
+	Harness string `long:"harness" optional:"true" help:"Coding harness to launch: claude | codex | opencode | opencode2 | agy | copilot | gemini | shell | pi | vibe. Unset = global profile, then an installed harness (claude preferred)"`
 
 	// Shell is shorthand for --harness shell: it sets Harness to
 	// ShellHarnessName in runNew before any harness resolution happens.
@@ -192,7 +192,7 @@ type NewParams struct {
 	// ToolGovernance controls the harness's tool-call policy. A
 	// direct session launch validates but does not default it; daemon launches
 	// resolve blank to allow and pass the concrete value through this flag.
-	ToolGovernance string `long:"tools" optional:"true" help:"pi: allow keeps the approval posture, ask confirms every call including reads, deny disables all model tools. OpenCode tool governance: allow | ask | deny for bash/glob/grep/lsp/skill, with other tools and sub-agents (task) off; or all, which allows every OpenCode tool, sub-agents included, with optional per-tool entries all,question=deny,plan=deny,env=allow (.env reads are denied under all unless env=allow). all needs sandbox-impl tclaude-layer or off and approval deny or allow-tools. Unset = no override for a direct launch. Not applicable to claude/codex"`
+	ToolGovernance string `long:"tools" optional:"true" help:"pi: allow keeps the approval posture, ask confirms every call including reads, deny disables all model tools. Vibe: allow|deny, deny refuses every tool. OpenCode tool governance: allow | ask | deny for bash/glob/grep/lsp/skill, with other tools and sub-agents (task) off; or all, which allows every OpenCode tool, sub-agents included, with optional per-tool entries all,question=deny,plan=deny,env=allow (.env reads are denied under all unless env=allow). all needs sandbox-impl tclaude-layer or off and approval deny or allow-tools. Unset = no override for a direct launch. Not applicable to claude/codex"`
 
 	// AutoReview opts into the harness's guardian subagent (Codex's `-c
 	// approvals_reviewer=auto_review`), which auto-decides approval prompts in
@@ -217,7 +217,7 @@ type NewParams struct {
 	// (dashboard checkbox / this flag). Rejected for a harness with no
 	// dir-trust dialog. The write is atomic + idempotent
 	// (harness.EnsureDirTrustedForLaunch).
-	TrustDir bool `long:"trust-dir" help:"Pre-trust the launch directory so a detached pane doesn't freeze on the harness's trust-folder dialog: codex gets [projects.\"<cwd>\"] trust_level=\"trusted\" in ~/.codex/config.toml, claude gets projects.<cwd>.hasTrustDialogAccepted=true in ~/.claude/.claude.json, copilot gets the directory appended to trustedFolders in $COPILOT_HOME/config.json, and gemini and pi record it in their own trust stores. Off by default; edits that harness's config, so opt-in only"`
+	TrustDir bool `long:"trust-dir" help:"Pre-trust the launch directory so a detached pane doesn't freeze on the harness's trust-folder dialog: codex gets [projects.\"<cwd>\"] trust_level=\"trusted\" in ~/.codex/config.toml, claude gets projects.<cwd>.hasTrustDialogAccepted=true in ~/.claude/.claude.json, copilot gets the directory appended to trustedFolders in $COPILOT_HOME/config.json, and gemini, pi and vibe record it in their own trust stores. Off by default; edits that harness's config, so opt-in only"`
 
 	// RemoteControl arms Claude Code's built-in Remote Access at launch
 	// (`claude --remote-control`), so the session is reachable from
@@ -628,6 +628,16 @@ func runNew(params *NewParams) error {
 	// Placed after the pass-through branch above, which starts no session and
 	// therefore has no recorded posture to contradict.
 	if params.ModelProxy != "" {
+		if h.Name == harness.PiName {
+			if err := harness.ValidatePiGateway(params.Model, params.Effort, extraArgs); err != nil {
+				return err
+			}
+		}
+		if h.Name == harness.VibeName {
+			if _, err := harness.VibeGatewayModel(params.Model, params.Effort, params.Resume, extraArgs); err != nil {
+				return err
+			}
+		}
 		if h.Name == harness.CodexName {
 			if flag, ok := providerChangingArg(extraArgs, map[string]bool{"-c": true, "--config": true, "-p": true, "--profile": true, "--oss": false, "--local-provider": true, "--remote": false}); ok {
 				return fmt.Errorf("model gateway cannot combine with Codex provider override %s", flag)
@@ -646,7 +656,7 @@ func runNew(params *NewParams) error {
 		return err
 	}
 
-	cwd, err := preflightNewLaunch(params.Dir)
+	cwd, err := preflightNewLaunch(params.Dir, h)
 	if err != nil {
 		return err
 	}
@@ -807,6 +817,28 @@ func runNew(params *NewParams) error {
 		return err
 	}
 
+	exe, err := resolveLaunchExecutable(params, h, outerLayer, tclaudeLayerRoot, launchCodexSplitCapability)
+	if err != nil {
+		return err
+	}
+	executablePath, executableInterpreter, harnessReadPaths := exe.path, exe.interpreter, exe.readPaths
+	if allocator, ok := h.Spawn.(harness.LaunchSessionProvider); ok {
+		if outerLayer || networkFiltered || launchSandbox != nil && len(launchSandbox.Applied) > 0 {
+			return fmt.Errorf("%s cannot prepare a conversation under this sandbox policy", h.DisplayName)
+		}
+		env := os.Environ()
+		for key, value := range additionalEnv {
+			env = append(env, key+"="+value)
+		}
+		allocated, err := allocator.PrepareSession(ctx, executablePath, cwd, fullConvID, env)
+		if err != nil {
+			return fmt.Errorf("prepare %s conversation: %w", h.DisplayName, err)
+		}
+		if fullConvID == "" {
+			params.SessionID = allocated
+		}
+	}
+
 	// A preset --session-id makes the conv-id known before launch (fresh CC
 	// only). Stamp it on the session row now — the SessionStart hook reports
 	// the same id — so the daemon's launch-enrollment path sees the conv-id
@@ -871,11 +903,6 @@ func runNew(params *NewParams) error {
 		return bwrapCapabilityErr
 	}
 
-	exe, err := resolveLaunchExecutable(params, h, outerLayer, tclaudeLayerRoot, launchCodexSplitCapability)
-	if err != nil {
-		return err
-	}
-	executablePath, executableInterpreter, harnessReadPaths := exe.path, exe.interpreter, exe.readPaths
 	dirs, err := planLaunchDirs(launchDirsInput{
 		params: params, h: h, cwd: cwd, launchSandbox: launchSandbox,
 		harnessBuiltinMode: harnessBuiltinMode, effectiveHarnessBuiltinMode: effectiveHarnessBuiltinMode,
@@ -956,6 +983,9 @@ func runNew(params *NewParams) error {
 		return err
 	}
 	harnessReadPaths = append(harnessReadPaths, extensionReadPaths...)
+	if created := PrepareUploadDir(h, &spawnSpec, sessionID, sandboxpolicy.EnvironmentForLaunch(launchSandbox)); created != "" {
+		launchUndo.Add(func() { _ = os.Remove(created) }) // only while empty
+	}
 	spawnSpec.NetworkFiltered = networkFiltered
 	layerSpec, err := prepareTclaudeLayerLaunch(tclaudeLayerLaunchStepInput{
 		h: h, sessionID: sessionID, cwd: cwd, convID: rowConvID, outerLayer: outerLayer,
@@ -2207,7 +2237,7 @@ func resolveResumeConv(h *harness.Harness, shortID string, global bool, cwd stri
 	// OpenCode conversation discovery/listing is TCL-669. Managed relaunches
 	// already carry the full server-issued id and the durable cwd, so they can
 	// resume without pretending a partial-id ConvStore exists.
-	if h.Name == harness.OpenCodeName && strings.HasPrefix(shortID, "ses_") {
+	if h.AcceptsServerID(shortID) {
 		return shortID, cwd, nil
 	}
 	// A harness with ResumeFullIDWithoutStore (Gemini CLI): a FULL session
@@ -2256,8 +2286,12 @@ func validatePresetSessionID(h *harness.Harness, sessionID, resume string, manag
 		if !clcommon.IsValidUUID(sessionID) {
 			return fmt.Errorf("--session-id must be a valid UUID, got %q", sessionID)
 		}
+	case harness.PresetSessionIDPrefixed:
+		if !managedLaunch || !h.AcceptsServerID(sessionID) {
+			return fmt.Errorf("--session-id for %s must be minted by agentd", h.DisplayName)
+		}
 	case harness.PresetSessionIDManagedServer:
-		if !managedLaunch || !strings.HasPrefix(sessionID, "ses_") {
+		if !managedLaunch || !h.AcceptsServerID(sessionID) {
 			return fmt.Errorf("--session-id for %s is an internal agentd-minted ses_ id", h.DisplayName)
 		}
 	default:
@@ -2268,7 +2302,7 @@ func validatePresetSessionID(h *harness.Harness, sessionID, resume string, manag
 
 func resumeIDFromParam(h *harness.Harness, value string) string {
 	value = strings.TrimSpace(value)
-	if h.Name == harness.OpenCodeName && strings.HasPrefix(value, "ses_") {
+	if h.AcceptsServerID(value) {
 		return value
 	}
 	return clcommon.ExtractIDFromCompletion(value)

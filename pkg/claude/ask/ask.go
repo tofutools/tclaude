@@ -46,6 +46,7 @@ import (
 
 // Params are the `tclaude ask` flags. The question itself is positional args.
 type Params struct {
+	Harness     string `long:"harness" optional:"true" help:"Select a question harness (e.g. agy). Use --new to change an existing thread."`
 	Print       bool   `long:"print" short:"p" help:"Print the answer and exit. This is the default; pass it explicitly in scripts, or as the opposite of -i."`
 	Interactive bool   `long:"interactive" short:"i" help:"Open the full interactive session (TUI) instead of printing — when you want a back-and-forth or to let the agent ask you questions. Needs a real terminal."`
 	New         bool   `long:"new" help:"Start a fresh conversation for this terminal+directory before asking (forgets prior context)."`
@@ -94,9 +95,11 @@ func Cmd() *cobra.Command {
 // of this struct (plus the swappable runner) is what makes the flow testable
 // without a real terminal or a real harness.
 type askInput struct {
-	TermKey  string
-	Cwd      string
-	Question string
+	ExplicitHarness               string
+	ExplicitModel, ExplicitEffort string
+	TermKey                       string
+	Cwd                           string
+	Question                      string
 	// Harness is the resolved harness for a FRESH thread (from the ask config
 	// profile, else the default). It is ignored for an existing thread, which
 	// keeps its own recorded harness — you can't switch a conversation's
@@ -110,11 +113,13 @@ type askInput struct {
 	// when a resumed thread uses another recorded harness, runAsk omits these
 	// values so that harness's own defaults apply. Explicit flags and configured
 	// ask defaults leave these false and are validated as before.
-	ModelBuiltin     bool
-	EffortBuiltin    bool
-	ModelGlobal      bool
-	EffortGlobal     bool
-	GlobalHarness    string
+	ModelBuiltin  bool
+	EffortBuiltin bool
+	ModelGlobal   bool
+	EffortGlobal  bool
+	GlobalHarness string
+	// ModelFlagged is whether --model or --effort was given for this question.
+	ModelFlagged     bool
 	ForceInteractive bool
 	New              bool
 	// Verbose keeps the harness's capture-mode stderr transcript visible
@@ -192,7 +197,19 @@ func runFromCLI(p *Params, args []string) error {
 		return err
 	}
 
+	if p.Harness != "" {
+		h, err := harness.Resolve(p.Harness)
+		if err != nil {
+			return err
+		}
+		if !h.SupportsAsk() {
+			return fmt.Errorf("harness %q does not support ask", p.Harness)
+		}
+	}
 	in := askInput{
+		ExplicitHarness:  p.Harness,
+		ExplicitModel:    p.Model,
+		ExplicitEffort:   p.Effort,
 		TermKey:          TerminalKey(),
 		Cwd:              cwd,
 		Question:         strings.TrimSpace(strings.Join(args, " ")),
@@ -205,6 +222,7 @@ func runFromCLI(p *Params, args []string) error {
 		ModelGlobal:      target.ModelGlobal,
 		EffortGlobal:     target.EffortGlobal,
 		GlobalHarness:    target.GlobalHarness,
+		ModelFlagged:     p.Model != "" || p.Effort != "",
 		SandboxSetting:   cfg.AskSandboxSetting(),
 		LaunchProfiles:   target.LaunchProfiles,
 		ForceInteractive: p.Interactive,
@@ -448,6 +466,12 @@ func runAsk(in askInput, aio askIO) error {
 	case !fresh && thread.Harness != "":
 		harnessName = thread.Harness
 	}
+	if in.ExplicitHarness != "" {
+		if !fresh && harnessName != in.ExplicitHarness {
+			return fmt.Errorf("this thread uses %s, use --new to switch to %s", harnessName, in.ExplicitHarness)
+		}
+		harnessName = in.ExplicitHarness
+	}
 	h, err := harness.Resolve(harnessName)
 	if err != nil {
 		return fmt.Errorf("resolve harness %q: %w", harnessName, err)
@@ -497,6 +521,28 @@ func runAsk(in askInput, aio askIO) error {
 		}
 	}
 
+	// Such a harness refuses a model on a resume. A configured default belongs
+	// to fresh threads then; one asked for by flag cannot be had.
+	decoder, structured := h.Ask.(harness.AskResultDecoder)
+	if structured || (in.ExplicitHarness != "" && harnessName != in.Harness) {
+		// Don't forward the default profile's model or effort to another provider.
+		model, effort = in.ExplicitModel, in.ExplicitEffort
+		if h.Name == harness.DefaultName {
+			if model == "" {
+				model = config.DefaultAskModel
+			}
+			if effort == "" {
+				effort = config.DefaultAskEffort
+			}
+		}
+	}
+	if !fresh && h.ResumeKeepsModel {
+		if in.ModelFlagged {
+			return fmt.Errorf("%s keeps a conversation's model and effort: add --new to start a fresh thread with other ones", h.DisplayName)
+		}
+		model, effort = "", ""
+	}
+
 	// Stream the answer live only when a human is actually watching it arrive:
 	// print mode, stdout is a real terminal, and the harness can emit an
 	// incremental event stream (StreamAsker). A piped/redirected stdout reads
@@ -534,11 +580,13 @@ func runAsk(in askInput, aio askIO) error {
 	case !fresh:
 		convID = thread.ConvID
 		spec.ResumeID = convID
+	case structured:
+	// The ID comes from the successful response.
 	case h.PreMintsAskConvID():
 		// (Two concurrent asks from the same terminal+cwd would each mint their
 		// own and the last write wins, orphaning one empty conv — an accepted
 		// MVP corner, not corruption.)
-		convID = uuid.NewString()
+		convID = h.FreshLaunchID(uuid.NewString())
 		spec.SessionID = convID
 	default:
 		resolveFresh = newFreshConvResolver(h, in.Cwd)
@@ -576,6 +624,16 @@ func runAsk(in askInput, aio askIO) error {
 	}
 	if prepared != nil {
 		plan.Argv, plan.Env, plan.Preparation = prepared.Argv, prepared.Env, prepared
+	} else if direct, ok := h.Ask.(harness.DirectAskLauncher); ok {
+		binary, env, err := direct.DirectAskLaunch(spec)
+		if err != nil {
+			return err
+		}
+		if len(plan.Argv) == 0 {
+			return fmt.Errorf("invalid %s ask invocation", h.Name)
+		}
+		plan.Argv[0] = binary
+		plan.Env = env
 	}
 
 	// In streaming mode the harness's stdout is its raw event stream, not the
@@ -619,13 +677,44 @@ func runAsk(in askInput, aio askIO) error {
 		plan.Stderr = &stderrBuf
 	}
 
+	var envelope bytes.Buffer
+	var completedAnswer string
+	if structured {
+		plan.Stdout = &envelope
+	}
 	started, runErr := runner(plan)
+	if structured && started {
+		id, answer, err := decoder.DecodeAskResult(envelope.Bytes(), spec.ResumeID)
+		if runErr != nil {
+			if err != nil && envelope.Len() != 0 {
+				fmt.Fprintln(plan.Stderr, err)
+			}
+		} else if err != nil {
+			runErr = err
+		} else {
+			convID, completedAnswer = id, answer
+		}
+		if runErr != nil {
+			convID = ""
+		}
+	}
 	if streamFlush != nil {
 		// Surface any trailing answer/error the stream implied and end the line,
 		// whether or not the run succeeded. A flush write error is non-fatal —
 		// the answer already streamed; don't mask the run's own outcome with it.
 		if flushErr := streamFlush.Flush(); flushErr != nil && runErr == nil {
 			fmt.Fprintf(aio.Stderr, "ask: warning: could not finish streaming output: %v\n", flushErr)
+		}
+		// A protocol failure is separate from an output write error. Preserve
+		// the process exit status (including cancellation) if it already failed.
+		if stream, ok := streamFlush.(harness.AskStreamResult); ok && started {
+			if failure := stream.StreamError(); failure != nil {
+				if runErr == nil {
+					runErr = failure
+				} else if !errors.Is(failure, io.ErrUnexpectedEOF) {
+					fmt.Fprintln(plan.Stderr, failure)
+				}
+			}
 		}
 	}
 	if spinner != nil {
@@ -658,6 +747,10 @@ func runAsk(in askInput, aio askIO) error {
 				fmt.Fprintf(aio.Stderr, "ask: warning: could not persist conversation mapping: %v\n", err)
 			}
 		}
+	}
+	if completedAnswer != "" {
+		// A closed pipe must not discard a confirmed conversation.
+		_, runErr = io.WriteString(aio.Stdout, completedAnswer)
 	}
 	return runErr
 }

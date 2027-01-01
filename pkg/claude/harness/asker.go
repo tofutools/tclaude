@@ -22,7 +22,7 @@ type AskSpec struct {
 	ResumeID string
 	// SessionID pins the conv-id of a FRESH ask thread (Claude Code's
 	// `--session-id <uuid>`), so the caller can record the (terminal,cwd)→
-	// conv mapping it just minted. Must be a valid UUID. Mutually exclusive
+	// conv mapping it just minted. Uses FreshLaunchID. Mutually exclusive
 	// with ResumeID.
 	SessionID string
 	// Model is a validated, normalized model token, or "" to omit the flag
@@ -131,6 +131,13 @@ type EphemeralSessionRemover interface {
 	RemoveEphemeralSession(convID string)
 }
 
+// DirectAskLauncher can pin the executable and environment of an unconfined
+// foreground ask. A sandbox owns its own launch and may never fall back to this.
+type DirectAskLauncher interface {
+	Asker
+	DirectAskLaunch(AskSpec) (binary string, env []string, err error)
+}
+
 // AskEnvScrubber is an optional Asker capability: a harness whose containment
 // can be silently PROMOTED by an ambient environment variable names that
 // variable here, and `tclaude ask` removes it from the child's environment.
@@ -229,4 +236,10 @@ type StreamStatus interface {
 // line cleanly. A filter that needs no end-of-stream work simply omits it.
 type AskStreamFlusher interface {
 	Flush() error
+}
+
+// AskStreamResult optionally reports protocol failures after Flush. The
+// process can exit successfully even if its final event never arrived.
+type AskStreamResult interface {
+	StreamError() error
 }

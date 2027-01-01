@@ -149,6 +149,12 @@ type Harness struct {
 	// SpawnSpec.StatusExtensionPath. It is the alternative to Hooks for a
 	// harness with no hook configuration; nil means none.
 	StatusExtension func() (string, error)
+	// OwnUploadDir gives each session a folder of its own for the files that
+	// are pasted into its terminal, and names it to the CLI at launch
+	// (SpawnSpec.UploadDir): pi attaches the pictures in it, and Gemini reads
+	// them without asking. Any other harness outside tclaude's sandbox shares
+	// one folder.
+	OwnUploadDir bool
 	// ConfinedApprovals lists the approval postures that may launch only
 	// inside tclaude's own sandbox, because they run commands unattended
 	// and the harness has no sandbox of its own (pi's auto). Outside it, a
@@ -157,6 +163,11 @@ type Harness struct {
 	// CheckVersion refuses a launch binary older than the version the
 	// harness's contracts were verified against. nil means no gate.
 	CheckVersion func(binary string) error
+	// PinCheckedExecutable runs the exact path that passed CheckVersion,
+	// even if a pre-launch script changes PATH.
+	PinCheckedExecutable bool
+	// FreshPromptOnly means a resumed CLI may leave --prompt in the composer.
+	FreshPromptOnly bool
 	// Sandbox names the launch-time harness-builtin sandbox modes this harness accepts
 	// (Codex's --sandbox) and its secure default. nil for harnesses whose
 	// sandbox is configured out of band (Claude Code → settings.json), in
@@ -242,7 +253,7 @@ type Harness struct {
 	// for a fresh launch that was not handed one, so even a plain interactive
 	// session is known by its conversation id before any hook fires. Gemini
 	// CLI sets it: nothing else would report the id it mints for itself.
-	// Meaningful only with PresetSessionIDUUID.
+	// Supported for plain and prefixed UUIDs.
 	MintFreshSessionID bool
 	// ResumeFullIDWithoutStore marks a harness that can resume from a full
 	// conversation UUID plus the launch cwd alone, without its ConvStore
@@ -415,8 +426,13 @@ type Harness struct {
 	DirTrust bool
 
 	// Backup names the directories and login files a fleet backup needs to
-	// know about. nil = the harness keeps nothing of its own (the shell).
-	Backup *BackupContract
+	// know about. An experimental harness without safe export must say why.
+	Backup                  *BackupContract
+	BackupUnavailableReason string
+
+	// ManualPaneOnly holds automated pane input for a CLI whose composer
+	// cannot yet be reliably distinguished from a modal prompt.
+	ManualPaneOnly bool
 }
 
 // SupportsDirTrust reports whether tclaude can pre-trust a launch directory

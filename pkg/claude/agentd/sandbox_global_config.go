@@ -78,14 +78,16 @@ type sandboxAccessTemplateJSON struct {
 // contributes none. These notes explain empty per-harness projections to API
 // and dashboard consumers instead of suggesting Claude settings apply to all.
 var sandboxGlobalConfigSupport = map[string]string{
-	harness.DefaultName:  "",
-	harness.CodexName:    "",
-	harness.GeminiName:   "Gemini tools.sandbox selects a fixed or container posture, not per-path global OS rules; use a tclaude-layer profile for path rules",
-	harness.CopilotName:  "Copilot's native global sandbox confines commands rather than built-in file edits; use a tclaude-layer profile for OS path rules",
-	harness.OpenCodeName: "OpenCode global permissions are soft tool controls rather than an OS filesystem baseline; use a tclaude-layer profile for OS path rules",
-	harness.ShellName:    "Shell has no harness-global sandbox policy; use a tclaude-layer profile",
-	harness.PiName:       "pi has no sandbox and no global sandbox policy; use a tclaude-layer profile",
-	harness.VibeName:     "Vibe has no sandbox and no global sandbox policy",
+	harness.DefaultName:   "",
+	harness.CodexName:     "",
+	harness.GeminiName:    "Gemini tools.sandbox selects a fixed or container posture, not per-path global OS rules; use a tclaude-layer profile for path rules",
+	harness.CopilotName:   "Copilot's native global sandbox confines commands rather than built-in file edits; use a tclaude-layer profile for OS path rules",
+	harness.OpenCodeName:  "OpenCode global permissions are soft tool controls rather than an OS filesystem baseline; use a tclaude-layer profile for OS path rules",
+	harness.ShellName:     "Shell has no harness-global sandbox policy; use a tclaude-layer profile",
+	harness.PiName:        "pi has no sandbox and no global sandbox policy; use a tclaude-layer profile",
+	harness.OpenCode2Name: "OpenCode 2 has no global OS sandbox policy",
+	harness.AgyName:       "Antigravity has no verified global OS sandbox policy",
+	harness.VibeName:      "Vibe has no sandbox and no global sandbox policy; use a tclaude-layer profile",
 }
 
 func sandboxGlobalHarnessNotes() map[string]string {

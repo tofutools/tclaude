@@ -131,13 +131,13 @@ type SpawnParams struct {
 	// a short from any existing field. No explicit shorts — `--effort`
 	// and `--model` only.
 	Effort     string `long:"effort" optional:"true" help:"Reasoning effort for the new agent (per-harness; Copilot also accepts none|minimal). Unset = filled by the default-profile chain, then the harness's own default. See 'Default resolution' in the command help"`
-	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex or Copilot; fail closed when unavailable"`
+	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex, Copilot, pi or Vibe; fail closed when unavailable"`
 	Model      string `long:"model" optional:"true" help:"Model for the new agent. Claude: fable|fable[1m]|opus|opus[1m]|sonnet|sonnet[1m]|haiku|opusplan or a full model ID. Codex: a codex model name. Unset = filled by the default-profile chain, then the harness's own default. See 'Default resolution' in the command help"`
 
 	// Harness picks the coding harness the new agent runs. Declared last
 	// (no explicit short) for the same reason as Effort/Model — boa's
 	// short-flag enricher must not steal a letter from an existing field.
-	Harness string `long:"harness" optional:"true" help:"Coding harness: claude | codex | opencode | copilot | gemini | shell | pi | vibe. Other launch flags never infer or pin it. Unset resolves from --profile, the group default profile, the global default profile, then claude, or the first installed one where Claude Code is not. Shell treats a non-interactive prompt as a command"`
+	Harness string `long:"harness" optional:"true" help:"Coding harness: claude | codex | opencode | opencode2 | agy | copilot | gemini | shell | pi | vibe. Other launch flags never infer or pin it. Unset resolves from --profile, the group default profile, the global default profile, then claude, or the first installed one where Claude Code is not. Shell treats a non-interactive prompt as a command"`
 
 	// Sandbox is the launch-time harness-builtin sandbox mode for the new agent. Codex takes
 	// a native --sandbox enum; Claude Code has no launch flag, so its
@@ -162,7 +162,7 @@ type SpawnParams struct {
 	Approval string `long:"ask-for-approval" optional:"true" help:"Launch approval/permission posture for the new agent (per-harness). Codex policy: untrusted|on-failure|on-request|never. Claude Code permission mode: inherit|plan|acceptEdits|default|auto|dontAsk|bypassPermissions. Gemini CLI approval mode: yolo|auto_edit|default|plan|inherit. pi: auto|ask|read-only. OpenCode: deny|ask|allow-tools. Copilot: inherit|allow-tools|yolo. Vibe: smart-approve|auto-approve|accept-edits|ask|inherit. Unset = filled by the profile chain, then the harness default (Codex: never; Claude: auto; Vibe: smart-approve); an agent caller that cannot grant that default gets its own same-harness posture instead (disclosed in the resolved launch notes)"`
 
 	// ToolGovernance is the independent launch-time tool policy.
-	ToolGovernance string `long:"tools" optional:"true" help:"pi: allow keeps the approval posture, ask confirms every call including reads, deny disables all model tools. OpenCode tool governance: allow | ask | deny for bash/glob/grep/lsp/skill, with other tools and sub-agents (task) off; or all, which allows every OpenCode tool, sub-agents included, with optional per-tool entries all,question=deny,plan=deny,env=allow (.env reads are denied under all unless env=allow). all needs sandbox-impl tclaude-layer or off and approval deny or allow-tools. Unset = filled by the profile chain, then allow. Not applicable to claude/codex"`
+	ToolGovernance string `long:"tools" optional:"true" help:"pi: allow keeps the approval posture, ask confirms every call including reads, deny disables all model tools. Vibe: allow|deny, deny refuses every tool. OpenCode tool governance: allow | ask | deny for bash/glob/grep/lsp/skill, with other tools and sub-agents (task) off; or all, which allows every OpenCode tool, sub-agents included, with optional per-tool entries all,question=deny,plan=deny,env=allow (.env reads are denied under all unless env=allow). all needs sandbox-impl tclaude-layer or off and approval deny or allow-tools. Unset = filled by the profile chain, then allow. Not applicable to claude/codex"`
 
 	// AutoReview is a bool flag declared last (no explicit short) for the same
 	// reason as the fields above — boa's short-flag enricher must not steal a

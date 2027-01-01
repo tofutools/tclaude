@@ -86,11 +86,14 @@ func gateResumeLayerNetwork(
 	if plannedNetworkPosture == sandboxpolicy.NetworkFiltered &&
 		!sandboxpolicy.NetworkRulesArePrivateRoutedOpen(plannedAxes.Network) {
 		networkFiltered = true
-		// pi resumes with the model its session records, so that is
-		// the route to resolve; the others resolve from config alone.
+		// pi and Vibe resume with the model the session records, so that
+		// is the route to resolve; the others resolve from config alone.
 		resumeModel := ""
-		if h.Name == harness.PiName {
+		switch h.Name {
+		case harness.PiName:
 			resumeModel = harness.PiSessionModel(convID, resumeCwd)
+		case harness.VibeName:
+			resumeModel = harness.VibeSessionModel(convID)
 		}
 		resolvedModel, err = session.ResolveTclaudeLayerModelTransport(
 			h,

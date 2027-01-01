@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -46,7 +47,7 @@ type darwinProxyCooperationScenario struct {
 }
 
 // TestPinnedProxyHarnessCooperationDarwin is TCL-827 §8.2 test 7. It launches
-// the two pinned plain-CLI harnesses through the shipped tclaude Darwin proxy
+// the pinned plain-CLI harnesses through the shipped tclaude Darwin proxy
 // launcher with deliberately invalid credentials and reads the launcher's own
 // CONNECT decision record. Real credentials never enter CI.
 func TestPinnedProxyHarnessCooperationDarwin(t *testing.T) {
@@ -60,7 +61,20 @@ func TestPinnedProxyHarnessCooperationDarwin(t *testing.T) {
 
 	claude := requirePinnedDarwinProxyHarness(t, "claude", darwinProxyClaudePinnedVersion)
 	codex := requirePinnedDarwinProxyHarness(t, "codex", darwinProxyCodexPinnedVersion)
+	gemini := requirePinnedDarwinProxyHarness(t, "gemini", harness.GeminiPinnedVersion)
 	scenarios := []darwinProxyCooperationScenario{
+		{
+			name: "gemini", binary: gemini, version: harness.GeminiPinnedVersion,
+			args:   []string{"--model=gemini-2.5-flash", "--prompt=Reply with exactly ok."},
+			origin: "generativelanguage.googleapis.com",
+			// Match Gemini's off mode inside tclaude's Seatbelt launcher.
+			// Node needs explicit proxy opt-in for the model request.
+			env: []string{"GEMINI_API_KEY=invalid-ci-evidence-key", "GEMINI_CLI_TRUST_WORKSPACE=true",
+				"GEMINI_SANDBOX=false", "SANDBOX=", "NODE_USE_ENV_PROXY=1"},
+			prepare: func(t *testing.T, workspace string) []string {
+				return []string{"GEMINI_CLI_HOME=" + workspace}
+			},
+		},
 		{
 			name: "claude", binary: claude, version: darwinProxyClaudePinnedVersion,
 			args:   []string{"--print", "--model", "sonnet", "Reply with exactly ok."},
@@ -83,6 +97,32 @@ func TestPinnedProxyHarnessCooperationDarwin(t *testing.T) {
 		},
 	}
 
+	pi := requirePinnedDarwinProxyHarness(t, "pi", filteredPiPinnedVersion)
+	for _, resume := range []bool{false, true} {
+		name := "pi"
+		args := []string{"--print", "--model", "anthropic/claude-sonnet-4-5"}
+		if resume {
+			name = "pi-resume"
+			args = append(args, "--session", "prior.jsonl")
+		}
+		scenarios = append(scenarios, darwinProxyCooperationScenario{
+			name: name, binary: pi, version: filteredPiPinnedVersion,
+			args: append(args, "Reply with exactly ok."), origin: "api.anthropic.com",
+			prepare: func(t *testing.T, workspace string) []string {
+				env := []string{"ANTHROPIC_API_KEY=invalid-ci-evidence-key", harness.PiAgentDirEnvVar + "=" + filepath.Join(workspace, ".pi-agent"), harness.PiSessionDirEnvVar + "=" + filepath.Join(workspace, "sessions")}
+				for key, value := range harness.PiFilteredNetworkEnv() {
+					env = append(env, key+"="+value)
+				}
+				if resume {
+					header, err := json.Marshal(map[string]any{"type": "session", "version": 3, "id": "b18f0b20-4486-4064-803b-96de144ce3ab", "timestamp": "2026-01-01T00:00:00Z", "cwd": workspace})
+					require.NoError(t, err)
+					history := string(header) + "\n" + `{"type":"message","id":"a1111111","parentId":null,"timestamp":"2026-01-01T00:00:01Z","message":{"role":"user","content":[{"type":"text","text":"Earlier turn"}],"timestamp":1767225601000}}` + "\n"
+					require.NoError(t, os.WriteFile(filepath.Join(workspace, "prior.jsonl"), []byte(history), 0600))
+				}
+				return env
+			},
+		})
+	}
 	for _, scenario := range scenarios {
 		t.Run(scenario.name, func(t *testing.T) {
 			decisions, output := runDarwinProxyCooperationScenario(t, tclaudeBinary, scenario)

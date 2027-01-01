@@ -55,16 +55,19 @@ fi
 
 cooperation_log="$RUNNER_TEMP/pinned-proxy-harness-cooperation-darwin.log"
 set +e
-go test ./pkg/claude/session -run '^TestPinnedProxyHarnessCooperationDarwin$' -count=1 -v -timeout=420s |
+go test ./pkg/claude/session -run '^TestPinnedProxyHarnessCooperationDarwin$' -count=1 -v -timeout=960s |
   tee "$cooperation_log"
 pipeline_status=("${PIPESTATUS[@]}")
 set -e
 if [[ "${pipeline_status[0]}" -ne 0 || "${pipeline_status[1]}" -ne 0 ]] ||
+  ! grep -qE '^[[:space:]]+--- PASS: TestPinnedProxyHarnessCooperationDarwin/gemini ' "$cooperation_log" ||
+  ! grep -qE '^[[:space:]]+--- PASS: TestPinnedProxyHarnessCooperationDarwin/pi ' "$cooperation_log" ||
+  ! grep -qE '^[[:space:]]+--- PASS: TestPinnedProxyHarnessCooperationDarwin/pi-resume ' "$cooperation_log" ||
   ! grep -q '^--- PASS: TestPinnedProxyHarnessCooperationDarwin ' "$cooperation_log"; then
   {
     echo "### Pinned Darwin proxy-harness cooperation smoke did not complete"
     echo
-    echo "The real shipped Darwin launcher did not report an explicit pass for both pinned plain-CLI harnesses."
+    echo "The real shipped Darwin launcher did not report an explicit pass for the pinned CLIs including pi fresh and resume."
     echo "A skip, missing/renamed test, build-tag mismatch, or zero-test success is a hard failure."
   } >> "$GITHUB_STEP_SUMMARY"
   echo "::error::TestPinnedProxyHarnessCooperationDarwin did not report an explicit pass"

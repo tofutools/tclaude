@@ -135,6 +135,8 @@ func copilotLineageRemedy(parent, child spawnLineageSandbox) string {
 		offMode = harness.GeminiSandboxOff
 	case harness.PiName:
 		offMode = harness.PiSandboxOff
+	case harness.VibeName:
+		offMode = harness.VibeSandboxOff
 	default:
 		return ""
 	}
@@ -328,6 +330,10 @@ func sandboxProfileCapabilityFailure(
 	case harness.PiName:
 		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
 			Msg: fmt.Sprintf("pi has no sandbox of its own, so it cannot represent sandbox profile rules; use tclaude’s sandbox (sandbox implementation %q)",
+				sandboxpolicy.ImplementationTclaudeLayer)}
+	case harness.VibeName:
+		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
+			Msg: fmt.Sprintf("Vibe has no sandbox of its own, so it cannot represent sandbox profile rules; use tclaude’s sandbox (sandbox implementation %q)",
 				sandboxpolicy.ImplementationTclaudeLayer)}
 	default:
 		return &spawnFailure{Status: http.StatusUnprocessableEntity, Kind: "unsupported_sandbox_profile_filesystem",
@@ -836,11 +842,20 @@ func geminiProvenLineageLaunch(s spawnLineageSandbox) bool {
 }
 
 // walledOffLineageLaunch covers the harnesses whose only confined launch is
-// tclaude's wall around a pane whose own sandbox is off: Copilot and Gemini.
+// tclaude's wall around a pane whose own sandbox is off or absent: Copilot, Gemini, pi and Vibe.
 // They delegate, and are delegated to, as one class — the outer wall is the
 // whole of the containment either way.
 func walledOffLineageLaunch(s spawnLineageSandbox) bool {
-	return copilotProvenLineageLaunch(s) || geminiProvenLineageLaunch(s) || piProvenLineageLaunch(s)
+	return copilotProvenLineageLaunch(s) || geminiProvenLineageLaunch(s) ||
+		piProvenLineageLaunch(s) || vibeProvenLineageLaunch(s)
+}
+
+// vibeProvenLineageLaunch is Vibe's single confined launch, of pi's shape:
+// tclaude's own wall around a harness with no sandbox at all.
+func vibeProvenLineageLaunch(s spawnLineageSandbox) bool {
+	return s.Harness == harness.VibeName &&
+		s.HarnessBuiltinMode == harness.VibeSandboxOff &&
+		s.Implementation == sandboxpolicy.ImplementationTclaudeLayer
 }
 
 // piProvenLineageLaunch is pi's single confined launch: tclaude's own wall
@@ -971,6 +986,10 @@ func normalizeSpawnLineageSandbox(s spawnLineageSandbox) (spawnLineageSandbox, b
 	case harness.PiName:
 		// The same one admitted pair: pi confines nothing itself.
 		if piProvenLineageLaunch(s) {
+			return s, true
+		}
+	case harness.VibeName:
+		if vibeProvenLineageLaunch(s) {
 			return s, true
 		}
 	case harness.ShellName:

@@ -9,6 +9,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/common"
 )
 
 // launchShellEnvironment is the environment the pane's launch shell starts
@@ -96,4 +97,35 @@ func FinishHarnessSpawnSpec(
 		}
 	}
 	return readPaths, nil
+}
+
+// PrepareUploadDir makes the session's own folder for pasted files where the
+// harness takes one (Harness.OwnUploadDir), and puts it in the spawn spec. It
+// returns the folder when this call created it. Without it the launch goes on
+// and pasted files land in the shared folder, as the dashboard checks for it
+// (agentd's terminalAttachmentBase). `session new` and the conv resume paths
+// both call it.
+//
+// Gemini asks whether it may trust a folder that is added to its workspace. The
+// folder is named to it only if it won't. Otherwise Gemini asks for a pasted
+// picture instead, and only then. --trust-dir doesn't answer for this folder:
+// it speaks of the launch directory.
+func PrepareUploadDir(h *harness.Harness, spec *harness.SpawnSpec, sessionID string, overrides []sandboxpolicy.EnvironmentEntry) (created string) {
+	if !h.OwnUploadDir {
+		return ""
+	}
+	dir, made, err := common.PrepareSpawnAttachmentsPrivateDir(sessionID)
+	if err != nil {
+		slog.Warn("no upload folder for the session", "session_id", sessionID, "error", err)
+		return ""
+	}
+	environment := launchModelEnvironment(overrides)
+	if h.Name != harness.GeminiName ||
+		harness.GeminiOpensFolderUnasked(func(name string) string { return environment[name] }, dir) {
+		spec.UploadDir = dir
+	}
+	if made {
+		return dir
+	}
+	return ""
 }

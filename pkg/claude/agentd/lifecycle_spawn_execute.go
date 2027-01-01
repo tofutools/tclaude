@@ -1155,7 +1155,7 @@ func enrollBeforeLaunch(g *db.AgentGroup, p *spawnParams, spawnArgs *clcommon.Sp
 	} else if openCodeLaunch != nil {
 		preConvID = openCodeLaunch.ConvID
 	} else {
-		preConvID = convops.GenerateUUID()
+		preConvID = spawnHarness.FreshLaunchID(convops.GenerateUUID())
 	}
 	// Decide the briefing's launch state before inserting its inbox copy.
 	// An inlined copy must be born delivered + read in the same INSERT;

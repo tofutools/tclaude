@@ -39,13 +39,17 @@ type TclaudeLayerLaunchContract struct {
 	// length of this list.
 	HarnessConfigFloor []string `json:"harness_config_floor,omitempty"`
 	// HarnessConfigFloorDirs names which floor entries are directories. The
-	// rest are files. Directories are created when missing; files are not.
-	HarnessConfigFloorDirs []string                         `json:"harness_config_floor_dirs,omitempty"`
-	Environment            []sandboxpolicy.EnvironmentEntry `json:"environment,omitempty"`
-	FinalHideDirs          []string                         `json:"final_hide_dirs,omitempty"`
-	ReadOnlyBinds          []TclaudeLayerReadOnlyBind       `json:"read_only_binds,omitempty"`
-	WriteDirs              []string                         `json:"write_dirs"`
-	ProfileFilesystem      []sandboxpolicy.FilesystemGrant  `json:"profile_filesystem"`
+	// rest are files. Directories are created when missing; files are not,
+	// except those in HarnessConfigFloorEmptyFiles, which are created empty.
+	HarnessConfigFloorDirs []string `json:"harness_config_floor_dirs,omitempty"`
+	// HarnessConfigFloorEmptyFiles names the floored files whose harness takes
+	// an empty one as none.
+	HarnessConfigFloorEmptyFiles []string                         `json:"harness_config_floor_empty_files,omitempty"`
+	Environment                  []sandboxpolicy.EnvironmentEntry `json:"environment,omitempty"`
+	FinalHideDirs                []string                         `json:"final_hide_dirs,omitempty"`
+	ReadOnlyBinds                []TclaudeLayerReadOnlyBind       `json:"read_only_binds,omitempty"`
+	WriteDirs                    []string                         `json:"write_dirs"`
+	ProfileFilesystem            []sandboxpolicy.FilesystemGrant  `json:"profile_filesystem"`
 	// MaterializedUnixSocketPaths freezes the exact launch-time socket
 	// observation shared with disclosure. A non-nil empty list means the
 	// authored selectors materialized to no live sockets.
@@ -386,11 +390,14 @@ func BuildTclaudeLayerLaunchSpec(input TclaudeLayerLaunchInput) (TclaudeLayerLau
 	if err != nil {
 		return TclaudeLayerLaunchSpec{}, err
 	}
-	var floorPaths, floorDirs []string
+	var floorPaths, floorDirs, floorEmptyFiles []string
 	for _, entry := range floorEntries {
 		floorPaths = append(floorPaths, entry.Path)
 		if entry.IsDir {
 			floorDirs = append(floorDirs, entry.Path)
+		}
+		if entry.EmptyIsAbsent {
+			floorEmptyFiles = append(floorEmptyFiles, entry.Path)
 		}
 		launchReadDirs = append(launchReadDirs, entry.Path)
 	}
@@ -447,20 +454,21 @@ func BuildTclaudeLayerLaunchSpec(input TclaudeLayerLaunchInput) (TclaudeLayerLau
 		return TclaudeLayerLaunchSpec{}, err
 	}
 	contract := TclaudeLayerLaunchContract{
-		HarnessName:            input.HarnessName,
-		StateRoot:              stateRoot,
-		StateDirs:              stateDirs,
-		ReadOnlyStateDirs:      readOnlyStateDirs,
-		HarnessConfigFloor:     floorPaths,
-		HarnessConfigFloorDirs: floorDirs,
-		Environment:            append([]sandboxpolicy.EnvironmentEntry(nil), input.Environment...),
-		FinalHideDirs:          append([]string(nil), input.FinalHideDirs...),
-		ReadOnlyBinds:          append([]TclaudeLayerReadOnlyBind(nil), input.ReadOnlyBinds...),
-		WriteDirs:              contractWriteDirs,
-		ProfileFilesystem:      profileFilesystem,
-		OpenCodeControl:        input.OpenCodeControl,
-		DarwinRouteSlots:       append([]int(nil), input.DarwinRouteSlots...),
-		DarwinRouteReservation: input.DarwinRouteReservation,
+		HarnessName:                  input.HarnessName,
+		StateRoot:                    stateRoot,
+		StateDirs:                    stateDirs,
+		ReadOnlyStateDirs:            readOnlyStateDirs,
+		HarnessConfigFloor:           floorPaths,
+		HarnessConfigFloorDirs:       floorDirs,
+		HarnessConfigFloorEmptyFiles: floorEmptyFiles,
+		Environment:                  append([]sandboxpolicy.EnvironmentEntry(nil), input.Environment...),
+		FinalHideDirs:                append([]string(nil), input.FinalHideDirs...),
+		ReadOnlyBinds:                append([]TclaudeLayerReadOnlyBind(nil), input.ReadOnlyBinds...),
+		WriteDirs:                    contractWriteDirs,
+		ProfileFilesystem:            profileFilesystem,
+		OpenCodeControl:              input.OpenCodeControl,
+		DarwinRouteSlots:             append([]int(nil), input.DarwinRouteSlots...),
+		DarwinRouteReservation:       input.DarwinRouteReservation,
 	}
 	contract.NetworkEngine, err = tclaudeLayerContractNetworkEngine(effective, input)
 	if err != nil {
@@ -1846,11 +1854,15 @@ func PrepareTclaudeLayerHarnessState(spec TclaudeLayerLaunchSpec) error {
 				path)
 		}
 	}
-	floorDirs := make(map[string]bool, len(spec.Contract.HarnessConfigFloorDirs))
-	for _, path := range spec.Contract.HarnessConfigFloorDirs {
-		floorDirs[filepath.Clean(strings.TrimSpace(path))] = true
+	named := func(paths []string) map[string]bool {
+		set := make(map[string]bool, len(paths))
+		for _, path := range paths {
+			set[filepath.Clean(strings.TrimSpace(path))] = true
+		}
+		return set
 	}
-	if err := prepareHarnessConfigFloor(spec.Contract.HarnessConfigFloor, floorDirs); err != nil {
+	if err := prepareHarnessConfigFloor(spec.Contract.HarnessConfigFloor,
+		named(spec.Contract.HarnessConfigFloorDirs), named(spec.Contract.HarnessConfigFloorEmptyFiles)); err != nil {
 		return err
 	}
 	for _, path := range spec.Contract.HarnessConfigFloor {
@@ -2309,6 +2321,9 @@ func bwrapArgsWithDaemonFinal(
 			}
 			if err := requireTclaudeLayerGuestMountpoint(i, entry, plan); err != nil {
 				return nil, err
+			}
+			if real, ok := visibleLinkedFile(plan, i, protectedRoots); ok {
+				source, path = real, real
 			}
 			hideRemounts.noteReplacement(path)
 			flag := "--ro-bind"
@@ -3471,6 +3486,11 @@ func TclaudeLayerHarnessStateRoot(harnessName string) (string, error) {
 			host = filepath.Join(home, ".pi", "agent")
 		}
 		return harness.PiWalledAgentDir(host, "")
+	case harness.VibeName:
+		if root := harness.VibeHome(); root != "" {
+			return root, nil
+		}
+		return filepath.Join(home, ".vibe"), nil
 	case harness.ShellName:
 		// Shell has no native state directory; keep a dedicated writable root
 		// for the shared tclaude-layer launch contract rather than borrowing a
@@ -3725,6 +3745,59 @@ func bwrapBindSourceIsFile(path string) (bool, error) {
 	default:
 		return false, err
 	}
+}
+
+// visibleLinkedFile returns the real location of a read-only file entry that
+// names a symlink the sandbox sees anyway, through the host root. bubblewrap
+// can't use an absolute link as a mountpoint ("Can't create file at …"): it
+// would follow it out of the root it is building. Installers do put such links
+// on PATH, Homebrew's casks among them. Where the link itself is hidden, the
+// entry still creates it, as a file with the target's content.
+func visibleLinkedFile(plan sandboxpolicy.MountPlan, index int, protectedRoots []string) (string, bool) {
+	entry := plan.Entries[index]
+	path := filepath.Clean(entry.Path)
+	if entry.Mode != sandboxpolicy.MountRO || entry.IsRemapped() || tclaudeLayerPlanUsesConstructedRoot(plan) {
+		return "", false
+	}
+	// Every step of the chain has to be the host's own, seen at its own path:
+	// mounting at the end of it must not reopen what an earlier entry hid. A
+	// folder that is itself a link is left alone.
+	hostOwn := func(step string) bool {
+		if dir, err := filepath.EvalSymlinks(filepath.Dir(step)); err != nil || dir != filepath.Dir(step) {
+			return false
+		}
+		if slices.ContainsFunc(protectedRoots, func(root string) bool { return sandboxpolicy.PathContainsOrEqual(root, step) }) {
+			return false
+		}
+		for _, earlier := range slices.Backward(plan.Entries[:index]) {
+			if sandboxpolicy.PathContainsOrEqual(filepath.Clean(earlier.Path), step) {
+				return !earlier.IsRemapped() && (earlier.Mode == sandboxpolicy.MountRO || earlier.Mode == sandboxpolicy.MountRW)
+			}
+		}
+		return true
+	}
+	step := path
+	for range 40 {
+		info, err := os.Lstat(step)
+		if err != nil || !hostOwn(step) {
+			return "", false
+		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			// Clean drops a ".." before a linked folder is followed, so ask the
+			// system where the chain really ends.
+			real, err := filepath.EvalSymlinks(path)
+			return step, err == nil && real == step && step != path && info.Mode().IsRegular()
+		}
+		target, err := os.Readlink(step)
+		if err != nil {
+			return "", false
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(step), target)
+		}
+		step = filepath.Clean(target)
+	}
+	return "", false
 }
 
 func bwrapBindSourceExists(path string) (bool, error) {

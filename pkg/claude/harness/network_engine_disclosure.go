@@ -266,10 +266,18 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 			"TestPinnedProxyHarnessCooperation",
 			"TestPinnedProxyToolEgress",
 		},
+		// Vibe's arm runs the CI-pinned Vibe (scripts/ci/vibe) with a provider on
+		// a host of its own. It honours the proxy variables as they are.
+		VibeName: {
+			"TestPinnedProxyHarnessCooperation",
+			"TestPinnedProxyToolEgress",
+		},
 	},
 	"darwin": {
 		DefaultName:  {"TestPinnedProxyHarnessCooperationDarwin"},
 		CodexName:    {"TestPinnedProxyHarnessCooperationDarwin"},
+		GeminiName:   {"TestPinnedProxyHarnessCooperationDarwin"},
+		PiName:       {"TestPinnedProxyHarnessCooperationDarwin"},
 		OpenCodeName: {"TestOpenCodeProxyCooperationDarwin"},
 	},
 }
@@ -278,16 +286,17 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 // platform-specific smoke evidence above or explain why it is not activated.
 var proxyEngineUnavailableReasons = map[string]map[string]string{
 	"linux": {
-		CopilotName: "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
-		ShellName:   "No shell-specific proxy carriage smoke has activated this target",
-		VibeName:    "No Vibe-specific proxy carriage smoke has activated this target",
+		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
+		ShellName:     "No shell-specific proxy carriage smoke has activated this target",
+		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
+		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
 	},
 	"darwin": {
-		GeminiName:  "No Gemini-specific Darwin proxy carriage smoke has activated this target",
-		CopilotName: "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
-		ShellName:   "No shell-specific Darwin proxy carriage smoke has activated this target",
-		PiName:      "No pi-specific Darwin proxy carriage smoke has activated this target",
-		VibeName:    "No Vibe-specific Darwin proxy carriage smoke has activated this target",
+		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
+		ShellName:     "No shell-specific Darwin proxy carriage smoke has activated this target",
+		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
+		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
+		VibeName:      "No Vibe-specific Darwin proxy carriage smoke has activated this target",
 	},
 }
 

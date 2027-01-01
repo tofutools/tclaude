@@ -18,8 +18,8 @@ const VibeName = "vibe"
 const VibePinnedVersion = "3.2.9"
 
 // VibeBuiltinOSSandboxAbsenceReason is the harness-builtin refusal for Vibe.
-const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own and does not " +
-	"run under tclaude's sandbox yet"
+const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own; its " +
+	"approval policies decide only what runs unasked. Use --sandbox-impl tclaude-layer for an OS sandbox"
 
 // vibeRuntimeProcess is the name the running Vibe TUI has in the process
 // table. `vibe` on PATH is a Python launcher that execs the bundled native
@@ -30,21 +30,34 @@ const vibeRuntimeProcess = "vibe-rs"
 // The first Vibe wave was the MINIMUM BAR from docs/adding-a-harness.md: a
 // Spawner, a ModelCatalog and the lifecycle tokens, plus LaunchEnrollment.
 // Live status followed as tclaude's own Vibe plugin (vibe_status.go).
-// ConvStore, Ask and Sandbox stay nil until each is backed by its
+// The conversation list reads its session store (vibe_convstore.go).
+// One-shot questions are vibe_asker.go. Sandbox stays nil until backed by its
 // own fixture-backed slice.
 func init() {
 	Register(&Harness{
 		Name:                      VibeName,
+		ToolGovernance:            vibeToolGovernance{},
 		DisplayName:               "Mistral Vibe",
 		Backup:                    vibeBackup,
 		AvailabilityCredentialEnv: []string{"MISTRAL_API_KEY"},
 		Spawn:                     vibeSpawner{},
-		Models:                    vibeModels{},
-		Life:                      vibeLifecycle{},
-		RuntimeProcessNames:       []string{vibeRuntimeProcess},
-		ResumeKeepsModel:          true,
-		Approval:                  vibeApproval{},
-		ConfinedApprovals:         []string{VibeApprovalAutoApprove},
+		Convs:                     vibeConvStore{},
+		History:                   vibeHistory{},
+		Transcript:                vibeTranscript{},
+		Ask:                       vibeAsker{},
+		// A generation recorded under tclaude's sandbox replays inside it.
+		OneShotReplay: OneShotReplayTclaudeLayer,
+		Models:        vibeModels{},
+		// The endpoint is what Vibe's settings give the model's provider
+		// (vibe_model_transport.go).
+		ModelTransport:      vibeModelTransport{},
+		ModelProxyProtocol:  "openai-responses-v1",
+		Life:                vibeLifecycle{},
+		RuntimeProcessNames: []string{vibeRuntimeProcess},
+		ResumeKeepsModel:    true,
+		DirTrust:            true,
+		Approval:            vibeApproval{},
+		ConfinedApprovals:   []string{VibeApprovalAutoApprove},
 		// Live status, model and context use come from tclaude's Vibe plugin,
 		// loaded per launch with --add-dir. See vibe_status.go.
 		StatusExtension: MaterializeVibeStatusPlugin,
@@ -53,9 +66,12 @@ func init() {
 		// killed process never reports it. Exit detection stays with the
 		// reaper.
 		SessionEndBestEffort: true,
-		// No sandbox of any kind, and no reviewed posture to record inside
-		// tclaude's wall yet (TclaudeLayerMode), so a Vibe launch runs with
-		// the sandbox off. The install default skips it with a disclosure.
+		// Vibe has no sandbox of any kind, which the catalog's one mode
+		// records. tclaude's own layer is the boundary: Vibe's home is its
+		// state root, with what Vibe loads as settings or code read-only
+		// (harnessConfigFloorCatalog), and the plugin is mounted read-only.
+		Sandbox:                       vibeSandbox{},
+		TclaudeLayerMode:              VibeSandboxOff,
 		BuiltinOSSandboxAbsenceReason: VibeBuiltinOSSandboxAbsenceReason,
 
 		// `--session-id <uuid>` starts a NEW session under a caller-chosen id
@@ -117,8 +133,15 @@ func (vibeLifecycle) SignalExitKeys() []string {
 
 // vibeHome resolves VIBE_HOME the way Vibe does (expanded and resolved), with
 // the default ~/.vibe. Empty means it cannot be determined.
-func vibeHome() string {
-	if dir := strings.TrimSpace(os.Getenv("VIBE_HOME")); dir != "" {
+func vibeHome() string { return vibeHomeFrom(os.Getenv) }
+
+// VibeHome is Vibe's home directory, $VIBE_HOME or ~/.vibe; "" when it cannot
+// be told.
+func VibeHome() string { return vibeHome() }
+
+// vibeHomeFrom is vibeHome in a launch's environment.
+func vibeHomeFrom(getenv func(string) string) string {
+	if dir := strings.TrimSpace(getenv("VIBE_HOME")); dir != "" {
 		if strings.HasPrefix(dir, "~/") {
 			if home := backupHome(); home != "" {
 				dir = filepath.Join(home, dir[2:])

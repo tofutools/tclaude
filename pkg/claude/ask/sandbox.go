@@ -55,6 +55,9 @@ func prepareAskSandbox(in askInput, h *harness.Harness, spec harness.AskSpec) (*
 	if snapshot == nil {
 		return nil, "", nil
 	}
+	if _, directOnly := h.Spawn.(harness.LaunchSessionProvider); directOnly {
+		return nil, "", fmt.Errorf("%s ask cannot use a sandbox profile", h.Name)
+	}
 	implementation, mode, approval, gateway := "", "", "", ""
 	for _, profile := range in.LaunchProfiles {
 		if profile == nil {

@@ -45,14 +45,15 @@ tclaude ask -n                     # reset the bucket without asking
 
 A fresh thread records which harness answered it, and an existing thread
 **always keeps its recorded harness**, even if you change the default later
-— use `-n` to pick up a new default. If the thread's conversation was
+— use `-n` to pick up a new default. For harnesses with a conversation store, if the thread's conversation was
 deleted in the harness, the next ask detects the stale mapping and starts
 fresh. `-w/--where` on a fresh bucket reports the key without resolving a
 harness.
 
 ## Harness, model, and effort
 
-A fresh ask uses the configured ask profile, then ask-specific settings, then
+Use `--harness` to choose a harness for a fresh question. Changing harnesses
+in an existing thread requires `--new`. Otherwise a fresh ask uses the configured ask profile, then ask-specific settings, then
 the global default spawn profile. With none set, it defaults to Claude Code
 with `sonnet` / `medium`. Per-call flags override model and effort:
 
@@ -76,6 +77,32 @@ The harness comes from the ask profile, then the global profile, then Claude
 Code. Group defaults never participate. Incompatible ambient global
 model/effort values are skipped, including when resuming a thread recorded
 under another harness; explicit ask values are still validated.
+
+### Antigravity CLI
+
+With `agy` 1.6.7 on your path, ask about text you supply. For example, run
+these from the same directory and terminal.
+
+```bash
+git diff | tclaude ask --new --harness agy "What changed?"
+tclaude ask "Which change deserves a test?"
+```
+
+Sign in with Antigravity or use its [Gemini API key mode](https://antigravity.google/docs/install/?tab=cli).
+The CLI uses its own model default on each turn. To override it for one
+question, pass `--model` with an ID from `agy models`. The answer prints
+when the turn finishes. The five-minute timeout, interruption or an invalid
+response leaves the failed turn out of tclaude's thread mapping. If you
+delete the conversation in Antigravity, use `--new --harness agy` to start again.
+
+Only print mode is available. The session denies file reads and writes,
+commands, MCP and URL tools through Antigravity's permission rules. These
+rules do not isolate the process. **Use trusted projects only.** Antigravity
+loads project context and can run commands from [hooks](https://antigravity.google/docs/hooks/?tab=cli)
+in `.agents/hooks.json` and `~/.gemini/config/hooks.json` even when it denies
+the requested tool. Print mode can also start project MCP servers configured
+in `.agents/mcp_config.json`. Effort overrides, interactive mode and
+applied sandbox profiles are unsupported.
 
 ## Sandbox policy
 
@@ -127,6 +154,7 @@ worker.
 | Copilot CLI | Refused: foreground policy replay is not supported |
 | OpenCode | Refused: foreground policy replay is not supported |
 | pi | Refused: isolated state needs tracked-session lifetime |
+| Vibe | Refused: foreground policy replay is not supported |
 
 With a global policy configured, the default `global` setting therefore changes
 Copilot, OpenCode, and pi asks from direct execution to an actionable refusal.
@@ -163,6 +191,13 @@ git show HEAD | tclaude ask "write a concise review"
 
 ## Capture safety
 
+With an `opencode2` ask profile, use print mode in a trusted project. Each
+question runs the **Plan** agent against the [OpenCode 2 store](harnesses.md#opencode-2).
+tclaude limits Plan to read, glob and grep for this process. This relies on
+the CLI honoring the tool policy. It provides no OS isolation. An active
+sandbox policy blocks the launch. For interactive work use
+`tclaude session new --harness opencode2`.
+
 Print mode is designed so a captured answer cannot quietly modify your
 workspace:
 
@@ -175,7 +210,8 @@ workspace:
   turn finishes without it. tclaude also unsets `COPILOT_ALLOW_ALL` for
   every ask so that variable cannot promote the turn from your environment.
   This is Copilot's own headless fallback, not an OS sandbox.
-- **Gemini** print runs headless `gemini --prompt`, buffered. Like Copilot,
+- **Gemini** print streams the answer on a terminal. Pipes and redirections
+  keep the plain output of `gemini --prompt`. Like Copilot,
   headless Gemini denies any tool call that would need approval. Gemini
   refuses to run headless in a directory it does not trust.
 - **pi** print runs `pi --print`, or streams through `pi --mode json` on a
@@ -185,7 +221,13 @@ workspace:
   permission extension, so you approve each tool call that is not read-only
   in the pane.
 
-Codex, Copilot, Gemini, and pi write verbose output to stderr; tclaude hides them by
+- **Vibe** print runs headless `vibe --prompt`, buffered, under Vibe's `ask`
+  policy: it can read files and run read-only shell commands, while writes,
+  edits and other commands are denied. A tool that you allow permanently in
+  Vibe's own `config.toml` stays allowed. A thread keeps its model and effort;
+  use `--new` to change them.
+
+Codex, Copilot, Gemini, pi, and Vibe write verbose output to stderr; tclaude hides them by
 default and keeps only the answer on stdout. `-v/--verbose` shows the
 transcript, and a failure always reveals it so auth or model errors are not
 swallowed.
@@ -193,7 +235,7 @@ swallowed.
 Codex mints its conversation id on the first turn, so tclaude discovers a
 fresh Codex thread's id after the run completes.
 
-Claude's terminal stream uses a paced typewriter renderer; disable that
+The Claude, Gemini and pi terminal streams use a paced typewriter renderer; disable that
 presentation layer with `--no-smoothing` or `TCLAUDE_ASK_SMOOTH=0` (piped
 output is never smoothed).
 
@@ -204,6 +246,7 @@ output is never smoothed).
 
 | Flag | Purpose |
 |---|---|
+| `--harness` | Choose a harness for a fresh thread. |
 | `-p`, `--print` | Print the answer and exit (default) |
 | `-i`, `--interactive` | Open the full harness TUI; needs a real terminal |
 | `-n`, `--new` | Forget the current terminal/directory thread first |
@@ -211,6 +254,6 @@ output is never smoothed).
 | `-e`, `--effort` | Override reasoning effort for this turn |
 | `-w`, `--where` | Print the current ask bucket and exit |
 | `-v`, `--verbose` | Keep the harness's capture transcript on stderr |
-| `--no-smoothing` | Disable the paced Claude terminal render |
+| `--no-smoothing` | Disable paced terminal output |
 
 </details>

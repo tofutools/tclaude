@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
@@ -29,6 +30,19 @@ var vibeHookEventNames = map[string]string{
 }
 
 const vibePostLLMEvent = "post_llm"
+
+// vibeNativeHookEvent is the way back from a translated event name.
+func vibeNativeHookEvent(name string) string {
+	if name == "PostToolUseFailure" {
+		return "post_tool"
+	}
+	for native, translated := range vibeHookEventNames {
+		if name == translated {
+			return native
+		}
+	}
+	return name
+}
 
 // vibeNotificationTypes maps the notifications the plugin forwards. An
 // approval is Claude Code's permission prompt and a question its elicitation
@@ -134,6 +148,16 @@ func normalizeVibeHookEvent(input *HookCallbackInput, raw []byte) {
 	input.HookEventName = vibeHookEventNames[native]
 }
 
+// VibeSpend is a Vibe session's total as tclaude stores it. Vibe doesn't say
+// whether a plan or the API pays, so the cost is always what it would have
+// cost, never money spent.
+func VibeSpend(u harness.VibeUsage) db.SessionSpend {
+	return db.SessionSpend{
+		CostUSD: u.CostUSD, Virtual: true, InputTokens: u.InputTokens,
+		OutputTokens: u.OutputTokens, CacheReadTokens: u.CachedTokens,
+	}
+}
+
 // enrichVibeHookContext completes a Vibe post_llm with what Vibe keeps in its
 // session store and hooks do not carry: the context limits and the active
 // model, which can change mid-session. It runs in the pane's own callback,
@@ -143,6 +167,22 @@ func normalizeVibeHookEvent(input *HookCallbackInput, raw []byte) {
 // Without a snapshot yet (a session's first call) the context use is
 // dropped, and the next call reports it.
 func enrichVibeHookContext(input *HookCallbackInput) {
+	if input != nil && (input.NativeHookEvent == "pre_agent" || input.NativeHookEvent == "session_end") {
+		// Saved by now: the turns before this prompt, or the whole session.
+		if usage, err := harness.ReadVibeUsage(input.ConvID); err == nil {
+			spend := VibeSpend(usage)
+			input.PiUsage = &PiUsage{
+				CostUSD: spend.CostUSD, Subscription: spend.Virtual, InputTokens: spend.InputTokens,
+				OutputTokens: spend.OutputTokens, CacheReadTokens: spend.CacheReadTokens,
+			}
+		}
+		if input.NativeHookEvent == "pre_agent" {
+			if count, err := harness.ReadVibeCompactions(input.ConvID); err == nil {
+				input.VibeCompactions = &count
+			}
+		}
+		return
+	}
 	if input == nil || input.HookEventName != vibePostLLMEvent || input.PiContext == nil {
 		return
 	}

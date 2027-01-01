@@ -10,9 +10,9 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 )
 
-// A fresh install makes tclaude's sandbox the default. Vibe cannot host that
-// layer yet, so the default must fall through to Vibe's own (no sandbox) with
-// a disclosure, rather than refusing a spawn nobody asked to confine.
+// A fresh install makes tclaude's sandbox the default, and Vibe has no other.
+// An explicit off still goes, and the built-in sandbox Vibe does not have is
+// refused with the way out.
 func TestSpawn_VibeUnderTclaudeLayerInstallDefault(t *testing.T) {
 	f := newFlow(t)
 	t.Cleanup(agentd.SetTclaudeLayerHostAvailabilityForTest(func() error { return nil }))
@@ -31,9 +31,9 @@ func TestSpawn_VibeUnderTclaudeLayerInstallDefault(t *testing.T) {
 		} `json:"resolved"`
 	}
 	require.NoError(t, json.Unmarshal(resp.Raw, &parsed))
-	assert.NotEqual(t, "tclaude-layer", parsed.Resolved.SandboxImpl.Value)
-	assert.Equal(t, "harness default", parsed.Resolved.SandboxImpl.Source)
-	assert.Contains(t, parsed.Resolved.SandboxImpl.Note, "runs without a sandbox")
+	assert.Equal(t, "tclaude-layer", parsed.Resolved.SandboxImpl.Value)
+	assert.Equal(t, "install default", parsed.Resolved.SandboxImpl.Source)
+	assert.Empty(t, parsed.Resolved.SandboxImpl.Note)
 
 	off := f.AsHuman().SpawnWith("crew", map[string]any{
 		"name": "mistral-off", "harness": "vibe", "sandbox_implementation": "off",
@@ -45,6 +45,5 @@ func TestSpawn_VibeUnderTclaudeLayerInstallDefault(t *testing.T) {
 	})
 	require.NotEqualf(t, http.StatusOK, builtin.Code, "body=%s", builtin.Raw)
 	failure := decodeFailure(t, builtin.Raw)
-	assert.Contains(t, failure.Error, "spawn with the sandbox off")
-	assert.NotContains(t, failure.Error, "use tclaude’s sandbox", "Vibe cannot run under tclaude's sandbox either")
+	assert.Contains(t, failure.Error, "use tclaude’s sandbox or spawn with the sandbox off")
 }

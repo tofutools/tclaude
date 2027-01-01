@@ -92,7 +92,7 @@ The exact deny keeps telemetry blocked even if the domain expands.
 A private Linux namespace isolates host loopback and abstract Unix sockets.
 Outgoing IP traffic stays open unless other rules restrict it. A child cannot
 undo a parent's `network.namespace: private` setting. Use tclaude's Linux sandbox
-for Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi or shell.
+for Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, Vibe or shell.
 
 The `unix_sockets` axis (`mode: open|closed|list` plus `path`/`path_glob`
 entries; `**` refused; the agentd socket is a non-removable floor) governs
@@ -160,7 +160,7 @@ reserved from CIDR or DNS-derived rules, so either kind of rule can also reach
 host loopback on its authored ports — a DNS-rebinding route to host services.
 
 The packet engine is enforced with tclaude’s sandbox alone for **Claude Code,
-Codex, OpenCode, Gemini CLI, pi and shell** launches on Linux. When OpenCode supplies a strict explicit-
+Codex, OpenCode, Gemini CLI, pi, Vibe and shell** launches on Linux. When OpenCode supplies a strict explicit-
 provider configuration, tclaude checks that provider endpoint against the
 authored rules. An OpenCode route tclaude cannot inspect is left to those rules:
 the launch proceeds, and the packet floor allows or blocks the actual request.
@@ -213,8 +213,8 @@ on another interface can still be reached. The proxy’s protection is partial.
 
 | Proxy filtering | Harnesses with enforcement |
 |---|---|
-| Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi |
-| macOS (partial) | Claude Code, Codex, OpenCode |
+| Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi, Vibe |
+| macOS (partial) | Claude Code, Codex, OpenCode, Gemini CLI, pi |
 
 Other combinations can start **without filtering** and show a notice.
 Linux defaults to packet filtering. Select the proxy explicitly on macOS.
@@ -238,7 +238,9 @@ rules for Copilot stops the launch.
 ## Gemini CLI
 
 Use `net-google-gemini-api` for an API key or `net-google-gemini-login` for Google
-sign-in. Both engines work on Linux only. Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
+sign-in. Linux supports both engines. On macOS, use the proxy with tclaude’s
+Seatbelt sandbox. The smoke test covers API key authentication.
+Gemini sets `NODE_USE_ENV_PROXY=1`, so a Node
 client behind the proxy can send a localhost request to the host. Check the
 loopback rule if a local test hits the wrong server.
 
@@ -266,6 +268,21 @@ Check any custom `baseUrl` in `models.json` too.
 An unknown provider, a conflicting project default or `httpProxy` in pi's settings
 can block launch. Filtered pi starts offline. Sign in first and allow separate
 destinations for web tools and MCP.
+
+## Mistral Vibe
+
+Use either engine on Linux. Allow `api.mistral.ai` on port 443, and
+`auth.mistral.ai` too if you signed in with the browser. Other providers need the
+host of their `api_base` in Vibe's `config.toml`.
+
+These block the launch: `VIBE_*` variables for models or providers, a project's
+`.vibe/config.toml` that changes them, a proxy in `~/.vibe/.env`, an
+`allowed_models` without your model's name, and `enable_builtin_models = false`
+with no model chosen. tclaude doesn't read an organization's
+settings. If they move the endpoint, allow that host yourself.
+
+Connectors, telemetry, web tools and MCP need additional destinations. Vibe works
+without them.
 
 ## Troubleshooting
 

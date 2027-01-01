@@ -150,7 +150,7 @@ func handleSendWithRemoteCC(w http.ResponseWriter, r *http.Request, fromID strin
 	}
 	// Cheap failures first, so nobody is asked to approve a send that
 	// cannot happen.
-	primary, _, err := agentwire.ResolveSelector(req.To)
+	primary, _, err := agentwire.ResolveAddress(req.To)
 	if err != nil || primary == nil || strings.TrimSpace(req.Body) == "" {
 		req.Cc = localCC
 		dispatchSend(w, r, fromID, req) // writes the ordinary error

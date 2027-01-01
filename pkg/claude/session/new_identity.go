@@ -14,7 +14,7 @@ import (
 // preflightNewLaunch runs runNew's host checks once the launch options are
 // known and the no-session shortcuts are behind it, and resolves the working
 // directory.
-func preflightNewLaunch(dir string) (string, error) {
+func preflightNewLaunch(dir string, h *harness.Harness) (string, error) {
 	// Self-guard: a Claude Code instance must not directly launch
 	// another Claude Code session. Placed after the --join-group and
 	// pass-through branches on purpose: --join-group delegates to the
@@ -30,13 +30,14 @@ func preflightNewLaunch(dir string) (string, error) {
 		return "", err
 	}
 
-	// Check if hooks are installed (warn if not)
-	EnsureHooksInstalled(false, cliStdout, cliStderr)
+	if h.Name == harness.DefaultName {
+		EnsureHooksInstalled(false, cliStdout, cliStderr)
 
-	// Sync the configured Claude Code transcript-retention override
-	// (claude_cleanup_period_days) into ~/.claude/settings.json. No-op unless
-	// set; logs and continues on failure.
-	_ = EnsureClaudeCleanupPeriod()
+		// Sync the configured Claude Code transcript-retention override
+		// (claude_cleanup_period_days) into ~/.claude/settings.json. No-op unless
+		// set; logs and continues on failure.
+		_ = EnsureClaudeCleanupPeriod()
+	}
 
 	// Determine working directory
 	return resolveSessionDir(dir)

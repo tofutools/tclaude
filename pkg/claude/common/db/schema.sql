@@ -3403,3 +3403,8 @@ CREATE TABLE usage_resets_passed (
 		resets_at    INTEGER NOT NULL,
 		handled_at   INTEGER NOT NULL
 	) STRICT;
+
+CREATE TABLE vibe_compactions (
+		conv_id TEXT PRIMARY KEY,
+		seen    INTEGER NOT NULL
+	);

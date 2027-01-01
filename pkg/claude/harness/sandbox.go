@@ -104,7 +104,7 @@ func SandboxOffMode(h *Harness) (string, error) {
 	if h == nil {
 		return "", fmt.Errorf("nil harness")
 	}
-	// A harness with no sandbox catalog (Vibe) has no sandbox of its own to
+	// A harness with no sandbox catalog has no sandbox of its own to
 	// turn off; the empty mode passes no sandbox setting at launch.
 	if h.Sandbox == nil {
 		return "", nil
@@ -128,6 +128,8 @@ func SandboxOffMode(h *Harness) (string, error) {
 		mode = GeminiSandboxOff
 	case PiName:
 		mode = PiSandboxOff
+	case VibeName:
+		mode = VibeSandboxOff
 	case ShellName:
 		mode = ShellSandboxOff
 	default:

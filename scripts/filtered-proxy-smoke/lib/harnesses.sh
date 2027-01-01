@@ -25,9 +25,12 @@ HARNESS_OPENCODE_VERSION="1.18.6"
 HARNESS_GEMINI_VERSION="0.62.0"
 # The pi that scripts/ci/pi pins (and so the pi fixture and sandbox smokes
 # install). Keep in step with filteredPiPinnedVersion in
-# pkg/claude/session/filtered_network_model_endpoint_smoke_test.go. This is
+# pkg/claude/session/filtered_pi_version_test.go. This is
 # the CI-tested pi, not harness.PiMinimumVersion (the oldest pi tclaude accepts).
 HARNESS_PI_VERSION="1.12.0"
+
+# The Vibe that scripts/ci/vibe pins, as harness.VibePinnedVersion does.
+HARNESS_VIBE_VERSION="3.2.9"
 
 # Where a CI cache may keep pinned harness artifacts between runs. The workflow
 # keys its cache on a hash of THIS FILE, which is where the pins live — a
@@ -227,6 +230,27 @@ harnesses::install_pi() {
   pi --version </dev/null
   pi --version </dev/null | grep -qF "$HARNESS_PI_VERSION" || {
     smoke::error "pi is not at the pinned version ${HARNESS_PI_VERSION}"
+    return 1
+  }
+}
+
+harnesses::install_vibe() {
+  smoke::log "Installing pinned Vibe ${HARNESS_VIBE_VERSION}"
+  # The environment lies beside npm's global packages, under the read-only OS
+  # surface the constructed root binds.
+  local prefix resolved
+  prefix="$(npm prefix --global)"
+  "$repo_root/scripts/ci/install-vibe.sh" "$prefix/lib/vibe-env" "$prefix/bin"
+  resolved="$(command -v vibe)"
+  case "$resolved" in
+    /usr/*|/opt/*) ;;
+    *)
+      smoke::error "vibe resolved to $resolved, which the sandbox root does not bind"
+      return 1
+      ;;
+  esac
+  vibe --version </dev/null | grep -qF "$HARNESS_VIBE_VERSION" || {
+    smoke::error "vibe is not at the pinned version ${HARNESS_VIBE_VERSION}"
     return 1
   }
 }

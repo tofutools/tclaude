@@ -21,6 +21,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/daemon/core"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 	tclcommon "github.com/tofutools/tclaude/pkg/common"
 )
@@ -351,6 +352,13 @@ func terminalAttachmentBase(
 		sandboxpolicy.ImplementationResourceOnly:
 		// A cgroup does not remap the filesystem, so a resource-only pane sees
 		// the shared attachment root exactly as harness-builtin and off do.
+		if h, err := harness.Resolve(sess.Harness); err == nil && h.OwnUploadDir {
+			// Missing where the pane was started before tclaude made one.
+			own := tclcommon.SpawnAttachmentsPrivateDir(sess.ID)
+			if info, err := os.Lstat(own); err == nil && info.IsDir() {
+				return own, false, http.StatusOK, nil
+			}
+		}
 		return spawnAttachmentsBaseDir(), true, http.StatusOK, nil
 	case sandboxpolicy.ImplementationTclaudeLayer:
 		privateRoot := tclcommon.SpawnAttachmentsPrivateDir(sess.ID)

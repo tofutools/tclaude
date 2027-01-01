@@ -30,6 +30,9 @@ const SmokeEnvVar = "TCLAUDE_PI_FIXTURE_SMOKE"
 // MockModel is the provider/id the mock serves.
 const MockModel = "mock/mock-1"
 
+// MockVisionModel is the same, and takes pictures.
+const MockVisionModel = "mock/mock-vision"
+
 // World is one hermetic pi installation: its own agent directory, a project,
 // the mock provider, and a recorder standing in for `tclaude`.
 type World struct {
@@ -69,13 +72,16 @@ func NewWorld(t *testing.T) *World {
 			t.Fatal(err)
 		}
 	}
+	model := func(id string, input ...string) map[string]any {
+		return map[string]any{
+			"id": id, "name": id, "contextWindow": 64000, "maxTokens": 4096,
+			"reasoning": false, "input": input,
+			"cost": map[string]float64{"input": 1, "output": 2, "cacheRead": 0.1, "cacheWrite": 0},
+		}
+	}
 	models := map[string]any{"providers": map[string]any{"mock": map[string]any{
 		"baseUrl": w.Mock.URL + "/v1", "api": "openai-completions", "apiKey": "mock",
-		"models": []map[string]any{{
-			"id": "mock-1", "name": "Mock One", "contextWindow": 64000, "maxTokens": 4096,
-			"reasoning": false, "input": []string{"text"},
-			"cost": map[string]float64{"input": 1, "output": 2, "cacheRead": 0.1, "cacheWrite": 0},
-		}},
+		"models": []map[string]any{model("mock-1", "text"), model("mock-vision", "text", "image")},
 	}}}
 	raw, _ := json.Marshal(models)
 	if err := os.WriteFile(filepath.Join(w.AgentDir, "models.json"), raw, 0o600); err != nil {
@@ -158,6 +164,7 @@ type Mock struct {
 	mu       sync.Mutex
 	calls    int
 	messages []string
+	gate     <-chan struct{}
 }
 
 func NewMock(t *testing.T) *Mock {
@@ -226,7 +233,16 @@ func (m *Mock) serve(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	m.calls++
 	m.messages = append(m.messages, mustJSON(body.Messages))
+	gate := m.gate
+	m.gate = nil
 	m.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-r.Context().Done():
+			return
+		}
+	}
 	last := body.Messages[len(body.Messages)-1]
 	w.Header().Set("Content-Type", "text/event-stream")
 	chunk := func(delta map[string]any, finish any) {

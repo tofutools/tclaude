@@ -111,3 +111,56 @@ func TestScreenAwaitsHumanInputVibeDialogs(t *testing.T) {
 		require.False(t, ScreenAwaitsHumanInput(text), text)
 	}
 }
+
+// The screens are captured from Copilot CLI 1.0.129 panes, the narrow one at 50
+// columns.
+func TestScreenAwaitsHumanInputCopilotDialogs(t *testing.T) {
+	approval := "│ Do you want to run this command?                                  │\n" +
+		"│                                                                   │\n" +
+		"│ ❯ 1. Yes                                                          │\n" +
+		"│   2. No, and tell Copilot what to do differently (Esc to stop)    │\n" +
+		"│                                                                   │\n" +
+		"│ ↑/↓ to navigate · enter to select · esc to cancel                 │\n" +
+		"╰───────────────────────────────────────────────────────────────────╯\n\n"
+	narrow := "│ ❯ 1. Yes                                       │\n" +
+		"│   2. No, and tell Copilot what to do           │\n" +
+		"│   differently (Esc to stop)                    │\n" +
+		"│                                                │\n" +
+		"│ ↑/↓ to navigate · enter to select · esc to     │\n" +
+		"│ cancel                                         │\n" +
+		"╰────────────────────────────────────────────────╯\n"
+	choice := " Copilot needs information.\n Which colour?\n Colour:\n ❯ Red\n   Blue\n" +
+		"   Other (type your answer)\n ↑/↓ select · enter accept · ctrl+d decline · esc cancel\n" +
+		"────────────────────────────────\n"
+	words := " Copilot needs information.\n Your name?\n Name\n ───────\n ❯\n ───────\n" +
+		" enter accept · ctrl+d decline · esc cancel\n────────────────────────────────\n"
+	input := " ~/p\n────────────────────────────────\n❯\n────────────────────────────────\n" +
+		" ← open sidebar · Interactive · Manual Approval · / commands · ? help · tab next tab\n"
+	for name, screen := range map[string]string{"approval": approval, "narrow": narrow, "choice": choice, "words": words} {
+		require.True(t, ScreenAwaitsHumanInput(screen), name)
+		require.False(t, ScreenAwaitsHumanInput(screen+input), name+" quoted above the input box")
+	}
+	for _, hints := range []string{"↑/↓ to navigate · enter to select · esc to cancel", "enter accept · ctrl+d decline · esc cancel"} {
+		for i, r := range hints {
+			if r == ' ' {
+				wrapped := "│ " + hints[:i] + "   │\n│ " + hints[i+1:] + "   │\n╰────╯\n"
+				require.True(t, ScreenAwaitsHumanInput(wrapped), wrapped)
+			}
+		}
+	}
+	require.False(t, ScreenAwaitsHumanInput(input))
+	require.False(t, ScreenAwaitsHumanInput(""))
+}
+
+func TestManualPaneHoldsEvenWhenIdle(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
+	db.ResetForTest()
+	t.Cleanup(db.ResetForTest)
+	row := &db.SessionRow{ID: "guard", TmuxSession: "guard", Harness: "agy", Status: "idle", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.SaveSession(row))
+	err := InjectTextAndSubmit("guard:0.0", "message", Options{
+		Run:            func(args ...string) error { t.Fatalf("unexpected input: %v", args); return nil },
+		SettleDelaySet: true,
+	})
+	require.ErrorIs(t, err, ErrAwaitingHumanInput)
+}
