@@ -141,6 +141,10 @@ func redirectResolvedToLatest(r *Resolved) *Resolved {
 	return out
 }
 
+// minConvIDPrefix is the shortest start of a conversation ID that the command
+// line documents as a selector.
+const minConvIDPrefix = 8
+
 // TryResolve runs the cached lookup chain (UUID → prefix → title →
 // group-member conv-id/prefix) without touching disk beyond the SQLite
 // cache.
@@ -195,54 +199,26 @@ func TryResolve(selector string) (*Resolved, []*Resolved, error) {
 		return &Resolved{ConvID: row.ConvID, Row: row}, nil, nil
 	}
 
+	// 1.5) A selector shorter than an ID prefix is meant to be is a name first:
+	//      an agent called "b" must not lose to a conversation whose ID happens
+	//      to start with b. From that length on the ID wins, so that nobody can
+	//      take over another's ID by using its start as a name.
+	if len(selector) < minConvIDPrefix {
+		if r, matches, err := resolveTitle(selector); r != nil || err != nil {
+			return r, matches, err
+		}
+	}
+
 	// 2) prefix match (uniqueness enforced by db.FindConvIndexByPrefix)
 	if row, err := db.FindConvIndexByPrefix(selector); err == nil && row != nil {
 		return &Resolved{ConvID: row.ConvID, Row: row}, nil, nil
 	}
 
-	// 3) match by the current display title shown on agent listing surfaces:
-	//    custom > pending name > summary > first prompt. The pending-name
-	//    fallback is load-bearing for a freshly spawned Codex agent: its
-	//    --name is visible in group members / the dashboard before the native
-	//    title-store write has populated conv_index.custom_title, so that same
-	//    visible name must already be a usable selector.
-	rows, err := db.ListAllConvIndex()
-	if err != nil {
-		return nil, nil, err
-	}
-	pendingByConv, err := db.PendingNamesByConv()
-	if err != nil {
-		return nil, nil, err
-	}
-	var matches []*Resolved
-	indexed := make(map[string]bool, len(rows))
-	for _, r := range rows {
-		indexed[r.ConvID] = true
-		if displayTitleFromParts(r, pendingByConv[r.ConvID]) == selector {
-			matches = append(matches, &Resolved{ConvID: r.ConvID, Row: r})
+	// 3) the current display title
+	if len(selector) >= minConvIDPrefix {
+		if r, matches, err := resolveTitle(selector); r != nil || err != nil {
+			return r, matches, err
 		}
-	}
-	// A just-spawned agent can be visible from its actor/group rows before it
-	// has any conv_index row at all. Include those pending-only current heads;
-	// once an index row exists the loop above owns the precedence decision, so
-	// an authoritative custom title never leaves the old pending name as a
-	// hidden alias.
-	for convID, pending := range pendingByConv {
-		if !indexed[convID] && pending == selector {
-			matches = append(matches, &Resolved{ConvID: convID})
-		}
-	}
-	// Map iteration above is deliberately unordered. Sort every title match so
-	// ambiguity diagnostics and API candidate arrays remain stable.
-	sort.Slice(matches, func(i, j int) bool { return matches[i].ConvID < matches[j].ConvID })
-	if len(matches) == 1 {
-		return matches[0], nil, nil
-	}
-	if len(matches) > 1 {
-		if live := soleLiveAgent(matches); live != nil {
-			return live, nil, nil
-		}
-		return nil, matches, ErrAmbiguous
 	}
 
 	// 4) fallback to agent_group_members so a freshly-spawned conv is
@@ -287,6 +263,55 @@ func TryResolve(selector string) (*Resolved, []*Resolved, error) {
 	}
 
 	return nil, nil, fmt.Errorf("%w %q", errNoConvMatch, selector)
+}
+
+// resolveTitle matches the current display title shown on agent listing surfaces:
+// custom > pending name > summary > first prompt. The pending-name
+// fallback is load-bearing for a freshly spawned Codex agent: its
+// --name is visible in group members / the dashboard before the native
+// title-store write has populated conv_index.custom_title, so that same
+// visible name must already be a usable selector.
+// Without a match all results are nil.
+func resolveTitle(selector string) (*Resolved, []*Resolved, error) {
+	rows, err := db.ListAllConvIndex()
+	if err != nil {
+		return nil, nil, err
+	}
+	pendingByConv, err := db.PendingNamesByConv()
+	if err != nil {
+		return nil, nil, err
+	}
+	var matches []*Resolved
+	indexed := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		indexed[r.ConvID] = true
+		if displayTitleFromParts(r, pendingByConv[r.ConvID]) == selector {
+			matches = append(matches, &Resolved{ConvID: r.ConvID, Row: r})
+		}
+	}
+	// A just-spawned agent can be visible from its actor/group rows before it
+	// has any conv_index row at all. Include those pending-only current heads;
+	// once an index row exists the loop above owns the precedence decision, so
+	// an authoritative custom title never leaves the old pending name as a
+	// hidden alias.
+	for convID, pending := range pendingByConv {
+		if !indexed[convID] && pending == selector {
+			matches = append(matches, &Resolved{ConvID: convID})
+		}
+	}
+	// Map iteration above is deliberately unordered. Sort every title match so
+	// ambiguity diagnostics and API candidate arrays remain stable.
+	sort.Slice(matches, func(i, j int) bool { return matches[i].ConvID < matches[j].ConvID })
+	if len(matches) == 1 {
+		return matches[0], nil, nil
+	}
+	if len(matches) > 1 {
+		if live := soleLiveAgent(matches); live != nil {
+			return live, nil, nil
+		}
+		return nil, matches, ErrAmbiguous
+	}
+	return nil, nil, nil
 }
 
 // RefreshAllProjects walks ~/.claude/projects/* and runs the same

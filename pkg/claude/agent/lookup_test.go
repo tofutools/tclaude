@@ -970,3 +970,18 @@ func TestResolveAgentForResume(t *testing.T) {
 		assert.Empty(t, got)
 	})
 }
+
+// An agent called "b" is meant by "b", also when another's ID starts with b.
+// From eight characters on, the ID wins: nobody takes it over with a name.
+func TestResolveSelector_ShortNameBeforeIDPrefix(t *testing.T) {
+	setupTestDB(t)
+	const other, named, posing = "b7434c80-1111-4222-8333-444444444444", "03f9dc56-1111-4222-8333-444444444444", "c340a42a-1111-4222-8333-444444444444"
+	upsertConvIndex(t, other, "ann", "", "")
+	upsertConvIndex(t, named, "b", "", "")
+	upsertConvIndex(t, posing, "b7434c80", "", "")
+	for selector, want := range map[string]string{"b": named, "b7": other, "b7434c80": other, "ann": other} {
+		r, _, err := agentwire.ResolveSelector(selector)
+		require.NoError(t, err, selector)
+		assert.Equal(t, want, r.ConvID, selector)
+	}
+}
