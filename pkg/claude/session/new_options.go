@@ -116,7 +116,7 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 	// fresh launch that was not handed one gets one here and is known from
 	// the first moment, exactly like a launch-enrolled daemon spawn.
 	if h.MintsFreshLaunchSessionID() && params.SessionID == "" && params.Resume == "" {
-		params.SessionID = convops.GenerateUUID()
+		params.SessionID = h.FreshLaunchID(convops.GenerateUUID())
 	}
 	params.CwdWriteProof = strings.TrimSpace(params.CwdWriteProof)
 	if params.CwdWriteProof != "" && !isValidSpawnCwdProofToken(params.CwdWriteProof) {

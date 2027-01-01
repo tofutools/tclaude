@@ -10,7 +10,7 @@ import (
 
 func TestRegisteredHarnessHookCoverage(t *testing.T) {
 	for _, name := range harness.Names() {
-		if name == harness.ShellName {
+		if name == harness.ShellName || name == harness.OpenCode2Name {
 			require.False(t, CapabilityFor(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, name).Supported())
 			continue
 		}

@@ -157,6 +157,9 @@ type Harness struct {
 	// CheckVersion refuses a launch binary older than the version the
 	// harness's contracts were verified against. nil means no gate.
 	CheckVersion func(binary string) error
+	// PinCheckedExecutable runs the exact path that passed CheckVersion,
+	// even if a pre-launch script changes PATH.
+	PinCheckedExecutable bool
 	// Sandbox names the launch-time harness-builtin sandbox modes this harness accepts
 	// (Codex's --sandbox) and its secure default. nil for harnesses whose
 	// sandbox is configured out of band (Claude Code → settings.json), in
@@ -242,7 +245,7 @@ type Harness struct {
 	// for a fresh launch that was not handed one, so even a plain interactive
 	// session is known by its conversation id before any hook fires. Gemini
 	// CLI sets it: nothing else would report the id it mints for itself.
-	// Meaningful only with PresetSessionIDUUID.
+	// Supported for plain and prefixed UUIDs.
 	MintFreshSessionID bool
 	// ResumeFullIDWithoutStore marks a harness that can resume from a full
 	// conversation UUID plus the launch cwd alone, without its ConvStore

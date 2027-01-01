@@ -13,14 +13,15 @@ func TestLaunchIdentityDeclaredForEveryHarness(t *testing.T) {
 		resumeID  bool
 	}
 	want := map[string]identity{
-		DefaultName:  {preset: PresetSessionIDUUID},
-		CodexName:    {preset: PresetSessionIDUnsupported},
-		OpenCodeName: {preset: PresetSessionIDManagedServer},
-		CopilotName:  {preset: PresetSessionIDUUID},
-		GeminiName:   {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
-		ShellName:    {preset: PresetSessionIDUUID},
-		PiName:       {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
-		VibeName:     {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
+		DefaultName:   {preset: PresetSessionIDUUID},
+		CodexName:     {preset: PresetSessionIDUnsupported},
+		OpenCodeName:  {preset: PresetSessionIDManagedServer},
+		OpenCode2Name: {preset: PresetSessionIDPrefixed, mintFresh: true},
+		CopilotName:   {preset: PresetSessionIDUUID},
+		GeminiName:    {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
+		ShellName:     {preset: PresetSessionIDUUID},
+		PiName:        {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
+		VibeName:      {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
 	}
 	for _, name := range Names() {
 		w, ok := want[name]

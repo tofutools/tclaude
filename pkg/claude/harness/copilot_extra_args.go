@@ -56,6 +56,9 @@ import (
 // launch plumbing and their own gates. Ordinary args (`--log-level=debug`, `--banner`, `--no-color`, anything
 // tclaude neither renders nor records) keep working.
 func ValidateLaunchExtraArgs(h *Harness, args []string) error {
+	if h != nil && h.Name == OpenCode2Name && len(args) > 0 {
+		return fmt.Errorf("OpenCode 2 does not support pass-through arguments")
+	}
 	if h != nil && h.Name == GeminiName && len(args) > 0 {
 		return validateGeminiExtraArgs(args)
 	}

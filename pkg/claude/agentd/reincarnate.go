@@ -523,6 +523,9 @@ func runReincarnationOrchestration(w http.ResponseWriter, target, caller, perm s
 	}
 	var handoff reincarnationHandoff
 	if launchEnroll {
+		if presetConvID == "" {
+			presetConvID = successorHarness.FreshLaunchID(convops.GenerateUUID())
+		}
 		handoff = enrollReincarnationHandoff(target, caller, followUp, successorTitle, presetConvID, &spawnArgs)
 	}
 	preConvID, handoffMsgID := handoff.preConvID, handoff.msgID
