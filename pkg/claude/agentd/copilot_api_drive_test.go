@@ -960,7 +960,8 @@ var copilotAPIKeystrokeSinkFiles = map[string]string{
 	// Converted: the lifecycle-command dispatch takes the Copilot branch first.
 	"pane_inject.go": "dispatchSlashCommand routes an API-driven conv to RPC before reaching send-keys",
 	// Converted: inbox nudges.
-	"flush.go": "sendNudgeBracket routes an API-driven conv to session.send",
+	"flush.go":       "sendNudgeBracket routes an API-driven conv to session.send",
+	"notice_pane.go": "injectNotice is reached only after sendNudgeBracket diverts API-driven sessions",
 	// Converted: the unread reminder, same family as the nudge.
 	// Deliberate: soft exit stays on keystrokes.
 	"lifecycle_stop.go": "soft exit stays on keystrokes deliberately — no RPC ends the copilot process",
@@ -979,6 +980,7 @@ var copilotAPIKeystrokeSinkFiles = map[string]string{
 var copilotAPIKeystrokeSinks = []string{
 	"injectTextAndSubmit",
 	"injectBracketedTextAndSubmit",
+	"injectNotice",
 	"injectTextAndSubmitWithOptions",
 	"injectMenuToggle",
 	// Found by cold review: it delegates to injectTextAndSubmitWithOptions and

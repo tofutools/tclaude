@@ -23,6 +23,7 @@ var codexAppServerKeystrokeSinkFiles = map[string]string{
 	"pane_input_guard.go": "legacy spawn welcomes retry only human-input holds; every attempt refuses a selected managed drive",
 	"pane_inject.go":      "lifecycle commands route selected Codex conversations to typed RPC before pane input",
 	"flush.go":            "durable inbox nudges route selected Codex conversations to typed RPC and hold on failure",
+	"notice_pane.go":      "injectNotice is reached only after sendNudgeBracket diverts API-driven sessions",
 	"lifecycle_stop.go":   "soft exit deliberately remains signal-key driven because app-server cannot end the TUI process",
 	"remote_control.go":   "gated by CanRemoteControl; Codex has no remote-control lifecycle command",
 	"codex_fast_mode.go":  "Codex 0.147 has no stable thread-settings RPC; the exact /fast token remains a TUI command on both drives",
@@ -32,6 +33,7 @@ func TestEveryKeystrokeSinkIsAccountedForAgainstTheCodexAppServerDrive(t *testin
 	sinks := []string{
 		"injectTextAndSubmit",
 		"injectBracketedTextAndSubmit",
+		"injectNotice",
 		"injectTextAndSubmitWithOptions",
 		"injectMenuToggle",
 		"injectSoftExitTextSerializedBy",
