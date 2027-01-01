@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -184,4 +185,45 @@ func TestVibeHistoryExportStaysInTheSession(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, raw, 0o600))
 	_, err = h.Export(id, "")
 	require.ErrorContains(t, err, "no valid checksum")
+}
+
+// After a compaction the model sees Vibe's summary and the last prompts.
+func TestVibeTranscriptAfterCompaction(t *testing.T) {
+	item := func(source, text string) string {
+		raw, err := json.Marshal(map[string]any{"source": source, "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}})
+		require.NoError(t, err)
+		return string(raw)
+	}
+	raw := string(vibeTransferForTest(t))
+	start, end := strings.Index(raw, `"messages":`), strings.Index(raw, `"entries":`)
+	raw = raw[:start] + `"messages":[[` + strings.Join([]string{
+		item("injection", "You are continuing a trajectory after a context compaction.\n\n<previous_user_messages>"),
+		item("history", "count the birds"),
+		item("injection", "</previous_user_messages>\n\nHere is a summary of what has happened so far:\n\n<compaction_summary>\nThree PELICANS.\n</compaction_summary>"),
+	}, ",") + `]],` + raw[end:]
+	tr, err := vibeTranscript{}.Decode(strings.NewReader(raw), vibeTransferID)
+	require.NoError(t, err)
+	require.Len(t, tr.Entries, 2)
+	assert.Equal(t, "count the birds", tr.Entries[0].Blocks[0].Text)
+	assert.Equal(t, transcript.Block{Kind: transcript.BlockSummary, Text: "Three PELICANS."}, tr.Entries[1].Blocks[0])
+	assert.Equal(t, transcript.OriginSystem, tr.Entries[1].Origin)
+	assert.Equal(t, 1, tr.Losses.Count(transcript.LossPreCompaction))
+}
+
+// Content a model saw in an unusual shape is carried, or counted as lost.
+func TestVibeBlocksDropNothingSilently(t *testing.T) {
+	var content []vibeContent
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"type":"resource","resource":{"uri":"file:///p/a.pdf","mimeType":"application/pdf"}},
+		{"type":"tool_call","id":"c1","name":"bash","arguments":{"type":"invalid_json","raw":"{\"command\":","value":null}},
+		{"type":"reasoning","content":[{"type":"redacted","data":"sealed"}]},
+		{"type":"image","mimeType":"image/png","data":"%%%"},
+		{"type":"hologram"}]`), &content))
+	tr := transcript.New(transcript.Source{Harness: VibeName})
+	assert.Equal(t, []transcript.Block{
+		{Kind: transcript.BlockMedia, Media: []transcript.Media{{MediaType: "application/pdf", Path: "/p/a.pdf"}}},
+		{Kind: transcript.BlockToolCall, CallID: "c1", Name: "bash", Freeform: true, Text: `{"command":`},
+		{Kind: transcript.BlockThinking, Opaque: &transcript.Opaque{Vendor: VibeName, Data: "sealed"}},
+	}, vibeBlocks(tr, content))
+	assert.Equal(t, 2, tr.Losses.Count(transcript.LossUnknownRecord))
 }

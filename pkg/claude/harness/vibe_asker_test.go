@@ -32,6 +32,9 @@ func TestVibeAskerArgv(t *testing.T) {
 
 	assert.Nil(t, a.BuildAskArgv(AskSpec{Print: true, Ephemeral: true, ResumeID: "c1", Prompt: "q"}),
 		"it would append to the conversation")
+	assert.Equal(t, []string{"env", "VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0", "vibe", "--resume", "copy-id", "--approval-policy", "ask", "--prompt=q"},
+		a.BuildAskArgv(AskSpec{Print: true, Ephemeral: true, ResumeID: "c1", ResumeFile: "/store/copy-id", Prompt: "q",
+			LaunchPosture: &SpawnSpec{ApprovalPolicy: VibeApprovalAutoApprove}}), "a séance never runs under the recorded policy")
 	assert.Nil(t, a.BuildAskArgv(AskSpec{Print: true, Ephemeral: true, Prompt: "q"}),
 		"without an id nobody could remove the session")
 }

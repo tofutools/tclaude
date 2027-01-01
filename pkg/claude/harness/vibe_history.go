@@ -40,7 +40,7 @@ import (
 // where they are.
 type vibeHistory struct{}
 
-var _ HistoryTransfer = vibeHistory{}
+var _ StreamingHistoryTransfer = vibeHistory{}
 
 const (
 	vibeHistoryFormat   = "vibe-session-json"
@@ -353,6 +353,48 @@ func exportVibeSession(dir, id string) (*vibeTransfer, error) {
 	t.LatestTurn, t.Watermark = projection.Snapshot.LatestTurn, projection.Watermark
 	t.Model, t.LastInput = runtime.Metadata.Model, runtime.LastInput
 	return t, nil
+}
+
+// Open, ValidateReader and ImportReader are the streaming shape that a
+// translation reads through. A session is one document, so each still holds
+// it whole, within the record limit that the reader carries.
+func (h vibeHistory) Open(id, cwd string) (io.ReadCloser, error) {
+	raw, err := h.Export(id, cwd)
+	if err != nil {
+		return nil, err
+	}
+	return io.NopCloser(bytes.NewReader(raw)), nil
+}
+
+func (h vibeHistory) ValidateReader(r io.Reader, sourceID string) error {
+	raw, err := readVibeTransfer(r)
+	if err != nil {
+		return err
+	}
+	return h.Validate(raw, sourceID)
+}
+
+func (h vibeHistory) ImportReader(r io.Reader, sourceID, cwd string) (string, func(), error) {
+	raw, err := readVibeTransfer(r)
+	if err != nil {
+		return "", nil, err
+	}
+	return h.Import(raw, sourceID, cwd)
+}
+
+func readVibeTransfer(r io.Reader) ([]byte, error) {
+	limit := int64(MaxHistoryRecordBytes)
+	if bounded, ok := r.(interface{ HistoryRecordLimit() int }); ok && bounded.HistoryRecordLimit() > 0 {
+		limit = int64(bounded.HistoryRecordLimit())
+	}
+	raw, err := io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > limit {
+		return nil, fmt.Errorf("the Vibe session is larger than %d bytes, the limit for one history record", limit)
+	}
+	return raw, nil
 }
 
 func (vibeHistory) Validate(raw []byte, sourceID string) error {

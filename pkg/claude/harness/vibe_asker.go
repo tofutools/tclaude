@@ -1,6 +1,7 @@
 package harness
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,18 +26,21 @@ import (
 //     turn, so an ephemeral one is removed afterwards
 //     (EphemeralSessionRemover).
 //
-// An ephemeral resume gets no argv: nothing here can keep such a turn out of
-// the conversation yet. OneShotReplay stays unset for the same reason, so a
-// séance is refused.
+// Nothing keeps a resumed turn out of the conversation, so an ephemeral resume
+// (a séance) continues a copy under an id of its own, which the caller removes
+// afterwards (EphemeralResumer); without the copy it gets no argv. It always
+// runs under `ask`: what the predecessor was allowed to do is not what one
+// question to it should do.
 type vibeAsker struct{}
 
 var (
 	_ Asker                   = vibeAsker{}
+	_ EphemeralResumer        = vibeAsker{}
 	_ EphemeralSessionRemover = vibeAsker{}
 )
 
 func (vibeAsker) BuildAskArgv(spec AskSpec) []string {
-	if spec.Ephemeral && (spec.ResumeID != "" || spec.SessionID == "") {
+	if spec.Ephemeral && spec.ResumeFile == "" && (spec.ResumeID != "" || spec.SessionID == "") {
 		return nil
 	}
 	var argv []string
@@ -48,12 +52,15 @@ func (vibeAsker) BuildAskArgv(spec AskSpec) []string {
 		// The daemon's own run on an agent's behalf: see
 		// vibePrivateAppServerEnv.
 		argv = append(argv, "env", strings.TrimSpace(vibePrivateAppServerEnv))
-		if recorded := strings.TrimSpace(spec.LaunchPosture.ApprovalPolicy); recorded != "" {
+		if recorded := strings.TrimSpace(spec.LaunchPosture.ApprovalPolicy); recorded != "" && spec.ResumeFile == "" {
 			policy = recorded
 		}
 	}
 	argv = append(argv, "vibe")
-	if spec.ResumeID != "" {
+	if spec.ResumeFile != "" {
+		// The copy's folder is named after its id, which is what Vibe takes.
+		argv = append(argv, "--resume", filepath.Base(spec.ResumeFile))
+	} else if spec.ResumeID != "" {
 		argv = append(argv, "--resume", spec.ResumeID)
 	} else {
 		if spec.SessionID != "" {
@@ -82,6 +89,25 @@ func (vibeAsker) PreMintsConvID() bool { return true }
 // NoisyCaptureStderr is true: Vibe writes denied tool calls and connector
 // trouble to stderr beside the answer.
 func (vibeAsker) NoisyCaptureStderr() bool { return true }
+
+// PrepareEphemeralResume stores a copy of the conversation as a session of its
+// own, the only place Vibe resumes from, and returns the copy's folder.
+func (vibeAsker) PrepareEphemeralResume(convID string) (string, func(), error) {
+	noop := func() {}
+	source, found := vibeConvStore{}.find(convID)
+	if !found {
+		return "", noop, fmt.Errorf("vibe: no session holds conversation %s", convID)
+	}
+	raw, err := vibeHistory{}.Export(convID, source.ProjectPath)
+	if err != nil {
+		return "", noop, err
+	}
+	id, cleanup, err := vibeHistory{}.Import(raw, convID, source.ProjectPath)
+	if err != nil {
+		return "", noop, err
+	}
+	return filepath.Join(vibeConvStore{}.root(), id), cleanup, nil
+}
 
 // RemoveEphemeralSession deletes the stored session of a one-shot turn, as
 // Vibe does when a session is deleted in its picker: the session's folder.

@@ -278,8 +278,8 @@ To explore two approaches, run `tclaude agent clone` from the worker. Give it a 
 resumes the retired incarnation headlessly for a single turn and returns
 only its answer — nothing is reanimated. `--back N` walks further up the
 chain; `--target` consults another agent's predecessor or an exact dead
-generation; `--model`/`--effort` pick the medium; `--print-cmd` dry-runs
-for free. Turns are capped at 10 minutes, are billable, and need the
+generation; `--model`/`--effort` pick the medium (not with Vibe, which keeps the
+conversation's own); `--print-cmd` dry-runs for free. Turns are capped at 10 minutes, are billable, and need the
 predecessor's launch directory to still exist.
 
 ### stop and resume
