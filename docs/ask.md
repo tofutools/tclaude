@@ -163,6 +163,12 @@ git show HEAD | tclaude ask "write a concise review"
 
 ## Capture safety
 
+With an `opencode2` ask profile, use print mode in a trusted project. Each
+question runs the **Plan** agent against the [OpenCode 2 store](harnesses.md#opencode-2).
+Project settings still apply. Plan provides no OS isolation. An active sandbox
+policy blocks the launch. For interactive work use `tclaude session new --harness opencode2`.
+
+
 Print mode is designed so a captured answer cannot quietly modify your
 workspace:
 

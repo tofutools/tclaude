@@ -20,6 +20,7 @@ func init() {
 		Backup:                        openCode2Backup,
 		DisplayName:                   "OpenCode 2",
 		Spawn:                         openCode2Spawner{},
+		Ask:                           openCode2Asker{},
 		Convs:                         openCode2ConvStore{},
 		Models:                        openCode2Models{},
 		CheckVersion:                  checkOpenCode2Version,
@@ -35,9 +36,15 @@ func init() {
 var openCode2Version = regexp.MustCompile(`^(?:opencode )?v?2\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$`)
 
 func checkOpenCode2Version(binary string) error {
+	return checkOpenCode2VersionEnv(binary, nil)
+}
+
+func checkOpenCode2VersionEnv(binary string, env []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, binary, "--version").Output()
+	cmd := exec.CommandContext(ctx, binary, "--version")
+	cmd.Env = env
+	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("check OpenCode 2 version at %s: %w", binary, err)
 	}
