@@ -39,7 +39,7 @@ func (openCode2ConvStore) read(cwd, id string) ([]convops.SessionEntry, error) {
 	if err != nil || conn == nil {
 		return nil, err
 	}
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	q := `SELECT s.id,s.directory,coalesce(s.title,''),s.time_created,s.time_updated,
  (SELECT count(*) FROM session_message WHERE session_id=s.id AND type IN ('user','assistant')),
  coalesce((SELECT CASE WHEN json_valid(data) THEN substr(json_extract(data,'$.text'),1,500) END

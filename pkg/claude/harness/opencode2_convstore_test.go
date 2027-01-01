@@ -28,7 +28,7 @@ func TestOpenCode2History(t *testing.T) {
 	require.NoError(t, os.MkdirAll(filepath.Dir(v2), 0700))
 	conn, err := sql.Open("sqlite", v2)
 	require.NoError(t, err)
-	defer conn.Close()
+	defer func() { _ = conn.Close() }()
 	const a = "ses_eb20f3d2-3823-4142-a457-b73a486016b2"
 	const b = "ses_eb20f3d2-3823-4142-a457-b73a486016b3"
 	require.Error(t, store.SetTitle("ses_opaque", "foreign"))
