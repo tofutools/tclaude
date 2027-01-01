@@ -82,15 +82,13 @@ type oc2Text struct {
 }
 
 type oc2Part struct {
-	Native *struct {
-		ReasoningField string `json:"reasoningField,omitempty"`
-	} `json:"native,omitempty"`
-	Type     string   `json:"type"`
-	Text     *string  `json:"text,omitempty"`
-	ID       string   `json:"id,omitempty"`
-	Name     string   `json:"name,omitempty"`
-	Executed *bool    `json:"executed,omitempty"`
-	Time     *oc2Time `json:"time,omitempty"`
+	Native   json.RawMessage `json:"native,omitempty"`
+	Type     string          `json:"type"`
+	Text     *string         `json:"text,omitempty"`
+	ID       string          `json:"id,omitempty"`
+	Name     string          `json:"name,omitempty"`
+	Executed *bool           `json:"executed,omitempty"`
+	Time     *oc2Time        `json:"time,omitempty"`
 	State    *struct {
 		Status  string                     `json:"status"`
 		Input   map[string]json.RawMessage `json:"input"`
@@ -213,6 +211,20 @@ func (h openCode2History) decode(r io.Reader, id string) (*oc2Document, error) {
 	for _, m := range doc.Messages {
 		if m.Type != want || !validOpenCodeHistoryID(m.ID, "msg_") || seen[m.ID] || !m.supported() {
 			return nil, errors.New("unsupported or incomplete OpenCode 2 message, clone without history instead")
+		}
+		// Provider signatures and replay handles are not portable. Keep
+		// the text and only the known OpenAI-compatible field hint.
+		for i, part := range m.Content {
+			if len(part.Native) == 0 {
+				continue
+			}
+			var hint struct {
+				Field string `json:"reasoningField"`
+			}
+			m.Content[i].Native = nil
+			if part.Type == "reasoning" && json.Unmarshal(part.Native, &hint) == nil && hint.Field == "reasoning_content" {
+				m.Content[i].Native = json.RawMessage(`{"reasoningField":"reasoning_content"}`)
+			}
 		}
 		seen[m.ID] = true
 		switch m.Type {

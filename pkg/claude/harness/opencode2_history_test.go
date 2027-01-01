@@ -98,3 +98,14 @@ esac
 		})
 	}
 }
+
+func TestOpenCode2OmitProviderMetadata(t *testing.T) {
+	raw := strings.Replace(oc2Example, `{"type":"text","text":"world"}`, `{"type":"reasoning","text":"example","native":{"item_id":"opaque","signature":"private"}}`, 1)
+	h := openCode2History{}
+	doc, err := h.decode(strings.NewReader(raw), oc2Source)
+	require.NoError(t, err)
+	b, err := h.encode(doc)
+	require.NoError(t, err)
+	require.Contains(t, string(b), `"text":"example"`)
+	require.NotContains(t, string(b), `"native"`)
+}
