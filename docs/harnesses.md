@@ -137,7 +137,7 @@ The list reads V2 titles and first prompts. Renames stay in tclaude.
 Subagents and archived V2 sessions are excluded.
 
 Clones and agent bundles can copy finished V2 text conversations, including
-completed tool calls with supported text results. Each copy gets a new
+recorded tool results, errors and edit patches. Each copy gets a new
 session and new message IDs. The source stays in place. Wait for the agent
 to finish before copying. For attachments, interrupted turns, unsupported
 records or exports above 16 MiB, clone with `--no-copy-conv` instead.

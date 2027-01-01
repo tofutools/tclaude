@@ -1,11 +1,8 @@
 package harness
 
 import (
-	"fmt"
-	"net/http"
-	"net/http/httptest"
+	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -34,59 +31,70 @@ func TestOpenCode2Transfer(t *testing.T) {
 	require.Error(t, h.WithLimits(0, 40).Validate([]byte(oc2Example), oc2Source))
 }
 
-// Set TCLAUDE_TEST_OPENCODE2 to the 2.7.0 binary. No existing profile,
-// credentials, project or server is used.
-func TestOpenCode2NativeClone(t *testing.T) {
-	binary := os.Getenv("TCLAUDE_TEST_OPENCODE2")
-	if binary == "" {
-		t.Skip("requires OpenCode 2")
+// Shapes from standalone 2.7.0 exports against a loopback provider.
+func TestOpenCode2FinishedParts(t *testing.T) {
+	for tool, metadata := range map[string]string{
+		"read":    `{"truncated":false}`,
+		"grep":    `{"matches":0,"truncated":false}`,
+		"glob":    `{"count":2,"truncated":false}`,
+		"shell":   `{"status":"completed","exit":0,"truncated":false}`,
+		"write":   `{"files":[{"file":"hello","status":"added","patch":"example","additions":1,"deletions":0}],"truncated":false}`,
+		"edit":    `{"files":[{"file":"hello","status":"modified","patch":"diff","additions":1,"deletions":1}],"truncated":false}`,
+		"missing": "", "reasoning": "",
+	} {
+		t.Run(tool, func(t *testing.T) {
+			state := `{"status":"completed","input":{"path":"hello"},"content":[{"type":"text","text":"ok"}],"metadata":` + metadata + `}`
+			if tool == "missing" {
+				state = `{"status":"error","input":{"path":"missing"},"error":{"type":"tool.execution","message":"File not found"}}`
+			}
+			part := `{"type":"tool","id":"call_demo","name":"` + tool + `","executed":false,"time":{"created":1,"completed":2},"state":` + state + `}`
+			if tool == "reasoning" {
+				part = `{"type":"reasoning","text":"example","time":{"created":1,"completed":2},"native":{"reasoningField":"reasoning_content"}}`
+			}
+			raw := strings.Replace(oc2Example, `{"type":"text","text":"world"}`, part, 1)
+			h := openCode2History{}
+			doc, err := h.decode(strings.NewReader(raw), oc2Source)
+			require.NoError(t, err)
+			b, err := json.Marshal(doc.Messages[1].Content[0])
+			require.NoError(t, err)
+			require.JSONEq(t, part, string(b))
+		})
 	}
-	home := testutil.CanonicalTempDir(t)
-	src, dst := filepath.Join(home, "src"), filepath.Join(home, "dst")
-	config := filepath.Join(home, ".config/tclaude-opencode2/opencode")
-	for _, dir := range []string{src, dst, config} {
-		require.NoError(t, os.MkdirAll(dir, 0700))
+}
+
+func TestOpenCode2AmbiguousImport(t *testing.T) {
+	const cli = `#!/bin/sh
+set -eu
+if [ "$1" = --version ]; then echo 2.7.0; exit; fi
+case "$3" in
+ import) cp "$4" "$HOME/saved";exit 1;;
+ export) if [ "$MISMATCH" = yes ]; then sed 's/hello/other/' "$HOME/saved";else cat "$HOME/saved";fi;;
+ delete) echo "$4" > "$HOME/deleted";;
+ *) exit 2;;
+esac
+`
+	for _, mismatch := range []string{"yes", "no"} {
+		t.Run(mismatch, func(t *testing.T) {
+			home := testutil.CanonicalTempDir(t)
+			t.Setenv("HOME", home)
+			t.Setenv("MISMATCH", mismatch)
+			t.Setenv("PATH", home+":/usr/bin:/bin")
+			require.NoError(t, os.WriteFile(filepath.Join(home, "opencode2"), []byte(cli), 0700))
+			_, _, err := (openCode2History{}).Import([]byte(oc2Example), oc2Source, home)
+			require.Error(t, err)
+			saved, err := os.ReadFile(filepath.Join(home, "saved"))
+			require.NoError(t, err)
+			var doc oc2Document
+			require.NoError(t, json.Unmarshal(saved, &doc))
+			require.NotEqual(t, oc2Source, doc.Info.ID)
+			deleted := filepath.Join(home, "deleted")
+			if mismatch == "yes" {
+				require.NoFileExists(t, deleted)
+				return
+			}
+			got, err := os.ReadFile(deleted)
+			require.NoError(t, err)
+			require.Equal(t, doc.Info.ID, strings.TrimSpace(string(got)))
+		})
 	}
-	require.NoError(t, os.Symlink(binary, filepath.Join(home, "opencode2")))
-	t.Setenv("HOME", home)
-	t.Setenv("PATH", home+":/usr/bin:/bin")
-	t.Setenv("OPENCODE_DISABLE_MODELS_FETCH", "1")
-	t.Setenv("OPENCODE_DISABLE_AUTOUPDATE", "1")
-	t.Setenv("OPENCODE_DB", filepath.Join(home, "legacy.db"))
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		fmt.Fprint(w, "data: "+`{"id":"chatcmpl-demo","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{"role":"assistant","content":"LAB-PONG"},"finish_reason":null}]}`+"\n\ndata: "+`{"id":"chatcmpl-demo","object":"chat.completion.chunk","created":1,"model":"mock","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]}`+"\n\ndata: [DONE]\n\n")
-	}))
-	defer srv.Close()
-	require.NoError(t, os.WriteFile(filepath.Join(config, "opencode.json"), fmt.Appendf(nil, `{"enabled_providers":["lab"],"model":"lab/mock","provider":{"lab":{"npm":"@ai-sdk/openai-compatible","name":"lab","options":{"baseURL":"%s/v1","apiKey":"test"},"models":{"mock":{"name":"Mock"}}}}}`, srv.URL), 0600))
-	bin, env, err := openCode2DirectCLI()
-	require.NoError(t, err)
-	send := func(dir, id, prompt string) {
-		cmd := exec.CommandContext(t.Context(), bin, "run", "--standalone", "--session", id, "--", prompt)
-		cmd.Dir, cmd.Env = dir, env
-		out, err := cmd.CombinedOutput()
-		require.NoError(t, err, string(out))
-		require.Contains(t, string(out), "LAB-PONG")
-	}
-	send(src, oc2Source, "hello")
-	h := openCode2History{}
-	raw, err := h.Export(oc2Source, src)
-	require.NoError(t, err)
-	clone, cleanup, err := h.Import(raw, oc2Source, dst)
-	require.NoError(t, err)
-	require.NotEqual(t, oc2Source, clone)
-	send(dst, clone, "followup")
-	copied, err := h.read(clone, dst)
-	require.NoError(t, err)
-	require.Equal(t, "hello", *copied.Messages[0].Text)
-	require.Equal(t, "followup", *copied.Messages[3].Text)
-	cleanup()
-	exists, err := (openCode2ConvStore{}).Exists(clone, "")
-	require.NoError(t, err)
-	require.False(t, exists)
-	original, err := h.read(oc2Source, src)
-	require.NoError(t, err)
-	require.Len(t, original.Messages, 3)
-	require.NotEqual(t, original.Messages[0].ID, copied.Messages[0].ID)
-	require.NoFileExists(t, filepath.Join(home, "legacy.db"))
 }

@@ -82,6 +82,9 @@ type oc2Text struct {
 }
 
 type oc2Part struct {
+	Native *struct {
+		ReasoningField string `json:"reasoningField,omitempty"`
+	} `json:"native,omitempty"`
 	Type     string   `json:"type"`
 	Text     *string  `json:"text,omitempty"`
 	ID       string   `json:"id,omitempty"`
@@ -89,13 +92,26 @@ type oc2Part struct {
 	Executed *bool    `json:"executed,omitempty"`
 	Time     *oc2Time `json:"time,omitempty"`
 	State    *struct {
-		Status   string                     `json:"status"`
-		Input    map[string]json.RawMessage `json:"input"`
-		Content  []oc2Text                  `json:"content"`
+		Status  string                     `json:"status"`
+		Input   map[string]json.RawMessage `json:"input"`
+		Content []oc2Text                  `json:"content,omitempty"`
+		Error   *struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error,omitempty"`
 		Metadata *struct {
-			Status    string `json:"status"`
+			Status    string `json:"status,omitempty"`
 			Truncated bool   `json:"truncated"`
-			Exit      int    `json:"exit"`
+			Exit      *int   `json:"exit,omitempty"`
+			Count     *int   `json:"count,omitempty"`
+			Matches   *int   `json:"matches,omitempty"`
+			Files     []struct {
+				File      string `json:"file"`
+				Patch     string `json:"patch"`
+				Status    string `json:"status"`
+				Additions int    `json:"additions"`
+				Deletions int    `json:"deletions"`
+			} `json:"files,omitempty"`
 		} `json:"metadata,omitempty"`
 	} `json:"state,omitempty"`
 }
@@ -134,12 +150,24 @@ func (m oc2Message) supported() bool {
 		}
 		for _, p := range m.Content {
 			switch p.Type {
-			case "text":
+			case "text", "reasoning":
 				if p.Text == nil || p.State != nil {
 					return false
 				}
 			case "tool":
-				if p.State == nil || p.State.Status != "completed" || p.ID == "" || p.Name == "" || p.State.Input == nil || p.Time == nil || p.Time.Completed == 0 {
+				if p.State == nil || p.ID == "" || p.Name == "" || p.State.Input == nil || p.Time == nil || p.Time.Completed == 0 {
+					return false
+				}
+				switch p.State.Status {
+				case "completed":
+					if p.State.Error != nil {
+						return false
+					}
+				case "error":
+					if p.State.Error == nil || p.State.Error.Message == "" {
+						return false
+					}
+				default:
 					return false
 				}
 				for _, result := range p.State.Content {
@@ -327,18 +355,23 @@ func (h openCode2History) ImportReader(r io.Reader, id, cwd string) (string, fun
 	if err != nil {
 		return "", nil, err
 	}
-	out, err := h.command(cwd, "import", f.Name())
-	if err != nil {
-		return "", nil, err
-	}
-	// 2.7.0 also exits zero on collision. Never authorize cleanup on a refusal.
-	if strings.TrimSpace(string(out)) != "Imported session: "+dest {
-		return "", nil, errors.New("OpenCode 2 did not confirm a new import")
-	}
 	cleanup := func() {
 		if _, err := h.command(cwd, "delete", dest); err != nil {
 			slog.Warn("OpenCode 2 clone cleanup failed", "session", dest, "error", err)
 		}
+	}
+	out, err := h.command(cwd, "import", f.Name())
+	// A timeout can follow the commit. Only roll back an ambiguous import
+	// when its new ID, folder and freshly minted message IDs all match.
+	// In particular a duplicate refusal can also exit zero in 2.7.0.
+	if err != nil || strings.TrimSpace(string(out)) != "Imported session: "+dest {
+		if got, readErr := h.read(dest, cwd); readErr == nil && got.Info.Location.Directory == cwd && sameOC2Messages(got.Messages, doc.Messages) {
+			cleanup()
+		}
+		if err != nil {
+			return "", nil, err
+		}
+		return "", nil, errors.New("OpenCode 2 did not confirm a new import")
 	}
 	got, err := h.read(dest, cwd)
 	if err != nil || got.Info.Location.Directory != cwd || !sameOC2Messages(got.Messages, doc.Messages) {
