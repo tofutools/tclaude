@@ -42,6 +42,7 @@ func init() {
 		Spawn:                     vibeSpawner{},
 		Convs:                     vibeConvStore{},
 		History:                   vibeHistory{},
+		Transcript:                vibeTranscript{},
 		Ask:                       vibeAsker{},
 		Models:                    vibeModels{},
 		Life:                      vibeLifecycle{},

@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness/transcript"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -184,4 +185,27 @@ func TestVibeHistoryExportStaysInTheSession(t *testing.T) {
 	require.NoError(t, os.WriteFile(path, raw, 0o600))
 	_, err = h.Export(id, "")
 	require.ErrorContains(t, err, "no valid checksum")
+}
+
+// After a compaction the model sees Vibe's summary and the last prompts.
+func TestVibeTranscriptAfterCompaction(t *testing.T) {
+	item := func(source, text string) string {
+		raw, err := json.Marshal(map[string]any{"source": source, "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": text}}}})
+		require.NoError(t, err)
+		return string(raw)
+	}
+	raw := string(vibeTransferForTest(t))
+	start, end := strings.Index(raw, `"messages":`), strings.Index(raw, `"entries":`)
+	raw = raw[:start] + `"messages":[[` + strings.Join([]string{
+		item("injection", "You are continuing a trajectory after a context compaction.\n\n<previous_user_messages>"),
+		item("history", "count the birds"),
+		item("injection", "</previous_user_messages>\n\nHere is a summary of what has happened so far:\n\n<compaction_summary>\nThree PELICANS.\n</compaction_summary>"),
+	}, ",") + `]],` + raw[end:]
+	tr, err := vibeTranscript{}.Decode(strings.NewReader(raw), vibeTransferID)
+	require.NoError(t, err)
+	require.Len(t, tr.Entries, 2)
+	assert.Equal(t, "count the birds", tr.Entries[0].Blocks[0].Text)
+	assert.Equal(t, transcript.Block{Kind: transcript.BlockSummary, Text: "Three PELICANS."}, tr.Entries[1].Blocks[0])
+	assert.Equal(t, transcript.OriginSystem, tr.Entries[1].Origin)
+	assert.Equal(t, 1, tr.Losses.Count(transcript.LossPreCompaction))
 }

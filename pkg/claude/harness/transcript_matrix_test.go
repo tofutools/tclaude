@@ -30,6 +30,7 @@ const (
 	fixtureGemini = "7d2e4f6a-8b9c-4d0e-a1f2-3b4c5d6e7f80"
 	fixtureOC     = "ses_fixturesource"
 	fixturePi     = "8e3f5a7b-9c0d-4e1f-a2b3-4c5d6e7f8091"
+	fixtureVibe   = "9f406b8c-0d1e-4f20-b3c4-5d6e7f8091a2"
 )
 
 func jsonl(t *testing.T, records ...any) []byte {
@@ -197,6 +198,36 @@ func piFixture(t *testing.T) []byte {
 	)
 }
 
+func vibeFixture(t *testing.T) []byte {
+	text := func(s string) obj { return obj{"type": "text", "text": s} }
+	item := func(turn int, source string, message obj) obj {
+		return obj{"message": message, "source": source, "turn_id": fmt.Sprint("turn-", turn), "turn_index": turn}
+	}
+	raw, err := json.Marshal(obj{
+		"format": vibeHistoryFormat, "id": fixtureVibe, "model": "mistral-large-4-0", "title": "Secret demo", "named": true, "created": 1,
+		"checkpoint": obj{"checkpoint_version": 1, "compaction_count": 0, "turn": obj{"type": "terminal"}},
+		"messages": [][]obj{{
+			item(0, "injection", obj{"role": "user", "context": true, "content": []obj{text("The user changed which plugins are on")}}),
+			item(0, "history", obj{"role": "user", "content": []obj{text(fixtureSecret)}}),
+			item(0, "history", obj{"role": "assistant", "content": []obj{
+				{"type": "reasoning", "content": []obj{text("private")}},
+				{"type": "tool_call", "id": "call_1", "name": "file_system.bash", "arguments": obj{"type": "json", "raw": `{"command":"ls"}`, "value": obj{"command": "ls"}}},
+			}}),
+			item(0, "history", obj{"role": "tool", "tool_call_id": "call_1", "name": "file_system.bash", "outcome": "success", "content": []obj{text(fixtureOutput)}}),
+			item(0, "history", obj{"role": "assistant", "content": []obj{text(fixtureAnswer)}}),
+		}, {
+			item(1, "history", obj{"role": "user", "content": []obj{text(fixtureImageQ),
+				{"type": "resource", "resource": obj{"uri": "image:1", "mimeType": "image/png", "blob": base64.StdEncoding.EncodeToString(fixturePNG)}}}}),
+			item(1, "injection", obj{"role": "user", "context": true, "content": []obj{text("A notice")}}),
+			item(1, "history", obj{"role": "assistant", "content": []obj{text(fixtureImageA)}}),
+		}},
+		"entries": [][]obj{}, "sparse_history": obj{}, "history_positions": obj{}, "turn_outcomes": obj{}, "latest_turn": nil,
+		"last_input_id": 2, "snapshot_sequence": 2, "watermark": 2,
+	})
+	require.NoError(t, err)
+	return raw
+}
+
 type nativeFixture struct {
 	harness string
 	id      string
@@ -212,6 +243,7 @@ var nativeFixtures = []nativeFixture{
 	{CopilotName, fixtureCop, copilotFixture, map[transcript.LossKind]int{transcript.LossHarnessContext: 1}},
 	{GeminiName, fixtureGemini, geminiFixture, map[transcript.LossKind]int{transcript.LossHarnessContext: 1, transcript.LossInactiveBranch: 1}},
 	{PiName, fixturePi, piFixture, map[transcript.LossKind]int{transcript.LossHarnessContext: 1, transcript.LossInactiveBranch: 1}},
+	{VibeName, fixtureVibe, vibeFixture, map[transcript.LossKind]int{transcript.LossHarnessContext: 2}},
 }
 
 func mustHarness(t *testing.T, name string) *Harness {
@@ -256,7 +288,7 @@ func TestTranscriptDecodeEachNativeFormat(t *testing.T) {
 			tr, err := h.Transcript.Decode(bytes.NewReader(raw), fx.id)
 			require.NoError(t, err)
 			assert.Equal(t, fx.harness, tr.Source.Harness)
-			if fx.harness != GeminiName { // Gemini records only a project hash; the caller supplies cwd
+			if fx.harness != GeminiName && fx.harness != VibeName { // neither sends its cwd along; the caller supplies it
 				assert.Equal(t, "/src", tr.Source.Cwd)
 			}
 
