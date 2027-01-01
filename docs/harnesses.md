@@ -60,7 +60,7 @@ pass `--harness` there or use `conv resume`.)
 | Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
-| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ❌ not yet | ❌ |
+| [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ❌ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ❌ no Ask surface yet | ❌ no model |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ❌ | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ⚠️ portable SessionStart only, next-turn | ❌ no hook source |
@@ -193,7 +193,7 @@ Only the operator can start a Vibe worker or change its approval policy with a m
 
 If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Approve only a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`.
 
-Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use the Vibe terminal to find old sessions. Vibe lacks conversation indexing and `tclaude ask`.
+Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use `tclaude conv ls` to find previous conversations. A name you give while no pane runs stays in tclaude; Vibe's own list doesn't show it. Vibe lacks `tclaude ask`.
 
 **Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
 
