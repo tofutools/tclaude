@@ -8,7 +8,6 @@ import (
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
-	"github.com/tofutools/tclaude/pkg/common"
 )
 
 // refuseStateDirCwdUnderWorkspaceWrite refuses a launch whose writable
@@ -123,15 +122,6 @@ func prepareLaunchDirTrust(h *harness.Harness, params *NewParams, launchSandbox 
 		); err != nil {
 			slog.Warn("could not pre-trust the launch dir; the trust-folder dialog may appear — clear it via the dashboard focus button",
 				"harness", h.Name, "cwd", cwd, "err", err)
-		}
-		if h.Name == harness.GeminiName {
-			// One entry for tclaude's own upload folders; see PrepareUploadDir.
-			if err := harness.EnsureDirTrustedForLaunch(h, common.SpawnAttachmentsPrivateBase(),
-				func(name string) string { return trustEnv[name] },
-				strings.TrimSpace(trustEnv["HOME"]),
-			); err != nil {
-				slog.Warn("could not pre-trust tclaude's upload folders; Gemini asks when a picture is pasted", "err", err)
-			}
 		}
 	}
 	return nil

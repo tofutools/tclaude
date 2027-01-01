@@ -171,22 +171,28 @@ func GeminiOpensFolderUnasked(getenv func(string) string, dir string) bool {
 	if json.Unmarshal(stripJSONComments(data), &rules) != nil {
 		return false
 	}
-	trusted, longest := false, -1
-	for _, spelling := range dirTrustSpellings(filepath.Clean(dir)) {
-		for rule, level := range rules {
-			rule = filepath.Clean(rule)
-			covers := rule
-			if level == geminiTrustParent {
-				covers = filepath.Dir(rule)
-			}
-			if len(rule) < longest || !geminiTrustPathCovers(covers, spelling) {
-				continue
-			}
-			// Of two equally long ones, a distrust counts.
-			trusting := level == geminiTrustFolder || level == geminiTrustParent
-			trusted = trusting && (trusted || len(rule) > longest)
-			longest = len(rule)
+	// As Gemini does (isPathTrusted): links are resolved on both sides, and the
+	// longest rule as it is written wins. Of two equally long ones, a distrust
+	// counts.
+	real := func(path string) string {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			return resolved
 		}
+		return filepath.Clean(path)
+	}
+	dir = real(dir)
+	trusted, longest := false, -1
+	for rule, level := range rules {
+		covers := rule
+		if level == geminiTrustParent {
+			covers = filepath.Dir(rule)
+		}
+		if len(rule) < longest || !geminiTrustPathCovers(real(covers), dir) {
+			continue
+		}
+		trusting := level == geminiTrustFolder || level == geminiTrustParent
+		trusted = trusting && (trusted || len(rule) > longest)
+		longest = len(rule)
 	}
 	return trusted
 }

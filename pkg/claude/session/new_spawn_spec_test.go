@@ -86,7 +86,7 @@ func TestPiToolsRequireGate(t *testing.T) {
 func TestPrepareUploadDir(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	require.NoError(t, prepareLaunchDirTrust(harness.MustGet(harness.GeminiName), &NewParams{TrustDir: true}, nil, nil, home))
+	require.NoError(t, harness.EnsureGeminiDirTrustedForLaunch(nil, "", home))
 	for name, want := range map[string]string{
 		harness.PiName:      "export " + harness.PiUploadDirEnvVar + "=%s; ",
 		harness.GeminiName:  " --include-directories=%s",
@@ -121,12 +121,12 @@ func TestPrepareUploadDirLeavesGeminiUnasked(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	assert.False(t, named(), "nothing is trusted")
-	require.NoError(t, prepareLaunchDirTrust(h, &NewParams{}, nil, nil, home))
-	assert.False(t, named(), "trust only on --trust-dir")
 	project := filepath.Join(home, "project")
 	require.NoError(t, os.MkdirAll(project, 0o700))
 	require.NoError(t, prepareLaunchDirTrust(h, &NewParams{TrustDir: true}, nil, nil, project))
-	assert.True(t, named())
+	assert.False(t, named(), "--trust-dir speaks of the launch directory only")
+	require.NoError(t, harness.EnsureGeminiDirTrustedForLaunch(nil, "", common.SpawnAttachmentsPrivateBase()))
+	assert.True(t, named(), "the person trusts the upload folders")
 	assert.False(t, named(sandboxpolicy.EnvironmentEntry{Name: harness.GeminiHomeEnvVar, Value: filepath.Join(home, "other")}), "another home has its own rules")
 
 	other := filepath.Join(home, "other", ".gemini")

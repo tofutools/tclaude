@@ -98,6 +98,8 @@ func TestGeminiOpensFolderUnasked(t *testing.T) {
 			geminiSystemSettingsEnvVar: filepath.Join(home, "none.json")}[name]
 	}
 	uploads := filepath.Dir(dir)
+	link := filepath.Join(home, "a-much-longer-name-for-the-uploads")
+	require.NoError(t, os.Symlink(uploads, link))
 	for _, tc := range []struct {
 		name  string
 		rules map[string]string
@@ -109,6 +111,8 @@ func TestGeminiOpensFolderUnasked(t *testing.T) {
 		{"parent rule", map[string]string{dir: geminiTrustParent}, true},
 		{"a name that only starts alike", map[string]string{dir[:len(dir)-1]: geminiTrustFolder}, false},
 		{"nearer distrust", map[string]string{uploads: geminiTrustFolder, dir: geminiDoNotTrust}, false},
+		{"a longer rule through a link", map[string]string{dir: geminiTrustFolder, link: geminiDoNotTrust}, false},
+		{"trust through a link", map[string]string{link: geminiTrustFolder}, true},
 		{"nearer trust", map[string]string{uploads: geminiDoNotTrust, dir: geminiTrustFolder}, true},
 	} {
 		raw, err := json.Marshal(tc.rules)

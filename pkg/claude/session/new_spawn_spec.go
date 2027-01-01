@@ -107,9 +107,9 @@ func FinishHarnessSpawnSpec(
 // both call it.
 //
 // Gemini asks whether it may trust a folder that is added to its workspace. The
-// folder is named to it only if it won't: --trust-dir trusts the folder that
-// holds them all (prepareLaunchDirTrust). Otherwise Gemini asks for a pasted
-// picture instead, and only then.
+// folder is named to it only if it won't. Otherwise Gemini asks for a pasted
+// picture instead, and only then. --trust-dir doesn't answer for this folder:
+// it speaks of the launch directory.
 func PrepareUploadDir(h *harness.Harness, spec *harness.SpawnSpec, sessionID string, overrides []sandboxpolicy.EnvironmentEntry) (created string) {
 	if !h.OwnUploadDir {
 		return ""
