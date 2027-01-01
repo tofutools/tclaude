@@ -149,7 +149,9 @@ pane, tclaude still tracks and resumes the original ID. Open a separate
 session for a different conversation. A launch failure after allocation can leave
 an empty Antigravity conversation. Use the terminal directly. Automatic
 pane input stays off because the CLI can show a question while reporting
-idle. Fleet backups omit Antigravity's own conversation store. Conversation
+idle. If a startup briefing is too long for the launch prompt, read it
+with `tclaude agent inbox ls` and `tclaude agent inbox read <id>`.
+Fleet backups omit Antigravity's own conversation store. Conversation
 search, status hooks and sandbox profiles are still unverified.
 
 ## OpenCode 2
