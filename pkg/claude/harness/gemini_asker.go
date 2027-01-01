@@ -177,7 +177,7 @@ func (s *geminiStream) decodeLine(line []byte) (streamLineKind, string) {
 			if msg == "" {
 				msg = "unsuccessful result"
 			}
-			s.failure = fmt.Errorf("Gemini: %s", msg)
+			s.failure = fmt.Errorf("gemini: %s", msg)
 		}
 	}
 	return streamLineIgnored, ""
@@ -185,7 +185,7 @@ func (s *geminiStream) decodeLine(line []byte) (streamLineKind, string) {
 
 func (s *geminiStream) StreamError() error {
 	if !s.finished {
-		return fmt.Errorf("Gemini stream ended without a result: %w", io.ErrUnexpectedEOF)
+		return fmt.Errorf("gemini stream ended without a result: %w", io.ErrUnexpectedEOF)
 	}
 	return s.failure
 }
