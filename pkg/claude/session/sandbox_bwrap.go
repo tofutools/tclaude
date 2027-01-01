@@ -3783,7 +3783,10 @@ func visibleLinkedFile(plan sandboxpolicy.MountPlan, index int, protectedRoots [
 			return "", false
 		}
 		if info.Mode()&os.ModeSymlink == 0 {
-			return step, step != path && info.Mode().IsRegular()
+			// Clean drops a ".." before a linked folder is followed, so ask the
+			// system where the chain really ends.
+			real, err := filepath.EvalSymlinks(path)
+			return step, err == nil && real == step && step != path && info.Mode().IsRegular()
 		}
 		target, err := os.Readlink(step)
 		if err != nil {

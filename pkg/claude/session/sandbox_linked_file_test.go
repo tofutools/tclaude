@@ -79,4 +79,15 @@ func TestBwrapArgsMountsALinkedFileAtItsRealPath(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(dir, "current", "copilot"), link))
 	_, ok = visibleLinkedFile(plan(file), 0, nil)
 	assert.False(t, ok)
+
+	// ".." after a linked folder leads out of the folder it points to.
+	other := filepath.Join(dir, "other")
+	require.NoError(t, os.MkdirAll(filepath.Join(other, "v1"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(other, "app"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(other, "app", "copilot"), nil, 0o755))
+	require.NoError(t, os.Symlink(filepath.Join(other, "v1"), filepath.Join(dir, "linked")))
+	require.NoError(t, os.Remove(link))
+	require.NoError(t, os.Symlink(dir+"/linked/../app/copilot", link))
+	_, ok = visibleLinkedFile(plan(file), 0, nil)
+	assert.False(t, ok, "the link leads to other/app, not to app")
 }
