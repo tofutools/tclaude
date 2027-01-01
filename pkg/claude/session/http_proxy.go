@@ -355,6 +355,16 @@ func runHTTPProxyExecWithOptions(sessionID, command string, runtime bool, marker
 				}
 				defer cleanup()
 				environ = append(environ, settings...)
+			case harness.VibeName:
+				if len(modelRefs) < 4 {
+					return 0, errors.New("missing Vibe gateway model")
+				}
+				settings, cleanup, err := harness.PrepareVibeGateway(base+"/model/v1", modelRefs[3], modelBridge.bearer)
+				if err != nil {
+					return 0, err
+				}
+				defer cleanup()
+				environ = append(environ, settings...)
 			case "codex":
 				environ = append(environ, "TCLAUDE_MODEL_PROXY_TOKEN="+modelBridge.bearer)
 				profile := ""
@@ -551,6 +561,14 @@ func HTTPProxySpawnCommand(sessionID string, h *harness.Harness, spec harness.Sp
 				prefix += "export " + harness.PiAgentDirEnvVar + "=" + clcommon.ShellQuoteArg(spec.HarnessStateDir) + "; "
 				spec.HarnessStateDir = ""
 			}
+		}
+		if h.Name == harness.VibeName {
+			// A model that doesn't validate is refused where the home is made.
+			model, err := harness.VibeGatewayModel(spec.Model, spec.Effort, spec.ResumeID, spec.ExtraArgs)
+			if err != nil {
+				model = ""
+			}
+			modelArg = " --model-proxy-id " + clcommon.ShellQuoteArg(model)
 		}
 		offsets := []int{}
 		if h.Name == harness.CodexName {

@@ -578,7 +578,7 @@ jobs:
 
           smoke_log="$RUNNER_TEMP/tclaude-filtered-network-smoke.log"
           (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
-            -test.run '^(TestTclaudeLayerFilteredNetwork(DNS)?(Deny)?Smoke|TestCopilotTclaudeLayerNetworkSmoke|TestPiTclaudeLayerSmoke|TestVibeTclaudeLayerSmoke)$' \
+            -test.run '^(TestTclaudeLayerFilteredNetwork(DNS)?(Deny)?Smoke|TestCopilotTclaudeLayerNetworkSmoke|TestPiTclaudeLayerSmoke|TestVibeTclaudeLayerSmoke|TestNativeVibeModelProxyNoFallback)$' \
             -test.count=1 -test.v -test.timeout=180s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestTclaudeLayerFilteredNetworkSmoke ' "$smoke_log"; then
@@ -620,6 +620,15 @@ jobs:
               echo "tclaude's sandbox is Vibe's only boundary, so its read-only settings rest on this explicit pass."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::TestVibeTclaudeLayerSmoke did not report an explicit pass"
+            exit 1
+          fi
+          if ! grep -q '^--- PASS: TestNativeVibeModelProxyNoFallback ' "$smoke_log"; then
+            {
+              echo "### Vibe model gateway smoke did not complete"
+              echo
+              echo "The pinned Vibe did not pass with a personal provider beside the gateway that must see no request."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::TestNativeVibeModelProxyNoFallback did not report an explicit pass"
             exit 1
           fi
           if ! grep -q '^--- PASS: TestTclaudeLayerFilteredNetworkDNSSmoke ' "$smoke_log"; then

@@ -54,7 +54,7 @@ pass `--harness` there or use `conv resume`.)
 
 | Capability | Claude Code | Codex CLI | OpenCode | OpenCode 2 | Copilot CLI | Gemini CLI | pi | Vibe | Shell |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | No: not yet bound | No |
+| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | Yes, explicit Responses model | No |
 | Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ⚠️ standalone, exact ID | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
 | One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ⚠️ buffered Plan only | ✅ buffered | ✅ buffered | ✅ live-streamed | ✅ buffered | ❌ |
 | Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
@@ -241,7 +241,7 @@ Check the policy in the pane. Organization settings can override your choice. Ch
 
 ### Federated model gateway
 
-Claude Code, Codex, Copilot and pi workers support `--model-proxy <name>@<peer>`
+Claude Code, Codex, Copilot, pi and Vibe workers support `--model-proxy <name>@<peer>`
 through a session-bound loopback gateway. Claude Code uses Anthropic Messages;
 Codex uses OpenAI Responses through a launch-only custom provider, covering its
 TUI and app-server drive. Copilot CLI 1.0.91 or newer uses HTTP Responses BYOK
@@ -258,6 +258,13 @@ stay out of this launch. Use a text model and omit `--effort` or set it to
 `off`. The catalog assumes a 64,000-token context. The gateway sets the output
 limit and records billing.
 Provider prefixes, thinking suffixes and pass-through flags are refused.
+
+Vibe works the same way: a plain model ID such as `--model gpt-5.4`, no `--effort`,
+a 64,000-token context, text only. The launch gets a temporary Vibe home, so your
+settings, sign-in, hooks, plugins and skills stay out. Conversations remain in
+your usual list. A project or administrator config that changes the models or
+providers blocks the launch. To continue such a conversation later, keep the
+gateway: without it Vibe switches to your own default model and says so.
 
 ### Startup-context re-injection
 

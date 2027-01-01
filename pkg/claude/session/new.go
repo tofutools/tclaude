@@ -87,7 +87,7 @@ type NewParams struct {
 	// an omitted value from the global default spawn profile; if that is also
 	// blank the harness receives no override. A non-empty value is normalized
 	// and validated by the harness catalog in runNew.
-	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex, Copilot or pi"`
+	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex, Copilot, pi or Vibe"`
 	// ClaudeSubscription is set by agentd for an agent that runs on a peer
 	// operator's own Claude subscription; the token never passes through here.
 	ClaudeSubscription bool   `long:"claude-subscription" optional:"true" hidden:"true" help:"Run Claude Code on the agent's peer-provided subscription token"`
@@ -630,6 +630,11 @@ func runNew(params *NewParams) error {
 	if params.ModelProxy != "" {
 		if h.Name == harness.PiName {
 			if err := harness.ValidatePiGateway(params.Model, params.Effort, extraArgs); err != nil {
+				return err
+			}
+		}
+		if h.Name == harness.VibeName {
+			if _, err := harness.VibeGatewayModel(params.Model, params.Effort, params.Resume, extraArgs); err != nil {
 				return err
 			}
 		}

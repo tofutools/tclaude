@@ -49,10 +49,11 @@ type vibeProviderRoute struct {
 
 type vibeRouteSettings struct {
 	// ActiveModel is nil when absent: an empty one clears a lower file's.
-	ActiveModel   *string             `toml:"active_model"`
-	AllowedModels []string            `toml:"allowed_models"`
-	BuiltinModels *bool               `toml:"enable_builtin_models"`
-	Providers     []vibeProviderRoute `toml:"providers"`
+	ActiveModel     *string             `toml:"active_model"`
+	AllowedModels   []string            `toml:"allowed_models"`
+	BuiltinModels   *bool               `toml:"enable_builtin_models"`
+	Providers       []vibeProviderRoute `toml:"providers"`
+	CompactionModel any                 `toml:"compaction_model"`
 	// Models is a list, or a table by alias.
 	Models any `toml:"models"`
 }
