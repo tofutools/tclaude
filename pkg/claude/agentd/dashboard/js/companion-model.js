@@ -12,6 +12,7 @@
 // a plain agent in a scribe group, reachable from Terminals for debugging.
 //
 // Everything here is DOM-free so it can be tested directly.
+import { shortStewardName, stewardDisplayEntry, stewardNameIds } from './steward-name.js';
 import { presenceView } from './agent-presence.js';
 import { OVERLAY_FOOTER_ROOM, OVERLAY_MIN_H, OVERLAY_MIN_W, fitPlacement } from './overlay-window-model.js';
 
@@ -57,6 +58,7 @@ export function isAgentId(value) {
 // over a stale one so the status reflects the running session.
 export function companionAgents(snapshot) {
   const out = new Map();
+  const named = stewardNameIds(snapshot);
   const activeId = String(snapshot?.steward_active || '');
   // The role's address follows the seat, but each conversation keeps its
   // own name. A standby is a normal agent, even in the Steward group.
@@ -73,10 +75,11 @@ export function companionAgents(snapshot) {
       if (scribe && !prev.scribe) out.set(agentId, Object.freeze({ ...prev, scribe }));
       return;
     }
+    const name = String(stewards.get(agentId) || member.title || member.name || agentId.slice(0, 12));
     out.set(agentId, Object.freeze({
       agentId,
       convId: String(member.conv_id || ''),
-      name: String(stewards.get(agentId) || member.title || member.name || agentId.slice(0, 12)),
+      name: named.has(agentId) ? shortStewardName(name) : name,
       online: member.online === true,
       status: String(member.state?.status || ''),
       detail: String(member.state?.status_detail || ''),
@@ -137,7 +140,7 @@ export function stewardToResume(snapshot, justStopped = '') {
   const active = snapshot?.steward_active;
   const entry = active ? roster.find((row) => row.agent_id === active)
     : roster.find((row) => row.seat === 'active');
-  return entry && (!entry.online || entry.agent_id === justStopped) ? entry : null;
+  return entry && (!entry.online || entry.agent_id === justStopped) ? stewardDisplayEntry(entry) : null;
 }
 
 // syncHelperTabs follows the live scribes and Stewards, whichever summoned

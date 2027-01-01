@@ -260,7 +260,7 @@ For a stopped agent, [Make current](dashboard-config.md#choose-the-current-stewa
 moves the role without starting a session or requesting a reply.
 
 The tab and footer show the agent’s own name. In the example, `pilot` is the
-address you set in Config. After the switch, use either `pilot` or `steward`
+existing role address. After the switch, use either `pilot` or `steward`
 as the target of `tclaude agent message` to reach `astra`. A Chat conversation
 with the previous agent stays with it.
 
@@ -305,19 +305,21 @@ group's re-injection setting narrows that.
 - **Spawn profile** applies when there is no current Steward. A saved alternative uses its own profile.
 - **Start directory** sets the working folder for new agents. Choose an existing folder.
   Changing this default leaves existing agents in their own folders.
-- **Name** gives the role a second address of up to 32 characters. The first summon
-  uses it as the base for a unique name such as `pilot-3f8ac612`. When you change
-  the address, the active Steward gets a message and keeps its name.
 - **Startup prompt** adds your instructions to each new Steward’s brief (up to 10,000 bytes).
 
 These settings can only change on this node's Config tab. Agents and linked instances
 can't read or write them, and config bundles don't carry them.
 
+Each Steward has its own name. Chat, the Companion and the roster show `pilot`
+for an agent named `pilot-3f8ac612`. In Config, expand **Full name** or use
+the agent ID to distinguish namesakes. If you already set a second address
+with `steward.name`, messages to it still follow the role.
+
 ### Messaging the Steward
 
 `steward` reaches the active Steward. If it's offline, the send fails and says so,
-unless an [external steward](external-steward.md#mail) can take the message. Your chosen
-name never falls back that way. An agent can answer a message from the Steward with `tclaude agent reply <id>`,
+unless an [external steward](external-steward.md#mail) can take the message. A second role
+address never falls back that way. An agent can answer a message from the Steward with `tclaude agent reply <id>`,
 whatever its groups and permissions. Writing to it first, with `tclaude agent message
 steward`, needs `message.direct` or a shared group, like any other agent.
 For your own messages, both addresses always mean the Steward. If an agent

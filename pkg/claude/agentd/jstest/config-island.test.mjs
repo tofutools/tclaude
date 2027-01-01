@@ -764,8 +764,8 @@ test('Config follows a source choice made outside the form and keeps other edits
   }} />`);
   await adapter.loadConfigTab();
   await harness.act(() => {});
-  const name = mounted.container.querySelector('#cfg-steward-name');
-  name.value = 'Unsaved';
+  assert.equal(mounted.container.querySelector('#cfg-steward-name'), null);
+  mounted.container.querySelector('#cfg-steward-startup-prompt').value = 'Unsaved';
   onDisk = { steward: { name: 'Jeeves', source_download: 'never' } };
   await harness.act(async () => {
     document.dispatchEvent(new CustomEvent(SOURCE_CHOICE_EVENT));
@@ -773,7 +773,8 @@ test('Config follows a source choice made outside the form and keeps other edits
   });
   const steward = adapter.assembleConfig().steward;
   assert.equal(steward.source_download, 'never');
-  assert.equal(steward.name, 'Unsaved', 'the rest of the form keeps its edits');
+  assert.equal(steward.name, 'Jeeves', 'saving preserves the existing role address');
+  assert.equal(steward.startup_prompt, 'Unsaved', 'the rest of the form keeps its edits');
   await mounted.unmount();
 });
 
@@ -909,7 +910,7 @@ test('Config search filters individual settings across panels', async (t) => {
   assert.equal(root.querySelector('[data-cfg-hits="terminals"]').textContent, '1');
   assert.match(root.querySelector('#cfg-filter-count').textContent, /^1 matching setting$/);
 
-  await search('steward.name');
+  await search('steward.startup_prompt');
   assert.match(root.querySelector('#cfg-filter-count').textContent, /^1 matching setting$/);
 
   // Keys and folded "More…" guidance are searchable too.

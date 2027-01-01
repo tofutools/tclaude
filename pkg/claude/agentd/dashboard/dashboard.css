@@ -19186,6 +19186,7 @@ body.wizard .dock-chip.dock-process-pin { color: #d2a8ff; border-color: #8957e56
 .steward-roster-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .steward-roster-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .steward-roster-who small { color: #7d8590; font-size: 11px; }
+.steward-roster-id { overflow-wrap: anywhere; }
 .steward-roster-row.active .steward-roster-who small { color: #d2a8ff; }
 .steward-roster-filter { margin-top: 4px; padding: 4px 6px; border: 1px solid #2a3340; border-radius: 6px; background: #0d1117; color: inherit; font-size: 12px; }
 .steward-handover-line { margin: 6px 0; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }

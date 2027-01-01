@@ -32,7 +32,7 @@ test('dock opens the roster independently of the conversation and dismisses on E
   const { view, harness } = await setup(t, { snapshot, openStewardHandover() {}, fetchImpl });
   const button = view.container.querySelector('.steward-dock-toggle');
   const dock = view.container.querySelector('.steward-dock');
-  assert.equal(dock.querySelector('.companion-chip-name').textContent, 'astra-f1234567');
+  assert.equal(dock.querySelector('.companion-chip-name').textContent, 'astra');
   assert.doesNotMatch(dock.textContent, /Claude|Codex|Guide/i);
   assert.equal(dock.querySelector('.companion-dot'), null);
   assert.ok(!calls.includes('/api/steward/alternatives'));
@@ -40,7 +40,7 @@ test('dock opens the roster independently of the conversation and dismisses on E
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.ok(calls.includes('/api/steward/alternatives'));
   await harness.act(() => new Promise(resolve => setImmediate(resolve)));
-  assert.match(view.container.querySelector('.steward-dock-menu').textContent, /Open astra-f1234567/);
+  assert.match(view.container.querySelector('.steward-dock-menu').textContent, /Open astra$/);
   assert.match(view.container.querySelector('.steward-dock-menu').textContent, /codex/);
   const doc = button.ownerDocument;
   const ev = new doc.defaultView.Event('keydown', { bubbles: true });
@@ -49,6 +49,6 @@ test('dock opens the roster independently of the conversation and dismisses on E
   assert.equal(button.getAttribute('aria-expanded'), 'false');
   assert.equal(view.container.querySelector('.steward-dock-menu'), null);
   await harness.act(async () => dock.querySelector('.companion-chip').click());
-  assert.match(view.container.querySelector('.chat-window').getAttribute('aria-label'), /astra-f1234567/);
+  assert.match(view.container.querySelector('.chat-window').getAttribute('aria-label'), /astra$/);
   await view.unmount();
 });

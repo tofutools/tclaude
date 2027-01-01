@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { stewardDisplayEntry } from './steward-name.js';
 import { dashboardState } from './snapshot-store.js';
 import { stewardCall } from './steward-roster.js';
 
@@ -24,7 +25,11 @@ export function stewardPeople(data, roster) {
     }
   }
   if (active) byId.delete(active.agent_id);
-  return { active, defaultDir: data.default_dir || '', alternatives: [...byId.values()], retained, checks: data.checks || {} };
+  return {
+    active: stewardDisplayEntry(active), defaultDir: data.default_dir || '',
+    alternatives: [...byId.values()].map(stewardDisplayEntry),
+    retained: retained.map(stewardDisplayEntry), checks: data.checks || {},
+  };
 }
 
 export function useStewardRoster(open, fetchImpl = globalThis.fetch) {

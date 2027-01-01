@@ -767,7 +767,6 @@ function populateConfigForm(cfg) {
   $('#cfg-steward-enabled').checked = !(cfg.steward || {}).disabled;
   $('#cfg-steward-external-enabled').checked = !!(cfg.steward || {}).external_enabled;
   $('#cfg-steward-external-max-children').value = (cfg.steward || {}).external_max_children || '';
-  $('#cfg-steward-name').value = (cfg.steward || {}).name || '';
   $('#cfg-steward-dir').value = (cfg.steward || {}).dir || '';
   $('#cfg-steward-startup-prompt').value = (cfg.steward || {}).startup_prompt || '';
 
@@ -1458,8 +1457,6 @@ function assembleConfig() {
   if (stewardProfile) steward.profile = stewardProfile; else delete steward.profile;
   const stewardDir = controlValue($('#cfg-steward-dir')).trim();
   if (stewardDir) steward.dir = stewardDir; else delete steward.dir;
-  const stewardName = controlValue($('#cfg-steward-name')).trim();
-  if (stewardName) steward.name = stewardName; else delete steward.name;
   const stewardPrompt = controlValue($('#cfg-steward-startup-prompt')).trim();
   if (stewardPrompt) steward.startup_prompt = stewardPrompt; else delete steward.startup_prompt;
   if ($('#cfg-steward-enabled').checked) delete steward.disabled; else steward.disabled = true;
