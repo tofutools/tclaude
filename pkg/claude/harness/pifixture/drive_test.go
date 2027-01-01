@@ -172,3 +172,57 @@ func TestPiExtensionDriveStopsWhenDaemonSaysNoDrive(t *testing.T) {
 	mu.Unlock()
 	rpc.Close()
 }
+
+// Hold the model at the HTTP boundary so a follow-up is handed to pi while
+// the previous turn is definitely running. Reopen the same transcript and
+// ensure the extension does not replay those turns on a new connection.
+func TestPiExtensionDriveBusyAndRestart(t *testing.T) {
+	w := NewWorld(t)
+	ext := materializedExtension(t)
+	drive := &fakeDrive{}
+	w.ExtraEnv = []string{"TCLAUDE_AGENTD_SOCKET=" + startFakeDrive(t, drive), "TCLAUDE_SESSION_ID=spwn-busy"}
+	id := uuid.NewString()
+	rpc := w.StartRPC(w.Project, "--session-id", id, "--extension", ext, "--model", MockModel)
+	send := func(n int, msg string) {
+		drive.push(map[string]any{"id": n, "op": "message", "text": msg, "deliver": "followUp"})
+		require.Eventually(t, func() bool { return drive.ackFor(float64(n)) != nil }, 15*time.Second, 30*time.Millisecond)
+		require.Equal(t, true, drive.ackFor(float64(n))["ok"])
+	}
+	gate := make(chan struct{})
+	w.Mock.mu.Lock()
+	w.Mock.gate = gate
+	w.Mock.mu.Unlock()
+	var release sync.Once
+	unblock := func() { release.Do(func() { close(gate) }) }
+	defer unblock()
+	send(1, "First gate")
+	require.Eventually(t, func() bool { return strings.Contains(w.Mock.LastMessages(), "First gate") }, 15*time.Second, 30*time.Millisecond)
+	send(2, "Second queued")
+	require.Equal(t, 1, w.Mock.Calls())
+	unblock()
+	require.Eventually(t, func() bool { return strings.Contains(w.Mock.LastMessages(), "Second queued") }, 15*time.Second, 30*time.Millisecond)
+	rpc.AwaitEvent("agent_settled")
+	rpc.Close()
+	files, err := filepath.Glob(filepath.Join(w.AgentDir, "sessions", "*", "*"+id+"*.jsonl"))
+	require.NoError(t, err)
+	require.Len(t, files, 1)
+	rpc = w.StartRPC(w.Project, "--session", files[0], "--extension", ext, "--model", MockModel)
+	send(3, "After reconnect")
+	rpc.AwaitEvent("agent_settled")
+	history := w.Mock.LastMessages()
+	last := -1
+	for _, msg := range []string{"First gate", "Second queued", "After reconnect"} {
+		require.Equal(t, 1, strings.Count(history, msg), msg)
+		at := strings.Index(history, msg)
+		require.Greater(t, at, last)
+		last = at
+	}
+	send(4, "SLOW cancel")
+	require.Eventually(t, func() bool { return strings.Contains(w.Mock.LastMessages(), "SLOW cancel") }, 15*time.Second, 30*time.Millisecond)
+	require.Equal(t, true, rpc.Send(map[string]any{"type": "abort"})["success"])
+	rpc.AwaitEvent("agent_settled")
+	send(5, "After cancel")
+	rpc.AwaitEvent("agent_settled")
+	require.Equal(t, 1, strings.Count(w.Mock.LastMessages(), "After cancel"))
+	rpc.Close()
+}

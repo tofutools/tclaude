@@ -61,7 +61,11 @@ func (vibeSpawner) BuildCommand(spec SpawnSpec) string {
 	if spec.StatusExtensionPath != "" && spec.TclaudeExecutable != "" {
 		prefix = "export " + VibeHookBinEnvVar + "=" + clcommon.ShellQuoteArg(spec.TclaudeExecutable) + "; "
 	}
-	cmd := spec.EnvExports + prefix + spec.PreLaunchScript + vibePrivateAppServerEnv + binary
+	cmd := spec.EnvExports + prefix + spec.PreLaunchScript + vibePrivateAppServerEnv
+	if spec.StatusExtensionPath != "" {
+		cmd += vibeProgramPath(spec.StatusExtensionPath)
+	}
+	cmd += binary
 	if spec.StatusExtensionPath != "" {
 		cmd += " --add-dir " + clcommon.ShellQuoteArg(VibeStatusAddDir(spec.StatusExtensionPath))
 	}

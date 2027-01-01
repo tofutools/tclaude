@@ -41,7 +41,7 @@ func TestVibeDescriptor(t *testing.T) {
 
 	assert.False(t, h.SupportsAsk())
 	assert.False(t, h.SupportsHooks())
-	assert.Nil(t, h.Convs)
+	assert.True(t, h.SupportsConvs())
 	assert.Nil(t, h.Sandbox)
 	require.NotNil(t, h.Approval)
 	assert.Equal(t, VibeApprovalSmartApprove, h.Approval.DefaultPolicy())

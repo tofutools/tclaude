@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -34,17 +35,25 @@ var vibePluginManifest []byte
 //go:embed vibeplugin/ai.mistral.vibe/hooks.toml
 var vibePluginHooks []byte
 
+// vibeCopyProgram is how a copy made in Vibe gets out of tmux. It lies beside
+// .vibe, not in it: Vibe loads what is in there.
+//
+//go:embed vibeplugin/wl-copy
+var vibeCopyProgram []byte
+
 const (
 	// VibeHookBinEnvVar carries the absolute tclaude path the plugin's hooks
 	// run. Outside a tclaude launch it is unset and every hook is a no-op.
 	VibeHookBinEnvVar = "TCLAUDE_VIBE_HOOK_BIN"
 	vibePluginDir     = ".vibe/plugins/tclaude-status"
+	vibeProgramDir    = "bin"
 )
 
 func vibePluginFiles() map[string][]byte {
 	return map[string][]byte{
 		vibePluginDir + "/plugin.json":                vibePluginManifest,
 		vibePluginDir + "/ai.mistral.vibe/hooks.toml": vibePluginHooks,
+		vibeProgramDir + "/wl-copy":                   vibeCopyProgram,
 	}
 }
 
@@ -86,6 +95,12 @@ func MaterializeVibeStatusPlugin() (string, error) {
 // plugin MaterializeVibeStatusPlugin returned.
 func VibeStatusAddDir(statusExtensionPath string) string {
 	return filepath.Dir(statusExtensionPath)
+}
+
+// vibeProgramPath puts tclaude's wl-copy (vibeplugin/wl-copy) before the
+// operator's for one launch.
+func vibeProgramPath(statusExtensionPath string) string {
+	return "PATH=" + clcommon.ShellQuoteArg(filepath.Join(VibeStatusAddDir(statusExtensionPath), vibeProgramDir)) + `:"$PATH" `
 }
 
 // vibeSessionIDRe is the shape of a Vibe session id: a UUID, which is also

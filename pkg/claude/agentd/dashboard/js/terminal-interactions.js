@@ -472,6 +472,31 @@ function endsAtEdge(line, end, cols) {
   return WRAP_TAIL_RE.test(row.cells.slice(col + 1).join(''));
 }
 
+// carriedPiece is how a URL may go on at the start of a line, and after what
+// indent: { lead, piece }, with an empty piece where it cannot.
+function carriedPiece(line) {
+  const lead = line.text.match(WRAP_LEAD_RE)[0];
+  const rest = line.text.slice(lead.length);
+  return { lead, piece: /^https?:\/\//i.test(rest) ? '' : rest.match(URL_CHARS_RE)?.[0] || '' };
+}
+
+// The columns a harness may leave free at the right of its text.
+const WRAP_MARGIN = 4;
+
+// breaksAfterSlash is whether the text before end stops at a slash because
+// what the next line starts with, up to its own first slash, had no room left:
+// OpenCode 2 breaks a URL there rather than at the edge. A break short of the
+// edge says less than one at it, so the next line must go on like a path or a
+// query, not just like a long word.
+function breaksAfterSlash(line, end, next, cols) {
+  if (!next || line.text[end - 1] !== '/' || line.text.length !== end) return false;
+  const row = line.rows[line.rows.length - 1];
+  const col = row.offsets.findIndex((o, c) => o === end - 1 && row.cells[c] !== '');
+  const { piece } = carriedPiece(next);
+  const word = piece.match(/^[^/]*\/?/)[0];
+  return col >= 0 && /[/?#=&]/.test(piece) && col + 1 + word.length > cols - WRAP_MARGIN;
+}
+
 // oscRuns is a line's OSC 8 hyperlinks: each run of cells drawn with one
 // target, as { start, end, text: target, kind, osc }. The target, not the
 // cells, is the link: a hard-wrapped URL's every piece carries all of it.
@@ -497,7 +522,7 @@ function oscRuns(line) {
 //
 // A URL is carried onto the next line only when all of these hold, so plain
 // text is never glued onto a link: the URL runs to the right edge (WRAP_TAIL_
-// RE's padding or border aside); the next line is the next row, has no
+// RE's padding or border aside) or breaks after a slash (breaksAfterSlash); the next line is the next row, has no
 // hyperlinks of its own, and after at most WRAP_LEAD_RE's indent goes on in
 // URL characters that do not start a URL of their own; and the URL so far
 // plus that piece is longer than a row, as a word wrapper would otherwise
@@ -514,21 +539,20 @@ export function screenLinks(lines) {
     return [...osc, ...linksIn(line.text).filter((l) => !osc.some((o) => l.start < o.end && o.start < l.end))]
       .sort((a, b) => a.start - b.start);
   });
+  const broken = (i, end) => endsAtEdge(lines[i], end, cols) || breaksAfterSlash(lines[i], end, lines[i + 1], cols);
   for (let i = 0; i < lines.length; i++) {
     const head = out[i][out[i].length - 1];
-    if (!head || head.kind !== 'http' || head.osc || head.segments || !endsAtEdge(lines[i], head.rawEnd, cols)) continue;
+    if (!head || head.kind !== 'http' || head.osc || head.segments || !broken(i, head.rawEnd)) continue;
     const segments = [{ line: i, start: head.start, end: head.rawEnd }];
     let joined = lines[i].text.slice(head.start, head.rawEnd);
     for (let j = i; j + 1 < lines.length; j++) {
       const next = lines[j + 1];
       if (next.rows[0].row !== lines[j].rows[lines[j].rows.length - 1].row + 1 || next.uris.some(Boolean)) break;
-      const lead = next.text.match(WRAP_LEAD_RE)[0];
-      const rest = next.text.slice(lead.length);
-      const piece = /^https?:\/\//i.test(rest) ? '' : rest.match(URL_CHARS_RE)?.[0];
+      const { lead, piece } = carriedPiece(next);
       if (!piece || joined.length + piece.length <= cols - lead.length) break;
       // A sentence going on after a URL, not the URL going on.
       if (/[.,;:!?)]$/.test(joined) && /^[A-Z]/.test(piece)) break;
-      const full = endsAtEdge(next, lead.length + piece.length, cols);
+      const full = broken(j + 1, lead.length + piece.length);
       // A URL that fits ends flush at the edge as often as a broken one does,
       // so a last piece (one that does not fill its row) must read as URL
       // text: not a word ("and"), and not a path starting a line of its own.
