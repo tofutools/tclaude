@@ -1135,6 +1135,7 @@ usage_rule_firings.rule_key
 usage_rule_firings.rule_name
 usage_rule_firings.step_key
 usage_rule_firings.subject
+vibe_compactions.conv_id
 wheel_cursors.bag_json
 wheel_cursors.recipient
 wheel_cursors.wheel_id

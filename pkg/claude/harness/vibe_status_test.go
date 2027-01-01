@@ -247,3 +247,26 @@ func TestMaterializeRestoresExecuteBits(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0o555), info.Mode().Perm())
 }
+
+func TestReadVibeCompactions(t *testing.T) {
+	home := testutil.CanonicalTempDir(t)
+	t.Setenv("VIBE_HOME", home)
+	const id = "a18d45ba-81b5-4c96-9b9e-003b14e49ced"
+	count, err := ReadVibeCompactions(id)
+	require.NoError(t, err, "no snapshot yet")
+	assert.Zero(t, count)
+
+	writeVibeSnapshot(t, home, id, "0000000000000066", `{}`)
+	_, err = ReadVibeCompactions(id)
+	assert.Error(t, err, "a generation that Vibe just dropped is not a count of zero")
+	checkpoint := filepath.Join(home, "logs", "session", "unified", id, "generations", "0000000000000066", "checkpoint.json")
+	require.NoError(t, os.WriteFile(checkpoint, []byte(`{"compaction_count":2}`), 0o600))
+	count, err = ReadVibeCompactions(id)
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+	require.NoError(t, os.WriteFile(checkpoint, []byte(`{"count":2}`), 0o600))
+	_, err = ReadVibeCompactions(id)
+	assert.Error(t, err, "an unknown format is not a count of zero")
+	_, err = ReadVibeCompactions("../" + id)
+	assert.Error(t, err)
+}

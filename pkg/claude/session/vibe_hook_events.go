@@ -176,6 +176,11 @@ func enrichVibeHookContext(input *HookCallbackInput) {
 				OutputTokens: spend.OutputTokens, CacheReadTokens: spend.CacheReadTokens,
 			}
 		}
+		if input.NativeHookEvent == "pre_agent" {
+			if count, err := harness.ReadVibeCompactions(input.ConvID); err == nil {
+				input.VibeCompactions = &count
+			}
+		}
 		return
 	}
 	if input == nil || input.HookEventName != vibePostLLMEvent || input.PiContext == nil {

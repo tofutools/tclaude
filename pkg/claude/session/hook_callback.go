@@ -85,6 +85,9 @@ type HookCallbackInput struct {
 	// hook in place of a status line (see pi_hook_telemetry.go).
 	PiContext *PiContext `json:"tclaude_context,omitempty"`
 	PiUsage   *PiUsage   `json:"tclaude_usage,omitempty"`
+	// VibeCompactions is how often a Vibe conversation was compacted before
+	// this prompt (enrichVibeHookContext).
+	VibeCompactions *int `json:"tclaude_vibe_compactions,omitempty"`
 }
 
 func HookCallbackCmd() *cobra.Command {
@@ -757,6 +760,7 @@ func dispatchHookEvent(ctx context.Context, input HookCallbackInput, envSessionI
 	}
 	if !amb.InTaskRunnerHook() {
 		QueueContextReinjection(input, envSessionID)
+		queueVibeCompaction(input, envSessionID)
 	}
 	if !amb.InTaskRunnerHook() && compactionHeld(input, envSessionID) {
 		return HookResponse{}, nil

@@ -103,6 +103,29 @@ func QueueContextReinjection(input HookCallbackInput, envSessionID string) {
 	queueReinjection(convID, boundary)
 }
 
+// queueVibeCompaction does for Vibe what the hooks of a compaction do for
+// others: the startup context, and the standing orders on a compaction. Vibe
+// has no such hook, so its prompts carry how often it has compacted so far.
+// The messages come after the turn that this prompt starts.
+func queueVibeCompaction(input HookCallbackInput, envSessionID string) {
+	if input.VibeCompactions == nil || input.AgentID != "" {
+		return
+	}
+	state, convID := reinjectionTarget(input, envSessionID)
+	if state == nil || state.Harness != harness.VibeName {
+		return
+	}
+	more, err := db.NoteVibeCompactions(convID, *input.VibeCompactions)
+	if err != nil {
+		slog.Warn("context re-injection: cannot note Vibe's compactions",
+			"session_id", state.ID, "error", err, "module", "hooks")
+	}
+	if more {
+		replayStandingOrders(input, envSessionID, compactSessionStart)
+		queueReinjection(convID, startupctx.BoundaryCompact)
+	}
+}
+
 // QueueCompactionReinjection queues the startup context after a compaction
 // tclaude learned of outside a hook. Copilot announces its compactions only in
 // the session event log, which the daemon follows.
