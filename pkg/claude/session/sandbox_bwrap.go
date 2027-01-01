@@ -3759,27 +3759,42 @@ func visibleLinkedFile(plan sandboxpolicy.MountPlan, index int, protectedRoots [
 	if entry.Mode != sandboxpolicy.MountRO || entry.IsRemapped() || tclaudeLayerPlanUsesConstructedRoot(plan) {
 		return "", false
 	}
-	for _, earlier := range slices.Backward(plan.Entries[:index]) {
-		if sandboxpolicy.PathContainsOrEqual(filepath.Clean(earlier.Path), path) {
-			if earlier.Mode == sandboxpolicy.MountHide || earlier.Mode == sandboxpolicy.MountTmpfs {
-				return "", false
-			}
-			break
+	// Every step of the chain has to be the host's own, seen at its own path:
+	// mounting at the end of it must not reopen what an earlier entry hid. A
+	// folder that is itself a link is left alone.
+	hostOwn := func(step string) bool {
+		if dir, err := filepath.EvalSymlinks(filepath.Dir(step)); err != nil || dir != filepath.Dir(step) {
+			return false
 		}
+		if slices.ContainsFunc(protectedRoots, func(root string) bool { return sandboxpolicy.PathContainsOrEqual(root, step) }) {
+			return false
+		}
+		for _, earlier := range slices.Backward(plan.Entries[:index]) {
+			if sandboxpolicy.PathContainsOrEqual(filepath.Clean(earlier.Path), step) {
+				return !earlier.IsRemapped() && (earlier.Mode == sandboxpolicy.MountRO || earlier.Mode == sandboxpolicy.MountRW)
+			}
+		}
+		return true
 	}
-	real, err := filepath.EvalSymlinks(path)
-	if err != nil || real == path {
-		return "", false
-	}
-	if info, err := os.Stat(real); err != nil || !info.Mode().IsRegular() {
-		return "", false
-	}
-	for _, root := range protectedRoots {
-		if sandboxpolicy.PathContainsOrEqual(root, real) {
+	step := path
+	for range 40 {
+		info, err := os.Lstat(step)
+		if err != nil || !hostOwn(step) {
 			return "", false
 		}
+		if info.Mode()&os.ModeSymlink == 0 {
+			return step, step != path && info.Mode().IsRegular()
+		}
+		target, err := os.Readlink(step)
+		if err != nil {
+			return "", false
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(step), target)
+		}
+		step = filepath.Clean(target)
 	}
-	return real, true
+	return "", false
 }
 
 func bwrapBindSourceExists(path string) (bool, error) {
