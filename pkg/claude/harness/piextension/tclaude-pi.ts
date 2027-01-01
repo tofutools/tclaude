@@ -117,6 +117,22 @@ function uploadedPictures(text: string): { type: "image"; data: string; mimeType
 	return pictures;
 }
 
+// Copies leave tmux only in its passthrough envelope, which tclaude allows for
+// every harness pane. pi prints them bare, and tmux drops those. Only a copy is
+// wrapped: a query would ask the person's terminal for its clipboard. The flag
+// also makes pi print a copy when this computer's own clipboard took it, since
+// the person may be at a browser elsewhere.
+function copyThroughTmux(): void {
+	const done = globalThis as any;
+	if (!process.env.TMUX || done.__tclaudePiCopy) return;
+	done.__tclaudePiCopy = true;
+	process.env.PI_CLIPBOARD_OSC52 ??= "1";
+	const out = process.stdout as any;
+	const write = out.write.bind(out);
+	out.write = (chunk: any, ...rest: any[]) =>
+		write(typeof chunk === "string" && /^\x1b\]52;c;[A-Za-z0-9+/]+={0,2}\x07$/.test(chunk) ? `\x1bPtmux;\x1b${chunk}\x1b\\` : chunk, ...rest);
+}
+
 type Payload = Record<string, unknown>;
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -561,6 +577,9 @@ const pinnedCompaction = { active: false };
 const announced: { id: string } = ((globalThis as any).__tclaudePiAnnounced ??= { id: "" });
 
 export default function tclaudePi(pi: any): void {
+	try {
+		copyThroughTmux();
+	} catch {}
 	pi.on("session_start", (event: any, ctx: any) => {
 		let id = "";
 		try {

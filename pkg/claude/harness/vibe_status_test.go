@@ -1,11 +1,16 @@
 package harness
 
 import (
+	"bufio"
+	"cmp"
+	"encoding/base64"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/creack/pty"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -86,7 +91,8 @@ func TestVibeSpawnerLoadsStatusPlugin(t *testing.T) {
 	}
 	cmd := vibeSpawner{}.BuildCommand(spec)
 	assert.Equal(t, "export A=1; export TCLAUDE_VIBE_HOOK_BIN='/opt/t claude/tclaude'; "+
-		"VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 vibe --add-dir /home/u/.tclaude/vibe-plugin/abcd"+
+		`VIBE_EXPERIMENTAL_SHARED_APP_SERVER=0 PATH=/home/u/.tclaude/vibe-plugin/abcd/bin:"$PATH" vibe`+
+		" --add-dir /home/u/.tclaude/vibe-plugin/abcd"+
 		" --session-id 8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11 -- hi", cmd)
 
 	spec.SessionID, spec.ResumeID = "", "8d3c0d5e-6f1a-4b8e-9a51-2f6f0e2c1a11"
@@ -166,4 +172,78 @@ func TestMaterializeVibeStatusPluginRemovesPlantedFiles(t *testing.T) {
 	assert.NoError(t, err, "another launch's in-flight write is its own to finish")
 	_, err = os.Stat(filepath.Join(path, "plugins", "tclaude-status", "plugin.json"))
 	assert.NoError(t, err)
+}
+
+// A copy made in Vibe goes to the pane's terminal in tmux's envelope, and to
+// the computer's own clipboard program where there is a display.
+func TestVibeCopyProgram(t *testing.T) {
+	useVibePluginDir(t)
+	path, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	ours := filepath.Join(VibeStatusAddDir(path), "bin")
+
+	dir := testutil.CanonicalTempDir(t)
+	clipboard, regular := filepath.Join(dir, "clipboard"), filepath.Join(dir, "regular")
+	require.NoError(t, os.WriteFile(regular, []byte("kept"), 0o600))
+	for name, script := range map[string]string{
+		"tmux":    `[ "$*" = "display-message -p -t %7 #{pane_tty}" ] && echo "$FAKE_TTY"`,
+		"wl-copy": `{ echo "wl-copy $*"; cat; } >"$FAKE_CLIPBOARD"`,
+		"xclip":   `{ echo "xclip $*"; cat; } >"$FAKE_CLIPBOARD"`,
+	} {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script+"\n"), 0o755))
+	}
+	const text = "one \"two\" $(three)\nåäö\n"
+	wrapped := "\x1bPtmux;\x1b\x1b]52;c;" + base64.StdEncoding.EncodeToString([]byte(text)) + "\x07\x1b\\"
+
+	for name, tc := range map[string]struct {
+		env       []string
+		tty       string
+		clipboard string
+		target    string
+		fails     bool
+	}{
+		"in tmux, no display":    {env: []string{"TMUX_PANE=%7"}, tty: wrapped},
+		"in tmux, with X11":      {env: []string{"TMUX_PANE=%7", "DISPLAY=:1"}, tty: wrapped, clipboard: "xclip -selection clipboard\n" + text},
+		"in tmux, with Wayland":  {env: []string{"TMUX_PANE=%7", "WAYLAND_DISPLAY=w"}, tty: wrapped, clipboard: "wl-copy \n" + text},
+		"no tmux and no display": {fails: true},
+		"a file, not a terminal": {env: []string{"TMUX_PANE=%7"}, target: regular, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			screen, tty, err := pty.Open()
+			require.NoError(t, err)
+			defer func() { _ = screen.Close(); _ = tty.Close() }()
+			require.NoError(t, os.WriteFile(clipboard, nil, 0o600))
+			cmd := exec.Command("wl-copy")
+			cmd.Path = filepath.Join(ours, "wl-copy")
+			cmd.Args[0] = cmd.Path
+			cmd.Err = nil
+			cmd.Env = append([]string{"PATH=" + ours + ":" + dir + ":" + os.Getenv("PATH"),
+				"FAKE_TTY=" + cmp.Or(tc.target, tty.Name()), "FAKE_CLIPBOARD=" + clipboard}, tc.env...)
+			cmd.Stdin = strings.NewReader(text)
+			out, err := cmd.CombinedOutput()
+			assert.Equal(t, tc.fails, err != nil, "%v %s", err, out)
+			_, err = tty.WriteString("END\n")
+			require.NoError(t, err)
+			shown, err := bufio.NewReader(screen).ReadString('\n')
+			require.NoError(t, err)
+			assert.Equal(t, tc.tty, strings.TrimSuffix(strings.TrimRight(shown, "\r\n"), "END"))
+			got, err := os.ReadFile(clipboard)
+			require.NoError(t, err)
+			assert.Equal(t, tc.clipboard, string(got))
+		})
+	}
+}
+
+// A copy of the script that lost its execute bits is replaced.
+func TestMaterializeRestoresExecuteBits(t *testing.T) {
+	useVibePluginDir(t)
+	path, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	program := filepath.Join(VibeStatusAddDir(path), "bin", "wl-copy")
+	require.NoError(t, os.Chmod(program, 0o444))
+	_, err = MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	info, err := os.Stat(program)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o555), info.Mode().Perm())
 }
