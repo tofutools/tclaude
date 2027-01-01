@@ -102,6 +102,7 @@ function uploadedPictures(text: string): { type: "image"; data: string; mimeType
 			const info = fstatSync(file);
 			if (!info.isFile() || info.size > left) continue;
 			const data = readFileSync(file);
+			if (data.length > left) continue; // grew meanwhile
 			const mimeType = pictureType(data);
 			if (!mimeType) continue;
 			left -= data.length;
