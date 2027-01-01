@@ -109,7 +109,7 @@ before the hard stop.
   subscription** is off.
 - **For your quota** there is the **Quota window guard**. It watches Claude's 5 hours, tells you at 80%, and starts nobody
   new at 95%. Those who run go on, unless you add a **hard stop**.
-- **Mistral Vibe** reports no costs, so what it does doesn't count towards the amount.
+- **Mistral Vibe** counts as an estimate, from its tokens and the price in Vibe's settings. What its subagents use isn't counted.
 - **Started without tclaude?** Such a coding CLI isn't stopped, and its cost may not be counted. It does take from the
   quota.
 - **Other machines** have limits of their own. One limit for all of them is a
