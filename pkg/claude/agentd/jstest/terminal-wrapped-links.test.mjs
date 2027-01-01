@@ -126,3 +126,31 @@ test('ordinary text is never glued onto a link', () => {
     'a path starting the next line');
   assert.deepEqual(at([[flush], ['  9/x for it']]), ['https://example.com/a/long/path/123456789/x'], 'but URL text carries on');
 });
+
+// OpenCode 2.7.0 in a 120-column tmux pane, captured: it breaks a URL after a
+// slash, short of the edge, and prints no hyperlinks.
+const OPENCODE2_URL = 'https://example.com/a/rather/long/address/that/goes/on/and/on/over/more/than/one/row/of/a/narrow/terminal/window/until/it/wraps/end';
+const OPENCODE2 = [
+  ['     LABSTART Here is a labelled link (https://example.com/labelled) and a bare one: https://example.com/a/rather/'],
+  ['     long/address/that/goes/on/and/on/over/more/than/one/row/of/a/narrow/terminal/window/until/it/wraps/end and a file'],
+  ['     /etc/hostname.'],
+];
+
+test('a URL broken after a slash links as a whole', () => {
+  const term = fakeTerm(OPENCODE2, 120);
+  for (const [row, col] of [[0, 90], [0, 112], [1, 5], [1, 100]]) {
+    assert.equal(linkAtCell(term, row, col)?.text, OPENCODE2_URL, `row ${row}, column ${col}`);
+  }
+  assert.equal(linkAtCell(term, 0, 50)?.text, 'https://example.com/labelled');
+  assert.equal(linkAtCell(term, 1, 109), null, 'the sentence after it is no link');
+});
+
+test('a URL that ends in a slash does not take the next line', () => {
+  const first = (rows) => linkAtCell(fakeTerm(rows, 60), 0, 20)?.text;
+  // The next word had no room, but the two fit on one row: no broken URL.
+  assert.equal(first([['Read the whole page https://example.com/docs/'], ['configuration/reference-manual.']]), 'https://example.com/docs/');
+  // A heading below it, though the two are longer than a row.
+  assert.equal(first([['https://example.com/documentation/setup/overview/'], ['Troubleshooting-guide for Windows']]), 'https://example.com/documentation/setup/overview/');
+  // The next word had room: its line starts there on purpose.
+  assert.equal(first([['Read this page here https://e.com/'], ['a/very-long-path/that/goes/on/and/on/and/on/and/on/it/is.']]), 'https://e.com/');
+});
