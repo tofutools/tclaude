@@ -535,8 +535,8 @@ function oscRuns(line) {
 // have moved it whole onto the next row rather than broken it. A URL that
 // fits can still end flush at the edge, so a last piece (one not filling its
 // row) must read as URL text too: a digit or one of / ? # = & % _ ~ - in it,
-// and not a path starting its line unless the row above is all URL; and a capital after the URL's sentence
-// punctuation is the next sentence. Where in doubt it stays unjoined: a piece
+// and not a path starting its line unless the row above is all URL; and a capital or a path after the URL's
+// sentence punctuation is the next sentence. Where in doubt it stays unjoined: a piece
 // that opens only its own part, as before, rather than the wrong address.
 export function screenLinks(lines) {
   const cols = Math.max(0, ...lines.flatMap((l) => l.rows.map((r) => r.cells.length)));
@@ -557,7 +557,7 @@ export function screenLinks(lines) {
       const { lead, piece } = carriedPiece(next);
       if (!piece || joined.length + piece.length <= cols - lead.length) break;
       // A sentence going on after a URL, not the URL going on.
-      if (/[.,;:!?)]$/.test(joined) && /^[A-Z]/.test(piece)) break;
+      if (/[.,;:!?)]$/.test(joined) && /^[A-Z/]/.test(piece)) break;
       const full = broken(j + 1, lead.length + piece.length);
       // A URL that fits ends flush at the edge as often as a broken one does,
       // so a last piece (one that does not fill its row) must read as URL

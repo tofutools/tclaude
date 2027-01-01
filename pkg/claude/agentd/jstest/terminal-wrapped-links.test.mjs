@@ -158,6 +158,13 @@ test('a URL that fills its row carries on with a slash', () => {
   assert.equal(linkAtCell(term, 1, 30)?.text, '/etc/hostname');
 });
 
+test('a path below a full-row URL that ends a sentence stays a path', () => {
+  const url = 'https://example.com/' + 'x'.repeat(39);
+  const term = fakeTerm([[url + '.'], ['/etc/hostname']], 60);
+  assert.equal(linkAtCell(term, 0, 20)?.text, url);
+  assert.equal(linkAtCell(term, 1, 1)?.text, '/etc/hostname');
+});
+
 test('a URL that ends in a slash does not take the next line', () => {
   const first = (rows) => linkAtCell(fakeTerm(rows, 60), 0, 20)?.text;
   // The next word had no room, but the two fit on one row: no broken URL.
