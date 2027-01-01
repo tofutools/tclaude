@@ -51,8 +51,8 @@ func VibeGatewayModel(model, effort, resumeID string, args []string) (string, er
 // home of its own for this launch. Vibe's settings come in layers, and it drops
 // what it cannot read: laid over the user's home, a gateway could silently end
 // at the user's own provider. So none of their settings, sign-ins, hooks or
-// plugins are in it. Conversations stay in the ordinary store, linked in, and
-// trust decisions are copied.
+// plugins are in it. Conversations, and nothing else, stay in the ordinary
+// store, linked in; trust decisions are copied.
 func PrepareVibeGateway(base, model, bearer string) (env []string, cleanup func(), err error) {
 	if _, err := VibeGatewayModel(model, "", "", nil); err != nil {
 		return nil, nil, err
@@ -69,16 +69,7 @@ func PrepareVibeGateway(base, model, bearer string) (env []string, cleanup func(
 	if _, err := os.Stat(managed); !errors.Is(err, os.ErrNotExist) {
 		return nil, nil, fmt.Errorf("%s outranks the model gateway's settings; launch refused", managed)
 	}
-	if project := vibeProjectConfig(home, cwd); project != "" {
-		settings, err := readVibeRouteSettings(project, false)
-		if err != nil {
-			return nil, nil, err
-		}
-		if settings.Providers != nil || settings.Models != nil || settings.AllowedModels != nil ||
-			settings.ActiveModel != nil || settings.BuiltinModels != nil || settings.CompactionModel != nil {
-			return nil, nil, fmt.Errorf("%s changes the models or providers, which would bypass the model gateway; launch refused", project)
-		}
-	}
+	home = vibeRealPath(home)
 	trust, err := vibeGatewayTrust(home)
 	if err != nil {
 		return nil, nil, err
@@ -100,20 +91,28 @@ func PrepareVibeGateway(base, model, bearer string) (env []string, cleanup func(
 	if err != nil {
 		return nil, nil, err
 	}
-	logs := filepath.Join(home, "logs")
-	if err := os.MkdirAll(logs, 0o700); err != nil {
+	sessions, err := vibeGatewaySessions(home)
+	if err != nil {
 		return nil, nil, err
 	}
 	dir, err := os.MkdirTemp("", "tclaude-vibe-gateway-*")
 	if err != nil {
 		return nil, nil, err
 	}
+	// Vibe compares resolved paths when it looks for a project.
+	dir = vibeRealPath(dir)
 	cleanup = func() { _ = os.RemoveAll(dir) }
 	err = errors.Join(
-		os.Symlink(logs, filepath.Join(dir, "logs")),
-		os.WriteFile(filepath.Join(dir, vibeTrustFileName), trust, 0o600),
-		os.WriteFile(filepath.Join(dir, "config.toml"), config, 0o600),
+		vibeGatewayProject(dir, home, cwd),
+		os.MkdirAll(filepath.Join(dir, "logs", "session"), 0o700),
 	)
+	if err == nil {
+		err = errors.Join(
+			os.Symlink(sessions, filepath.Join(dir, "logs", "session", "unified")),
+			os.WriteFile(filepath.Join(dir, vibeTrustFileName), trust, 0o600),
+			os.WriteFile(filepath.Join(dir, "config.toml"), config, 0o600),
+		)
+	}
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -123,9 +122,53 @@ func PrepareVibeGateway(base, model, bearer string) (env []string, cleanup func(
 	return []string{"VIBE_HOME=" + dir, "TCLAUDE_MODEL_PROXY_TOKEN=" + bearer, "VIBE_TEST_DISABLE_KEYRING=1"}, cleanup, nil
 }
 
-// vibeGatewayTrust is the user's trust store for a launch with another home.
-// Vibe looks for a project's settings upwards until its home's parent, which it
-// then doesn't meet, so it would take the user's own home for a project's.
+// vibeGatewayProject refuses a project whose settings change models or
+// providers. Vibe looks upwards until the parent of the home it runs with,
+// which is the temporary one, so it may look further than it would otherwise.
+// It stops at the first file; the user's own home is no project, see
+// vibeGatewayTrust.
+func vibeGatewayProject(gatewayHome, home, cwd string) error {
+	project := vibeProjectConfig(gatewayHome, cwd)
+	if project == "" || vibeRealPath(filepath.Dir(project)) == home {
+		return nil
+	}
+	settings, err := readVibeRouteSettings(project, false)
+	if err != nil {
+		return err
+	}
+	if settings.Providers != nil || settings.Models != nil || settings.AllowedModels != nil ||
+		settings.ActiveModel != nil || settings.BuiltinModels != nil || settings.CompactionModel != nil {
+		return fmt.Errorf("%s changes the models or providers, which would bypass the model gateway; launch refused", project)
+	}
+	return nil
+}
+
+// vibeGatewaySessions is the user's conversation store, made if it is missing.
+// Nothing below their home may be a link: the launch writes there, and a link
+// could lead it into their settings.
+func vibeGatewaySessions(home string) (string, error) {
+	if err := os.MkdirAll(home, 0o700); err != nil {
+		return "", err
+	}
+	path := home
+	for _, name := range []string{"logs", "session", "unified"} {
+		path = filepath.Join(path, name)
+		if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+			return "", err
+		}
+		info, err := os.Lstat(path)
+		if err != nil {
+			return "", err
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("%s is not a plain directory, which the model gateway needs for Vibe's conversations; launch refused", path)
+		}
+	}
+	return path, nil
+}
+
+// vibeGatewayTrust is the user's trust store for a launch with another home,
+// with their own home, which Vibe could then take for a project's, untrusted.
 func vibeGatewayTrust(home string) ([]byte, error) {
 	var store struct {
 		Trusted   []string `toml:"trusted"`
@@ -137,9 +180,6 @@ func vibeGatewayTrust(home string) ([]byte, error) {
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, fmt.Errorf("read Vibe's trust store: %w", err)
-	}
-	if resolved, err := filepath.EvalSymlinks(home); err == nil {
-		home = resolved
 	}
 	store.Trusted = slices.DeleteFunc(store.Trusted, func(path string) bool { return path == home })
 	store.Untrusted = append(store.Untrusted, home)

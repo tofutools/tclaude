@@ -99,12 +99,14 @@ func TestVibeModelProxyChild(t *testing.T) {
  grep -q '127.0.0.1:' "$VIBE_HOME/config.toml"
  if grep -q "$TCLAUDE_MODEL_PROXY_TOKEN" "$VIBE_HOME/config.toml"; then exit 2; fi
  cp "$VIBE_HOME/trusted_folders.toml" trust
- echo conversation > "$VIBE_HOME/logs/kept"
+ echo conversation > "$VIBE_HOME/logs/session/unified/kept"
+ echo log > "$VIBE_HOME/logs/vibe.log"
  echo "$VIBE_HOME" > location`))
 	path, err := os.ReadFile("location")
 	require.NoError(t, err)
 	require.NoDirExists(t, strings.TrimSpace(string(path)))
-	require.FileExists(t, filepath.Join(home, "logs", "kept"), "conversations stay in the user's store")
+	require.FileExists(t, filepath.Join(home, "logs", "session", "unified", "kept"), "conversations stay in the user's store")
+	require.NoFileExists(t, filepath.Join(home, "logs", "vibe.log"), "nothing else does")
 	trust, err := os.ReadFile("trust")
 	require.NoError(t, err)
 	assert.Contains(t, string(trust), "trusted = ['"+work+"']")
@@ -115,6 +117,26 @@ func TestVibeModelProxyChild(t *testing.T) {
 		require.NoError(t, os.WriteFile(project, []byte(text), 0o600))
 		require.ErrorContains(t, run("exit 3"), "bypass the model gateway")
 	}
+
+	// A home inside the project: Vibe would stop below it, but with the
+	// temporary home it goes on and finds the project.
+	inside := filepath.Join(work, "custom")
+	t.Setenv("VIBE_HOME", inside)
+	sub := filepath.Join(work, "sub")
+	require.NoError(t, os.MkdirAll(sub, 0o700))
+	t.Chdir(sub)
+	require.ErrorContains(t, run("exit 3"), "bypass the model gateway")
+	// The user's own home above the folder is no project.
+	t.Setenv("VIBE_HOME", filepath.Dir(project))
+	require.NoError(t, run("true"))
+
+	// The conversations may not lead into the settings.
+	t.Setenv("VIBE_HOME", home)
+	t.Chdir(top)
+	store := filepath.Join(home, "logs", "session")
+	require.NoError(t, os.Rename(store, store+"-moved"))
+	require.NoError(t, os.Symlink(home, store))
+	require.ErrorContains(t, run("exit 3"), "not a plain directory")
 }
 
 // The real Vibe, with a personal provider and key beside it that must see

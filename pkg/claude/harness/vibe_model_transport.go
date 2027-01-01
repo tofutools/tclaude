@@ -201,16 +201,10 @@ func VibeLaunchModelRoute(environment map[string]string, model, cwd string) (Res
 
 // vibeProjectConfig is the project settings file Vibe finds: the first one from
 // the launch directory upwards, up to the folder that holds Vibe's home. Vibe
-// reads it if the folder is trusted, which isn't asked here.
+// reads it if its .vibe folder is trusted, which isn't asked here.
 func vibeProjectConfig(home, cwd string) string {
-	real := func(path string) string {
-		if resolved, err := filepath.EvalSymlinks(path); err == nil {
-			return resolved
-		}
-		return filepath.Clean(path)
-	}
-	stop := filepath.Dir(real(home))
-	for dir := real(cwd); filepath.IsAbs(dir) && dir != stop; dir = filepath.Dir(dir) {
+	stop := filepath.Dir(vibeRealPath(home))
+	for dir := vibeRealPath(cwd); filepath.IsAbs(dir) && dir != stop; dir = filepath.Dir(dir) {
 		path := filepath.Join(dir, ".vibe", "config.toml")
 		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
 			return path
@@ -220,6 +214,13 @@ func vibeProjectConfig(home, cwd string) string {
 		}
 	}
 	return ""
+}
+
+func vibeRealPath(path string) string {
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		return resolved
+	}
+	return filepath.Clean(path)
 }
 
 // vibeRouteVariable is the first set variable that moves the route.
