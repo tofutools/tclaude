@@ -60,7 +60,7 @@ func ResolveTclaudeLayerModelTransport(
 		return harness.ResolvedModelTransport{}, nil
 	}
 	if h.Name == harness.PiName && context.ModelProxy != "" && context.ModelProxy != "off" {
-		if err := harness.ValidatePiGateway(context.Model, context.ExtraArgs); err != nil {
+		if err := harness.ValidatePiGateway(context.Model, "", context.ExtraArgs); err != nil {
 			return harness.ResolvedModelTransport{}, err
 		}
 		return harness.ResolvedModelTransport{Model: context.Model, Provider: harness.PiGatewayProvider, ProviderResolved: true, SessionGateway: true}, nil

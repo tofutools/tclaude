@@ -233,9 +233,10 @@ registry inputs and ambient authentication cannot replace the launch bearer.
 For pi, use a plain model ID such as `--model gpt-5.4` with an OpenAI Responses
 gateway. The launch uses a temporary pi configuration and keeps the normal
 session directory and project trust decisions. Personal provider settings,
-saved logins and auto-loaded extensions stay out of this launch. Choose a
-text model that accepts a 4,096-token output limit. The temporary catalog
-assumes a 64,000-token context. Check billing on the gateway.
+saved logins, global pi instructions, personal skills and auto-loaded extensions
+stay out of this launch. Use a text model and omit `--effort` or set it to
+`off`. The catalog assumes a 64,000-token context. The gateway sets the output
+limit and records billing.
 Provider prefixes, thinking suffixes and pass-through flags are refused.
 
 ### Startup-context re-injection

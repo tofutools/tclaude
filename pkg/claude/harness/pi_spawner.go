@@ -67,7 +67,7 @@ func (piSpawner) BuildCommand(spec SpawnSpec) string {
 	}
 	args := []string{}
 	if spec.ModelProxy != "" {
-		if ValidatePiGateway(spec.Model, spec.ExtraArgs) != nil {
+		if ValidatePiGateway(spec.Model, spec.Effort, spec.ExtraArgs) != nil {
 			return "exit 1"
 		}
 		args = append(args, "--no-extensions", "--provider", PiGatewayProvider)

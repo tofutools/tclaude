@@ -94,7 +94,7 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 			return nil, errors.New(h.ModelProxyRefusal())
 		}
 		if h.Name == harness.PiName {
-			if err := harness.ValidatePiGateway(params.Model, nil); err != nil {
+			if err := harness.ValidatePiGateway(params.Model, params.Effort, nil); err != nil {
 				return nil, err
 			}
 		}

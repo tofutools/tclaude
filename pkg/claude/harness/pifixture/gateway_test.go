@@ -34,6 +34,9 @@ func TestPiResponsesGateway(t *testing.T) {
 			http.Error(out, "wrong request", 400)
 			return
 		}
+		if strings.Contains(string(data), `"max_output_tokens":`) {
+			t.Error("gateway should set the output limit")
+		}
 		if refuse.Load() {
 			calls.Add(1)
 			http.Error(out, "gateway-denied", 403)

@@ -18,6 +18,8 @@ func TestPiModelProxyLaunch(t *testing.T) {
 	h, err := harness.Resolve("pi")
 	require.NoError(t, err)
 	require.True(t, h.SupportsModelProxy())
+	require.ErrorContains(t, harness.ValidatePiGateway("exact", "high", nil), "effort")
+	require.NoError(t, harness.ValidatePiGateway("exact", "off", nil))
 	require.Equal(t, "openai", h.ModelProxyDialect())
 	for _, model := range []string{"", "auto", "openai/gpt-5", "model:high", "gpt*", "!command"} {
 		_, err = ResolveTclaudeLayerModelTransport(h, ModelTransportLaunchContext{ModelProxy: "test@peer", Model: model})

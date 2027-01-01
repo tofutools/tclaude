@@ -629,7 +629,7 @@ func runNew(params *NewParams) error {
 	// therefore has no recorded posture to contradict.
 	if params.ModelProxy != "" {
 		if h.Name == harness.PiName {
-			if err := harness.ValidatePiGateway(params.Model, extraArgs); err != nil {
+			if err := harness.ValidatePiGateway(params.Model, params.Effort, extraArgs); err != nil {
 				return err
 			}
 		}
