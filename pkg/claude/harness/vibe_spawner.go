@@ -82,7 +82,7 @@ func (vibeSpawner) BuildCommand(spec SpawnSpec) string {
 			cmd += " --thinking " + clcommon.ShellQuoteArg(spec.Effort)
 		}
 	}
-	for _, a := range vibeApprovalArgs(spec.ApprovalPolicy) {
+	for _, a := range append(vibeApprovalArgs(spec.ApprovalPolicy), vibeToolArgs(spec.ToolGovernance)...) {
 		cmd += " " + clcommon.ShellQuoteArg(a)
 	}
 	if len(spec.ExtraArgs) > 0 {

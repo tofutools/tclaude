@@ -17,6 +17,7 @@ func TestRunsTclaude_EveryMode(t *testing.T) {
 		GeminiName + " approval": {GeminiApprovalPlan},
 		PiName + " tools":        {PiToolsDeny},
 		PiName + " approval":     {PiApprovalReadOnly},
+		VibeName + " tools":      {VibeToolsDeny},
 		ShellName + " sandbox":   {ShellSandboxOff},
 	}
 	for _, name := range Names() {

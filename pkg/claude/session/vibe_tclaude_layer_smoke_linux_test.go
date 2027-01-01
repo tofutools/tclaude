@@ -217,6 +217,19 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 			result = mock.LastMessages()
 			assert.Contains(t, result, "run the probe", "a resume continues the same conversation")
 			assert.Contains(t, result, "and once more")
+
+			// The mock asks for the shell although Vibe offers no such tool.
+			before, err := os.ReadFile(payloads)
+			require.NoError(t, err)
+			launch(harness.SpawnSpec{ResumeID: sessionID, ToolGovernance: harness.VibeToolsDeny, ExtraArgs: []string{"--prompt=TOOL: with tools denied"}})
+			result = mock.LastMessages()
+			_, result, found := strings.Cut(result, "with tools denied")
+			require.True(t, found)
+			assert.NotContains(t, result, "probe_42", "--tools deny ran a command")
+			assert.Contains(t, result, "denied by approval policy")
+			after, err := os.ReadFile(payloads)
+			require.NoError(t, err)
+			assert.Greater(t, len(after), len(before), "the status plugin works without tools")
 		})
 	}
 }
