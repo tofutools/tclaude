@@ -40,7 +40,7 @@ func TestVibeDescriptor(t *testing.T) {
 	assert.True(t, h.SessionEndBestEffort, "a killed Vibe never reports session_end")
 
 	assert.True(t, h.SupportsAsk())
-	assert.False(t, h.CanReplayOneShotLaunchPosture(), "no séance yet")
+	assert.True(t, h.CanReplayOneShotLaunchPosture(), "a séance continues a copy")
 	assert.False(t, h.SupportsHooks())
 	assert.True(t, h.SupportsConvs())
 	assert.Nil(t, h.Sandbox)

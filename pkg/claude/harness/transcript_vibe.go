@@ -52,6 +52,7 @@ type vibeContent struct {
 	// of reasoning
 	Content []struct {
 		Text string `json:"text"`
+		Data string `json:"data"`
 	} `json:"content"`
 }
 
@@ -176,18 +177,25 @@ func vibeBlocks(t *transcript.Transcript, content []vibeContent) []transcript.Bl
 				media(c.Resource.MimeType, c.Resource.Blob, "", "")
 			case c.Resource.Text != "":
 				blocks = append(blocks, transcript.Text(c.Resource.Text))
+			default:
+				media(c.Resource.MimeType, "", c.Resource.URI, "")
 			}
 		case "resource_link":
 			media(c.MimeType, "", c.URI, c.Name)
 		case "reasoning":
 			for _, part := range c.Content {
-				if part.Text != "" {
-					blocks = append(blocks, transcript.Block{Kind: transcript.BlockThinking, Text: part.Text})
+				block := transcript.Block{Kind: transcript.BlockThinking, Text: part.Text}
+				if part.Data != "" {
+					block.Opaque = &transcript.Opaque{Vendor: VibeName, Data: part.Data}
+				}
+				if block.Text != "" || block.Opaque != nil {
+					blocks = append(blocks, block)
 				}
 			}
 		case "tool_call":
 			block := transcript.Block{Kind: transcript.BlockToolCall, CallID: c.ID, Name: c.Name, Input: c.Arguments.Value}
-			if len(block.Input) == 0 {
+			if len(block.Input) == 0 || string(block.Input) == "null" {
+				block.Input = nil
 				block.Freeform, block.Text = true, c.Arguments.Raw
 			}
 			blocks = append(blocks, block)

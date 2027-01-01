@@ -209,3 +209,21 @@ func TestVibeTranscriptAfterCompaction(t *testing.T) {
 	assert.Equal(t, transcript.OriginSystem, tr.Entries[1].Origin)
 	assert.Equal(t, 1, tr.Losses.Count(transcript.LossPreCompaction))
 }
+
+// Content a model saw in an unusual shape is carried, or counted as lost.
+func TestVibeBlocksDropNothingSilently(t *testing.T) {
+	var content []vibeContent
+	require.NoError(t, json.Unmarshal([]byte(`[
+		{"type":"resource","resource":{"uri":"file:///p/a.pdf","mimeType":"application/pdf"}},
+		{"type":"tool_call","id":"c1","name":"bash","arguments":{"type":"invalid_json","raw":"{\"command\":","value":null}},
+		{"type":"reasoning","content":[{"type":"redacted","data":"sealed"}]},
+		{"type":"image","mimeType":"image/png","data":"%%%"},
+		{"type":"hologram"}]`), &content))
+	tr := transcript.New(transcript.Source{Harness: VibeName})
+	assert.Equal(t, []transcript.Block{
+		{Kind: transcript.BlockMedia, Media: []transcript.Media{{MediaType: "application/pdf", Path: "/p/a.pdf"}}},
+		{Kind: transcript.BlockToolCall, CallID: "c1", Name: "bash", Freeform: true, Text: `{"command":`},
+		{Kind: transcript.BlockThinking, Opaque: &transcript.Opaque{Vendor: VibeName, Data: "sealed"}},
+	}, vibeBlocks(tr, content))
+	assert.Equal(t, 2, tr.Losses.Count(transcript.LossUnknownRecord))
+}
