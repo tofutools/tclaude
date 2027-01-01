@@ -198,7 +198,7 @@ func runFromCLI(p *Params, args []string) error {
 	}
 
 	if p.Harness != "" {
-		h, err := harness.ResolveAsk(p.Harness)
+		h, err := harness.Resolve(p.Harness)
 		if err != nil {
 			return err
 		}
@@ -472,7 +472,7 @@ func runAsk(in askInput, aio askIO) error {
 		}
 		harnessName = in.ExplicitHarness
 	}
-	h, err := harness.ResolveAsk(harnessName)
+	h, err := harness.Resolve(harnessName)
 	if err != nil {
 		return fmt.Errorf("resolve harness %q: %w", harnessName, err)
 	}
