@@ -29,6 +29,7 @@ func TestVibeLaunchModelRoute(t *testing.T) {
 		files       map[string]string
 		environment map[string]string
 		model       string
+		cwd         string
 		endpoint    string
 		auxiliary   []string
 		refused     string
@@ -54,9 +55,19 @@ func TestVibeLaunchModelRoute(t *testing.T) {
 		"a model in the environment":  {environment: map[string]string{"VIBE_ACTIVE_MODEL": "lab"}, refused: "VIBE_ACTIVE_MODEL"},
 		"a part of a setting":         {environment: map[string]string{"vibe_models__lab__provider": "x"}, refused: "vibe_models__lab__provider"},
 		"another variable of Vibe's":  {environment: map[string]string{"VIBE_MODELS_SEEN": "x"}, endpoint: mistral},
-		"an allowed model":            {files: map[string]string{"config.toml": "allowed_models = [\"lab\"]\n" + vibeRouteConfig}, endpoint: "https://lab.example.com/v1"},
-		"a model left out":            {files: map[string]string{"config.toml": "allowed_models = [\"lab\"]\n" + vibeRouteConfig}, model: "mistral-large-4-0", refused: "allowed_models"},
+		"an allowed model":            {files: map[string]string{"config.toml": "allowed_models = [\"lab-1\"]\n" + vibeRouteConfig}, endpoint: "https://lab.example.com/v1"},
+		"a model left out":            {files: map[string]string{"config.toml": "allowed_models = [\"lab-1\"]\n" + vibeRouteConfig}, model: "mistral-large-4-0", refused: "allowed_models"},
 		"an unknown provider":         {files: map[string]string{"config.toml": "[[models]]\nname = \"m\"\nprovider = \"gone\"\n"}, model: "m", refused: "no api_base"},
+		"an alias in the list":        {files: map[string]string{"config.toml": "allowed_models = [\"lab\"]\n" + vibeRouteConfig}, refused: "allowed_models"},
+		"an empty pin clears a lower": {files: map[string]string{"config.toml": "active_model = \"\"\n", "config.d/10.toml": vibeRouteConfig}, endpoint: mistral},
+		"a hidden file in config.d":   {files: map[string]string{"config.d/.10.toml": vibeRouteConfig}, endpoint: mistral},
+		"no built-in, unpinned":       {files: map[string]string{"config.toml": "enable_builtin_models = false\nactive_model = \"\"\n", "config.d/10.toml": vibeRouteConfig}, refused: "built-in model"},
+		"no built-in, chosen":         {files: map[string]string{"config.toml": "enable_builtin_models = false\nactive_model = \"\"\n", "config.d/10.toml": vibeRouteConfig}, model: "lab", endpoint: "https://lab.example.com/v1"},
+		"no built-in by variable":     {environment: map[string]string{"VIBE_ENABLE_BUILTIN_MODELS": "false"}, refused: "VIBE_ENABLE_BUILTIN_MODELS"},
+		"a project clears the pin":    {files: map[string]string{"config.toml": vibeRouteConfig, "../work/.vibe/config.toml": "active_model = \"\"\n"}, refused: "ambiguous"},
+		"a project above":             {files: map[string]string{"../work/.vibe/config.toml": vibeRouteConfig}, cwd: "sub/deeper", model: "lab", refused: "ambiguous"},
+		"a nearer project file":       {files: map[string]string{"../work/.vibe/config.toml": vibeRouteConfig, "../work/sub/.vibe/config.toml": "theme = \"dark\"\n"}, cwd: "sub/deeper", endpoint: mistral},
+		"above the home's folder":     {files: map[string]string{"../.vibe/config.toml": vibeRouteConfig}, endpoint: mistral},
 		"broken settings":             {files: map[string]string{"config.toml": "active_model = "}, refused: "config.toml"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -67,11 +78,12 @@ func TestVibeLaunchModelRoute(t *testing.T) {
 				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
 				require.NoError(t, os.WriteFile(path, []byte(text), 0o600))
 			}
+			require.NoError(t, os.MkdirAll(filepath.Join(work, tc.cwd), 0o700))
 			environment := map[string]string{"VIBE_HOME": home}
 			for name, value := range tc.environment {
 				environment[name] = value
 			}
-			got, err := VibeLaunchModelRoute(environment, tc.model, work)
+			got, err := VibeLaunchModelRoute(environment, tc.model, filepath.Join(work, tc.cwd))
 			if tc.refused != "" {
 				require.ErrorContains(t, err, tc.refused)
 				return
@@ -107,4 +119,16 @@ func TestVibeSessionModel(t *testing.T) {
 		[]byte(`{"entry":{"metadata":{"active_model":"lab"}}}`), 0o600))
 	assert.Equal(t, "lab", VibeSessionModel(id))
 	assert.Empty(t, VibeSessionModel("../"+id))
+}
+
+func TestVibeLaunchModelRouteFollowsALinkedConfig(t *testing.T) {
+	top := testutil.CanonicalTempDir(t)
+	home := filepath.Join(top, "vibe")
+	require.NoError(t, os.MkdirAll(home, 0o700))
+	dotfile := filepath.Join(top, "dotfile.toml")
+	require.NoError(t, os.WriteFile(dotfile, []byte(vibeRouteConfig), 0o600))
+	require.NoError(t, os.Symlink(dotfile, filepath.Join(home, "config.toml")))
+	got, err := VibeLaunchModelRoute(map[string]string{"VIBE_HOME": home}, "", top)
+	require.NoError(t, err)
+	assert.Equal(t, "https://lab.example.com/v1", got.BaseURL)
 }

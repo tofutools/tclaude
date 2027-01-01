@@ -18,7 +18,8 @@ import (
 // Vibe sends a model's traffic to the `api_base` of the provider that the model
 // names. Settings decide both, lowest first: Vibe's own (one Mistral model at
 // api.mistral.ai, and a llama.cpp on this machine), config.d/*.toml in name
-// order, config.toml, a trusted project's .vibe/config.toml, VIBE_*
+// order, config.toml, a trusted project's .vibe/config.toml (the nearest one
+// upwards from the launch directory), VIBE_*
 // variables and last an organization's settings. A provider replaces the lower
 // one of its name; a model's fields are laid over the lower ones of its alias.
 //
@@ -39,7 +40,7 @@ const (
 
 // vibeRouteVariables are the settings that decide the route. Vibe reads each
 // from VIBE_<NAME>, in any case, and parts of it from VIBE_<NAME>__<FIELD>.
-var vibeRouteVariables = []string{"VIBE_ACTIVE_MODEL", "VIBE_ALLOWED_MODELS", "VIBE_MODELS", "VIBE_PROVIDERS"}
+var vibeRouteVariables = []string{"VIBE_ACTIVE_MODEL", "VIBE_ALLOWED_MODELS", "VIBE_ENABLE_BUILTIN_MODELS", "VIBE_MODELS", "VIBE_PROVIDERS"}
 
 type vibeProviderRoute struct {
 	Name    string `toml:"name"`
@@ -47,17 +48,20 @@ type vibeProviderRoute struct {
 }
 
 type vibeRouteSettings struct {
-	ActiveModel   string              `toml:"active_model"`
+	// ActiveModel is nil when absent: an empty one clears a lower file's.
+	ActiveModel   *string             `toml:"active_model"`
 	AllowedModels []string            `toml:"allowed_models"`
+	BuiltinModels *bool               `toml:"enable_builtin_models"`
 	Providers     []vibeProviderRoute `toml:"providers"`
 	// Models is a list, or a table by alias.
 	Models any `toml:"models"`
 }
 
-// modelProviders are the providers that the file's models name, by alias. A
+type vibeModelRoute struct{ name, provider string }
+
+// layModels lays the file's models over those of the lower files, by alias. A
 // model without an alias goes by its name.
-func (s vibeRouteSettings) modelProviders() map[string]string {
-	named := map[string]string{}
+func (s vibeRouteSettings) layModels(over map[string]vibeModelRoute) {
 	add := func(alias string, model any) {
 		fields, _ := model.(map[string]any)
 		text := func(key string) string { value, _ := fields[key].(string); return value }
@@ -66,9 +70,17 @@ func (s vibeRouteSettings) modelProviders() map[string]string {
 		} else if alias == "" {
 			alias = text("name")
 		}
-		if provider := text("provider"); provider != "" && alias != "" {
-			named[alias] = provider
+		if alias == "" {
+			return
 		}
+		merged := over[alias]
+		if name := text("name"); name != "" {
+			merged.name = name
+		}
+		if provider := text("provider"); provider != "" {
+			merged.provider = provider
+		}
+		over[alias] = merged
 	}
 	switch models := s.Models.(type) {
 	case []any:
@@ -80,7 +92,6 @@ func (s vibeRouteSettings) modelProviders() map[string]string {
 			add(alias, model)
 		}
 	}
-	return named
 }
 
 // VibeLaunchModelRoute resolves the provider a Vibe launch talks to, its
@@ -115,18 +126,22 @@ func VibeLaunchModelRoute(environment map[string]string, model, cwd string) (Res
 	if err != nil {
 		return none, err
 	}
+	files = slices.DeleteFunc(files, func(path string) bool { return strings.HasPrefix(filepath.Base(path), ".") })
 	slices.Sort(files)
-	active := ""
+	active, builtin := "", true
 	var allowed []string
 	providers := map[string]string{vibeMistralProvider: vibeMistralAPIBase, "llamacpp": "http://127.0.0.1:8080/v1"}
-	models := map[string]string{vibeDefaultModel.Alias: vibeMistralProvider}
+	models := map[string]vibeModelRoute{vibeDefaultModel.Alias: {name: vibeDefaultModel.Alias, provider: vibeMistralProvider}}
 	for _, path := range append(files, filepath.Join(home, "config.toml")) {
-		settings, err := readVibeRouteSettings(path)
+		settings, err := readVibeRouteSettings(path, true)
 		if err != nil {
 			return none, err
 		}
-		if settings.ActiveModel != "" {
-			active = settings.ActiveModel
+		if settings.ActiveModel != nil {
+			active = *settings.ActiveModel
+		}
+		if settings.BuiltinModels != nil {
+			builtin = *settings.BuiltinModels
 		}
 		if settings.AllowedModels != nil {
 			allowed = settings.AllowedModels
@@ -134,18 +149,15 @@ func VibeLaunchModelRoute(environment map[string]string, model, cwd string) (Res
 		for _, provider := range settings.Providers {
 			providers[provider.Name] = provider.APIBase
 		}
-		for alias, provider := range settings.modelProviders() {
-			models[alias] = provider
-		}
+		settings.layModels(models)
 	}
-	project := filepath.Join(cwd, ".vibe", "config.toml")
-	if project != filepath.Join(home, "config.toml") {
-		settings, err := readVibeRouteSettings(project)
+	if project := vibeProjectConfig(home, cwd); project != "" {
+		settings, err := readVibeRouteSettings(project, false)
 		if err != nil {
 			return none, err
 		}
 		if settings.Providers != nil || settings.Models != nil || settings.AllowedModels != nil ||
-			(model == "" && settings.ActiveModel != "" && settings.ActiveModel != active) {
+			(model == "" && (settings.BuiltinModels != nil || settings.ActiveModel != nil && *settings.ActiveModel != active)) {
 			return none, fmt.Errorf("%s changes the models or providers, so the model route is ambiguous; "+
 				"set them in Vibe's own config.toml, or use network open", project)
 		}
@@ -155,16 +167,25 @@ func VibeLaunchModelRoute(environment map[string]string, model, cwd string) (Res
 		model = active
 	}
 	if model == "" {
+		if !builtin {
+			return none, errors.New("vibe's built-in model is turned off and no model is chosen, so Vibe picks one itself; " +
+				"choose a model for the launch or set active_model, or use network open")
+		}
 		model = vibeDefaultModel.Alias
 	}
-	// Vibe falls back to another model when the list leaves this one out.
-	if len(allowed) > 0 && !slices.Contains(allowed, model) {
-		return none, fmt.Errorf("vibe's allowed_models doesn't name %q, so Vibe may pick another model; "+
-			"add it there, or use network open", model)
-	}
-	provider, ok := models[model]
+	chosen, ok := models[model]
 	if !ok {
-		provider = vibeMistralProvider
+		chosen = vibeModelRoute{name: model}
+	}
+	if chosen.provider == "" {
+		chosen.provider = vibeMistralProvider
+	}
+	provider := chosen.provider
+	// The list holds names, not aliases. Vibe falls back to another model when
+	// it leaves this one out; patterns are not followed.
+	if len(allowed) > 0 && !slices.Contains(allowed, chosen.name) {
+		return none, fmt.Errorf("vibe's allowed_models doesn't name %q, so Vibe may pick another model; "+
+			"add it there, or use network open", chosen.name)
 	}
 	endpoint := strings.TrimSpace(providers[provider])
 	if endpoint == "" {
@@ -175,6 +196,29 @@ func VibeLaunchModelRoute(environment map[string]string, model, cwd string) (Res
 		route.AuxiliaryBaseURLs = []string{vibeMistralIssuer}
 	}
 	return route, nil
+}
+
+// vibeProjectConfig is the project settings file Vibe finds: the first one from
+// the launch directory upwards, up to the folder that holds Vibe's home. Vibe
+// reads it if the folder is trusted, which isn't asked here.
+func vibeProjectConfig(home, cwd string) string {
+	real := func(path string) string {
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			return resolved
+		}
+		return filepath.Clean(path)
+	}
+	stop := filepath.Dir(real(home))
+	for dir := real(cwd); filepath.IsAbs(dir) && dir != stop; dir = filepath.Dir(dir) {
+		path := filepath.Join(dir, ".vibe", "config.toml")
+		if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() {
+			return path
+		}
+		if dir == filepath.Dir(dir) {
+			break
+		}
+	}
+	return ""
 }
 
 // vibeRouteVariable is the first set variable that moves the route.
@@ -190,10 +234,11 @@ func vibeRouteVariable(variables map[string]string) string {
 }
 
 // readVibeRouteSettings reads what the route depends on. A missing file is no
-// settings; one that cannot be read is an error, never a guess.
-func readVibeRouteSettings(path string) (vibeRouteSettings, error) {
+// settings; one that cannot be read is an error, never a guess. follow is for the
+// user's own files, which may be links into a dotfiles folder.
+func readVibeRouteSettings(path string, follow bool) (vibeRouteSettings, error) {
 	var settings vibeRouteSettings
-	raw, err := readRegularFile(path, false, vibeListingLimit)
+	raw, err := readRegularFile(path, follow, vibeListingLimit)
 	if errors.Is(err, os.ErrNotExist) {
 		return settings, nil
 	}

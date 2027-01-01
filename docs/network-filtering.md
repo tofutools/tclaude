@@ -274,8 +274,9 @@ Use the packet engine on Linux. Allow `api.mistral.ai` on port 443, and
 host of their `api_base` in Vibe's `config.toml`.
 
 These block the launch: `VIBE_*` variables for models or providers, a project's
-`.vibe/config.toml` that changes them, a proxy in `~/.vibe/.env`, and an
-`allowed_models` without your model. tclaude doesn't read an organization's
+`.vibe/config.toml` that changes them, a proxy in `~/.vibe/.env`, an
+`allowed_models` without your model's name, and `enable_builtin_models = false`
+with no model chosen. tclaude doesn't read an organization's
 settings. If they move the endpoint, allow that host yourself.
 
 Connectors, telemetry, web tools and MCP need additional destinations. Vibe works
