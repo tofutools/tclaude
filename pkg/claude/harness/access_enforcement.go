@@ -454,16 +454,17 @@ func accessEnforcementTable(
 		// launch does not run. The proxy's own cells stay EnforceNone until
 		// their carriage smokes land.
 		packetGateway := deployedEngine != sandboxpolicy.NetworkEngineProxy
+		// Vibe has a recorded smoke (TestVibeTclaudeLayerSmoke).
 		// Gemini and pi join on the strength of their model-route resolvers
 		// (gemini_model_transport.go, pi_model_transport.go) rather than a
 		// recorded real-harness smoke: the gateway itself is harness-agnostic,
 		// and a route the resolver got wrong is denied at the wall, never
 		// widened.
 		filteredGatewayHarness := h.Name == DefaultName || h.Name == CodexName ||
-			h.Name == OpenCodeName || h.Name == GeminiName || h.Name == PiName || h.Name == ShellName
-		// Without destination rules there is no route to resolve: Copilot and
-		// Vibe have a smoke for that one posture.
-		privateRoutedOnly := (h.Name == CopilotName || h.Name == VibeName) &&
+			h.Name == OpenCodeName || h.Name == GeminiName || h.Name == PiName || h.Name == VibeName || h.Name == ShellName
+		// Without destination rules there is no route to resolve: Copilot has a
+		// smoke for that one posture.
+		privateRoutedOnly := h.Name == CopilotName &&
 			sandboxpolicy.NetworkRulesArePrivateRoutedOpen(axes.Network)
 		if implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 			packetGateway &&

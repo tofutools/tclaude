@@ -45,8 +45,11 @@ func init() {
 		Transcript:                vibeTranscript{},
 		Ask:                       vibeAsker{},
 		// A generation recorded under tclaude's sandbox replays inside it.
-		OneShotReplay:       OneShotReplayTclaudeLayer,
-		Models:              vibeModels{},
+		OneShotReplay: OneShotReplayTclaudeLayer,
+		Models:        vibeModels{},
+		// The endpoint is what Vibe's settings give the model's provider
+		// (vibe_model_transport.go).
+		ModelTransport:      vibeModelTransport{},
 		Life:                vibeLifecycle{},
 		RuntimeProcessNames: []string{vibeRuntimeProcess},
 		ResumeKeepsModel:    true,
