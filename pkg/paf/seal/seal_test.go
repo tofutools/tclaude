@@ -25,7 +25,7 @@ func TestKeysAreStandardAgeKeys(t *testing.T) {
 	assert.Equal(t, id.Recipient().String(), rec)
 
 	// And the encoder round-trips age's own keys.
-	gen, err := age.GenerateX25519Identity()
+	gen, err := age.GenerateX25519Identity() //nolint:staticcheck // SA1019: this test checks compatibility with the X25519 format used by PAF.
 	require.NoError(t, err)
 	hrp, data, err := decode(gen.String())
 	require.NoError(t, err)
