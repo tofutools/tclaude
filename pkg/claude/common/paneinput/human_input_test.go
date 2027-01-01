@@ -140,6 +140,14 @@ func TestScreenAwaitsHumanInputCopilotDialogs(t *testing.T) {
 		require.True(t, ScreenAwaitsHumanInput(screen), name)
 		require.False(t, ScreenAwaitsHumanInput(screen+input), name+" quoted above the input box")
 	}
+	for _, hints := range []string{"↑/↓ to navigate · enter to select · esc to cancel", "enter accept · ctrl+d decline · esc cancel"} {
+		for i, r := range hints {
+			if r == ' ' {
+				wrapped := "│ " + hints[:i] + "   │\n│ " + hints[i+1:] + "   │\n╰────╯\n"
+				require.True(t, ScreenAwaitsHumanInput(wrapped), wrapped)
+			}
+		}
+	}
 	require.False(t, ScreenAwaitsHumanInput(input))
 	require.False(t, ScreenAwaitsHumanInput(""))
 }

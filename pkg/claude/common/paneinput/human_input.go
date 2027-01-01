@@ -70,12 +70,14 @@ func ScreenAwaitsHumanInput(screen string) bool {
 // endsWithKeyHints reports a dialog of Copilot CLI (checked against 1.0.129):
 // it takes the place of the input box and the status bar, so its key hints are
 // the last thing on the screen. In a narrow pane they wrap, hence the joined
-// lines. The same words higher up are only text.
+// lines; a wrap may take the separator dot with it, so dots don't count. The
+// same words higher up are only text.
 func endsWithKeyHints(lines []string) bool {
 	lines = slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return line == "" })
-	end := strings.Join(lines[max(0, len(lines)-6):], " ")
-	return strings.HasSuffix(end, "enter to select · esc to cancel") ||
-		strings.HasSuffix(end, "enter accept · ctrl+d decline · esc cancel")
+	end := strings.ReplaceAll(strings.Join(lines[max(0, len(lines)-6):], " "), "·", " ")
+	end = strings.Join(strings.Fields(end), " ")
+	return strings.HasSuffix(end, "enter to select esc to cancel") ||
+		strings.HasSuffix(end, "enter accept ctrl+d decline esc cancel")
 }
 
 type modalLine struct {
