@@ -17,7 +17,7 @@ func setGlobalAskDefault(t *testing.T, profile db.SpawnProfile) {
 }
 
 func TestAskGlobalDefaultResolutionAcrossHarnesses(t *testing.T) {
-	for _, name := range []string{"claude", "codex", "opencode", "copilot", "gemini", "pi"} {
+	for _, name := range []string{"claude", "codex", "opencode", "copilot", "gemini", "pi", "vibe"} {
 		t.Run(name, func(t *testing.T) {
 			setupAskTestDB(t)
 			setGlobalAskDefault(t, db.SpawnProfile{Name: "global", Harness: name})
