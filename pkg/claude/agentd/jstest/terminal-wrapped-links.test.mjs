@@ -145,6 +145,26 @@ test('a URL broken after a slash links as a whole', () => {
   assert.equal(linkAtCell(term, 1, 109), null, 'the sentence after it is no link');
 });
 
+// Gemini CLI 0.62.0 in a 120-column tmux pane, captured: the break falls right
+// before a slash.
+test('a URL that fills its row carries on with a slash', () => {
+  const term = fakeTerm([
+    ['  https://example.com/a/rather/long/address/that/goes/on/and/on/over/more/than/one/row/of/a/narrow/terminal/window/until'],
+    ['  /it/wraps/end and a file /etc/hostname.'],
+  ], 120);
+  for (const [row, col] of [[0, 2], [0, 119], [1, 2], [1, 14]]) {
+    assert.equal(linkAtCell(term, row, col)?.text, OPENCODE2_URL, `row ${row}, column ${col}`);
+  }
+  assert.equal(linkAtCell(term, 1, 30)?.text, '/etc/hostname');
+});
+
+test('a path below a full-row URL that ends a sentence stays a path', () => {
+  const url = 'https://example.com/' + 'x'.repeat(39);
+  const term = fakeTerm([[url + '.'], ['/etc/hostname']], 60);
+  assert.equal(linkAtCell(term, 0, 20)?.text, url);
+  assert.equal(linkAtCell(term, 1, 1)?.text, '/etc/hostname');
+});
+
 test('a URL that ends in a slash does not take the next line', () => {
   const first = (rows) => linkAtCell(fakeTerm(rows, 60), 0, 20)?.text;
   // The next word had no room, but the two fit on one row: no broken URL.
