@@ -527,6 +527,14 @@ func runAsk(in askInput, aio askIO) error {
 	if structured || (in.ExplicitHarness != "" && harnessName != in.Harness) {
 		// Don't forward the default profile's model or effort to another provider.
 		model, effort = in.ExplicitModel, in.ExplicitEffort
+		if h.Name == harness.DefaultName {
+			if model == "" {
+				model = config.DefaultAskModel
+			}
+			if effort == "" {
+				effort = config.DefaultAskEffort
+			}
+		}
 	}
 	if !fresh && h.ResumeKeepsModel {
 		if in.ModelFlagged {
@@ -670,6 +678,7 @@ func runAsk(in askInput, aio askIO) error {
 	}
 
 	var envelope bytes.Buffer
+	var completedAnswer string
 	if structured {
 		plan.Stdout = &envelope
 	}
@@ -683,8 +692,7 @@ func runAsk(in askInput, aio askIO) error {
 		} else if err != nil {
 			runErr = err
 		} else {
-			convID = id
-			_, runErr = io.WriteString(aio.Stdout, answer)
+			convID, completedAnswer = id, answer
 		}
 		if runErr != nil {
 			convID = ""
@@ -739,6 +747,10 @@ func runAsk(in askInput, aio askIO) error {
 				fmt.Fprintf(aio.Stderr, "ask: warning: could not persist conversation mapping: %v\n", err)
 			}
 		}
+	}
+	if completedAnswer != "" {
+		// A closed pipe must not discard a confirmed conversation.
+		_, runErr = io.WriteString(aio.Stdout, completedAnswer)
 	}
 	return runErr
 }

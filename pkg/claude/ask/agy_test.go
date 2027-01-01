@@ -2,6 +2,7 @@ package ask
 
 import (
 	"context"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
@@ -78,4 +79,36 @@ func TestAskAntigravity(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, h.Ask.BuildAskArgv(harness.AskSpec{Print: true, Ephemeral: true}))
 	require.Empty(t, h.Ask.BuildAskArgv(harness.AskSpec{Print: true, LaunchPosture: &harness.SpawnSpec{}}))
+}
+
+func TestAskExplicitClaudeKeepsBuiltins(t *testing.T) {
+	setupAskTestDB(t)
+	f := &fakeRun{started: true, answer: "ok"}
+	f.install(t)
+	in := ttyInput("term", testutil.CanonicalTempDir(t), "q")
+	in.Harness, in.Model, in.ExplicitHarness = "vibe", "other", "claude"
+	aio, _, _ := io2buf()
+	require.NoError(t, runAsk(in, aio))
+	require.Contains(t, f.last().Argv, "sonnet")
+	require.Contains(t, f.last().Argv, "medium")
+}
+
+func TestAskAgyClosedPipeKeepsThread(t *testing.T) {
+	setupAskTestDB(t)
+	dir := testutil.CanonicalTempDir(t)
+	t.Setenv("PATH", dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "agy"), []byte("#!/bin/sh\necho 1.6.7\n"), 0755))
+	f := &fakeRun{started: true, answer: `{"conversation_id":"b1234567-0000-4000-8000-0123456789ab","response":"ok","status":"SUCCESS"}`}
+	f.install(t)
+	in := ttyInput("term", dir, "q")
+	in.ExplicitHarness = "agy"
+	aio, _, _ := io2buf()
+	reader, writer := io.Pipe()
+	require.NoError(t, reader.Close())
+	aio.Stdout = writer
+	require.ErrorIs(t, runAsk(in, aio), io.ErrClosedPipe)
+	thread, err := db.GetAskThread(in.TermKey, dir)
+	require.NoError(t, err)
+	require.NotNil(t, thread)
+	require.Equal(t, "b1234567-0000-4000-8000-0123456789ab", thread.ConvID)
 }

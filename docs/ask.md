@@ -97,8 +97,10 @@ delete the conversation in Antigravity, use `--new --harness agy` to start again
 
 Only print mode is available. The session denies file reads and writes,
 commands, MCP and URL tools through Antigravity's permission rules. These
-rules do not isolate the process or prevent the CLI from loading its usual
-project context. Use trusted projects. Effort overrides, interactive mode and
+rules do not isolate the process. **Use trusted projects only.** Antigravity
+loads project context and can run commands from [hooks](https://antigravity.google/docs/hooks/?tab=cli)
+in `.agents/hooks.json` and `~/.gemini/config/hooks.json` even when it denies
+the requested tool. Effort overrides, interactive mode and
 applied sandbox profiles are unsupported.
 
 ## Sandbox policy
