@@ -104,11 +104,11 @@ func PrepareVibeGateway(base, model, bearer string) (env []string, cleanup func(
 	cleanup = func() { _ = os.RemoveAll(dir) }
 	err = errors.Join(
 		vibeGatewayProject(dir, home, cwd),
-		os.MkdirAll(filepath.Join(dir, "logs", "session"), 0o700),
+		os.Mkdir(filepath.Join(dir, "logs"), 0o700),
 	)
 	if err == nil {
 		err = errors.Join(
-			os.Symlink(sessions, filepath.Join(dir, "logs", "session", "unified")),
+			os.Symlink(sessions, filepath.Join(dir, "logs", "session")),
 			os.WriteFile(filepath.Join(dir, vibeTrustFileName), trust, 0o600),
 			os.WriteFile(filepath.Join(dir, "config.toml"), config, 0o600),
 		)
@@ -143,16 +143,17 @@ func vibeGatewayProject(gatewayHome, home, cwd string) error {
 	return nil
 }
 
-// vibeGatewaySessions is the user's conversation store, made if it is missing.
+// vibeGatewaySessions is the folder of the user's conversation store, made if it
+// is missing. Vibe refuses a store ("unified") that is a link itself, so the
+// folder around it is what gets linked.
 // Nothing below their home may be a link: the launch writes there, and a link
 // could lead it into their settings.
 func vibeGatewaySessions(home string) (string, error) {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return "", err
 	}
-	path := home
-	for _, name := range []string{"logs", "session", "unified"} {
-		path = filepath.Join(path, name)
+	sessions := filepath.Join(home, "logs", "session")
+	for _, path := range []string{filepath.Dir(sessions), sessions, filepath.Join(sessions, "unified")} {
 		if err := os.Mkdir(path, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 			return "", err
 		}
@@ -164,7 +165,7 @@ func vibeGatewaySessions(home string) (string, error) {
 			return "", fmt.Errorf("%s is not a plain directory, which the model gateway needs for Vibe's conversations; launch refused", path)
 		}
 	}
-	return path, nil
+	return sessions, nil
 }
 
 // vibeGatewayTrust is the user's trust store for a launch with another home,
