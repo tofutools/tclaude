@@ -43,6 +43,8 @@ for line in text.splitlines():
         body = "{}"
     elif result == "error":
         body = "{ return nil }"
+    elif result == "string":
+        body = '{ return "" }'
     else:
         sys.exit(f"darwin-vet: cannot stub {line!r}; extend the generator")
     out.append(f"{m.group(1)} {result or ''} {body}".replace("  ", " "))
