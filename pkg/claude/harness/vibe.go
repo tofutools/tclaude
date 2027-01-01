@@ -18,8 +18,8 @@ const VibeName = "vibe"
 const VibePinnedVersion = "3.2.9"
 
 // VibeBuiltinOSSandboxAbsenceReason is the harness-builtin refusal for Vibe.
-const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own and does not " +
-	"run under tclaude's sandbox yet"
+const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own; its " +
+	"approval policies decide only what runs unasked. Use --sandbox-impl tclaude-layer for an OS sandbox"
 
 // vibeRuntimeProcess is the name the running Vibe TUI has in the process
 // table. `vibe` on PATH is a Python launcher that execs the bundled native
