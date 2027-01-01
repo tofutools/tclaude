@@ -100,7 +100,8 @@ commands, MCP and URL tools through Antigravity's permission rules. These
 rules do not isolate the process. **Use trusted projects only.** Antigravity
 loads project context and can run commands from [hooks](https://antigravity.google/docs/hooks/?tab=cli)
 in `.agents/hooks.json` and `~/.gemini/config/hooks.json` even when it denies
-the requested tool. Effort overrides, interactive mode and
+the requested tool. Print mode can also start project MCP servers configured
+in `.agents/mcp_config.json`. Effort overrides, interactive mode and
 applied sandbox profiles are unsupported.
 
 ## Sandbox policy

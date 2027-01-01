@@ -75,7 +75,7 @@ func TestAskAntigravity(t *testing.T) {
 	require.Equal(t, id, resume)
 	require.NotContains(t, f.last().Argv, "--model")
 	require.Equal(t, "ok\n", out.String())
-	h, err := harness.ResolveAsk("agy")
+	h, err := harness.Resolve("agy")
 	require.NoError(t, err)
 	require.Empty(t, h.Ask.BuildAskArgv(harness.AskSpec{Print: true, Ephemeral: true}))
 	require.Empty(t, h.Ask.BuildAskArgv(harness.AskSpec{Print: true, LaunchPosture: &harness.SpawnSpec{}}))

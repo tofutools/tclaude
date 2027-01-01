@@ -17,6 +17,7 @@ func TestLaunchIdentityDeclaredForEveryHarness(t *testing.T) {
 		CodexName:     {preset: PresetSessionIDUnsupported},
 		OpenCodeName:  {preset: PresetSessionIDManagedServer},
 		OpenCode2Name: {preset: PresetSessionIDPrefixed, mintFresh: true},
+		AgyName:       {preset: PresetSessionIDUnsupported, resumeID: true},
 		CopilotName:   {preset: PresetSessionIDUUID},
 		GeminiName:    {preset: PresetSessionIDUUID, mintFresh: true, resumeID: true},
 		ShellName:     {preset: PresetSessionIDUUID},

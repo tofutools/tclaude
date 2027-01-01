@@ -54,7 +54,7 @@ func (c Capability) Supported() bool { return c.Status != StatusUnsupported }
 var KnownHarnesses = func() []string {
 	var names []string
 	for _, name := range harness.Names() {
-		if name != harness.ShellName && name != harness.OpenCode2Name {
+		if name != harness.ShellName && name != harness.OpenCode2Name && name != harness.AgyName {
 			names = append(names, name)
 		}
 	}
@@ -83,7 +83,7 @@ var KnownHarnesses = func() []string {
 // Guessing upward would mean promising a timing guarantee tclaude has never
 // tested on that harness.
 func CapabilityFor(timing, event, harnessName string) Capability {
-	if harnessName == harness.ShellName || harnessName == harness.OpenCode2Name {
+	if harnessName == harness.ShellName || harnessName == harness.OpenCode2Name || harnessName == harness.AgyName {
 		return Capability{Status: StatusUnsupported, Transport: db.StandingTransportNone, Detail: harnessName + " has no hook event source for standing orders"}
 	}
 	if harnessName == harness.VibeName && event == db.StandingTriggerToolBefore {

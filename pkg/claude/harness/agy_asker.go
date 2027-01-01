@@ -12,15 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-// ResolveAsk includes print-only adapters without advertising them as pane
-// launchers or making them available to brokered one-shot launches.
-func ResolveAsk(name string) (*Harness, error) {
-	if name == "agy" {
-		return &Harness{Name: name, DisplayName: "Antigravity CLI", Ask: agyAsk{}, Models: agyAsk{}}, nil
-	}
-	return Resolve(name)
-}
-
 // AskResultDecoder binds a completed answer to its own conversation instead
 // of inferring the ID from other sessions created concurrently in this cwd.
 type AskResultDecoder interface {
@@ -58,16 +49,19 @@ func (agyAsk) DirectAskLaunch(spec AskSpec) (string, []string, error) {
 	if err != nil {
 		return "", nil, err
 	}
+	return bin, nil, checkAgyVersion(bin)
+}
+func checkAgyVersion(bin string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	version, err := exec.CommandContext(ctx, bin, "--version").Output()
 	if err != nil {
-		return "", nil, fmt.Errorf("check agy version: %w", err)
+		return fmt.Errorf("check agy version: %w", err)
 	}
 	if strings.TrimSpace(string(version)) != "1.6.7" {
-		return "", nil, fmt.Errorf("agy ask requires Antigravity CLI 1.6.7 for verified print permissions")
+		return fmt.Errorf("agy requires Antigravity CLI 1.6.7 for verified print permissions")
 	}
-	return bin, nil, nil
+	return nil
 }
 
 // --settings replaces the deny list. Cover all permission classes, including

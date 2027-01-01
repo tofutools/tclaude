@@ -86,6 +86,7 @@ var sandboxGlobalConfigSupport = map[string]string{
 	harness.ShellName:     "Shell has no harness-global sandbox policy; use a tclaude-layer profile",
 	harness.PiName:        "pi has no sandbox and no global sandbox policy; use a tclaude-layer profile",
 	harness.OpenCode2Name: "OpenCode 2 has no global OS sandbox policy",
+	harness.AgyName:       "Antigravity has no verified global OS sandbox policy",
 	harness.VibeName:      "Vibe has no sandbox and no global sandbox policy; use a tclaude-layer profile",
 }
 

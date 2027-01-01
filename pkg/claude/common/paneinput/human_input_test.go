@@ -151,3 +151,16 @@ func TestScreenAwaitsHumanInputCopilotDialogs(t *testing.T) {
 	require.False(t, ScreenAwaitsHumanInput(input))
 	require.False(t, ScreenAwaitsHumanInput(""))
 }
+
+func TestManualPaneHoldsEvenWhenIdle(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
+	db.ResetForTest()
+	t.Cleanup(db.ResetForTest)
+	row := &db.SessionRow{ID: "guard", TmuxSession: "guard", Harness: "agy", Status: "idle", CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	require.NoError(t, db.SaveSession(row))
+	err := InjectTextAndSubmit("guard:0.0", "message", Options{
+		Run:            func(args ...string) error { t.Fatalf("unexpected input: %v", args); return nil },
+		SettleDelaySet: true,
+	})
+	require.ErrorIs(t, err, ErrAwaitingHumanInput)
+}

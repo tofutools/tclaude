@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
@@ -106,8 +107,18 @@ func TestLocalProvider(t *testing.T) {
 		require.Equal(t, "fixture-answer", strings.TrimSpace(result.Response))
 		require.Equal(t, 27*calls, result.Usage.Total)
 	}
+	allocator := harness.MustGet(harness.AgyName).Spawn.(harness.LaunchSessionProvider)
+	env := command().Env
+	fresh, err := allocator.PrepareSession(ctx, binary, cwd, "", env)
+	require.NoError(t, err)
+	require.NotContains(t, ids, fresh)
+	_, err = allocator.PrepareSession(ctx, binary, cwd, "02345678-1111-4444-8888-0123456789ab", env)
+	require.Error(t, err)
 	ask(ids[0], "--first-9831", 1, 1)
 	ask(ids[1], "second-7624", 1, 1)
+	loaded, err := allocator.PrepareSession(ctx, binary, cwd, ids[0], env)
+	require.NoError(t, err)
+	require.Equal(t, ids[0], loaded)
 	ask(ids[0], "followup-7148", 2, 2)
 	ask("ef281433-b1dc-4000-81d4-80456eef15ae", "absent-8163", 0, 0)
 	ask(ids[1], "permission-check", 2, 4)

@@ -871,6 +871,12 @@ func runSpawnPostInit(convID, name, role, descr, groupName string, spawnContextM
 	}
 	timing("pane_alive")
 	h := harnessForConv(convID)
+	if h.ManualPaneOnly && !welcomeInSeed {
+		// No automatic typing will become possible. Leave the briefing
+		// unread in the inbox instead of polling until the pane exits.
+		slog.Info("spawn: manual pane, skipping welcome", "conv", convID, "briefing", spawnContextMsgID)
+		return
+	}
 	codexSelected, piSelected, ok := postInitDriveSelection("spawn", convID, h)
 	if !ok {
 		return

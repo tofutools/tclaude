@@ -11,6 +11,7 @@ import (
 )
 
 func TestHarnessAvailabilityProbe(t *testing.T) {
+	t.Setenv("HOME", testutil.CanonicalTempDir(t))
 	dir := testutil.CanonicalTempDir(t)
 	for _, name := range harness.Names() {
 		h, _ := harness.Get(name)

@@ -289,11 +289,13 @@ var proxyEngineUnavailableReasons = map[string]map[string]string{
 		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
 		ShellName:     "No shell-specific proxy carriage smoke has activated this target",
 		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
+		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
 	},
 	"darwin": {
 		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
 		ShellName:     "No shell-specific Darwin proxy carriage smoke has activated this target",
 		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
+		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
 		VibeName:      "No Vibe-specific Darwin proxy carriage smoke has activated this target",
 	},
 }

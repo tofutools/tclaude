@@ -137,6 +137,7 @@ var autoNameUnsupported = map[string]string{
 	harness.OpenCodeName:  "OpenCode has no tested host-control sandbox posture for unattended naming",
 	harness.ShellName:     "shell has no model",
 	harness.OpenCode2Name: "OpenCode 2 has no verified unattended naming path",
+	harness.AgyName:       "Antigravity has no verified unattended naming path",
 }
 
 // autoNameWouldLeak reports whether the session may not reach the model that a

@@ -102,7 +102,7 @@ type NewParams struct {
 	// rest of runNew stays harness-agnostic. Direct `--harness shell` keeps the
 	// lightweight session path; agentd's managed form uses the registered shell
 	// pseudo-harness so profiles and tclaude's sandbox still apply. See shell.go.
-	Harness string `long:"harness" optional:"true" help:"Coding harness to launch: claude | codex | opencode | opencode2 | copilot | gemini | shell | pi | vibe. Unset = global profile, then an installed harness (claude preferred)"`
+	Harness string `long:"harness" optional:"true" help:"Coding harness to launch: claude | codex | opencode | opencode2 | agy | copilot | gemini | shell | pi | vibe. Unset = global profile, then an installed harness (claude preferred)"`
 
 	// Shell is shorthand for --harness shell: it sets Harness to
 	// ShellHarnessName in runNew before any harness resolution happens.
@@ -656,7 +656,7 @@ func runNew(params *NewParams) error {
 		return err
 	}
 
-	cwd, err := preflightNewLaunch(params.Dir)
+	cwd, err := preflightNewLaunch(params.Dir, h)
 	if err != nil {
 		return err
 	}
@@ -817,6 +817,28 @@ func runNew(params *NewParams) error {
 		return err
 	}
 
+	exe, err := resolveLaunchExecutable(params, h, outerLayer, tclaudeLayerRoot, launchCodexSplitCapability)
+	if err != nil {
+		return err
+	}
+	executablePath, executableInterpreter, harnessReadPaths := exe.path, exe.interpreter, exe.readPaths
+	if allocator, ok := h.Spawn.(harness.LaunchSessionProvider); ok {
+		if outerLayer || networkFiltered || launchSandbox != nil && len(launchSandbox.Applied) > 0 {
+			return fmt.Errorf("%s cannot prepare a conversation under this sandbox policy", h.DisplayName)
+		}
+		env := os.Environ()
+		for key, value := range additionalEnv {
+			env = append(env, key+"="+value)
+		}
+		allocated, err := allocator.PrepareSession(ctx, executablePath, cwd, fullConvID, env)
+		if err != nil {
+			return fmt.Errorf("prepare %s conversation: %w", h.DisplayName, err)
+		}
+		if fullConvID == "" {
+			params.SessionID = allocated
+		}
+	}
+
 	// A preset --session-id makes the conv-id known before launch (fresh CC
 	// only). Stamp it on the session row now — the SessionStart hook reports
 	// the same id — so the daemon's launch-enrollment path sees the conv-id
@@ -881,11 +903,6 @@ func runNew(params *NewParams) error {
 		return bwrapCapabilityErr
 	}
 
-	exe, err := resolveLaunchExecutable(params, h, outerLayer, tclaudeLayerRoot, launchCodexSplitCapability)
-	if err != nil {
-		return err
-	}
-	executablePath, executableInterpreter, harnessReadPaths := exe.path, exe.interpreter, exe.readPaths
 	dirs, err := planLaunchDirs(launchDirsInput{
 		params: params, h: h, cwd: cwd, launchSandbox: launchSandbox,
 		harnessBuiltinMode: harnessBuiltinMode, effectiveHarnessBuiltinMode: effectiveHarnessBuiltinMode,
