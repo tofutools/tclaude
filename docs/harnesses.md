@@ -168,6 +168,14 @@ Gemini supports search, resume and one-shot questions in beta. Save important in
 
 ## pi
 
+The default delivery path types into the pane. With experimental `--pi-drive`,
+the extension takes messages directly. A follow-up waits for the busy turn to
+finish. If the connection drops, tclaude holds deliveries until it reconnects.
+It never retries a drive message as keystrokes.
+
+For standing orders, use **Session boundary** and **Next turn**. The order
+arrives as a queued message. pi cannot insert it into a running turn.
+
 Use pi 1.1.0 or newer. Choose `--ask-for-approval ask` to confirm edits and shell commands in the pane. Choose `read-only` for inspection. **The default `auto` runs tools unattended.** Use `--sandbox-impl tclaude-layer` to confine it. Without that boundary a new auto launch requires explicit human acceptance of unenforced rules.
 
 Use `--tools ask` to confirm **every** model tool call, including reads and extension tools. A call without a human to confirm it is blocked. Use `--tools deny` for conversation only. The agent then cannot run `tclaude agent` commands. Omitting `--tools` or choosing `allow` keeps your approval settings, including `read-only`. These controls govern model calls. Extensions still run code in the Pi process.

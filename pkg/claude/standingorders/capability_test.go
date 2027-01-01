@@ -239,3 +239,11 @@ func TestReduceCapabilityEmptyListIsUnsupported(t *testing.T) {
 	assert.Equal(t, StatusUnsupported, c.Status)
 	assert.Equal(t, db.StandingTransportNone, c.Transport)
 }
+
+func TestPiDriveStandingOrderTiming(t *testing.T) {
+	next := CapabilityFor(db.StandingTimingNextTurn, db.StandingTriggerSessionStart, harness.PiName)
+	assert.True(t, next.Supported())
+	assert.Equal(t, db.StandingTransportMessage, next.Transport)
+	same := CapabilityFor(db.StandingTimingSameContinuation, db.StandingTriggerSessionStart, harness.PiName)
+	assert.False(t, same.Supported())
+}
