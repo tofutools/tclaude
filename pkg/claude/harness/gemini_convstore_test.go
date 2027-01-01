@@ -294,7 +294,7 @@ func TestGeminiConvStoreScanNeverWritesTheTitleColumn(t *testing.T) {
 
 	require.NoError(t, store.SetTitle(geminiIDA, "renamed"))
 	// Replay what a scan that read the row before the rename would write.
-	stale := geminiEntryDBRow(all[0])
+	stale := coldEntryDBRow(GeminiName, all[0])
 	stale.CustomTitle = ""
 	require.NoError(t, db.UpsertConvIndexColdScan(stale))
 

@@ -20,6 +20,7 @@ func init() {
 		Backup:                        openCode2Backup,
 		DisplayName:                   "OpenCode 2",
 		Spawn:                         openCode2Spawner{},
+		Convs:                         openCode2ConvStore{},
 		Models:                        openCode2Models{},
 		CheckVersion:                  checkOpenCode2Version,
 		FreshPromptOnly:               true,

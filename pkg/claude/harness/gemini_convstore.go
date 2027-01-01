@@ -164,7 +164,7 @@ func (s geminiConvStore) ListConvs(cwd string) ([]convops.SessionEntry, error) {
 	// Synced over the UNFILTERED listing, for the reason Copilot's store
 	// gives: a cwd-scoped sync must not make the cache flip its contents
 	// depending on where the last command ran.
-	syncGeminiConvIndex(entries)
+	syncColdConvIndex(GeminiName, entries)
 	if cwd != "" {
 		filter := newCopilotCwdFilter(cwd)
 		filtered := entries[:0]
@@ -629,67 +629,6 @@ func geminiTimestamp(value string) string {
 		return value
 	}
 	return parsed.UTC().Format(time.RFC3339)
-}
-
-// syncGeminiConvIndex mirrors the listing into tclaude's conv_index cache and
-// overlays the two tclaude-owned columns onto the returned entries: the archived flag and
-// the custom title (Gemini has no title store, so a tclaude rename lives only
-// here). Upsert-only, for the reason Copilot's sync gives: GEMINI_CLI_HOME can
-// be repointed, and evicting rows the current home does not mention would
-// destroy tclaude state for conversations under another home.
-func syncGeminiConvIndex(entries []convops.SessionEntry) {
-	if len(entries) == 0 {
-		return
-	}
-	cached := map[string]*db.ConvIndexRow{}
-	if rows, err := db.ListAllConvIndex(); err != nil {
-		slog.Warn("gemini convstore: conv_index unreadable; tclaude titles and archived state unavailable",
-			"error", err)
-	} else {
-		for _, row := range rows {
-			if row.Harness == GeminiName {
-				cached[row.ConvID] = row
-			}
-		}
-	}
-	for i := range entries {
-		row := cached[entries[i].SessionID]
-		if row != nil {
-			entries[i].CustomTitle = row.CustomTitle
-			if !row.ArchivedAt.IsZero() {
-				entries[i].ArchivedAt = row.ArchivedAt.UTC().Format(time.RFC3339)
-			}
-		}
-		// The cold-scan upsert never writes custom_title or the branch
-		// columns on an existing row: the title overlay is the ONLY copy of
-		// a Gemini title, and writing back the value read above would undo
-		// a rename that landed in between. Branches are observed by hooks.
-		if err := db.UpsertConvIndexColdScan(geminiEntryDBRow(entries[i])); err != nil {
-			slog.Warn("gemini convstore: conv_index upsert failed; continuing from Gemini",
-				"conv", entries[i].SessionID, "error", err)
-		}
-	}
-}
-
-// geminiEntryDBRow projects a listing entry onto the cache row. ArchivedAt is
-// absent on purpose: SetConvIndexArchived owns that column.
-func geminiEntryDBRow(entry convops.SessionEntry) *db.ConvIndexRow {
-	return &db.ConvIndexRow{
-		ConvID:       entry.SessionID,
-		ProjectDir:   entry.ProjectPath,
-		FullPath:     entry.FullPath,
-		FileMtime:    entry.FileMtime,
-		FileSize:     entry.FileSize,
-		FirstPrompt:  entry.FirstPrompt,
-		Summary:      entry.Summary,
-		CustomTitle:  entry.CustomTitle,
-		MessageCount: entry.MessageCount,
-		Created:      entry.Created,
-		Modified:     entry.Modified,
-		ProjectPath:  entry.ProjectPath,
-		IndexedAt:    time.Now(),
-		Harness:      GeminiName,
-	}
 }
 
 // Resolve maps a full id or an id prefix onto a conversation. Gemini session
