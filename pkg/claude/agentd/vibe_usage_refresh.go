@@ -67,15 +67,15 @@ func refreshVibeUsageOnRead(sess *db.SessionRow, alive bool) {
 	}
 	// The row may be older than a /clear in the pane: the total belongs to
 	// the conversation it was read from, never to the next one.
-	if current, err := db.LoadSession(sess.ID); err != nil || current == nil || current.ConvID != sess.ConvID {
-		return
-	}
-	if err := db.UpdateSessionSpend(sess.ID, session.VibeSpend(usage)); err != nil {
+	if err := db.UpdateSessionSpendForConv(sess.ID, sess.ConvID, session.VibeSpend(usage)); err != nil {
 		slog.Warn("vibe-usage: failed to persist the total", "session_id", sess.ID, "error", err, "module", "agentd")
 		return
 	}
-	seen.usage = usage
 	vibeUsageRefresh.Lock()
-	vibeUsageRefresh.sessions[sess.ID] = seen
-	vibeUsageRefresh.Unlock()
+	defer vibeUsageRefresh.Unlock()
+	// A later reader may have been faster.
+	if latest := vibeUsageRefresh.sessions[sess.ID]; latest.convID == seen.convID && latest.at.Equal(seen.at) {
+		latest.usage = usage
+		vibeUsageRefresh.sessions[sess.ID] = latest
+	}
 }

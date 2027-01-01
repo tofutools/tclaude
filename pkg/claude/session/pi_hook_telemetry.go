@@ -76,7 +76,14 @@ func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb Ho
 		}
 	}
 	if u := input.PiUsage; u != nil && (u.CostUSD > 0 || u.InputTokens > 0 || u.OutputTokens > 0 || u.Calls > 0 || u.CacheReadTokens > 0 || u.CacheWriteTokens > 0) {
-		if err := db.UpdateSessionSpend(state.ID, db.SessionSpend{
+		write := db.UpdateSessionSpend
+		if state.Harness == harness.VibeName {
+			// Read from the store of the hook's own conversation.
+			write = func(id string, spend db.SessionSpend) error {
+				return db.UpdateSessionSpendForConv(id, input.ConvID, spend)
+			}
+		}
+		if err := write(state.ID, db.SessionSpend{
 			CostUSD:          u.CostUSD,
 			Virtual:          u.Subscription,
 			InputTokens:      u.InputTokens,
