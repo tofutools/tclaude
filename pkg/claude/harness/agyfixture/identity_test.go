@@ -164,13 +164,18 @@ func TestCLI(t *testing.T) {
 		require.Empty(t, result.ID)
 		require.Zero(t, result.Turns)
 	}
-	cmd := command("acp", "--disable-telemetry")
+	probeSessionPair(t, command("acp", "--disable-telemetry"), cwd, signedOut)
+	t.Logf("agy %s, signed out = %t", pinned, signedOut)
+}
+
+func probeSessionPair(t *testing.T, cmd *exec.Cmd, cwd string, signedOut bool) [2]string {
+	t.Helper()
 	in, err := cmd.StdinPipe()
 	require.NoError(t, err)
 	out, err := cmd.StdoutPipe()
 	require.NoError(t, err)
 	require.NoError(t, cmd.Start())
-	defer func() { _ = in.Close(); cancel(); _ = cmd.Wait() }()
+	defer func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() }()
 	c := client{json.NewEncoder(in), json.NewDecoder(out)}
 	require.NoError(t, c.request(1, "initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": struct{}{}}))
 	init, err := c.read()
@@ -178,7 +183,7 @@ func TestCLI(t *testing.T) {
 	require.Equal(t, 1, *init.ID)
 	require.Equal(t, 1, init.Result.Protocol)
 	require.True(t, init.Result.Capabilities.Load)
-	_, err = c.pair(cwd, signedOut)
+	ids, err := c.pair(cwd, signedOut)
 	require.NoError(t, err)
-	t.Logf("agy %s, signed out = %t", pinned, signedOut)
+	return ids
 }
