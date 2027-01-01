@@ -69,10 +69,13 @@ import (
 // harnessConfigFloorEntry is one floored path. A missing DIR entry is created
 // so an agent cannot create the surface itself and write into it. A missing
 // FILE entry is dropped instead of being created: see the resolve loop in
-// harnessConfigFloorCatalog.
+// harnessConfigFloorCatalog. The exception is a file whose harness was shown to
+// take an empty one as none (EmptyIsAbsent): that is created empty, so a fresh
+// home is protected too.
 type harnessConfigFloorEntry struct {
-	Path  string
-	IsDir bool
+	Path          string
+	IsDir         bool
+	EmptyIsAbsent bool
 }
 
 // harnessConfigFloorCatalog is the per-harness closed list, spelled relative to
@@ -89,7 +92,7 @@ func harnessConfigFloorCatalog(
 		return nil, fmt.Errorf(
 			"harness config floor needs an absolute state root, got %q", stateRoot)
 	}
-	var dirs, files []string
+	var dirs, files, emptyable []string
 	under := func(names ...string) []string {
 		out := make([]string, 0, len(names))
 		for _, name := range names {
@@ -171,6 +174,30 @@ func harnessConfigFloorCatalog(
 		// or code is therefore already read-only, present or not; the one
 		// writable credential is the walled auth.json copy, which reaches
 		// the host only as a validated OAuth refresh.
+	case harness.VibeName:
+		// What Vibe (VibePinnedVersion) loads from its home as settings or
+		// code, or takes as a decision somebody made:
+		//   - config.toml and config.d/ carry providers, MCP servers and the
+		//     default approval policy; hooks.toml hooks; .env the environment;
+		//   - trusted_folders.toml is the folder-trust decisions,
+		//     auth_mechanism.json how it signs in, and
+		//     managed_config_cache.json an organization's settings, which a
+		//     later session applies without asking the server again;
+		//   - plugins/, tools/, skills/, agents/ and prompts/ are loaded as
+		//     they are, and so are the registry's skills (skills.toml names
+		//     them, skills-registry-cache/store holds them);
+		//   - AGENTS.md goes into every session.
+		// NOT floored: logs/ (the conversations), the sign-in tokens, which
+		// Vibe refreshes, plugin-data/, and the caches of prices, projects
+		// and screens.
+		dirs = under("config.d", "plugins", "tools", "skills", "agents", "prompts",
+			filepath.Join("skills-registry-cache", "store"))
+		//
+		// Vibe takes an empty file as none for all but auth_mechanism.json,
+		// which it would call malformed.
+		files = under("auth_mechanism.json")
+		emptyable = under("config.toml", "hooks.toml", ".env", "trusted_folders.toml",
+			"managed_config_cache.json", "skills.toml", "AGENTS.md")
 	case harness.OpenCodeName:
 		// Nothing. OpenCode's config surface is ALREADY floored by its own
 		// state management: agentd's layout binds the whole ambient config
@@ -194,6 +221,9 @@ func harnessConfigFloorCatalog(
 	for _, path := range files {
 		entries = append(entries, harnessConfigFloorEntry{Path: path})
 	}
+	for _, path := range emptyable {
+		entries = append(entries, harnessConfigFloorEntry{Path: path, EmptyIsAbsent: true})
+	}
 	out := make([]harnessConfigFloorEntry, 0, len(entries))
 	for _, entry := range entries {
 		canonical, floorable, err := canonicalHarnessConfigFloorPath(entry.Path)
@@ -209,7 +239,7 @@ func harnessConfigFloorCatalog(
 				"path", canonical, "harness", harnessName, "module", "sandbox")
 			continue
 		}
-		if !entry.IsDir {
+		if !entry.IsDir && !entry.EmptyIsAbsent {
 			// A FILE the host does not have is left alone. Creating it would
 			// mean inventing config content, and no invented body is reliably
 			// equivalent to absent: Copilot's mcp-config.json requires an
@@ -395,12 +425,15 @@ func harnessConfigFloorFileExists(path string) (bool, error) {
 // need it least. An empty directory has no schema to violate, so creating one
 // is indistinguishable from absent for every harness.
 //
-// File entries are NOT created here — absent ones were dropped at derivation
+// Nor does an empty file for the harnesses and files in emptyFiles, which are
+// created for the same reason.
+//
+// Other file entries are NOT created here — absent ones were dropped at derivation
 // time, for the reasons in harnessConfigFloorCatalog's resolve loop. A file
 // reaching this point is only ever inspected, never created — and one that has
 // gone missing since is skipped rather than refused, matching what the mount
 // renderers do with an absent bind source.
-func prepareHarnessConfigFloor(paths []string, dirs map[string]bool) error {
+func prepareHarnessConfigFloor(paths []string, dirs, emptyFiles map[string]bool) error {
 	protectedRoots, err := sandboxpolicy.ProtectedPaths()
 	if err != nil {
 		return fmt.Errorf("resolve protected paths for harness config floor: %w", err)
@@ -436,6 +469,18 @@ func prepareHarnessConfigFloor(paths []string, dirs map[string]bool) error {
 				return fmt.Errorf("harness config floor path %q is not a directory", path)
 			}
 			continue
+		}
+		if emptyFiles[path] {
+			// O_EXCL: never touches what is there, a link included.
+			file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+			if err == nil {
+				err = file.Close()
+			} else if os.IsExist(err) {
+				err = nil
+			}
+			if err != nil {
+				return fmt.Errorf("prepare harness config floor %q: %w", path, err)
+			}
 		}
 		// Never created, never truncated: an operator's real settings file is
 		// only ever inspected here.

@@ -740,9 +740,9 @@ func buildHarnessCatalog() []dashboardHarness {
 			dh.ProfileRecommendedApproval = harness.OpenCodeApprovalAllowTools
 			dh.ProfileRecommendedSandboxImplementation = string(sandboxpolicy.ImplementationTclaudeLayer)
 		}
-		if h.Name == harness.PiName {
-			// pi has no sandbox of its own and never asks before a tool
-			// call, so tclaude's sandbox is what makes its auto posture safe.
+		if h.Name == harness.PiName || h.Name == harness.VibeName {
+			// Neither has a sandbox of its own, and both run tool calls
+			// unasked, so tclaude's sandbox is what makes that safe.
 			dh.ProfileRecommendedSandboxImplementation = string(sandboxpolicy.ImplementationTclaudeLayer)
 		}
 		if h.Name == harness.CodexName {

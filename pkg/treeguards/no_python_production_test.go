@@ -40,6 +40,16 @@ var productionInterpreterAllowlist = []productionInterpreterAllowance{
 		Value:  "python",
 		Reason: "fileWord reads a repository's command line, to show the operator which file it runs; tclaude never chooses the interpreter.",
 	},
+	{
+		Path:   "pkg/claude/harness/vibe_launch_executable.go",
+		Value:  "python",
+		Reason: "Names the interpreter of Vibe's own environment, to mount its installation in the sandbox; Vibe's launcher runs it, never tclaude.",
+	},
+	{
+		Path:   "pkg/claude/harness/vibe_launch_executable.go",
+		Value:  "python3*",
+		Reason: "Recognizes an installation by its library directory before that is mounted; nothing is run.",
+	},
 }
 
 var productionInterpreterPattern = regexp.MustCompile(

@@ -23,12 +23,11 @@ import (
 // hooks run the hook callback named by VibeHookBinEnvVar.
 //
 // Not under the private data directory: tclaude's sandbox hides that from the
-// pane, and the pane is where Vibe loads the plugin. Vibe does not run under
-// tclaude's sandbox yet, so the read-only files guard against accidents, not
-// against a process running as the same user: such a process can replace the
-// directory, but it can also write ~/.vibe/hooks.toml, which every Vibe
-// session loads. When Vibe joins the sandbox, the hash directory must be
-// mounted read-only into the pane, as pi's is.
+// pane, and the pane is where Vibe loads the plugin. Under tclaude's sandbox the
+// hash directory is mounted read-only into the pane. Without it the read-only
+// files guard against accidents, not against a process running as the same
+// user: such a process can replace the directory, but it can also write
+// ~/.vibe/hooks.toml, which every Vibe session loads.
 
 //go:embed vibeplugin/plugin.json
 var vibePluginManifest []byte

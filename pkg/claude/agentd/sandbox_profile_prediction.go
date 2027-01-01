@@ -334,6 +334,9 @@ func predictSandboxFilesystem(
 	case harness.PiName:
 		return predictedSandboxFeature(tier, harness.AccessPredictionRefused,
 			"pi has no sandbox of its own; use tclaude-layer for directory rules")
+	case harness.VibeName:
+		return predictedSandboxFeature(tier, harness.AccessPredictionRefused,
+			"Vibe has no sandbox of its own; use tclaude-layer for directory rules")
 	}
 	return predictedSandboxFeature(
 		tier, harness.AccessPredictionRefused,

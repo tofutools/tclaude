@@ -56,8 +56,8 @@ func resolveSandboxImplementationLaunchField(
 	// Ambient configuration, so a harness that cannot host the layer falls
 	// through to its own default with a disclosure, like a foreign-harness
 	// profile tier does. A harness hosts it only when it also declares the
-	// launch posture to record inside the wall (TclaudeLayerMode); Vibe does
-	// not yet, and a default nobody typed must not refuse its spawn.
+	// launch posture to record inside the wall (TclaudeLayerMode); a default
+	// nobody typed must not refuse the spawn of one that does not.
 	err := session.ValidateTclaudeLayerHarness(h.Name)
 	if err == nil && strings.TrimSpace(h.TclaudeLayerMode) == "" {
 		err = fmt.Errorf("%s does not run under tclaude's sandbox yet, so it runs without a sandbox", h.DisplayName)

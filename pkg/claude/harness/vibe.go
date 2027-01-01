@@ -18,8 +18,8 @@ const VibeName = "vibe"
 const VibePinnedVersion = "3.2.9"
 
 // VibeBuiltinOSSandboxAbsenceReason is the harness-builtin refusal for Vibe.
-const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own and does not " +
-	"run under tclaude's sandbox yet"
+const VibeBuiltinOSSandboxAbsenceReason = "Mistral Vibe has no sandbox of its own; its " +
+	"approval policies decide only what runs unasked. Use --sandbox-impl tclaude-layer for an OS sandbox"
 
 // vibeRuntimeProcess is the name the running Vibe TUI has in the process
 // table. `vibe` on PATH is a Python launcher that execs the bundled native
@@ -44,9 +44,8 @@ func init() {
 		History:                   vibeHistory{},
 		Transcript:                vibeTranscript{},
 		Ask:                       vibeAsker{},
-		// Vibe has no sandbox of its own, and none of tclaude's yet
-		// (TclaudeLayerMode): the argv carries all there is to replay.
-		OneShotReplay:       OneShotReplayDirect,
+		// A generation recorded under tclaude's sandbox replays inside it.
+		OneShotReplay:       OneShotReplayTclaudeLayer,
 		Models:              vibeModels{},
 		Life:                vibeLifecycle{},
 		RuntimeProcessNames: []string{vibeRuntimeProcess},
@@ -62,9 +61,12 @@ func init() {
 		// killed process never reports it. Exit detection stays with the
 		// reaper.
 		SessionEndBestEffort: true,
-		// No sandbox of any kind, and no reviewed posture to record inside
-		// tclaude's wall yet (TclaudeLayerMode), so a Vibe launch runs with
-		// the sandbox off. The install default skips it with a disclosure.
+		// Vibe has no sandbox of any kind, which the catalog's one mode
+		// records. tclaude's own layer is the boundary: Vibe's home is its
+		// state root, with what Vibe loads as settings or code read-only
+		// (harnessConfigFloorCatalog), and the plugin is mounted read-only.
+		Sandbox:                       vibeSandbox{},
+		TclaudeLayerMode:              VibeSandboxOff,
 		BuiltinOSSandboxAbsenceReason: VibeBuiltinOSSandboxAbsenceReason,
 
 		// `--session-id <uuid>` starts a NEW session under a caller-chosen id
@@ -127,6 +129,10 @@ func (vibeLifecycle) SignalExitKeys() []string {
 // vibeHome resolves VIBE_HOME the way Vibe does (expanded and resolved), with
 // the default ~/.vibe. Empty means it cannot be determined.
 func vibeHome() string { return vibeHomeFrom(os.Getenv) }
+
+// VibeHome is Vibe's home directory, $VIBE_HOME or ~/.vibe; "" when it cannot
+// be told.
+func VibeHome() string { return vibeHome() }
 
 // vibeHomeFrom is vibeHome in a launch's environment.
 func vibeHomeFrom(getenv func(string) string) string {

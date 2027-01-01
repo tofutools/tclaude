@@ -92,7 +92,7 @@ The exact deny keeps telemetry blocked even if the domain expands.
 A private Linux namespace isolates host loopback and abstract Unix sockets.
 Outgoing IP traffic stays open unless other rules restrict it. A child cannot
 undo a parent's `network.namespace: private` setting. Use tclaude's Linux sandbox
-for Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi or shell.
+for Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, Vibe or shell.
 
 The `unix_sockets` axis (`mode: open|closed|list` plus `path`/`path_glob`
 entries; `**` refused; the agentd socket is a non-removable floor) governs

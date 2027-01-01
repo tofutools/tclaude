@@ -366,13 +366,13 @@ func accessEnforcementTable(
 		if implementation != sandboxpolicy.ImplementationTclaudeLayer ||
 			goos != "linux" || h == nil ||
 			(h.Name != DefaultName && h.Name != CodexName && h.Name != OpenCodeName &&
-				h.Name != CopilotName && h.Name != GeminiName && h.Name != PiName && h.Name != ShellName) {
+				h.Name != CopilotName && h.Name != GeminiName && h.Name != PiName && h.Name != VibeName && h.Name != ShellName) {
 			harnessName := "<unresolved>"
 			if h != nil {
 				harnessName = h.Name
 			}
 			return accessEnforcementTableRow{}, fmt.Errorf(
-				"network.namespace %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
+				"network.namespace %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, Vibe, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
 				axes.Network.Namespace, harnessName, implementation, goos)
 		}
 		// A deny-all baseline materializes as closed networking. That posture
@@ -386,7 +386,7 @@ func accessEnforcementTable(
 				"network.namespace %q requires the Linux private-network prerequisites (user/network namespaces, bubblewrap, pasta, nftables, and required capabilities)",
 				axes.Network.Namespace)
 		}
-		if h.Name == CopilotName && axes.Network.Engine == sandboxpolicy.NetworkEngineProxy {
+		if (h.Name == CopilotName || h.Name == VibeName) && axes.Network.Engine == sandboxpolicy.NetworkEngineProxy {
 			discriminating, discriminatingErr :=
 				sandboxpolicy.NetworkRulesAreDiscriminating(axes.Network)
 			if discriminatingErr != nil {
@@ -394,8 +394,8 @@ func accessEnforcementTable(
 			}
 			if discriminating {
 				return accessEnforcementTableRow{}, fmt.Errorf(
-					"network.engine %q cannot be used with Copilot destination rules in a private namespace: Copilot does not enforce those rules, and widening them would switch the launch to the packet gateway after proxy prerequisites were checked; remove the destination rules to use private routed networking, or select the packet engine and accept the disclosed unsupported-rule widening",
-					axes.Network.Engine)
+					"network.engine %q cannot be used with %s destination rules in a private namespace: %[2]s does not enforce those rules, and widening them would switch the launch to the packet gateway after proxy prerequisites were checked; remove the destination rules to use private routed networking, or select the packet engine and accept the disclosed unsupported-rule widening",
+					axes.Network.Engine, h.DisplayName)
 			}
 		}
 	}
@@ -461,12 +461,14 @@ func accessEnforcementTable(
 		// widened.
 		filteredGatewayHarness := h.Name == DefaultName || h.Name == CodexName ||
 			h.Name == OpenCodeName || h.Name == GeminiName || h.Name == PiName || h.Name == ShellName
-		privateRoutedCopilot := h.Name == CopilotName &&
+		// Without destination rules there is no route to resolve: Copilot and
+		// Vibe have a smoke for that one posture.
+		privateRoutedOnly := (h.Name == CopilotName || h.Name == VibeName) &&
 			sandboxpolicy.NetworkRulesArePrivateRoutedOpen(axes.Network)
 		if implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 			packetGateway &&
 			goos == "linux" && filteredNetworkReady &&
-			(filteredGatewayHarness || privateRoutedCopilot) {
+			(filteredGatewayHarness || privateRoutedOnly) {
 			caps.NetworkList = EnforceFull
 			if filteredGatewayHarness {
 				caps.NetworkSelectors = []NetworkSelectorCapability{
@@ -970,7 +972,7 @@ func accessEnforcementTable(
 //
 //   - tclaude-layer proper: the root is built by tclaude's own layer.
 //   - A harness whose tclaude-layer renderer supports a constructed root.
-//     Claude Code, Codex, Copilot, and Gemini CLI render the pane inside that root;
+//     Claude Code, Codex, Copilot, Gemini CLI, and Vibe render the pane inside that root;
 //     OpenCode renders its agentd-owned tool server there while its attach pane
 //     remains outside.
 //   - A host-open network posture. An allow list or any deny renders the
@@ -1002,7 +1004,7 @@ func linuxHostOpenConstructedRootAvailable(
 	}
 	if h == nil || (h.Name != DefaultName && h.Name != CodexName &&
 		h.Name != OpenCodeName && h.Name != CopilotName && h.Name != GeminiName &&
-		h.Name != ShellName) {
+		h.Name != VibeName && h.Name != ShellName) {
 		return false
 	}
 	posture, err := sandboxpolicy.NetworkPostureForRules(axes.Network)
@@ -1074,7 +1076,7 @@ func SupportsExplicitFilesystemRoot(
 		implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 		h != nil && (h.Name == DefaultName || h.Name == CodexName ||
 		h.Name == OpenCodeName || h.Name == CopilotName || h.Name == GeminiName ||
-		h.Name == ShellName)
+		h.Name == VibeName || h.Name == ShellName)
 }
 
 // ValidateExplicitFilesystemRoot applies the explicit-root target matrix at
@@ -1098,7 +1100,7 @@ func ValidateExplicitFilesystemRoot(
 		Harness: harnessName,
 		Kind:    SandboxCapabilityFilesystemRoot,
 		Message: fmt.Sprintf(
-			"filesystem_root %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, Copilot, Gemini CLI, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
+			"filesystem_root %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, Copilot, Gemini CLI, Vibe, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
 			mode, harnessName, implementation, goos),
 	}
 }
