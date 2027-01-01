@@ -1,6 +1,9 @@
 package harness
 
 import (
+	"encoding/json"
+	"fmt"
+	"io"
 	"os"
 	"strings"
 )
@@ -15,7 +18,7 @@ import (
 //
 //   - CAPTURE (spec.Print) is headless `--prompt=<q>`: the turn runs and the
 //     CLI exits, writing the answer to stdout in the default `text` output
-//     format. Headless mode resolves every `ask_user` policy decision to DENY
+//     format, or stream-json on a terminal. Headless mode resolves every `ask_user` policy decision to DENY
 //     (docs/reference/policy-engine.md), so under Gemini's default approval
 //     mode a capture cannot edit files or run shell commands it would have to
 //     ask about — read-only-ish by construction, with no flag needed. tclaude
@@ -85,6 +88,9 @@ func (geminiAsker) BuildAskArgv(spec AskSpec) []string {
 		}
 	}
 	if spec.Print {
+		if spec.Stream {
+			argv = append(argv, "--output-format", "stream-json")
+		}
 		if spec.Prompt != "" {
 			argv = append(argv, "--prompt="+spec.Prompt)
 		}
@@ -127,3 +133,57 @@ func (geminiAsker) PreMintsConvID() bool { return true }
 // stdout, so `tclaude ask` buffers stderr and surfaces it on --verbose or when
 // the run fails.
 func (geminiAsker) NoisyCaptureStderr() bool { return true }
+
+// StreamFilter decodes the JSONL emitted by Gemini CLI 0.62 and 0.74.
+// Only assistant message deltas contain answer text. Tool results, user
+// echoes and error details must stay out of the answer.
+func (geminiAsker) StreamFilter(w io.Writer, smooth bool, status StreamStatus) io.Writer {
+	f := &geminiStream{}
+	f.claudeStreamFilter = newPacedStreamFilter(w, smooth, status, f.decodeLine)
+	return f
+}
+
+type geminiStream struct {
+	*claudeStreamFilter
+	finished bool
+	failure  error
+}
+
+func (s *geminiStream) decodeLine(line []byte) (streamLineKind, string) {
+	var e struct {
+		Type    string `json:"type"`
+		Role    string `json:"role"`
+		Delta   bool   `json:"delta"`
+		Content string `json:"content"`
+		Status  string `json:"status"`
+		Error   struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if s.finished || json.Unmarshal(line, &e) != nil {
+		return streamLineIgnored, ""
+	}
+	switch e.Type {
+	case "message":
+		if e.Role == "assistant" && e.Delta {
+			return streamLineDelta, e.Content
+		}
+	case "result":
+		s.finished = true
+		if e.Status != "success" {
+			msg := strings.TrimSpace(e.Error.Message)
+			if msg == "" {
+				msg = "unsuccessful result"
+			}
+			s.failure = fmt.Errorf("Gemini: %s", msg)
+		}
+	}
+	return streamLineIgnored, ""
+}
+
+func (s *geminiStream) StreamError() error {
+	if !s.finished {
+		return fmt.Errorf("Gemini stream ended without a result: %w", io.ErrUnexpectedEOF)
+	}
+	return s.failure
+}

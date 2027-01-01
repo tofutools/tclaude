@@ -237,3 +237,9 @@ type StreamStatus interface {
 type AskStreamFlusher interface {
 	Flush() error
 }
+
+// AskStreamResult optionally reports protocol failures after Flush. The
+// process can exit successfully even if its final event never arrived.
+type AskStreamResult interface {
+	StreamError() error
+}
