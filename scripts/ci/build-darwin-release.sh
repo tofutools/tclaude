@@ -90,8 +90,8 @@ report_space() {
   kill "$watcher" 2>/dev/null || true
   wait "$watcher" 2>/dev/null || true
   awk 'NR == 1 || $1 < low {low = $1} $2 > high {high = $2}
-    END {if (NR) printf "During the build: at least %d MB free, at most %d MB in the temp folder (%d samples)\n", low, high, NR}' "$space"
-  df -Pi "$TMPDIR" | awk 'NR == 2 {print "Files free on the disk: " $(NF - 2)}' || true
+    END {if (NR) printf "During the build: at least %d MB free, at most %d MB in the temp folder (%d samples)\n", low, high, NR}' "$space" || true
+  df -Pi "$TMPDIR" | awk 'NR == 2 {print "Files free on the disk: " $7}' || true
 }
 trap report_space EXIT
 goreleaser build --single-target --snapshot --clean --parallelism 1
