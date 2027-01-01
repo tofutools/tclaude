@@ -19,6 +19,7 @@ import (
 //     policy is accept-edits, under which a capture WRITES FILES. So a capture
 //     runs under `ask`: reading and read-only shell commands work; writing,
 //     editing and other commands are denied, also from Vibe's script tool.
+//   - A posture that denies all tools is rendered as for a pane (vibe_tools.go).
 //   - Model and thinking level apply to a new session only. Vibe refuses them
 //     on a resume, which keeps the session's own, so `tclaude ask` must not
 //     set them there (Harness.ResumeKeepsModel).
@@ -74,6 +75,9 @@ func (vibeAsker) BuildAskArgv(spec AskSpec) []string {
 		}
 	}
 	argv = append(argv, vibeApprovalArgs(policy)...)
+	if spec.LaunchPosture != nil {
+		argv = append(argv, vibeToolArgs(spec.LaunchPosture.ToolGovernance)...)
+	}
 	if spec.Prompt == "" {
 		return argv
 	}

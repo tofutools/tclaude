@@ -213,7 +213,7 @@ on another interface can still be reached. The proxy’s protection is partial.
 
 | Proxy filtering | Harnesses with enforcement |
 |---|---|
-| Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi |
+| Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi, Vibe |
 | macOS (partial) | Claude Code, Codex, OpenCode, Gemini CLI, pi |
 
 Other combinations can start **without filtering** and show a notice.
@@ -271,7 +271,7 @@ destinations for web tools and MCP.
 
 ## Mistral Vibe
 
-Use the packet engine on Linux. Allow `api.mistral.ai` on port 443, and
+Use either engine on Linux. Allow `api.mistral.ai` on port 443, and
 `auth.mistral.ai` too if you signed in with the browser. Other providers need the
 host of their `api_base` in Vibe's `config.toml`.
 

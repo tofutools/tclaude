@@ -2,13 +2,18 @@ package agentd
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tofutools/tclaude/pkg/claude/common/config"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/claude/session"
 )
@@ -67,6 +72,47 @@ func TestRunAutoNameNamesAPiSessionWithAReadOnlyEphemeralOneShot(t *testing.T) {
 	actor, err := db.GetAgent(agentID)
 	require.NoError(t, err)
 	assert.Equal(t, "tidy-pi-session-names", actor.PendingName)
+}
+
+func TestRunAutoNameUsesVibeWithoutToolsAndRemovesItsSession(t *testing.T) {
+	setupTestDB(t)
+	home := t.TempDir()
+	t.Setenv("VIBE_HOME", home)
+	agentID, _, err := db.EnsureAgentForConv("conv-auto-name-vibe", "session-start")
+	require.NoError(t, err)
+	fallback := session.FreeFloatingAgentName(time.Date(2026, 7, 28, 12, 17, 33, 0, time.UTC), agentID)
+	require.NoError(t, db.SetAgentPendingName(agentID, fallback))
+
+	oldRunner := runAutoNameHarness
+	t.Cleanup(func() { runAutoNameHarness = oldRunner })
+	var argv []string
+	stored, ranIn, project := "", "", t.TempDir()
+	require.NoError(t, os.MkdirAll(config.DataDir(), 0o700))
+	runAutoNameHarness = func(_ context.Context, plan SeanceExecPlan) SeanceExecResult {
+		argv = plan.Argv
+		at := slices.Index(argv, "--session-id")
+		require.GreaterOrEqual(t, at, 0)
+		stored = filepath.Join(home, "logs", "session", "unified", argv[at+1])
+		require.NoError(t, os.MkdirAll(stored, 0o700))
+		ranIn = plan.Cwd
+		entries, err := os.ReadDir(ranIn)
+		require.NoError(t, err)
+		assert.Empty(t, entries, "the naming turn's folder")
+		return SeanceExecResult{Stdout: "tidy-vibe-session-names\n", Started: true}
+	}
+
+	runAutoName(agentID, "conv-auto-name-vibe", harness.VibeName, project, fallback, "tidy session names")
+
+	require.Contains(t, argv, "vibe")
+	assert.Contains(t, argv, "--disabled-tools=*")
+	assert.Equal(t, harness.VibeApprovalAsk, argv[slices.Index(argv, "--approval-policy")+1])
+	assert.True(t, strings.HasPrefix(argv[len(argv)-1], "--prompt="), "headless: %q", argv[len(argv)-1])
+	assert.Equal(t, config.DataDir(), filepath.Dir(ranIn), "not in the project, whose hooks Vibe would run")
+	assert.NoDirExists(t, ranIn)
+	assert.NoDirExists(t, stored, "the naming turn leaves no conversation")
+	actor, err := db.GetAgent(agentID)
+	require.NoError(t, err)
+	assert.Equal(t, "tidy-vibe-session-names", actor.PendingName)
 }
 
 func TestRunAutoNameRejectsMalformedOutputAndPreservesExplicitRename(t *testing.T) {
@@ -152,10 +198,49 @@ func TestAutoNameHarnessCoverageAndUnsupportedNoCall(t *testing.T) {
 		return SeanceExecResult{}
 	}
 	for _, name := range harness.Names() {
-		if name == harness.DefaultName || name == harness.CodexName || name == harness.PiName {
+		if name == harness.DefaultName || name == harness.CodexName || name == harness.PiName || name == harness.VibeName {
 			continue
 		}
 		require.NotEmpty(t, autoNameUnsupported[name], "declare an unattended naming posture or reason for %s", name)
 		runAutoName("agent", "conv", name, t.TempDir(), "fallback", "prompt")
+	}
+}
+
+// The naming turn would carry the prompt to this node's default model, which
+// such a session may not reach.
+func TestRunAutoNameSkipsASessionWithARestrictedNetwork(t *testing.T) {
+	for name, tc := range map[string]struct {
+		network *sandboxpolicy.NetworkRules
+		gateway string
+		named   bool
+	}{
+		"no rules": {named: true},
+		"open":     {network: &sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeOpen}, named: true},
+		"gateway":  {gateway: "lab@peer"},
+		"closed":   {network: &sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeClosed}},
+		"list": {network: &sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeList,
+			Allow: []sandboxpolicy.NetworkAllowEntry{{Domain: "example.com", Ports: []int{443}}}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			setupTestDB(t)
+			agentID, _, err := db.EnsureAgentForConv("conv-auto-name-net", "session-start")
+			require.NoError(t, err)
+			fallback := session.FreeFloatingAgentName(time.Now(), agentID)
+			require.NoError(t, db.SetAgentPendingName(agentID, fallback))
+			snapshot := sandboxpolicy.EmptySnapshot()
+			snapshot.Effective.Network = tc.network
+			require.NoError(t, db.SetAgentEffectiveSandboxConfig(agentID, &snapshot))
+			require.NoError(t, db.SetAgentRelaunchProfile(agentID, db.AgentRelaunchProfile{Version: db.RelaunchProfileVersion, ModelProxy: &tc.gateway}))
+
+			oldRunner := runAutoNameHarness
+			t.Cleanup(func() { runAutoNameHarness = oldRunner })
+			ran := false
+			runAutoNameHarness = func(context.Context, SeanceExecPlan) SeanceExecResult {
+				ran = true
+				return SeanceExecResult{Stdout: "some-session-name", Started: true}
+			}
+			runAutoName(agentID, "conv-auto-name-net", harness.DefaultName, t.TempDir(), fallback, "a prompt")
+			assert.Equal(t, tc.named, ran)
+		})
 	}
 }
