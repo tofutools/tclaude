@@ -57,8 +57,8 @@ pass `--harness` there or use `conv resume`.)
 | Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | No: not yet bound | No |
 | Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ⚠️ standalone, exact ID | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
 | One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ❌ | ✅ buffered | ✅ buffered | ✅ live-streamed | ❌ not yet | ❌ |
-| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
-| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
+| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
+| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ❌ | ❌ |
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ❌ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
@@ -197,6 +197,8 @@ Only the operator can start a Vibe worker or change its approval policy with a m
 If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Vibe asks in every folder with an `AGENTS.md` or a `.vibe` directory. Use `--trust-dir` to answer it beforehand, only for a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`. tclaude never overrides a “Don’t trust” there.
 
 Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use `tclaude conv ls` to find previous conversations. A name you give while no pane runs stays in tclaude; Vibe's own list doesn't show it. Vibe lacks `tclaude ask`.
+
+A clone or a bundle takes a Vibe conversation along up to its last finished turn, with its pictures. Folders, approvals, MCP servers, hooks and plugins stay behind. Vibe works those out from the receiver’s settings, and the tokens start at zero. If the receiver’s settings don’t name the model, Vibe uses its default one. Vibe keeps very long tool output in a file of the original session. The copy still points to that file, so it’s missing on another machine or once the original is deleted.
 
 **Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
 
