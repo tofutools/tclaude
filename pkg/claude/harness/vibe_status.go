@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 
@@ -114,6 +115,9 @@ var vibeGenerationRe = regexp.MustCompile(`^[0-9]{1,20}$`)
 // state is tens of kilobytes.
 const vibeStateFileLimit = 8 << 20
 
+// vibeCheckpointLimit bounds a checkpoint.json, which a hook reads.
+const vibeCheckpointLimit = 64 << 10
+
 // VibeSnapshot is what tclaude reads from a Vibe session's latest saved
 // snapshot: the context window of its model, the point at which Vibe compacts
 // it automatically, and the model itself.
@@ -129,29 +133,11 @@ type VibeSnapshot struct {
 // token counts but neither limit. A session has no snapshot until its first
 // turn is saved.
 func ReadVibeSnapshot(sessionID string) (VibeSnapshot, error) {
-	if !vibeSessionIDRe.MatchString(sessionID) {
-		return VibeSnapshot{}, fmt.Errorf("invalid Vibe session id %q", sessionID)
-	}
-	home := vibeHome()
-	if home == "" {
-		return VibeSnapshot{}, errors.New("cannot resolve VIBE_HOME")
-	}
-	dir := filepath.Join(home, "logs", "session", "unified", sessionID)
-	raw, err := readRegularFile(filepath.Join(dir, "CURRENT"), false, 64<<10)
+	dir, err := vibeGenerationDir(sessionID)
 	if err != nil {
 		return VibeSnapshot{}, err
 	}
-	var current struct {
-		Generation string `json:"generation"`
-		SessionID  string `json:"session_id"`
-	}
-	if err := json.Unmarshal(raw, &current); err != nil {
-		return VibeSnapshot{}, fmt.Errorf("vibe session %s: CURRENT: %w", sessionID, err)
-	}
-	if current.SessionID != sessionID || !vibeGenerationRe.MatchString(current.Generation) {
-		return VibeSnapshot{}, fmt.Errorf("vibe session %s: CURRENT does not name a generation of this session", sessionID)
-	}
-	raw, err = readRegularFile(filepath.Join(dir, "generations", current.Generation, "runtime-state.json"), false, vibeStateFileLimit)
+	raw, err := readRegularFile(filepath.Join(dir, "runtime-state.json"), false, vibeStateFileLimit)
 	if err != nil {
 		return VibeSnapshot{}, err
 	}
@@ -177,4 +163,59 @@ func ReadVibeSnapshot(sessionID string) (VibeSnapshot, error) {
 		CompactAt:     max(facts.CompactionThreshold, 0),
 		Model:         state.SessionMetadata.ActiveModel,
 	}, nil
+}
+
+// vibeGenerationDir is the folder of a session's latest snapshot.
+func vibeGenerationDir(sessionID string) (string, error) {
+	if !vibeSessionIDRe.MatchString(sessionID) {
+		return "", fmt.Errorf("invalid Vibe session id %q", sessionID)
+	}
+	home := vibeHome()
+	if home == "" {
+		return "", errors.New("cannot resolve VIBE_HOME")
+	}
+	dir := filepath.Join(home, "logs", "session", "unified", sessionID)
+	raw, err := readRegularFile(filepath.Join(dir, "CURRENT"), false, 64<<10)
+	if err != nil {
+		return "", err
+	}
+	var current struct {
+		Generation string `json:"generation"`
+		SessionID  string `json:"session_id"`
+	}
+	if err := json.Unmarshal(raw, &current); err != nil {
+		return "", fmt.Errorf("vibe session %s: CURRENT: %w", sessionID, err)
+	}
+	if current.SessionID != sessionID || !vibeGenerationRe.MatchString(current.Generation) {
+		return "", fmt.Errorf("vibe session %s: CURRENT does not name a generation of this session", sessionID)
+	}
+	return filepath.Join(dir, "generations", current.Generation), nil
+}
+
+// ReadVibeCompactions reads how often Vibe has compacted a session, manually
+// or by itself. Vibe has no hook for it, but counts in the snapshot's
+// checkpoint.json, which is under 1 KB: the messages are elsewhere. It is zero
+// for a session with no snapshot yet.
+func ReadVibeCompactions(sessionID string) (int, error) {
+	dir, err := vibeGenerationDir(sessionID)
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	raw, err := readRegularFile(filepath.Join(dir, "checkpoint.json"), false, vibeCheckpointLimit)
+	if err != nil {
+		return 0, err
+	}
+	var checkpoint struct {
+		Count *int `json:"compaction_count"`
+	}
+	if err := json.Unmarshal(raw, &checkpoint); err != nil {
+		return 0, fmt.Errorf("vibe session %s: checkpoint: %w", sessionID, err)
+	}
+	if checkpoint.Count == nil {
+		return 0, fmt.Errorf("vibe session %s: the checkpoint has no compaction count", sessionID)
+	}
+	return *checkpoint.Count, nil
 }

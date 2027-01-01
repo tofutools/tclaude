@@ -68,7 +68,7 @@ pass `--harness` there or use `conv resume`.)
 | [Pictures pasted into the dashboard's terminal](dashboard-terminals.md#sending-things-to-an-agent) | ✅ | ✅ | ✅ | ❌ not tested | ✅ | ⚠️ 0.62.0; 0.74.1 skips them | ✅ | ✅ | — |
 | Rename | ✅ in-pane `/rename` | ✅ title store | ✅ server API | ❌ | ✅ in-pane `/rename` | ✅ tclaude title overlay | ✅ in-pane `/name` | ✅ in-pane `/rename` | ❌ |
 | Compact / reincarnate | ✅ | ✅ | ✅ (server API, no keystrokes) | ❌ | ✅ | ✅ in-pane `/compress` | ✅ in-pane `/compact`; pinned auto-compact window | ✅ in-pane `/compact` | ❌ |
-| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ❌ | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ❌ no compaction event | ❌ |
+| [Startup-context re-injection](agents-and-groups.md) after compaction | ✅ hooks | ✅ hooks | ✅ server events | ❌ | ✅ session event log | ❌ no post-compaction event | ✅ extension events | ✅ with the next prompt, from Vibe's own count | ❌ |
 | Séance (ask posture) replay | ✅ | ✅ | ❌ | ❌ | ❌ | ✅ fork of a copy | ✅ continues a copy | ❌ | ❌ |
 | [Remote control](remote.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | [Status line](utilities.md#status-line) | ✅ command-backed | ⚠️ curated built-in items | ⚠️ OpenCode's own TUI status | ⚠️ own TUI | ❌ | ❌ | ⚠️ extension footer segment: tclaude's pinned-window context meter | ❌ | ❌ |
