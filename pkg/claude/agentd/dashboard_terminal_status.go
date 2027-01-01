@@ -80,6 +80,7 @@ func terminalStatusForSessions(
 	if online {
 		refreshCopilotContextSnapshotOnRead(pick, true)
 		refreshGeminiContextSnapshotOnRead(pick, true)
+		refreshVibeUsageOnRead(pick, true)
 		codexInterruptedSubagents := refreshCodexInterruptedSubagentsForStatus(pick, true)
 		live := reconcileLiveRowStatus(pick, codexInterruptedSubagents, func() backgroundCounts {
 			return backgroundCountsOnRead(pick, true)

@@ -38,7 +38,7 @@ type PiUsage struct {
 // stays the model's own; the extension itself compacts at the pinned window,
 // so the meter and the compaction agree. Vibe compacts at its own threshold,
 // which the percentage its hook carries is already of
-// (enrichVibeHookContext), and reports no cost.
+// (enrichVibeHookContext), which also reads its tokens and estimated cost.
 func persistPiHookTelemetry(state *SessionState, input HookCallbackInput, amb HookAmbient) {
 	if state == nil || (state.Harness != harness.PiName && state.Harness != harness.VibeName) ||
 		state.ID == "" || input.AgentID != "" {
