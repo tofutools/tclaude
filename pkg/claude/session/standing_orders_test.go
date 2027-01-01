@@ -835,22 +835,50 @@ func withoutReinjections(t *testing.T, convID string) []*db.AgentMessage {
 func TestGeminiNativeSelectorMatchesDirectAndBrokeredNormalization(t *testing.T) {
 	group := standingOrderFixture(t, harness.GeminiName)
 	insertOrder(t, group, func(o *db.StandingOrder) {
-		o.TriggerEvent = db.StandingTriggerHookEvent
-		o.TriggerSources = nil
+		o.TriggerSources = []string{db.StandingSourceCompact}
 		o.Timing = db.StandingTimingNextTurn
-		o.HookSelectors = []hookevents.Selector{{Harness: "gemini", Event: "BeforeAgent"}}
 	})
-	input, err := DecodeHookCallbackInput([]byte(`{"session_id":"conv-1","hook_event_name":"BeforeAgent","prompt":"fix it"}`))
-	require.NoError(t, err)
-	require.Len(t, observe(input), 1, "direct selector uses native event")
-	// The broker serializes HookCallbackInput; the internal native field is
-	// omitted, but the recorded Gemini identity must restore its vocabulary.
-	encoded, err := json.Marshal(input)
-	require.NoError(t, err)
-	var brokered HookCallbackInput
-	require.NoError(t, json.Unmarshal(encoded, &brokered))
-	require.Empty(t, brokered.NativeHookEvent)
-	require.Len(t, observe(brokered), 1, "brokered selector uses native event")
+	orders := map[string]int64{}
+	for _, event := range harness.GeminiHookEvents {
+		orders[event] = insertOrder(t, group, func(o *db.StandingOrder) {
+			o.Name = event
+			o.TriggerEvent = db.StandingTriggerHookEvent
+			o.TriggerSources = nil
+			o.Timing = db.StandingTimingNextTurn
+			o.HookSelectors = []hookevents.Selector{{Harness: harness.GeminiName, Event: event}}
+		})
+	}
+	for event, fields := range map[string]string{
+		"SessionStart": `"source":"startup"`,
+		"BeforeAgent":  `"prompt":"fix it"`,
+		"BeforeTool":   `"tool_name":"read_file","tool_input":{"file_path":"file.txt"}`,
+		"AfterTool":    `"tool_name":"read_file","tool_input":{"file_path":"file.txt"},"tool_response":{"llmContent":"text","returnDisplay":""}`,
+		"AfterAgent":   `"prompt":"fix it","prompt_response":"done","stop_hook_active":false`,
+		"Notification": `"notification_type":"ToolPermission","message":"Allow?"`,
+		"SessionEnd":   `"reason":"exit"`,
+		"PreCompress":  `"trigger":"auto"`,
+	} {
+		t.Run(event, func(t *testing.T) {
+			input, err := DecodeHookCallbackInput([]byte(`{"session_id":"conv-1","hook_event_name":"` + event + `",` + fields + `}`))
+			require.NoError(t, err)
+			// A broker round trip drops NativeHookEvent. Match by the session's recorded harness.
+			encoded, err := json.Marshal(input)
+			require.NoError(t, err)
+			var brokered HookCallbackInput
+			require.NoError(t, json.Unmarshal(encoded, &brokered))
+			require.Empty(t, brokered.NativeHookEvent)
+			for _, callback := range []HookCallbackInput{input, brokered} {
+				pending := observe(callback)
+				if event == "PreCompress" {
+					// Advisory only. A failed compression starts the same way.
+					require.Empty(t, pending)
+					continue
+				}
+				require.Len(t, pending, 1)
+				require.Equal(t, orders[event], pending[0].OrderID)
+			}
+		})
+	}
 }
 
 // Vibe takes added text at a session's start, at a prompt and after a tool, in
