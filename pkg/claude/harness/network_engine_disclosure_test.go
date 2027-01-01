@@ -498,7 +498,7 @@ func TestProxyEngineActivationIsScopedToItsEvidence(t *testing.T) {
 	// Boundary 2: Darwin has its own evidence rows. Every harness activates at
 	// Partial because TCL-917 caps the Seatbelt floor, while OpenCode cites its
 	// distinct agentd-owned server smoke rather than the plain-CLI smoke.
-	for _, name := range []string{DefaultName, CodexName} {
+	for _, name := range []string{DefaultName, CodexName, PiName} {
 		activated := MustGet(name)
 		darwin, err := PredictAccessEnforcement(
 			activated, sandboxpolicy.ImplementationTclaudeLayer, axes, "", "darwin",
