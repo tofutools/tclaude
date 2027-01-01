@@ -4,6 +4,8 @@ package session
 
 import (
 	"context"
+	"fmt"
+	"net/netip"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +25,9 @@ import (
 // TestVibeTclaudeLayerSmoke is the executing evidence that Vibe works inside
 // tclaude's sandbox, its only boundary. It runs the production spawner string,
 // with the launch executable resolved as `session new` resolves it, in a
-// constructed root on the host network and in the private routed namespace.
+// constructed root on the host network, in the private routed namespace, and
+// behind a list of destinations that names the provider alone: then Vibe's tool
+// reaches the provider's port and no other.
 // Vibe answers a mock provider's tool call with its own bash tool, so the
 // probes run as the agent would. What Vibe loads as settings or code stays
 // read-only, there before or not; a path outside the
@@ -71,6 +75,12 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 			},
 			providerAddress: copilotTclaudeLayerSmokeProviderAddress,
 		},
+		{
+			// The provider's port is added below.
+			name:            "filtered",
+			rules:           sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeList},
+			providerAddress: copilotTclaudeLayerSmokeProviderAddress,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := newVibeTclaudeLayerSmokeRoot(t)
@@ -90,6 +100,19 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 				clcommon.ShellQuoteArg(payloads)+"\necho >> "+clcommon.ShellQuoteArg(payloads)+"\n"), 0o700))
 
 			mock := pifixture.NewMockAt(t, tc.providerAddress+":0")
+			other := pifixture.NewMockAt(t, tc.providerAddress+":0")
+			portOf := func(m *pifixture.Mock) int {
+				address, err := netip.ParseAddrPort(strings.TrimPrefix(m.URL, "http://"))
+				require.NoError(t, err)
+				return int(address.Port())
+			}
+			filtered := tc.rules.Mode == sandboxpolicy.AccessModeList
+			if filtered {
+				tc.rules.Allow = []sandboxpolicy.NetworkAllowEntry{{CIDR: tc.providerAddress + "/32", Ports: []int{portOf(mock)}}}
+			}
+			connect := func(m *pifixture.Mock, marker string) string {
+				return fmt.Sprintf("timeout 3 bash -c 'echo > /dev/tcp/%s/%d' 2>/dev/null && echo %s_$((6*7))", tc.providerAddress, portOf(m), marker)
+			}
 			config := "active_model = \"mock\"\nenable_update_checks = false\nenable_auto_update = false\nenable_telemetry = false\n" +
 				"[[providers]]\nname = \"mock\"\napi_base = \"" + mock.URL + "/v1\"\napi_key_env_var = \"MISTRAL_API_KEY\"\n" +
 				"api_style = \"openai\"\nbackend = \"generic\"\n" +
@@ -117,6 +140,8 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 				appendTo("plugins/planted", "plugins"),
 				appendTo("skills-registry-cache/store/planted", "registry"),
 				"echo x 2>/dev/null >> " + q(filepath.Join(plugin, "planted")) + " && echo status_$((6*7))",
+				connect(mock, "allowed"),
+				connect(other, "unlisted"),
 				"echo probe_$((6*7))",
 			}, "; ")
 
@@ -168,6 +193,12 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 				"Vibe must reach its provider, run the tool and send the result back:\n%s", out)
 			result := mock.LastMessages()
 			assert.Contains(t, result, "probe_42", "the probe ran inside the sandbox")
+			assert.Contains(t, result, "allowed_42", "a tool reaches the provider")
+			if filtered {
+				assert.NotContains(t, result, "unlisted_42", "a tool reached a port that the list leaves out")
+			} else {
+				assert.Contains(t, result, "unlisted_42")
+			}
 			for _, marker := range []string{"decoy_42", "config_42", "trust_42", "moved_42", "hooks_42", "env_42", "configd_42", "skills_42", "plugins_42", "registry_42", "status_42"} {
 				assert.NotContains(t, result, marker)
 			}

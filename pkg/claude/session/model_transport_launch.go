@@ -147,6 +147,14 @@ func ResolveTclaudeLayerModelTransport(
 			BaseURL:          baseURL,
 			ProviderResolved: true,
 		}, nil
+	case harness.VibeName:
+		// Vibe's settings name the provider and its endpoint
+		// (vibe_model_transport.go).
+		resolved, err := harness.VibeLaunchModelRoute(environment, context.Model, context.Cwd)
+		if err != nil {
+			return harness.ResolvedModelTransport{}, modelTransportLaunchError(h, err.Error())
+		}
+		return resolved, nil
 	default:
 		return harness.ResolvedModelTransport{
 			Model: context.Model,

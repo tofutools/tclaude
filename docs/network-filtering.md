@@ -160,7 +160,7 @@ reserved from CIDR or DNS-derived rules, so either kind of rule can also reach
 host loopback on its authored ports — a DNS-rebinding route to host services.
 
 The packet engine is enforced with tclaude’s sandbox alone for **Claude Code,
-Codex, OpenCode, Gemini CLI, pi and shell** launches on Linux. When OpenCode supplies a strict explicit-
+Codex, OpenCode, Gemini CLI, pi, Vibe and shell** launches on Linux. When OpenCode supplies a strict explicit-
 provider configuration, tclaude checks that provider endpoint against the
 authored rules. An OpenCode route tclaude cannot inspect is left to those rules:
 the launch proceeds, and the packet floor allows or blocks the actual request.
@@ -266,6 +266,20 @@ Check any custom `baseUrl` in `models.json` too.
 An unknown provider, a conflicting project default or `httpProxy` in pi's settings
 can block launch. Filtered pi starts offline. Sign in first and allow separate
 destinations for web tools and MCP.
+
+## Mistral Vibe
+
+Use the packet engine on Linux. Allow `api.mistral.ai` on port 443, and
+`auth.mistral.ai` too if you signed in with the browser. Other providers need the
+host of their `api_base` in Vibe's `config.toml`.
+
+These block the launch: `VIBE_*` variables for models or providers, a project's
+`.vibe/config.toml` that changes them, a proxy in `~/.vibe/.env`, and an
+`allowed_models` without your model. tclaude doesn't read an organization's
+settings. If they move the endpoint, allow that host yourself.
+
+Connectors, telemetry, web tools and MCP need additional destinations. Vibe works
+without them.
 
 ## Troubleshooting
 
