@@ -956,6 +956,9 @@ func runNew(params *NewParams) error {
 		return err
 	}
 	harnessReadPaths = append(harnessReadPaths, extensionReadPaths...)
+	if created := PrepareUploadDir(h, &spawnSpec, sessionID); created != "" {
+		launchUndo.Add(func() { _ = os.Remove(created) }) // only while empty
+	}
 	spawnSpec.NetworkFiltered = networkFiltered
 	layerSpec, err := prepareTclaudeLayerLaunch(tclaudeLayerLaunchStepInput{
 		h: h, sessionID: sessionID, cwd: cwd, convID: rowConvID, outerLayer: outerLayer,

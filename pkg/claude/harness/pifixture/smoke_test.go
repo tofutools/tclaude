@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	pngenc "image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -613,6 +615,72 @@ func TestPiToolGovernance(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, w.Mock.LastMessages(), "tool calls are disabled")
 	require.NotContains(t, w.Mock.LastMessages(), "extension executed")
+}
+
+// A picture pasted into tclaude's terminal arrives as the path of its upload.
+// The model gets the picture, and only for a path in the session's own folder.
+func TestPiExtensionAttachesPastedPictures(t *testing.T) {
+	w := NewWorld(t)
+	root := filepath.Dir(w.Project)
+	png := func(parts ...string) string {
+		path := filepath.Join(append([]string{root}, parts...)...)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		f, err := os.Create(path)
+		require.NoError(t, err)
+		defer func() { _ = f.Close() }()
+		require.NoError(t, pngenc.Encode(f, image.NewRGBA(image.Rect(0, 0, 32, 32))))
+		return path
+	}
+	quoted := func(path string) string { return "'" + strings.ReplaceAll(path, "'", `'\''`) + "'" }
+	uploads := filepath.Join(root, "spawn-attachments", "mine")
+	first := png("spawn-attachments", "mine", "batch", "pasted-image-1-1.png")
+	second := png("spawn-attachments", "mine", "batch", "it's mine.png")
+	sibling := png("spawn-attachments", "mine-too", "batch", "secret.png")
+	lookalike := png("elsewhere", "spawn-attachments", "mine", "batch", "secret.png")
+	link := filepath.Join(uploads, "batch", "link.png")
+	require.NoError(t, os.Symlink(sibling, link))
+	linkedBatch := filepath.Join(uploads, "linked")
+	require.NoError(t, os.Symlink(filepath.Dir(sibling), linkedBatch))
+	notPicture := filepath.Join(uploads, "batch", "text.png")
+	require.NoError(t, os.WriteFile(notPicture, []byte("no picture"), 0o600))
+	w.ExtraEnv = []string{harness.PiUploadDirEnvVar + "=" + uploads}
+	extension := materializedExtension(t)
+
+	for name, tc := range map[string]struct {
+		prompt, model string
+		pictures      int
+	}{
+		"pasted":                    {first + " what is this?", MockVisionModel, 1},
+		"quoted":                    {quoted(second) + " what is this?", MockVisionModel, 1},
+		"both, one of them twice":   {first + " " + first + " " + quoted(second), MockVisionModel, 2},
+		"another session's folder":  {sibling + " what is this?", MockVisionModel, 0},
+		"a folder that looks alike": {lookalike + " what is this?", MockVisionModel, 0},
+		"out of the folder again":   {uploads + "/../mine-too/batch/secret.png", MockVisionModel, 0},
+		"a link":                    {link + " what is this?", MockVisionModel, 0},
+		"through a linked batch":    {linkedBatch + "/secret.png what is this?", MockVisionModel, 0},
+		"not a picture":             {notPicture + " what is this?", MockVisionModel, 0},
+		"model that takes none":     {first + " what is this?", MockModel, 0},
+		"no longer there":           {first + ".gone.png what is this?", MockVisionModel, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Print mode's prompt counts as typed by the person.
+			out, err := w.Run(w.Project, "-p", tc.prompt, "--model", tc.model, "--extension", extension)
+			require.NoError(t, err, "pi failed:\n%s", out)
+			sent := w.Mock.LastMessages()
+			assert.Equal(t, tc.pictures, strings.Count(sent, `"type":"image_url"`), sent)
+			assert.Contains(t, sent, ".png", "the path stays in the text")
+		})
+	}
+
+	t.Run("not typed by a person", func(t *testing.T) {
+		rpc := w.StartRPC(w.Project, "--model", MockVisionModel, "--extension", extension)
+		require.Equal(t, true, rpc.Send(map[string]any{"type": "prompt", "message": first + " what is this?"})["success"])
+		rpc.AwaitEvent("agent_settled")
+		rpc.Close()
+		sent := w.Mock.LastMessages()
+		assert.Contains(t, sent, first)
+		assert.NotContains(t, sent, `"type":"image_url"`)
+	})
 }
 
 // tmux drops a copy that pi prints bare. In a tmux pane the extension wraps

@@ -25,6 +25,7 @@ func init() {
 		History:         piHistory{},
 		Transcript:      piTranscript{},
 		StatusExtension: MaterializePiExtension,
+		OwnUploadDir:    true,
 		// `tclaude ask`, auto-naming and the séance; see pi_asker.go. A
 		// generation recorded under tclaude's sandbox replays inside it.
 		Ask:               piAsker{},
