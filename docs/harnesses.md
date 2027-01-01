@@ -160,6 +160,8 @@ AGENTS.md only. Keep a separate backup of your V2 conversations.
 
 Start agentd before launching OpenCode. It manages the server for each session. The terminal attaches to that server. If a detached agent seems stuck, open its terminal and look for a question. OpenCode’s own permission filters leave file tools outside OS confinement. Use `tclaude-layer` when you need that boundary.
 
+On Linux, the first private OpenCode launch creates missing `opencode` directories under the XDG data, cache and state locations. The sandbox mounts empty directories over them. The agent writes to its own private storage.
+
 ### OpenCode under a filtered network
 
 If launch succeeds but the first prompt hangs, check the launch notes. tclaude can check an explicit OpenAI-compatible provider with a fixed base URL in `OPENCODE_CONFIG_CONTENT`. Other configurations can start without an endpoint check. They receive no automatic network exception.
