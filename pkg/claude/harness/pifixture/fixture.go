@@ -164,6 +164,7 @@ type Mock struct {
 	mu       sync.Mutex
 	calls    int
 	messages []string
+	gate     <-chan struct{}
 }
 
 func NewMock(t *testing.T) *Mock {
@@ -232,7 +233,16 @@ func (m *Mock) serve(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	m.calls++
 	m.messages = append(m.messages, mustJSON(body.Messages))
+	gate := m.gate
+	m.gate = nil
 	m.mu.Unlock()
+	if gate != nil {
+		select {
+		case <-gate:
+		case <-r.Context().Done():
+			return
+		}
+	}
 	last := body.Messages[len(body.Messages)-1]
 	w.Header().Set("Content-Type", "text/event-stream")
 	chunk := func(delta map[string]any, finish any) {

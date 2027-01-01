@@ -91,7 +91,9 @@ type piDriveRegistry struct {
 	convs  map[string]*piDriveChannel
 }
 
-var piDrives = &piDriveRegistry{convs: map[string]*piDriveChannel{}}
+// The extension can survive a daemon restart with an acknowledgement
+// still queued. Avoid starting from 1 again. Microseconds fit a JS integer.
+var piDrives = &piDriveRegistry{nextID: time.Now().UnixMicro(), convs: map[string]*piDriveChannel{}}
 
 func (r *piDriveRegistry) channel(convID string) *piDriveChannel {
 	c := r.convs[convID]
@@ -183,6 +185,11 @@ func (r *piDriveRegistry) poll(stop <-chan struct{}, convID string, acks []piDri
 	r.mu.Lock()
 	c := r.channel(convID)
 	for _, a := range acks {
+		// IDs increase in queue order. Nothing still queued could have
+		// been executed by the poll acknowledging it.
+		if len(c.queue) > 0 && a.ID >= c.queue[0].ID {
+			continue
+		}
 		if w := c.waiters[a.ID]; w != nil {
 			w <- a
 			delete(c.waiters, a.ID)
