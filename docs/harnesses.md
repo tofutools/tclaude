@@ -80,7 +80,7 @@ pass `--harness` there or use `conv resume`.)
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ❌ | ❌ |
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ |
-| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ❌ | ✅ | ✅ | ✅ | ❌ not yet; see [Mistral Vibe](#mistral-vibe) | — |
+| Directory pre-trust (`--trust-dir`) | ✅ | ✅ | — no trust dialog | ❌ | ✅ | ✅ | ✅ | ✅ | — |
 | Tool governance (`--tools`) | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ✅ allow, ask, deny | ❌ | ❌ |
 | Fast mode | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | API/RPC drive | — n/a | ⚠️ experimental `--codex-app-server` | ✅ inherent | ❌ | ⚠️ experimental `--copilot-api` | — | ⚠️ experimental `--pi-drive` | — | — n/a |
@@ -191,7 +191,7 @@ Vibe cannot add instructions to the current turn. Native hook selectors remain u
 
 Only the operator can start a Vibe worker or change its approval policy with a morph. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
 
-If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Approve only a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`.
+If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Vibe asks in every folder with an `AGENTS.md` or a `.vibe` directory. Use `--trust-dir` to answer it beforehand, only for a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`. tclaude never overrides a “Don’t trust” there.
 
 Vibe keeps its original model and effort on resume. Start a fresh agent to change either setting. Use the Vibe terminal to find old sessions. Vibe lacks conversation indexing and `tclaude ask`.
 

@@ -43,6 +43,7 @@ func init() {
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},
 		ResumeKeepsModel:          true,
+		DirTrust:                  true,
 		Approval:                  vibeApproval{},
 		ConfinedApprovals:         []string{VibeApprovalAutoApprove},
 		// Live status, model and context use come from tclaude's Vibe plugin,
@@ -117,8 +118,11 @@ func (vibeLifecycle) SignalExitKeys() []string {
 
 // vibeHome resolves VIBE_HOME the way Vibe does (expanded and resolved), with
 // the default ~/.vibe. Empty means it cannot be determined.
-func vibeHome() string {
-	if dir := strings.TrimSpace(os.Getenv("VIBE_HOME")); dir != "" {
+func vibeHome() string { return vibeHomeFrom(os.Getenv) }
+
+// vibeHomeFrom is vibeHome in a launch's environment.
+func vibeHomeFrom(getenv func(string) string) string {
+	if dir := strings.TrimSpace(getenv("VIBE_HOME")); dir != "" {
 		if strings.HasPrefix(dir, "~/") {
 			if home := backupHome(); home != "" {
 				dir = filepath.Join(home, dir[2:])

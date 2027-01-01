@@ -20,6 +20,7 @@ import (
 //   - Claude Code ~/.claude.json         projects.<dir>.hasTrustDialogAccepted = true
 //   - Copilot     $COPILOT_HOME/config.json   trustedFolders: ["<dir>", …]
 //   - Gemini      ~/.gemini/trustedFolders.json   {"<dir>": "TRUST_FOLDER"}
+//   - Vibe        ~/.vibe/trusted_folders.toml    trusted = ["<dir>", …]
 //
 // The per-harness editors live in codex_dir_trust.go / claude_dir_trust.go /
 // copilot_dir_trust.go / gemini_dir_trust.go and
@@ -52,7 +53,7 @@ func ResolveTrustDir(h *Harness, requested bool) (bool, error) {
 			name = h.Name
 		}
 		return false, fmt.Errorf("--trust-dir applies only to a harness with a directory-trust dialog "+
-			"(claude, codex, copilot, gemini, pi); %s has no directory-trust prompt", name)
+			"(claude, codex, copilot, gemini, pi, vibe); %s has no directory-trust prompt", name)
 	}
 	return true, nil
 }
@@ -82,6 +83,8 @@ func DirTrustStore(h *Harness) string {
 		return geminiTrustStoreUI
 	case PiName:
 		return piTrustStoreUI
+	case VibeName:
+		return vibeTrustStoreUI
 	default:
 		return ""
 	}
@@ -122,7 +125,7 @@ func EnsureDirTrustedForLaunch(
 		return nil
 	}
 	// These editors handle both spellings in one locked config edit.
-	if h.Name == CopilotName || h.Name == GeminiName || h.Name == PiName {
+	if h.Name == CopilotName || h.Name == GeminiName || h.Name == PiName || h.Name == VibeName {
 		return ensureDirTrustedForLaunchPath(h, projectDir, getenv, home)
 	}
 	for _, dir := range dirTrustSpellings(projectDir) {
@@ -159,6 +162,9 @@ func ensureDirTrustedForLaunchPath(h *Harness, projectDir string, getenv func(st
 		// pi's store follows PI_CODING_AGENT_DIR, so the launch environment
 		// picks it.
 		return EnsurePiDirTrustedForLaunch(getenv, projectDir)
+	case VibeName:
+		// Vibe's store follows VIBE_HOME.
+		return EnsureVibeDirTrustedForLaunch(getenv, projectDir)
 	default:
 		// A harness declared DirTrust but has no editor wired here. Refuse
 		// rather than silently pretend it was trusted, so the gap surfaces at
