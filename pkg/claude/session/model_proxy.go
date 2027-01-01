@@ -67,8 +67,13 @@ func newModelProxyBridge(client *http.Client, session, reference string, harness
 	// Streaming requests must outlive the ordinary named HTTP client's timeout.
 	streaming := *client
 	streaming.Timeout = 0
-	return &modelProxyBridge{client: &streaming, session: session, bearer: bearer, openai: harnessName == "codex" || harnessName == "copilot", provider: "tclaude_gateway_" + hex.EncodeToString(hash[:8])}, nil
+	return &modelProxyBridge{client: &streaming, session: session, bearer: bearer, openai: usesResponsesGateway(harnessName), provider: "tclaude_gateway_" + hex.EncodeToString(hash[:8])}, nil
 }
+func usesResponsesGateway(name string) bool {
+	h, ok := harness.Get(name)
+	return ok && h.ModelProxyDialect() == "openai"
+}
+
 func (b *modelProxyBridge) revoke() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
@@ -244,6 +249,9 @@ func verifyCodexModelProxyProvider(effective codexEffectiveConfig, provider, bas
 func modelProxyCompetingEnvironmentForHarness(name, harnessName string) bool {
 	if modelProxyCompetingEnvironment(name) {
 		return true
+	}
+	if harnessName == harness.PiName {
+		return name == harness.PiAgentDirEnvVar || name == harness.PiSessionDirEnvVar || name == "PI_OFFLINE"
 	}
 	if harnessName != harness.CopilotName {
 		return false

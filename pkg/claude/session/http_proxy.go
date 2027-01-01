@@ -74,7 +74,7 @@ func renderHTTPProxyCommand(sessionID, command string, runtime bool, markerOffse
 }
 
 func httpProxyExecCmd() *cobra.Command {
-	var sessionID, command, modelProxy, modelHarness, modelProfile string
+	var sessionID, command, modelProxy, modelHarness, modelProfile, modelID string
 	var runtime, claudeSubscription bool
 	var commandFD int
 	var markerOffsets []int
@@ -89,7 +89,7 @@ func httpProxyExecCmd() *cobra.Command {
 				}
 				command = strings.TrimSuffix(string(data), "\n")
 			}
-			code, err := runHTTPProxyExecWithOptions(sessionID, command, runtime, markerOffsets, claudeSubscription, modelProxy, modelHarness, modelProfile)
+			code, err := runHTTPProxyExecWithOptions(sessionID, command, runtime, markerOffsets, claudeSubscription, modelProxy, modelHarness, modelProfile, modelID)
 			if err != nil {
 				return err
 			}
@@ -103,6 +103,7 @@ func httpProxyExecCmd() *cobra.Command {
 	cmd.Flags().IntSliceVar(&markerOffsets, "codex-env-marker-offset", nil, "position of the compile-time Codex environment marker")
 	cmd.Flags().BoolVar(&runtime, "runtime", false, "managed server process boundary")
 	cmd.Flags().BoolVar(&claudeSubscription, "claude-subscription", false, "hand the agent's Claude subscription token to Claude Code through a pipe")
+	cmd.Flags().StringVar(&modelID, "model-proxy-id", "", "pi gateway model ID")
 	cmd.Flags().StringVar(&modelProfile, "model-proxy-profile", "", "Codex launch permission profile")
 	cmd.Flags().StringVar(&modelHarness, "model-proxy-harness", "claude", "model gateway harness")
 	cmd.Flags().StringVar(&modelProxy, "model-proxy", "", "named model gateway reference")
@@ -271,7 +272,7 @@ func runHTTPProxyExecWithOptions(sessionID, command string, runtime bool, marker
 	if len(modelRefs) > 1 && modelRefs[1] != "" {
 		modelHarness = modelRefs[1]
 	}
-	if modelHarness != "claude" && modelHarness != "codex" && modelHarness != "copilot" {
+	if h, ok := harness.Get(modelHarness); !ok || !h.SupportsModelProxy() {
 		return 0, errors.New("unsupported model gateway harness")
 	}
 	var modelBridge *modelProxyBridge
@@ -344,6 +345,16 @@ func runHTTPProxyExecWithOptions(sessionID, command string, runtime bool, marker
 		}
 		if modelBridge != nil {
 			switch modelHarness {
+			case harness.PiName:
+				if len(modelRefs) < 4 {
+					return 0, errors.New("missing pi gateway model")
+				}
+				settings, cleanup, err := harness.PreparePiGateway(base+"/model/v1", modelRefs[3], modelBridge.bearer)
+				if err != nil {
+					return 0, err
+				}
+				defer cleanup()
+				environ = append(environ, settings...)
 			case "codex":
 				environ = append(environ, "TCLAUDE_MODEL_PROXY_TOKEN="+modelBridge.bearer)
 				profile := ""
@@ -533,6 +544,14 @@ func HTTPProxySpawnCommand(sessionID string, h *harness.Harness, spec harness.Sp
 	if spec.ModelProxy != "" {
 		prefix := spec.EnvExports + spec.PreLaunchScript
 		spec.EnvExports, spec.PreLaunchScript = "", ""
+		modelArg := ""
+		if h.Name == harness.PiName {
+			modelArg = " --model-proxy-id " + clcommon.ShellQuoteArg(spec.Model)
+			if spec.HarnessStateDir != "" {
+				prefix += "export " + harness.PiAgentDirEnvVar + "=" + clcommon.ShellQuoteArg(spec.HarnessStateDir) + "; "
+				spec.HarnessStateDir = ""
+			}
+		}
 		offsets := []int{}
 		if h.Name == harness.CodexName {
 			spec.RuntimeHTTPProxyEnvironment = true
@@ -556,7 +575,7 @@ func HTTPProxySpawnCommand(sessionID string, h *harness.Harness, spec harness.Sp
 			}
 		}
 		command = renderHTTPProxyCommand(sessionID, command, false, offsets, cliPath...)
-		return prefix + strings.Replace(command, " session http-proxy-exec", " session http-proxy-exec --model-proxy "+clcommon.ShellQuoteArg(spec.ModelProxy)+" --model-proxy-harness "+clcommon.ShellQuoteArg(h.Name)+" --model-proxy-profile "+clcommon.ShellQuoteArg(spec.PermissionProfile), 1)
+		return prefix + strings.Replace(command, " session http-proxy-exec", " session http-proxy-exec --model-proxy "+clcommon.ShellQuoteArg(spec.ModelProxy)+" --model-proxy-harness "+clcommon.ShellQuoteArg(h.Name)+" --model-proxy-profile "+clcommon.ShellQuoteArg(spec.PermissionProfile)+modelArg, 1)
 	}
 	cfg, err := config.Load()
 	if err != nil || !cfg.HTTPProxyConfigured() || h.UsesAuthoritativeServer() {

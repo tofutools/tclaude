@@ -93,6 +93,11 @@ func resolveNewLaunch(params *NewParams, launchSandbox *sandboxpolicy.Snapshot) 
 		if !h.SupportsModelProxy() {
 			return nil, errors.New(h.ModelProxyRefusal())
 		}
+		if h.Name == harness.PiName {
+			if err := harness.ValidatePiGateway(params.Model, nil); err != nil {
+				return nil, err
+			}
+		}
 		if h.Name == harness.CopilotName && (strings.TrimSpace(params.Model) == "" || params.Model == "auto") {
 			return nil, errors.New("copilot model gateway requires an explicit --model; automatic model selection is unavailable offline")
 		}

@@ -59,6 +59,12 @@ func ResolveTclaudeLayerModelTransport(
 	if h.Name == harness.OpenCodeName && strings.TrimSpace(context.Model) == "" {
 		return harness.ResolvedModelTransport{}, nil
 	}
+	if h.Name == harness.PiName && context.ModelProxy != "" && context.ModelProxy != "off" {
+		if err := harness.ValidatePiGateway(context.Model, context.ExtraArgs); err != nil {
+			return harness.ResolvedModelTransport{}, err
+		}
+		return harness.ResolvedModelTransport{Model: context.Model, Provider: harness.PiGatewayProvider, ProviderResolved: true, SessionGateway: true}, nil
+	}
 	if h.Name == harness.CopilotName && context.ModelProxy != "" && context.ModelProxy != "off" {
 		if strings.TrimSpace(context.Model) == "" || context.Model == "auto" {
 			return harness.ResolvedModelTransport{}, fmt.Errorf("copilot model gateway requires an explicit model; automatic GitHub model selection is unavailable offline")

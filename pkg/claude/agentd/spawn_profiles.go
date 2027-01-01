@@ -196,6 +196,11 @@ func buildProfileFromJSON(body spawnProfileJSON) (*db.SpawnProfile, *spawnFailur
 		if !h.SupportsModelProxy() {
 			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model_proxy", Msg: h.ModelProxyRefusal()}
 		}
+		if h.Name == harness.PiName {
+			if err := harness.ValidatePiGateway(strings.TrimSpace(body.Model), nil); err != nil {
+				return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model_proxy", Msg: err.Error()}
+			}
+		}
 		if _, _, err := resolveModelProxyReference(body.ModelProxy); err != nil {
 			return nil, &spawnFailure{Status: http.StatusBadRequest, Kind: "invalid_model_proxy", Msg: err.Error()}
 		}
