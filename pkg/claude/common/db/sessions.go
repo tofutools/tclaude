@@ -2452,6 +2452,20 @@ type SessionSpend struct {
 // catalog prices tokens at zero), the daily row still records the token and
 // call counts without modifying the sessions row's cost columns.
 func UpdateSessionSpend(sessionID string, spend SessionSpend) error {
+	return updateSessionSpend(sessionID, "", spend)
+}
+
+// UpdateSessionSpendForConv is UpdateSessionSpend for a total read from one
+// conversation's own record: it writes nothing once the session has moved to
+// another conversation, whose row would otherwise keep the old total.
+func UpdateSessionSpendForConv(sessionID, convID string, spend SessionSpend) error {
+	if convID == "" {
+		return errors.New("a conversation's spend needs its id")
+	}
+	return updateSessionSpend(sessionID, convID, spend)
+}
+
+func updateSessionSpend(sessionID, wantConvID string, spend SessionSpend) error {
 	if !(spend.CostUSD > 0) || math.IsInf(spend.CostUSD, 0) {
 		spend.CostUSD = 0
 	}
@@ -2492,6 +2506,9 @@ func UpdateSessionSpend(sessionID string, spend SessionSpend) error {
 			return nil
 		}
 		return err
+	}
+	if wantConvID != "" && convID != wantConvID {
+		return nil
 	}
 	realCost, virtualCost := 0.0, 0.0
 	if spend.CostUSD > 0 {

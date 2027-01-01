@@ -127,6 +127,7 @@ worker.
 | Copilot CLI | Refused: foreground policy replay is not supported |
 | OpenCode | Refused: foreground policy replay is not supported |
 | pi | Refused: isolated state needs tracked-session lifetime |
+| Vibe | Refused: foreground policy replay is not supported |
 
 With a global policy configured, the default `global` setting therefore changes
 Copilot, OpenCode, and pi asks from direct execution to an actionable refusal.
@@ -185,7 +186,13 @@ workspace:
   permission extension, so you approve each tool call that is not read-only
   in the pane.
 
-Codex, Copilot, Gemini, and pi write verbose output to stderr; tclaude hides them by
+- **Vibe** print runs headless `vibe --prompt`, buffered, under Vibe's `ask`
+  policy: it can read files and run read-only shell commands, while writes,
+  edits and other commands are denied. A tool that you allow permanently in
+  Vibe's own `config.toml` stays allowed. A thread keeps its model and effort;
+  use `--new` to change them.
+
+Codex, Copilot, Gemini, pi, and Vibe write verbose output to stderr; tclaude hides them by
 default and keeps only the answer on stdout. `-v/--verbose` shows the
 transcript, and a failure always reveals it so auth or model errors are not
 swallowed.

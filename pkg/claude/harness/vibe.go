@@ -31,7 +31,7 @@ const vibeRuntimeProcess = "vibe-rs"
 // Spawner, a ModelCatalog and the lifecycle tokens, plus LaunchEnrollment.
 // Live status followed as tclaude's own Vibe plugin (vibe_status.go).
 // The conversation list reads its session store (vibe_convstore.go).
-// Ask and Sandbox stay nil until each is backed by its
+// One-shot questions are vibe_asker.go. Sandbox stays nil until backed by its
 // own fixture-backed slice.
 func init() {
 	Register(&Harness{
@@ -42,6 +42,7 @@ func init() {
 		Spawn:                     vibeSpawner{},
 		Convs:                     vibeConvStore{},
 		History:                   vibeHistory{},
+		Ask:                       vibeAsker{},
 		Models:                    vibeModels{},
 		Life:                      vibeLifecycle{},
 		RuntimeProcessNames:       []string{vibeRuntimeProcess},

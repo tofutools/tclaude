@@ -1079,3 +1079,26 @@ func TestTokenDeltas(t *testing.T) {
 		{Day: "2026-06-01", ConvID: "c-sub", SessionID: "sub-1", InputTokens: 800, OutputTokens: 80, Calls: 2, Harness: "pi", Kind: "what_if"},
 	}, got)
 }
+
+// A total read from a conversation's own record must not reach the
+// conversation that the session has moved to meanwhile (/clear).
+func TestUpdateSessionSpendForConv_StaleTotalAfterClear(t *testing.T) {
+	setupTestDB(t)
+	row := &SessionRow{ID: "vibe-1", TmuxSession: "tmux-vibe-1", ConvID: "conv-old", Cwd: "/tmp/v", Status: "idle", Harness: "vibe"}
+	require.NoError(t, SaveSession(row))
+	total := SessionSpend{CostUSD: 5, Virtual: true, InputTokens: 1000, OutputTokens: 10}
+	require.NoError(t, UpdateSessionSpendForConv(row.ID, "conv-old", total))
+	require.NoError(t, UpdateSessionSpendForConv(row.ID, "conv-old", total), "the same total again adds nothing")
+
+	row.ConvID = "conv-new"
+	require.NoError(t, SaveSession(row))
+	total.CostUSD, total.InputTokens = 9, 2000
+	require.NoError(t, UpdateSessionSpendForConv(row.ID, "conv-old", total))
+	rows, err := AllCostDailyRows()
+	require.NoError(t, err)
+	require.Len(t, rows, 1, "nothing for the new conversation")
+	assert.Equal(t, "conv-old", rows[0].ConvID)
+	assert.Equal(t, int64(1000), rows[0].InputTokens)
+	assert.InDelta(t, 5, rows[0].VirtualCostUSD, 1e-9)
+	require.Error(t, UpdateSessionSpendForConv(row.ID, "", total))
+}
