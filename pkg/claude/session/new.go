@@ -87,7 +87,7 @@ type NewParams struct {
 	// an omitted value from the global default spawn profile; if that is also
 	// blank the harness receives no override. A non-empty value is normalized
 	// and validated by the harness catalog in runNew.
-	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex or Copilot"`
+	ModelProxy string `long:"model-proxy" optional:"true" help:"Model gateway <name>@<trusted peer>, for Claude Code, Codex, Copilot or pi"`
 	// ClaudeSubscription is set by agentd for an agent that runs on a peer
 	// operator's own Claude subscription; the token never passes through here.
 	ClaudeSubscription bool   `long:"claude-subscription" optional:"true" hidden:"true" help:"Run Claude Code on the agent's peer-provided subscription token"`
@@ -628,6 +628,11 @@ func runNew(params *NewParams) error {
 	// Placed after the pass-through branch above, which starts no session and
 	// therefore has no recorded posture to contradict.
 	if params.ModelProxy != "" {
+		if h.Name == harness.PiName {
+			if err := harness.ValidatePiGateway(params.Model, params.Effort, extraArgs); err != nil {
+				return err
+			}
+		}
 		if h.Name == harness.CodexName {
 			if flag, ok := providerChangingArg(extraArgs, map[string]bool{"-c": true, "--config": true, "-p": true, "--profile": true, "--oss": false, "--local-provider": true, "--remote": false}); ok {
 				return fmt.Errorf("model gateway cannot combine with Codex provider override %s", flag)

@@ -54,7 +54,7 @@ pass `--harness` there or use `conv resume`.)
 
 | Capability | Claude Code | Codex CLI | OpenCode | OpenCode 2 | Copilot CLI | Gemini CLI | pi | Vibe | Shell |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | No: not yet bound | No: not yet bound | No |
+| Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | No: not yet bound | No |
 | Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ⚠️ standalone, exact ID | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
 | One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ❌ | ✅ buffered | ✅ buffered | ✅ live-streamed | ❌ not yet | ❌ |
 | Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ❌ | ❌ |
@@ -224,7 +224,7 @@ Check the policy in the pane. Organization settings can override your choice. Ch
 
 ### Federated model gateway
 
-Claude Code, Codex and Copilot workers support `--model-proxy <name>@<peer>`
+Claude Code, Codex, Copilot and pi workers support `--model-proxy <name>@<peer>`
 through a session-bound loopback gateway. Claude Code uses Anthropic Messages;
 Codex uses OpenAI Responses through a launch-only custom provider, covering its
 TUI and app-server drive. Copilot CLI 1.0.91 or newer uses HTTP Responses BYOK
@@ -232,6 +232,15 @@ with `COPILOT_OFFLINE=true`, covering its TUI and embedded API drive. Copilot
 requires an explicit model (`auto` is refused); offline mode disables GitHub
 login, telemetry, GitHub MCP and web tools. Provider headers, key commands,
 registry inputs and ambient authentication cannot replace the launch bearer.
+
+For pi, use a plain model ID such as `--model gpt-5.4` with an OpenAI Responses
+gateway. The launch uses a temporary pi configuration and keeps the normal
+session directory and project trust decisions. Personal provider settings,
+saved logins, global pi instructions, personal skills and auto-loaded extensions
+stay out of this launch. Use a text model and omit `--effort` or set it to
+`off`. The catalog assumes a 64,000-token context. The gateway sets the output
+limit and records billing.
+Provider prefixes, thinking suffixes and pass-through flags are refused.
 
 ### Startup-context re-injection
 
