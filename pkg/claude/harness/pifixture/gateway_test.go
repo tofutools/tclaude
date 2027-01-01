@@ -39,7 +39,7 @@ func TestPiResponsesGateway(t *testing.T) {
 		}
 		if refuse.Load() {
 			calls.Add(1)
-			http.Error(out, "gateway-denied", 403)
+			http.Error(out, "gateway-denied", http.StatusForbidden)
 			return
 		}
 		out.Header().Set("Content-Type", "text/event-stream")
