@@ -2322,6 +2322,9 @@ func bwrapArgsWithDaemonFinal(
 			if err := requireTclaudeLayerGuestMountpoint(i, entry, plan); err != nil {
 				return nil, err
 			}
+			if real, ok := visibleLinkedFile(plan, i, protectedRoots); ok {
+				source, path = real, real
+			}
 			hideRemounts.noteReplacement(path)
 			flag := "--ro-bind"
 			if entry.Mode == sandboxpolicy.MountRW {
@@ -3742,6 +3745,41 @@ func bwrapBindSourceIsFile(path string) (bool, error) {
 	default:
 		return false, err
 	}
+}
+
+// visibleLinkedFile returns the real location of a read-only file entry that
+// names a symlink the sandbox sees anyway, through the host root. bubblewrap
+// can't use an absolute link as a mountpoint ("Can't create file at …"): it
+// would follow it out of the root it is building. Installers do put such links
+// on PATH, Homebrew's casks among them. Where the link itself is hidden, the
+// entry still creates it, as a file with the target's content.
+func visibleLinkedFile(plan sandboxpolicy.MountPlan, index int, protectedRoots []string) (string, bool) {
+	entry := plan.Entries[index]
+	path := filepath.Clean(entry.Path)
+	if entry.Mode != sandboxpolicy.MountRO || entry.IsRemapped() || tclaudeLayerPlanUsesConstructedRoot(plan) {
+		return "", false
+	}
+	for _, earlier := range slices.Backward(plan.Entries[:index]) {
+		if sandboxpolicy.PathContainsOrEqual(filepath.Clean(earlier.Path), path) {
+			if earlier.Mode == sandboxpolicy.MountHide || earlier.Mode == sandboxpolicy.MountTmpfs {
+				return "", false
+			}
+			break
+		}
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil || real == path {
+		return "", false
+	}
+	if info, err := os.Stat(real); err != nil || !info.Mode().IsRegular() {
+		return "", false
+	}
+	for _, root := range protectedRoots {
+		if sandboxpolicy.PathContainsOrEqual(root, real) {
+			return "", false
+		}
+	}
+	return real, true
 }
 
 func bwrapBindSourceExists(path string) (bool, error) {
