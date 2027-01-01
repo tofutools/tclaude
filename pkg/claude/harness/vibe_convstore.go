@@ -228,33 +228,38 @@ func syncVibeConvIndex(sessions []vibeSession) {
 		}
 	}
 	for i := range sessions {
-		session := &sessions[i]
-		row := cached[session.SessionID]
-		if row != nil && !row.ArchivedAt.IsZero() {
-			session.ArchivedAt = row.ArchivedAt.UTC().Format(time.RFC3339)
-		}
-		takeTitle := overlayVibeTitle(session, row)
-		err := db.UpsertConvIndexColdScan(&db.ConvIndexRow{
-			ConvID:      session.SessionID,
-			ProjectDir:  session.ProjectPath,
-			FileMtime:   session.FileMtime,
-			FirstPrompt: session.FirstPrompt,
-			Summary:     session.Summary,
-			CustomTitle: session.CustomTitle,
-			Created:     session.Created,
-			Modified:    session.Modified,
-			GitBranch:   session.GitBranch,
-			ProjectPath: session.ProjectPath,
-			IndexedAt:   time.Now(),
-			Harness:     VibeName,
-		})
-		if err == nil && takeTitle && row != nil && row.CustomTitle != session.CustomTitle {
-			err = db.SetConvIndexCustomTitle(session.SessionID, session.CustomTitle, VibeName)
-		}
-		if err != nil {
-			slog.Warn("vibe convstore: conv_index update failed", "conv", session.SessionID, "error", err)
+		if err := syncVibeSession(&sessions[i], cached[sessions[i].SessionID]); err != nil {
+			slog.Warn("vibe convstore: conv_index update failed", "conv", sessions[i].SessionID, "error", err)
 		}
 	}
+}
+
+// syncVibeSession does that for one session, whose cache row was read before;
+// a rename may have come in since. The title goes first: once the row's
+// summary says that Vibe's title was seen, the row's own title counts.
+func syncVibeSession(session *vibeSession, row *db.ConvIndexRow) error {
+	if row != nil && !row.ArchivedAt.IsZero() {
+		session.ArchivedAt = row.ArchivedAt.UTC().Format(time.RFC3339)
+	}
+	if overlayVibeTitle(session, row) && row != nil && row.CustomTitle != session.CustomTitle {
+		if err := db.ReplaceConvIndexCustomTitle(session.SessionID, row.CustomTitle, session.CustomTitle, VibeName); err != nil {
+			return err
+		}
+	}
+	return db.UpsertConvIndexColdScan(&db.ConvIndexRow{
+		ConvID:      session.SessionID,
+		ProjectDir:  session.ProjectPath,
+		FileMtime:   session.FileMtime,
+		FirstPrompt: session.FirstPrompt,
+		Summary:     session.Summary,
+		CustomTitle: session.CustomTitle,
+		Created:     session.Created,
+		Modified:    session.Modified,
+		GitBranch:   session.GitBranch,
+		ProjectPath: session.ProjectPath,
+		IndexedAt:   time.Now(),
+		Harness:     VibeName,
+	})
 }
 
 // Resolve maps a full id or the start of one onto a session. Ids are unique

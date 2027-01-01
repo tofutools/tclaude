@@ -138,6 +138,16 @@ func TestVibeConvStoreShowsTheLaterTitle(t *testing.T) {
 	native("renamed in the pane again", "manual")
 	shown("renamed in the pane again")
 
+	// A rename that comes while a scan is under way, after it read the row.
+	native("renamed in the pane once more", "manual")
+	row, err := db.GetConvIndex(vibeIDA)
+	require.NoError(t, err)
+	session, ok := store.find(vibeIDA)
+	require.True(t, ok)
+	require.NoError(t, store.SetTitle(vibeIDA, "renamed meanwhile"))
+	require.NoError(t, syncVibeSession(&session, row))
+	shown("renamed meanwhile")
+
 	require.Error(t, store.SetTitle(vibeIDA, " "))
 	require.Error(t, store.SetTitle(strings.ToUpper("no id"), "x"))
 }
