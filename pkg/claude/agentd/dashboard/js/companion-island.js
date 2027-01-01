@@ -65,6 +65,7 @@ import { terminalAttachWidgetOptions } from './terminal-attach-config.js';
 import { useDismissablePopover } from './hover-popover.js';
 import { matchesShortcut, shortcutText, withShortcut } from './keybindings.js';
 import { Chevron } from './chevron-icon.js';
+import { stewardDisplayEntry } from './steward-name.js';
 import { StewardDockMenu } from './steward-dock.js';
 import { stewardLimit } from './steward-limit.js';
 import { Button } from './ui-components.js';
@@ -247,7 +248,7 @@ export function CompanionApp({
   // the chips, summoning it, Ctrl+. and its phrase. The windows stay.
   const stewardsOn = snapshot.value?.stewards_disabled !== true;
   const steward = useMemo(() => stewardAgent(agents), [agents]);
-  const stewardRoster = snapshot.value?.steward_roster || [];
+  const stewardRoster = useMemo(() => (snapshot.value?.steward_roster || []).map(stewardDisplayEntry), [snapshot.value?.steward_roster]);
   const displayName = steward?.name || customName;
   const stewardLabel = displayName || 'the Steward';
   const sessionPrefs = useMemo(() => {

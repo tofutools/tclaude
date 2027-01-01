@@ -89,11 +89,12 @@ test('Resume follows a seat change after shutdown even with the former Steward f
   next.steward_active = A;
   next.steward_roster = [
     { agent_id: S, seat: 'alongside', name: 'former', online: false },
-    { agent_id: A, seat: 'active', name: 'astra', online: false },
+    { agent_id: A, seat: 'active', name: 'astra-c9a6bc94', online: false },
   ];
   await harness.act(() => { snap.value = next; });
   const button = view.container.querySelector('.companion-resume-steward');
   assert.equal(button.textContent, 'Resume astra');
+  assert.doesNotMatch(view.container.textContent, /c9a6bc94/);
   assert.equal(view.container.querySelector('.companion-empty-title').textContent.trim().endsWith('astra'), true);
   await harness.act(async () => { button.click(); });
   assert.equal(calls.at(-1), `/api/agents/${encodeURIComponent(A)}/resume`);
@@ -657,4 +658,18 @@ test('the companion reports the operator view and plays a guidance cue once', as
   await harness.act(() => harness.getByRole(doc.body, 'button', { name: 'Dismiss' }).click());
   assert.equal(doc.querySelector('.companion-guide-note'), null);
   await view.unmount();
+});
+
+test('the Companion shortens only Steward names and keeps ordinary agents intact', async t => {
+  const { harness } = await setup(t);
+  const { companionAgents } = await harness.importDashboardModule('js/companion-model.js');
+  const agents = companionAgents({ steward_active: S, agents: [
+    { agent_id: S, title: 'Stewie-c9a6bc94', online: true },
+    { agent_id: A, title: 'project-c9a6bc94' },
+    { agent_id: B, title: 'Astra-11223344', chat_short_name: true },
+  ] });
+  assert.equal(agents.get(S).name, 'Stewie');
+  assert.equal(agents.get(A).name, 'project-c9a6bc94');
+  assert.equal(agents.get(B).name, 'Astra');
+  assert.equal(agents.get(B).steward, false);
 });

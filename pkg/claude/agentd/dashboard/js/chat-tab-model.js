@@ -3,6 +3,7 @@
 // how a channel reads. The components only draw what these say.
 // (chat-window.js is something else: an agent's terminal in a window.)
 
+import { shortStewardName, stewardNameIds } from './steward-name.js';
 import { withoutSpoilers } from './chat-spoiler-text.js';
 import { agentGroupMark, clashPrefixes } from './agent-group-prefix.js';
 import { byName, byNameAndPlace, peopleOrder } from './people-order.js';
@@ -134,22 +135,20 @@ export function cardForChannel(channel, options) {
 export const ownKey = (channel) => (directWith(channel?.address) ? channel.address : channel?.id || '');
 
 // A Steward's agent is named with a suffix, -c9a6bc94, which only tells it from the Stewards before it.
-const STEWARD_SUFFIX = /-[0-9a-f]{8}$/i;
 const isSteward = (id, { steward_active: seat, steward_roster: roster, agents } = {}) => !!id && (id === seat
   || !!roster?.some((one) => one.agent_id === id) || !!agents?.some((agent) => agent.agent_id === id && agent.chat_short_name));
-export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? name.replace(STEWARD_SUFFIX, '') || name : name);
+export const stewardName = (name, id, snapshot) => (isSteward(id, snapshot) ? shortStewardName(name) : name);
 
 // Aliases are keyed by identity, independent of the current role. Conflicts
 // affect the spelling sent to the daemon, never the displayed author.
 export function chatAliases(snapshot) {
   const aliases = new Map();
   const agents = snapshot?.agents || [];
-  const eligible = new Set((snapshot?.steward_roster || []).map((entry) => entry.agent_id));
-  if (snapshot?.steward_active) eligible.add(snapshot.steward_active);
+  const eligible = stewardNameIds(snapshot);
   const counts = new Map();
-  for (const { agent_id: id, title: full, chat_short_name: saved } of agents) {
-    if (!id || !full || (!saved && !eligible.has(id))) continue;
-    const name = full.replace(STEWARD_SUFFIX, '') || full;
+  for (const { agent_id: id, title: full } of agents) {
+    if (!id || !full || !eligible.has(id)) continue;
+    const name = shortStewardName(full);
     if (name === full) continue;
     const key = name.toLowerCase();
     counts.set(key, (counts.get(key) || 0) + 1);

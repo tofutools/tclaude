@@ -328,3 +328,24 @@ test('a running assignment cannot confirm a stopped or unsupported preview', asy
   await click('Make current');
   assert.match(harness.document.body.textContent, /Review again/);
 });
+
+test('roster shortens bound names only and keeps full names and distinct IDs available', async t => {
+  const { harness, container, refresh } = await roster(t, assert.fail);
+  const { stewardPeople } = await harness.importDashboardModule('js/steward-switch-model.js');
+  const current = { ...active, name: 'Stewie-c9a6bc94' };
+  const saved = { id: 's1', name: 'Plan-12345678' };
+  const model = stewardPeople({ active: current, alternatives: [saved],
+    agents: { [target.agent_id]: { ...target, name: 'Stewie-AABBCCDD' } },
+  }, [{ ...target, seat: 'standby' }]);
+  assert.equal(model.active.name, 'Stewie');
+  assert.equal(model.alternatives[0].name, saved.name);
+  assert.equal(model.alternatives[1].name, 'Stewie');
+  assert.equal(model.alternatives[1].agent_id, target.agent_id);
+  assert.equal(model.alternatives[1].fullName, 'Stewie-AABBCCDD');
+  await refresh(model.active);
+  const row = container.querySelector('.st-switch-person');
+  assert.equal(row.querySelector('strong').textContent, 'Stewie');
+  assert.equal(row.querySelector('details').hasAttribute('open'), false);
+  assert.equal(row.querySelector('details code').textContent, current.name);
+  assert.match(row.textContent, /agt_1/);
+});

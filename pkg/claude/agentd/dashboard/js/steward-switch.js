@@ -26,6 +26,7 @@ function Person({ agent, status, children }) {
     <div><strong>${agent.name}</strong> <span class="st-switch-tag">${agent.harness || agent.profile}</span>
       <small>${[agent.profile !== agent.harness && agent.profile, agent.agent_id].filter(Boolean).join(' · ')}</small>
       <${Created} agent=${agent}/>
+      ${agent.fullName && html`<details class="st-switch-full-name"><summary>Full name</summary><code>${agent.fullName}</code></details>`}
     </div>
     <span class="st-switch-status">${status}</span>
     ${agent.dir && html`<small class="st-switch-dir" title=${agent.dir}>${agent.agent_id ? 'Working directory' : 'Start directory'} · ${agent.dir}</small>`}
@@ -169,8 +170,8 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
     ${model.alternatives.map((agent) => html`<${Alternative} key=${agent.id || agent.agent_id} agent=${agent} model=${model}
       compact=${compact} manage=${review} review=${manual => review({ target: agent, manual })} remove=${() => review({ remove: agent })} />`)}
     ${!model.alternatives.length && html`<p>Save a profile or choose a running agent for when the current Steward reaches a limit.</p>`}
-    ${receipt && receipt.agent_id === model.active?.agent_id && html`<div role="status"><strong>${receipt.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
-      ${receipt.offline && !model.active.online && html`<p>Offline. Start ${receipt.name} when you want a reply.</p>`}
+    ${receipt && receipt.agent_id === model.active?.agent_id && html`<div role="status"><strong>${model.active.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
+      ${receipt.offline && !model.active.online && html`<p>Offline. Start ${model.active.name} when you want a reply.</p>`}
       ${receipt.note_sent && !receipt.offline && html`<p>Handoff note sent.</p>`}
       ${(receipt.warnings || []).map((warning) => html`<p class="st-switch-warn">${warning}</p>`)}
     </div>`}

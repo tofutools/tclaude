@@ -65,10 +65,12 @@ test('no button with Stewards turned off and none running; one to start it other
   const { mod } = await load(t);
   assert.equal(mod.stewardFab(snapshotWith({ online: false, disabled: true })), null);
   assert.ok(mod.stewardFab(snapshotWith({ online: true, disabled: true })), 'a running one keeps its button');
-  const off = mod.stewardFab(snapshotWith({ online: false, roster: [{ agent_id: STEWARD, name: 'Steward', seat: 'active', online: false, last_ran: '' }] }));
+  const off = mod.stewardFab(snapshotWith({ online: false, roster: [{ agent_id: STEWARD, name: 'Steward-c9a6bc94', seat: 'active', online: false, last_ran: '' }] }));
   assert.equal(off.agent, null);
   assert.equal(off.returning.agentId, STEWARD);
   assert.match(mod.fabLabel(off), /not running/);
+  assert.equal(off.label, 'Steward');
+  assert.equal(off.returning.name, 'Steward');
   assert.equal(mod.stewardFab(null), null);
 });
 
@@ -107,7 +109,7 @@ test('a tap opens a running Steward full screen in its terminal; the views keep 
 test('with no Steward running, a tap offers Resume and Start fresh; Resume opens it once it runs', async (t) => {
   const requests = [];
   const fetchImpl = async (url, init) => { requests.push([url, init?.method]); return { ok: true, json: async () => ({ action: 'resumed' }) }; };
-  const roster = [{ agent_id: STEWARD, name: 'Steward', seat: 'active', online: false, last_ran: '' }];
+  const roster = [{ agent_id: STEWARD, name: 'Steward-c9a6bc94', seat: 'active', online: false, last_ran: '' }];
   const { harness, mounted, snap, calls, button } = await mountFab(t, snapshotWith({ online: false, roster }), fetchImpl);
   assert.ok(button().classList.contains('offline'));
   await harness.act(() => button().click());
