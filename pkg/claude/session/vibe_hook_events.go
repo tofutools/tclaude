@@ -31,6 +31,19 @@ var vibeHookEventNames = map[string]string{
 
 const vibePostLLMEvent = "post_llm"
 
+// vibeNativeHookEvent is the way back from a translated event name.
+func vibeNativeHookEvent(name string) string {
+	if name == "PostToolUseFailure" {
+		return "post_tool"
+	}
+	for native, translated := range vibeHookEventNames {
+		if name == translated {
+			return native
+		}
+	}
+	return name
+}
+
 // vibeNotificationTypes maps the notifications the plugin forwards. An
 // approval is Claude Code's permission prompt and a question its elicitation
 // dialog. A failed turn ends no post_agent, so it settles idle rather than

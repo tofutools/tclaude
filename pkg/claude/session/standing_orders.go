@@ -164,7 +164,7 @@ func standingOrderResponse(ctx context.Context, input HookCallbackInput, envSess
 	slog.Info("standing orders: delivering context",
 		"conv_id", ev.ConvID, "event", input.HookEventName, "source", input.Source,
 		"orders", deliveredNames(decisions), "module", "hooks")
-	return HookResponse{AdditionalContext: text, commit: commit, release: locks.release}
+	return HookResponse{AdditionalContext: text, vibe: ev.Harness == harness.VibeName, commit: commit, release: locks.release}
 }
 
 // ObserveStandingOrders evaluates standing orders for an event that arrived on
@@ -654,6 +654,9 @@ func standingOrderEvent(input HookCallbackInput, envSessionID, trigger string) (
 		// The broker carries the normalized hook name, while NativeHookEvent
 		// is internal-only. Recover Gemini's original vocabulary using the
 		// recorded harness identity so sandboxed selectors match too.
+		if ev.Harness == harness.VibeName {
+			ev.NativeEvent = vibeNativeHookEvent(ev.NativeEvent)
+		}
 		if ev.Harness == harness.GeminiName {
 			for native, normalized := range geminiHookEventNames {
 				if ev.NativeEvent == normalized {
