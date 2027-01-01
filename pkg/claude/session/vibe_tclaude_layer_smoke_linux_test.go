@@ -26,7 +26,7 @@ import (
 // constructed root on the host network and in the private routed namespace.
 // Vibe answers a mock provider's tool call with its own bash tool, so the
 // probes run as the agent would. What Vibe loads as settings or code stays
-// read-only, existing files and missing directories alike; a path outside the
+// read-only, there before or not; a path outside the
 // grants is invisible; the conversation lands in the operator's store, where a
 // second launch resumes it; and the status plugin loads from its read-only
 // mount and reaches the hook callback.
@@ -110,6 +110,8 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 				appendTo("config.toml", "config"),
 				appendTo("trusted_folders.toml", "trust"),
 				"mv " + q(filepath.Join(vibeHome, "config.toml")) + " " + q(filepath.Join(vibeHome, "gone")) + " 2>/dev/null && echo moved_$((6*7))",
+				appendTo("hooks.toml", "hooks"),
+				appendTo(".env", "env"),
 				appendTo("config.d/planted.toml", "configd"),
 				appendTo("skills/planted", "skills"),
 				appendTo("plugins/planted", "plugins"),
@@ -166,7 +168,7 @@ func TestVibeTclaudeLayerSmoke(t *testing.T) {
 				"Vibe must reach its provider, run the tool and send the result back:\n%s", out)
 			result := mock.LastMessages()
 			assert.Contains(t, result, "probe_42", "the probe ran inside the sandbox")
-			for _, marker := range []string{"decoy_42", "config_42", "trust_42", "moved_42", "configd_42", "skills_42", "plugins_42", "registry_42", "status_42"} {
+			for _, marker := range []string{"decoy_42", "config_42", "trust_42", "moved_42", "hooks_42", "env_42", "configd_42", "skills_42", "plugins_42", "registry_42", "status_42"} {
 				assert.NotContains(t, result, marker)
 			}
 			raw, err := os.ReadFile(filepath.Join(vibeHome, "config.toml"))

@@ -116,11 +116,13 @@ func vibePythonRoots(python, resolved string) ([]string, error) {
 	return out, nil
 }
 
-// holdsHome is whether the home directory is dir or lies in it: mounting dir
-// would show the sandbox all of it.
+// holdsHome is whether the home directory is dir or lies in it, under any name:
+// mounting dir would show the sandbox all of it. What cannot be resolved counts
+// as holding it.
 func holdsHome(dir string) bool {
-	home := backupHome()
-	return home != "" && (home == dir || geminiLaunchPathWithin(dir, home))
+	home, homeErr := filepath.EvalSymlinks(backupHome())
+	dir, dirErr := filepath.EvalSymlinks(dir)
+	return homeErr != nil || dirErr != nil || !filepath.IsAbs(home) || home == dir || geminiLaunchPathWithin(dir, home)
 }
 
 // pyvenvHome is the `home` line of a pyvenv.cfg: the directory of the Python

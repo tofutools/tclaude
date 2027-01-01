@@ -126,7 +126,7 @@ func TestHarnessConfigFloorNeverCreatesCopilotMCPConfig(t *testing.T) {
 		"the Copilot floor must be non-empty for the absence below to mean anything")
 	assert.NotContains(t, paths, mcp)
 
-	require.NoError(t, prepareHarnessConfigFloor(paths, dirs))
+	require.NoError(t, prepareHarnessConfigFloor(paths, dirs, nil))
 	assert.NoFileExists(t, mcp)
 }
 
@@ -223,6 +223,41 @@ func TestHarnessConfigFloorYieldsToProfileDeny(t *testing.T) {
 	access, covered := sandboxpolicy.EffectiveAccessAt(spec.Effective.Filesystem, hooks)
 	require.True(t, covered)
 	assert.Equal(t, sandboxpolicy.AccessDeny, access)
+}
+
+// A Vibe home that was never used has no settings files, and an agent could
+// plant them for the next Vibe outside. Vibe takes an empty one as none, so
+// they are made, empty; what is there stays as it is.
+func TestHarnessConfigFloorProtectsAFreshVibeHome(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	t.Setenv("HOME", home)
+	root := filepath.Join(home, ".vibe")
+	t.Setenv("VIBE_HOME", root)
+	work := filepath.Join(home, "work")
+	require.NoError(t, os.MkdirAll(root, 0o700))
+	require.NoError(t, os.MkdirAll(work, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "config.toml"), []byte("mine = true\n"), 0o600))
+
+	snapshot := sandboxpolicy.EmptySnapshot()
+	spec, err := BuildTclaudeLayerLaunchSpec(TclaudeLayerLaunchInput{
+		HarnessName: harness.VibeName, Cwd: work, Snapshot: &snapshot,
+	})
+	require.NoError(t, err)
+	hooks := filepath.Join(root, "hooks.toml")
+	assert.NoFileExists(t, hooks, "a plan creates nothing")
+	require.NoError(t, PrepareTclaudeLayerHarnessState(spec))
+
+	for _, name := range []string{"hooks.toml", ".env", "trusted_folders.toml", "managed_config_cache.json", "skills.toml", "AGENTS.md"} {
+		raw, err := os.ReadFile(filepath.Join(root, name))
+		require.NoError(t, err)
+		assert.Empty(t, raw, name)
+		assert.Contains(t, spec.Contract.HarnessConfigFloor, filepath.Join(root, name))
+	}
+	assert.NoFileExists(t, filepath.Join(root, "auth_mechanism.json"), "Vibe would call an empty one malformed")
+	raw, err := os.ReadFile(filepath.Join(root, "config.toml"))
+	require.NoError(t, err)
+	assert.Equal(t, "mine = true\n", string(raw))
 }
 
 func TestHarnessConfigFloorCatalogCoversEveryHarness(t *testing.T) {

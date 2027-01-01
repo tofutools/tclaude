@@ -685,9 +685,6 @@ including new hooks and skills.
 - Gemini can load a newly created `~/.gemini/.env` or trust record. Review any
   missing policy files you want to create in advance. Even an empty `.env` can
   hide your normal environment settings.
-- Vibe's settings in `~/.vibe` are read-only in tclaude's sandbox, as are its
-  plugins, tools and skills. A file that isn't there yet, such as
-  `~/.vibe/hooks.toml`, can still be created and then runs in your next Vibe.
 - Claude's writable `~/.claude/.claude.json` can register MCP servers for the next launch.
 - Review project changes under `.codex/`, especially rules and config.
 

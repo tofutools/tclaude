@@ -69,6 +69,28 @@ func TestResolveVibeLaunchNeverMountsTheHomeDirectory(t *testing.T) {
 	})
 }
 
+// The home directory under another name is still the home directory.
+func TestResolveVibeLaunchSeesTheHomeDirectoryThroughALink(t *testing.T) {
+	top := testutil.CanonicalTempDir(t)
+	home, alias := filepath.Join(top, "home"), filepath.Join(top, "alias")
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "bin"), 0o755))
+	require.NoError(t, os.MkdirAll(filepath.Join(home, "lib", "python3.12"), 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(home, "bin", "python3"), nil, 0o755))
+	require.NoError(t, os.Symlink(home, alias))
+	for _, spelled := range []struct{ home, python string }{{home, alias}, {alias, home}} {
+		t.Setenv("HOME", spelled.home)
+		env := filepath.Join(t.TempDir(), "env")
+		require.NoError(t, os.MkdirAll(filepath.Join(env, "bin"), 0o755))
+		require.NoError(t, os.Symlink(filepath.Join(spelled.python, "bin", "python3"), filepath.Join(env, "bin", "python")))
+		require.NoError(t, os.WriteFile(filepath.Join(env, "pyvenv.cfg"), nil, 0o644))
+		require.NoError(t, os.WriteFile(filepath.Join(env, "bin", "vibe"), nil, 0o755))
+		_, err := resolveVibeLaunchFrom(filepath.Join(env, "bin", "vibe"))
+		require.ErrorContains(t, err, "not in a Python installation")
+	}
+	t.Setenv("HOME", filepath.Join(top, "gone"))
+	assert.True(t, holdsHome(top), "a home that cannot be resolved")
+}
+
 func TestResolveVibeLaunchRefusesAnInstallAmongOthers(t *testing.T) {
 	home := testutil.CanonicalTempDir(t)
 	t.Setenv("HOME", home)
