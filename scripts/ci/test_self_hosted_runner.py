@@ -56,6 +56,7 @@ class SelfHostedRunnerTests(unittest.TestCase):
         self.assertEqual(env, f"GOCACHE={self.cache}\n")
         self.assertTrue(self.cache.is_dir())
         self.assertIn("Free space:", result.stdout)
+        self.assertRegex(result.stdout, r"Free in the runner's temp folder: \d+ MB")
         sizes = re.findall(rf"(\d+) MB  {re.escape(str(self.shared))}$", result.stdout, re.M)
         self.assertEqual(sizes, ["4", "1"], "the shared cache before and after: " + result.stdout)
 

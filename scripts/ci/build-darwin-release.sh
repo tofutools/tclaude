@@ -71,16 +71,22 @@ tar -xzf "$toolchain/$releaser_archive" -C "$toolchain" goreleaser
 [ "$(command -v goreleaser)" = "$toolchain/goreleaser" ]
 go version
 goreleaser --version
+rm "$toolchain/$go_archive" "$toolchain/$releaser_archive"
 
-# Linking stopped with "no space left on device" three times on one day
-# (2027-01-01), with 120 GB free just before and just after. So the three
-# binaries are linked one after the other, and the log says how low the free
-# space went meanwhile and how big the build's own temporary files got.
+# On the self-hosted Mac this folder is on a RAM disk of a few GB, which spares
+# its SSD. Linking the three binaries at once filled it ("no space left on
+# device"), so they are linked one after the other, and the archives of Go, of
+# goreleaser and of the modules go once they are unpacked. The log says how
+# much room was left at the least, and what took it.
+go mod tidy # as goreleaser does first; it fetches every module
+find "$GOMODCACHE/cache/download" -name '*.zip' -delete
+free_mb() { df -Pk "$TMPDIR" | awk 'NR == 2 {print int($4 / 1024)}'; }
+echo "Free where this builds: $(free_mb) MB"
 space="$TMPDIR/../space"
 : > "$space"
 (
   while sleep 1; do
-    free="$(df -Pk "$TMPDIR" | awk 'NR == 2 {print int($4 / 1024)}')"
+    free="$(free_mb)"
     used="$({ du -sk "$TMPDIR" 2>/dev/null || true; } | awk 'END {print int($1 / 1024)}')"
     echo "$free $used"
   done >> "$space"
@@ -91,7 +97,8 @@ report_space() {
   wait "$watcher" 2>/dev/null || true
   awk 'NR == 1 || $1 < low {low = $1} $2 > high {high = $2}
     END {if (NR) printf "During the build: at least %d MB free, at most %d MB in the temp folder (%d samples)\n", low, high, NR}' "$space" || true
-  df -Pi "$TMPDIR" | awk 'NR == 2 {print "Files free on the disk: " $7}' || true
+  du -sm "$toolchain" "$GOMODCACHE" "$GOCACHE" 2>/dev/null |
+    awk '{n = split($2, part, "/"); print "  " $1 " MB " part[n]}' || true
 }
 trap report_space EXIT
 goreleaser build --single-target --snapshot --clean --parallelism 1
