@@ -57,8 +57,8 @@ pass `--harness` there or use `conv resume`.)
 | Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | No: not yet bound | No |
 | Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ⚠️ standalone, exact ID | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
 | One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ⚠️ buffered Plan only | ✅ buffered | ✅ buffered | ✅ live-streamed | ✅ buffered | ❌ |
-| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
-| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
+| Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
+| Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ✅ | ❌ |
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ⚠️ V2 titles and first prompts | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ |
 | Agent groups & messaging | ✅ | ✅ | ✅ | ❌ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell |
@@ -135,6 +135,15 @@ Configure your provider in the V2 UI or in
 Use `tclaude conv list -g` to find standalone sessions created by tclaude.
 The list reads V2 titles and first prompts. Renames stay in tclaude.
 Subagents and archived V2 sessions are excluded.
+
+Clones and agent bundles can copy finished V2 text conversations, including
+recorded tool results, errors and edit patches. Reasoning text stays, but
+provider-specific signatures and replay handles are omitted. Each copy gets a new
+session and new message IDs. The source stays in place. Wait for the agent
+to finish before copying. For attachments, interrupted turns, unsupported
+records or exports above 16 MiB, clone with `--no-copy-conv` instead.
+Tool inputs and outputs travel with the transcript, so check for sensitive
+text before sharing it.
 
 Send a first message before closing the pane. Resume with
 `tclaude session new --harness opencode2 --resume <full-session-id>` in the

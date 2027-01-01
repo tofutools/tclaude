@@ -32,6 +32,23 @@ func (openCode2Asker) DirectAskLaunch(spec AskSpec) (string, []string, error) {
 	if !spec.Print {
 		return "", nil, fmt.Errorf("OpenCode 2 ask supports print mode only, use session new for its interactive pane")
 	}
+	binary, env, err := openCode2DirectCLI()
+	if err != nil {
+		return "", nil, err
+	}
+	if spec.ResumeID != "" {
+		ok, err := (openCode2ConvStore{}).Exists(spec.ResumeID, "")
+		if err != nil {
+			return "", nil, err
+		}
+		if !ok {
+			return "", nil, fmt.Errorf("OpenCode 2 ask cannot resume missing history")
+		}
+	}
+	return binary, env, nil
+}
+
+func openCode2DirectCLI() (string, []string, error) {
 	binary, err := exec.LookPath(OpenCode2Name)
 	if err != nil {
 		return "", nil, err
@@ -42,7 +59,7 @@ func (openCode2Asker) DirectAskLaunch(spec AskSpec) (string, []string, error) {
 	}
 	home, err := os.UserHomeDir()
 	if err != nil || !filepath.IsAbs(home) {
-		return "", nil, fmt.Errorf("OpenCode 2 ask requires an absolute HOME")
+		return "", nil, fmt.Errorf("OpenCode 2 requires an absolute HOME")
 	}
 	var env []string
 	for _, pair := range os.Environ() {
@@ -59,15 +76,6 @@ func (openCode2Asker) DirectAskLaunch(spec AskSpec) (string, []string, error) {
 		"OPENCODE_CONFIG_DIR="+filepath.Join(home, ".config/tclaude-opencode2/opencode"), "XDG_DATA_HOME="+filepath.Join(home, ".local/share/tclaude-opencode2"), "XDG_STATE_HOME="+filepath.Join(home, ".local/state/tclaude-opencode2"))
 	if err := checkOpenCode2VersionEnv(binary, env); err != nil {
 		return "", nil, err
-	}
-	if spec.ResumeID != "" {
-		ok, err := (openCode2ConvStore{}).Exists(spec.ResumeID, "")
-		if err != nil {
-			return "", nil, err
-		}
-		if !ok {
-			return "", nil, fmt.Errorf("OpenCode 2 ask cannot resume missing history")
-		}
 	}
 	return binary, env, nil
 }
