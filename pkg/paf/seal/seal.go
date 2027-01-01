@@ -59,7 +59,7 @@ func Encrypt(dst io.Writer, src io.Reader, recipients ...string) error {
 			continue
 		}
 		seen[s] = true
-		r, err := age.ParseX25519Recipient(s)
+		r, err := age.ParseX25519Recipient(s) //nolint:staticcheck // SA1019: PAF addresses derive from existing federation keys. Hybrid recipients require a new key distribution scheme.
 		if err != nil {
 			return fmt.Errorf("recipient %q: %w", s, err)
 		}
