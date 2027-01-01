@@ -56,7 +56,7 @@ pass `--harness` there or use `conv resume`.)
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Federated model gateway (`--model-proxy`) | Yes, ordinary workers | Yes, TUI and app-server | No: provider isolation | ❌ | Yes, HTTP Responses BYOK | No: native Gemini dialect | Yes, explicit Responses model | No: not yet bound | No |
 | Sessions: spawn / resume | ✅ | ✅ | ✅ managed server + attach | ⚠️ standalone, exact ID | ✅ | ✅ | ✅ | ✅ | ✅ spawn only |
-| One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ❌ | ✅ buffered | ✅ buffered | ✅ live-streamed | ✅ buffered | ❌ |
+| One-shot [`ask`](ask.md) | ✅ live-streamed | ✅ buffered | ✅ buffered | ⚠️ buffered Plan only | ✅ buffered | ✅ buffered | ✅ live-streamed | ✅ buffered | ❌ |
 | Portable agent-bundle history | ✅ JSONL | ✅ rollout JSONL | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ❌ | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ✅ | ❌ |
