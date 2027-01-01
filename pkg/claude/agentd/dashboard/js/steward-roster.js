@@ -3,6 +3,7 @@
 // the Steward goes through its confirmation (steward-handover-dialog.js); the
 // daemon takes these calls from the operator's browser and refuses agents.
 import { h } from 'preact';
+import { hasStewardNamesake } from './steward-name.js';
 import { useMemo, useRef, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
@@ -83,6 +84,7 @@ export function StewardRoster({ roster, agents, fetchImpl, notify, openHandover,
       setBusy('');
     }
   }
+  const identify = entry => hasStewardNamesake(entry, roster) ? entry.name + ' · ' + entry.agent_id : entry.name;
   const handOverTo = (entry) => { setOpen(false); openHandover(entry.agent_id, entry.name); };
   const stepDown = (entry) => run(entry.agent_id, async () => {
     await stepDownSteward(fetchImpl, entry.agent_id, 'roster');
@@ -99,11 +101,13 @@ export function StewardRoster({ roster, agents, fetchImpl, notify, openHandover,
     ${open && html`<div class="steward-roster-menu ui-popover" role="dialog" aria-label="Steward roster">
       ${roster.length === 0 && html`<p class="steward-roster-note">No Steward yet.</p>`}
       ${roster.map((entry) => html`<div key=${entry.agent_id} class=${`steward-roster-row ${entry.seat}`}>
-        <span class="steward-roster-who"><b>${entry.name}</b><small>${SEAT_LABEL[entry.seat] || entry.seat}${entry.online ? '' : ', offline'}</small></span>
+        <span class="steward-roster-who"><b>${entry.name}</b><small>${SEAT_LABEL[entry.seat] || entry.seat}${entry.online ? '' : ', offline'}</small>
+          ${hasStewardNamesake(entry, roster) && html`<small class="steward-roster-id">${entry.agent_id}</small>`}
+        </span>
         ${entry.seat === 'active'
           ? html`<${Button} size="sm" disabled=${!!busy} title="Remove its Steward access and put it on the roster. It keeps running." onClick=${() => stepDown(entry)}>Stand down<//>`
-          : html`<${Button} size="sm" variant="primary" disabled=${!!busy} title="Make this the active Steward. The current one goes on the roster." onClick=${() => handOverTo(entry)}>Review handover<//>`}
-        ${entry.seat === 'standby' && html`<${Button} size="sm" variant="ghost danger" icon=${true} class="steward-roster-remove" disabled=${!!busy} aria-label=${`Take ${entry.name} off the roster`} title="Take off the roster. It stays a normal agent." onClick=${() => remove(entry)}>×<//>`}
+          : html`<${Button} size="sm" variant="primary" disabled=${!!busy} aria-label=${`Review handover to ${identify(entry)}`} title="Make this the active Steward. The current one goes on the roster." onClick=${() => handOverTo(entry)}>Review handover<//>`}
+        ${entry.seat === 'standby' && html`<${Button} size="sm" variant="ghost danger" icon=${true} class="steward-roster-remove" disabled=${!!busy} aria-label=${`Take ${identify(entry)} off the roster`} title="Take off the roster. It stays a normal agent." onClick=${() => remove(entry)}>×<//>`}
       </div>`)}
       <input name="find-an-agent-to-make" type="search" class="steward-roster-filter" placeholder="Make another agent the Steward…" aria-label="Find an agent to make the Steward"
         value=${filter} onInput=${(event) => setFilter(event.currentTarget.value)} />

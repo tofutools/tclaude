@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { hasStewardNamesake } from './steward-name.js';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button } from './ui-components.js';
@@ -171,6 +172,7 @@ export function StewardRosterPanel({ model, compact = false, onDialogChange }) {
       compact=${compact} manage=${review} review=${manual => review({ target: agent, manual })} remove=${() => review({ remove: agent })} />`)}
     ${!model.alternatives.length && html`<p>Save a profile or choose a running agent for when the current Steward reaches a limit.</p>`}
     ${receipt && receipt.agent_id === model.active?.agent_id && html`<div role="status"><strong>${model.active.name} is the Steward.</strong> ${receipt.paused || 0} paused · ${receipt.resumed || 0} resumed.
+      ${(receipt.namesake || hasStewardNamesake(model.active, model.alternatives)) && html`<p class="st-switch-dir">Current agent · ${receipt.agent_id}</p>`}
       ${receipt.offline && !model.active.online && html`<p>Offline. Start ${model.active.name} when you want a reply.</p>`}
       ${receipt.note_sent && !receipt.offline && html`<p>Handoff note sent.</p>`}
       ${(receipt.warnings || []).map((warning) => html`<p class="st-switch-warn">${warning}</p>`)}

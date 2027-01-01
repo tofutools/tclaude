@@ -1,4 +1,5 @@
 import { h } from 'preact';
+import { hasStewardNamesake } from './steward-name.js';
 import { useEffect, useState } from 'preact/hooks';
 import htm from 'htm';
 import { Button, Select } from './ui-components.js';
@@ -51,6 +52,7 @@ export function SwitchReview({ model, target, cleanup, manual = false, close, on
   const offline = target?.online === false;
   const agent = target || model.active;
   const id = agent?.agent_id;
+  const namesake = hasStewardNamesake(agent, [model.active, ...model.alternatives]);
   useEffect(() => {
     let live = true;
     setPreview(null);
@@ -77,7 +79,7 @@ export function SwitchReview({ model, target, cleanup, manual = false, close, on
       const body = cleanup ? { agent: cleanup.agent_id, active_agent: id } : { agent: id, ...(offline && { offline: true }), ...(manual && { manual: true }), ...(risk && { accept_extra: ack }), ...(include && { note: note.trim() }) };
       const result = await stewardPost(model.fetchImpl, cleanup ? '/api/steward/switch/cleanup' : '/api/steward/switch',
         { ...body, review_token: preview.review_token });
-      onResult(result);
+      onResult({ ...result, namesake });
       await model.reload();
       close();
     } catch (cause) {
@@ -100,7 +102,7 @@ export function SwitchReview({ model, target, cleanup, manual = false, close, on
         <${Folded} label="Loses" slugs=${old.loses}/><${Folded} label="Keeps" slugs=${old.keeps}/>
         <${Work} jobs=${old.jobs}/></section>` : html`
         <div class="st-switch-route"><strong>${model.active?.name} · ${model.active?.harness}</strong> → <strong>${agent.name} · ${agent.harness}</strong></div>
-        ${model.active?.name === agent.name && html`<p class="st-switch-dir">Incoming agent · ${agent.agent_id}</p>`}
+        ${namesake && html`<p class="st-switch-dir">Incoming agent · ${agent.agent_id}</p>`}
         ${limit && html`<p class="st-switch-warn">${limit.hint}</p>`}
         ${manual && html`<p>${agent.name} is running. You’re assigning the role without a confirmed reply. The session will stay open.</p>`}
         ${offline && html`<p>${agent.name} will stay offline. Start it to receive replies. The role brief and any handoff note will wait in its inbox.</p>`}

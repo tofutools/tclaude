@@ -145,3 +145,15 @@ test('the tab and dock follow a third agent by id, independent of roster positio
     }
   }
 });
+
+test('namesake rows distinguish the ID before any handover or removal', async t => {
+  const { harness, m } = await roster(t);
+  const entries = [A, B].map(agent_id => ({ agent_id, name: 'Astra', seat: 'standby' }));
+  const { container } = await harness.mount(harness.html`<${m.StewardRoster} roster=${entries} agents=${new Map()} />`);
+  await harness.act(() => container.querySelector('.companion-steward-roster').click());
+  const rows = container.querySelectorAll('.steward-roster-row');
+  for (const [index, id] of [A, B].entries()) {
+    assert.equal(rows[index].querySelector('.steward-roster-id').textContent, id);
+    for (const button of rows[index].querySelectorAll('button')) assert.ok(button.getAttribute('aria-label').includes(id));
+  }
+});

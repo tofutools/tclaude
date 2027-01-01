@@ -19,3 +19,8 @@ export function stewardNameIds(snapshot) {
   }
   return ids;
 }
+
+export function hasStewardNamesake(entry, others) {
+  return !!entry?.agent_id && others.some(other => other?.agent_id && other.agent_id !== entry.agent_id
+    && other.name?.toLowerCase() === entry.name?.toLowerCase());
+}

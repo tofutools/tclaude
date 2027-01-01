@@ -349,3 +349,16 @@ test('roster shortens bound names only and keeps full names and distinct IDs ava
   assert.equal(row.querySelector('details code').textContent, current.name);
   assert.match(row.textContent, /agt_1/);
 });
+
+test('a same-name transfer identifies the incoming agent in the review and receipt', async t => {
+  const next = { ...target, name: active.name, online: false };
+  const { click, container, harness, refresh } = await roster(t, async (_, init) => Response.json(init.method === 'POST'
+    ? { ...next, offline: true }
+    : { previous: active, agent_id: next.agent_id, offline: true, review_token: 'offline' }),
+  { alternatives: [next] });
+  await click('Make current');
+  assert.match(harness.document.body.textContent, /Incoming agent · agt_2/);
+  await click('Make current', 1);
+  await refresh(next);
+  assert.match(container.textContent, /Current agent · agt_2/);
+});
