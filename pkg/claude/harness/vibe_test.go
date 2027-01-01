@@ -43,7 +43,10 @@ func TestVibeDescriptor(t *testing.T) {
 	assert.True(t, h.CanReplayOneShotLaunchPosture(), "a séance continues a copy")
 	assert.False(t, h.SupportsHooks())
 	assert.True(t, h.SupportsConvs())
-	assert.Nil(t, h.Sandbox)
+	require.NotNil(t, h.Sandbox)
+	assert.Equal(t, []string{VibeSandboxOff}, h.Sandbox.Modes(), "Vibe confines nothing itself")
+	assert.Equal(t, VibeSandboxOff, h.TclaudeLayerMode, "tclaude's sandbox is the boundary")
+	assert.False(t, h.SupportsBuiltinOSSandbox())
 	require.NotNil(t, h.Approval)
 	assert.Equal(t, VibeApprovalSmartApprove, h.Approval.DefaultPolicy())
 	assert.Equal(t, []string{VibeApprovalAutoApprove}, h.ConfinedApprovals,

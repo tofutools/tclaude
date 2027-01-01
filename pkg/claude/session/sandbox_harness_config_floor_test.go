@@ -255,6 +255,8 @@ func TestHarnessConfigFloorCatalogCoversEveryHarness(t *testing.T) {
 			filepath.Join(home, ".codex", "config.toml")},
 		{harness.CopilotName, filepath.Join(home, ".copilot"),
 			filepath.Join(home, ".copilot", "config.json")},
+		{harness.VibeName, filepath.Join(home, ".vibe"),
+			filepath.Join(home, ".vibe", "hooks.toml")},
 	} {
 		t.Run(tc.harness, func(t *testing.T) {
 			// File entries are floored only when the host has them.

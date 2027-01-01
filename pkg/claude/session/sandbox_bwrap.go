@@ -3471,6 +3471,11 @@ func TclaudeLayerHarnessStateRoot(harnessName string) (string, error) {
 			host = filepath.Join(home, ".pi", "agent")
 		}
 		return harness.PiWalledAgentDir(host, "")
+	case harness.VibeName:
+		if root := harness.VibeHome(); root != "" {
+			return root, nil
+		}
+		return filepath.Join(home, ".vibe"), nil
 	case harness.ShellName:
 		// Shell has no native state directory; keep a dedicated writable root
 		// for the shared tclaude-layer launch contract rather than borrowing a

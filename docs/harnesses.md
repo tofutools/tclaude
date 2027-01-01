@@ -77,7 +77,7 @@ pass `--harness` there or use `conv resume`.)
 | Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy |
 | Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux only; no Darwin carriage smoke | ⚠️ Linux and macOS (Seatbelt partial) | ❌ no carriage smoke yet | ❌ no shell carriage smoke |
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ |
-| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ❌ | ✅ | ✅ | ✅ the only boundary | ❌ not yet | ✅ |
+| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ❌ | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary; no filtered network yet | ✅ |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ⚠️ what-if cost, without subagents; see [Mistral Vibe](#mistral-vibe) | ❌ |
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ |
@@ -196,7 +196,7 @@ and **Next turn**. A delivery record confirms that the reminder reached the agen
 inbox. Check the agent's reply to see whether it acted on the reminder.
 Standing orders reach Vibe in the same turn: with a prompt, after a tool, and with the first prompt of a session. Vibe shows a line in the pane when that happens.
 
-Only the operator can start a Vibe worker or change its approval policy with a morph. It cannot spawn children. Keep the shared app server off in organization settings so the daemon can identify the caller.
+Agents can start a Vibe worker only inside tclaude’s sandbox, and only a Vibe inside it can start others. Keep the shared app server off in organization settings so the daemon can identify the caller.
 
 If a detached pane stalls on first launch, open its terminal and review Vibe’s folder trust prompt. Vibe asks in every folder with an `AGENTS.md` or a `.vibe` directory. Use `--trust-dir` to answer it beforehand, only for a checkout you trust. Vibe remembers it in `~/.vibe/trusted_folders.toml`. tclaude never overrides a “Don’t trust” there.
 
@@ -206,7 +206,7 @@ The Costs tab shows Vibe’s tokens after each turn, with an estimated cost. The
 
 A clone or a bundle takes a Vibe conversation along up to its last finished turn, with its pictures. Folders, approvals, MCP servers, hooks and plugins stay behind. Vibe works those out from the receiver’s settings, and the tokens start at zero. If the receiver’s settings don’t name the model, Vibe uses its default one. Vibe keeps very long tool output in a file of the original session. The copy still points to that file, so it’s missing on another machine or once the original is deleted.
 
-**Check access before launch.** Vibe runs without a sandbox even when the installation defaults to tclaude’s outer sandbox. It can read local operator state. See [sandbox choices](sandboxing.md) before assigning it work.
+**Run it in tclaude’s sandbox.** Vibe has none of its own, and its approval policies don’t confine what a tool does. Choose `--sandbox-impl tclaude-layer`, or make it [the default](sandboxing.md#the-install-default). Inside, Vibe keeps its conversations but can’t change its settings, hooks, plugins, tools or skills, so sign in and install plugins outside first. A sandbox with its own file system needs a Vibe installed with uv, pipx or Homebrew. This is tested on Linux; on a Mac the same rules apply but haven’t been tried. A filtered network isn’t supported yet.
 
 Daemon spawns default to `smart-approve`. Use `--ask-for-approval` to choose a policy on launch or resume.
 

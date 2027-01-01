@@ -147,6 +147,10 @@ jobs:
       - name: Install pinned pi smoke binary
         run: scripts/ci/install-pi.sh
 
+      # scripts/ci/vibe pins Vibe and its whole dependency tree.
+      - name: Install pinned Vibe smoke binary
+        run: scripts/ci/install-vibe.sh "$RUNNER_TEMP/vibe-env" "$(npm prefix --global)/bin"
+
       # The pinned evidence tests below (filtered model endpoint, Codex
       # effective-config seam, Codex system-config layer) require exactly
       # these Claude Code and Codex versions.
@@ -574,7 +578,7 @@ jobs:
 
           smoke_log="$RUNNER_TEMP/tclaude-filtered-network-smoke.log"
           (cd pkg/claude/session && "$RUNNER_TEMP/smoke-tests/session.test" \
-            -test.run '^(TestTclaudeLayerFilteredNetwork(DNS)?(Deny)?Smoke|TestCopilotTclaudeLayerNetworkSmoke|TestPiTclaudeLayerSmoke)$' \
+            -test.run '^(TestTclaudeLayerFilteredNetwork(DNS)?(Deny)?Smoke|TestCopilotTclaudeLayerNetworkSmoke|TestPiTclaudeLayerSmoke|TestVibeTclaudeLayerSmoke)$' \
             -test.count=1 -test.v -test.timeout=180s) |
             tee "$smoke_log"
           if ! grep -q '^--- PASS: TestTclaudeLayerFilteredNetworkSmoke ' "$smoke_log"; then
@@ -606,6 +610,16 @@ jobs:
               echo "tclaude's sandbox is pi's only boundary, so its state-directory grants and read-only floor rest on this explicit pass."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::error::TestPiTclaudeLayerSmoke did not report an explicit pass"
+            exit 1
+          fi
+          if ! grep -q '^--- PASS: TestVibeTclaudeLayerSmoke ' "$smoke_log"; then
+            {
+              echo "### Vibe tclaude-layer smoke did not complete"
+              echo
+              echo "The real production Vibe spawner did not pass inside both the host-network constructed root and the private routed namespace."
+              echo "tclaude's sandbox is Vibe's only boundary, so its read-only settings rest on this explicit pass."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::TestVibeTclaudeLayerSmoke did not report an explicit pass"
             exit 1
           fi
           if ! grep -q '^--- PASS: TestTclaudeLayerFilteredNetworkDNSSmoke ' "$smoke_log"; then

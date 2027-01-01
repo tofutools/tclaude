@@ -171,6 +171,26 @@ func harnessConfigFloorCatalog(
 		// or code is therefore already read-only, present or not; the one
 		// writable credential is the walled auth.json copy, which reaches
 		// the host only as a validated OAuth refresh.
+	case harness.VibeName:
+		// What Vibe (VibePinnedVersion) loads from its home as settings or
+		// code, or takes as a decision somebody made:
+		//   - config.toml and config.d/ carry providers, MCP servers and the
+		//     default approval policy; hooks.toml hooks; .env the environment;
+		//   - trusted_folders.toml is the folder-trust decisions,
+		//     auth_mechanism.json how it signs in, and
+		//     managed_config_cache.json an organization's settings, which a
+		//     later session applies without asking the server again;
+		//   - plugins/, tools/, skills/, agents/ and prompts/ are loaded as
+		//     they are, and so are the registry's skills (skills.toml names
+		//     them, skills-registry-cache/store holds them);
+		//   - AGENTS.md goes into every session.
+		// NOT floored: logs/ (the conversations), the sign-in tokens, which
+		// Vibe refreshes, plugin-data/, and the caches of prices, projects
+		// and screens.
+		dirs = under("config.d", "plugins", "tools", "skills", "agents", "prompts",
+			filepath.Join("skills-registry-cache", "store"))
+		files = under("config.toml", "hooks.toml", ".env", "trusted_folders.toml",
+			"auth_mechanism.json", "managed_config_cache.json", "skills.toml", "AGENTS.md")
 	case harness.OpenCodeName:
 		// Nothing. OpenCode's config surface is ALREADY floored by its own
 		// state management: agentd's layout binds the whole ambient config
