@@ -966,7 +966,7 @@ func runNew(params *NewParams) error {
 		return err
 	}
 	harnessReadPaths = append(harnessReadPaths, extensionReadPaths...)
-	if created := PrepareUploadDir(h, &spawnSpec, sessionID); created != "" {
+	if created := PrepareUploadDir(h, &spawnSpec, sessionID, sandboxpolicy.EnvironmentForLaunch(launchSandbox)); created != "" {
 		launchUndo.Add(func() { _ = os.Remove(created) }) // only while empty
 	}
 	spawnSpec.NetworkFiltered = networkFiltered

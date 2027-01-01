@@ -3,6 +3,7 @@ package session
 import (
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/agentipc"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/common"
 )
 
 // Only a constructed-root tclaude-layer launch carries the agentd socket it
@@ -82,7 +84,9 @@ func TestPiToolsRequireGate(t *testing.T) {
 // The session's upload folder reaches the command line of the harnesses that
 // take one, and only theirs.
 func TestPrepareUploadDir(t *testing.T) {
-	t.Setenv("HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	require.NoError(t, harness.EnsureGeminiDirTrustedForLaunch(nil, "", home))
 	for name, want := range map[string]string{
 		harness.PiName:      "export " + harness.PiUploadDirEnvVar + "=%s; ",
 		harness.GeminiName:  " --include-directories=%s",
@@ -90,9 +94,9 @@ func TestPrepareUploadDir(t *testing.T) {
 	} {
 		h := harness.MustGet(name)
 		spec := harness.SpawnSpec{SessionID: "conv", StatusExtensionPath: "/x/ext"}
-		created := PrepareUploadDir(h, &spec, "session-"+name)
+		created := PrepareUploadDir(h, &spec, "session-"+name, nil)
 		assert.Equal(t, created, spec.UploadDir)
-		assert.Empty(t, PrepareUploadDir(h, &spec, "session-"+name), "only the call that made it may undo it")
+		assert.Empty(t, PrepareUploadDir(h, &spec, "session-"+name, nil), "only the call that made it may undo it")
 		command := h.Spawn.BuildCommand(spec)
 		if want == "" {
 			assert.Empty(t, spec.UploadDir)
@@ -101,4 +105,32 @@ func TestPrepareUploadDir(t *testing.T) {
 		require.DirExists(t, spec.UploadDir)
 		assert.Contains(t, command, fmt.Sprintf(want, spec.UploadDir))
 	}
+}
+
+// Gemini asks about a folder added to its workspace, so without trust for it
+// the folder is made but not named to Gemini.
+func TestPrepareUploadDirLeavesGeminiUnasked(t *testing.T) {
+	h := harness.MustGet(harness.GeminiName)
+	named := func(overrides ...sandboxpolicy.EnvironmentEntry) bool {
+		t.Helper()
+		spec := harness.SpawnSpec{}
+		PrepareUploadDir(h, &spec, "session", overrides)
+		require.DirExists(t, common.SpawnAttachmentsPrivateDir("session"))
+		return spec.UploadDir != ""
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	assert.False(t, named(), "nothing is trusted")
+	project := filepath.Join(home, "project")
+	require.NoError(t, os.MkdirAll(project, 0o700))
+	require.NoError(t, prepareLaunchDirTrust(h, &NewParams{TrustDir: true}, nil, nil, project))
+	assert.False(t, named(), "--trust-dir speaks of the launch directory only")
+	require.NoError(t, harness.EnsureGeminiDirTrustedForLaunch(nil, "", common.SpawnAttachmentsPrivateBase()))
+	assert.True(t, named(), "the person trusts the upload folders")
+	assert.False(t, named(sandboxpolicy.EnvironmentEntry{Name: harness.GeminiHomeEnvVar, Value: filepath.Join(home, "other")}), "another home has its own rules")
+
+	other := filepath.Join(home, "other", ".gemini")
+	require.NoError(t, os.MkdirAll(other, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(other, "settings.json"), []byte(`{"security":{"folderTrust":{"enabled":false}}}`), 0o600))
+	assert.True(t, named(sandboxpolicy.EnvironmentEntry{Name: harness.GeminiHomeEnvVar, Value: filepath.Join(home, "other")}), "folder trust is off")
 }

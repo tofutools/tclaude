@@ -178,7 +178,7 @@ If a pane stops at folder trust, review the directory in the terminal. In an unt
 
 We tested Gemini CLI 0.62.0 and 0.74.1 in real Linux tmux panes with synthetic replies and network access blocked. A multiline message and a message starting with `--` each arrived once, in order. Resuming the same session kept both turns. Gemini emitted an `AfterAgent` hook after each reply. This checks terminal delivery. Model behavior and provider authentication remain untested.
 
-Paste a picture into the terminal and Gemini 0.62.0 sends it to the model without asking. Version 0.74.1 has a fault of its own: it skips every picture named by its full path. There, ask Gemini to read the file.
+Paste a picture into the terminal and Gemini 0.62.0 sends it to the model. Gemini asks first, unless folder trust is off or you trust the folder where tclaude keeps pasted files: add `"/home/you/.tclaude/api/spawn-attachments": "TRUST_FOLDER"` with your own home directory to `~/.gemini/trustedFolders.json`. Version 0.74.1 has a fault of its own: it skips every picture named by its full path. There, ask Gemini to read the file.
 
 Gemini supports search, resume and one-shot questions in beta. Save important instructions before compaction. Gemini CLI 0.62.0 and 0.74.1 can report `PreCompress` several times during a short turn even when the conversation stays intact. Neither version signals completion, so tclaude skips automatic replay of the startup brief.
 
