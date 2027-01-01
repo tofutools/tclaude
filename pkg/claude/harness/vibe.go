@@ -41,6 +41,7 @@ func init() {
 		AvailabilityCredentialEnv: []string{"MISTRAL_API_KEY"},
 		Spawn:                     vibeSpawner{},
 		Convs:                     vibeConvStore{},
+		History:                   vibeHistory{},
 		Ask:                       vibeAsker{},
 		Models:                    vibeModels{},
 		Life:                      vibeLifecycle{},
