@@ -65,7 +65,7 @@ func TestResolveVibeLaunchNeverMountsTheHomeDirectory(t *testing.T) {
 		require.NoError(t, os.Remove(filepath.Join(env, "bin", "python")))
 		require.NoError(t, os.Symlink(filepath.Join(home, "bin", "python3"), filepath.Join(env, "bin", "python")))
 		_, err := resolveVibeLaunchFrom(filepath.Join(env, "bin", "vibe"))
-		require.ErrorContains(t, err, "not in a Python installation")
+		require.ErrorContains(t, err, "not in an installation of its own")
 	})
 }
 
@@ -85,7 +85,7 @@ func TestResolveVibeLaunchSeesTheHomeDirectoryThroughALink(t *testing.T) {
 		require.NoError(t, os.WriteFile(filepath.Join(env, "pyvenv.cfg"), nil, 0o644))
 		require.NoError(t, os.WriteFile(filepath.Join(env, "bin", "vibe"), nil, 0o755))
 		_, err := resolveVibeLaunchFrom(filepath.Join(env, "bin", "vibe"))
-		require.ErrorContains(t, err, "not in a Python installation")
+		require.ErrorContains(t, err, "not in an installation of its own")
 	}
 	t.Setenv("HOME", filepath.Join(top, "gone"))
 	assert.True(t, holdsHome(top), "a home that cannot be resolved")

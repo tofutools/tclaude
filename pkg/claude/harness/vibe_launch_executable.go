@@ -68,14 +68,14 @@ func vibePythonRoots(python, resolved string) ([]string, error) {
 	add := func(executable string) error {
 		root := filepath.Dir(filepath.Dir(executable))
 		if filepath.Base(filepath.Dir(executable)) != "bin" {
-			return vibeLaunchRefusal("Vibe's Python %q is not in an installation's bin directory", executable)
+			return vibeLaunchRefusal("Vibe's interpreter %q is not in an installation's bin directory", executable)
 		}
 		if root == "/" || root == "/usr" || strings.HasPrefix(root, "/usr/") {
 			return nil // the system's own, which every sandbox has
 		}
 		libs, _ := filepath.Glob(filepath.Join(root, "lib", "python3*"))
 		if len(libs) == 0 || holdsHome(root) {
-			return vibeLaunchRefusal("Vibe's Python %q is not in a Python installation", executable)
+			return vibeLaunchRefusal("Vibe's interpreter %q is not in an installation of its own", executable)
 		}
 		roots = append(roots, root)
 		return nil
