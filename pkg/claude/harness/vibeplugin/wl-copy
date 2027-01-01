@@ -12,7 +12,7 @@ text=$(base64 | tr -d '\n')
 copied=1
 if [ -n "$TMUX_PANE" ]; then
 	tty=$(tmux display-message -p -t "$TMUX_PANE" '#{pane_tty}' 2>/dev/null)
-	if [ -n "$tty" ] && [ -w "$tty" ]; then
+	if [ -c "$tty" ] && [ -w "$tty" ]; then
 		printf '\033Ptmux;\033\033]52;c;%s\007\033\\' "$text" >"$tty" && copied=0
 	fi
 fi

@@ -107,8 +107,15 @@ func materializeHashedFile(dir, name string, source []byte) error {
 		}
 	}
 	path := filepath.Join(dir, name)
+	mode := os.FileMode(0o444)
+	if bytes.HasPrefix(source, []byte("#!")) {
+		mode = 0o555
+	}
 	if current, err := readNoFollow(path); err == nil && bytes.Equal(current, source) {
-		return nil
+		// A script restored without its execute bits is replaced too.
+		if info, err := os.Lstat(path); err == nil && info.Mode().Perm()&0o111 == mode&0o111 {
+			return nil
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
@@ -121,10 +128,6 @@ func materializeHashedFile(dir, name string, source []byte) error {
 	if _, err := tmp.Write(source); err != nil {
 		_ = tmp.Close()
 		return err
-	}
-	mode := os.FileMode(0o444)
-	if bytes.HasPrefix(source, []byte("#!")) {
-		mode = 0o555
 	}
 	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()

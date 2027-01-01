@@ -1,6 +1,8 @@
 package harness
 
 import (
+	"bufio"
+	"cmp"
 	"encoding/base64"
 	"os"
 	"os/exec"
@@ -8,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/creack/pty"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -180,7 +183,8 @@ func TestVibeCopyProgram(t *testing.T) {
 	ours := filepath.Join(VibeStatusAddDir(path), "bin")
 
 	dir := testutil.CanonicalTempDir(t)
-	tty, clipboard := filepath.Join(dir, "tty"), filepath.Join(dir, "clipboard")
+	clipboard, regular := filepath.Join(dir, "clipboard"), filepath.Join(dir, "regular")
+	require.NoError(t, os.WriteFile(regular, []byte("kept"), 0o600))
 	for name, script := range map[string]string{
 		"tmux":    `[ "$*" = "display-message -p -t %7 #{pane_tty}" ] && echo "$FAKE_TTY"`,
 		"wl-copy": `{ echo "wl-copy $*"; cat; } >"$FAKE_CLIPBOARD"`,
@@ -195,31 +199,51 @@ func TestVibeCopyProgram(t *testing.T) {
 		env       []string
 		tty       string
 		clipboard string
+		target    string
 		fails     bool
 	}{
-		"in tmux, no display":     {env: []string{"TMUX_PANE=%7"}, tty: wrapped},
-		"in tmux, with X11":       {env: []string{"TMUX_PANE=%7", "DISPLAY=:1"}, tty: wrapped, clipboard: "xclip -selection clipboard\n" + text},
-		"in tmux, with Wayland":   {env: []string{"TMUX_PANE=%7", "WAYLAND_DISPLAY=w"}, tty: wrapped, clipboard: "wl-copy \n" + text},
-		"neither tmux nor screen": {fails: true},
+		"in tmux, no display":    {env: []string{"TMUX_PANE=%7"}, tty: wrapped},
+		"in tmux, with X11":      {env: []string{"TMUX_PANE=%7", "DISPLAY=:1"}, tty: wrapped, clipboard: "xclip -selection clipboard\n" + text},
+		"in tmux, with Wayland":  {env: []string{"TMUX_PANE=%7", "WAYLAND_DISPLAY=w"}, tty: wrapped, clipboard: "wl-copy \n" + text},
+		"no tmux and no display": {fails: true},
+		"a file, not a terminal": {env: []string{"TMUX_PANE=%7"}, target: regular, fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			require.NoError(t, os.WriteFile(tty, nil, 0o600))
+			screen, tty, err := pty.Open()
+			require.NoError(t, err)
+			defer func() { _ = screen.Close(); _ = tty.Close() }()
 			require.NoError(t, os.WriteFile(clipboard, nil, 0o600))
 			cmd := exec.Command("wl-copy")
 			cmd.Path = filepath.Join(ours, "wl-copy")
 			cmd.Args[0] = cmd.Path
 			cmd.Err = nil
 			cmd.Env = append([]string{"PATH=" + ours + ":" + dir + ":" + os.Getenv("PATH"),
-				"FAKE_TTY=" + tty, "FAKE_CLIPBOARD=" + clipboard}, tc.env...)
+				"FAKE_TTY=" + cmp.Or(tc.target, tty.Name()), "FAKE_CLIPBOARD=" + clipboard}, tc.env...)
 			cmd.Stdin = strings.NewReader(text)
 			out, err := cmd.CombinedOutput()
 			assert.Equal(t, tc.fails, err != nil, "%v %s", err, out)
-			got, err := os.ReadFile(tty)
+			_, err = tty.WriteString("END\n")
 			require.NoError(t, err)
-			assert.Equal(t, tc.tty, string(got))
-			got, err = os.ReadFile(clipboard)
+			shown, err := bufio.NewReader(screen).ReadString('\n')
+			require.NoError(t, err)
+			assert.Equal(t, tc.tty, strings.TrimSuffix(strings.TrimRight(shown, "\r\n"), "END"))
+			got, err := os.ReadFile(clipboard)
 			require.NoError(t, err)
 			assert.Equal(t, tc.clipboard, string(got))
 		})
 	}
+}
+
+// A copy of the script that lost its execute bits is replaced.
+func TestMaterializeRestoresExecuteBits(t *testing.T) {
+	useVibePluginDir(t)
+	path, err := MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	program := filepath.Join(VibeStatusAddDir(path), "bin", "wl-copy")
+	require.NoError(t, os.Chmod(program, 0o444))
+	_, err = MaterializeVibeStatusPlugin()
+	require.NoError(t, err)
+	info, err := os.Stat(program)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o555), info.Mode().Perm())
 }

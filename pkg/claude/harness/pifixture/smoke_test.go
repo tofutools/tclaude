@@ -625,6 +625,7 @@ import { writeFileSync } from "node:fs";
 export default function () {
 	process.stdout.write("\x1b]52;c;aGVq\x07");
 	process.stdout.write("\x1b[1mplain\x1b[0m");
+	process.stdout.write("\x1b]52;c;?\x07");
 	writeFileSync(process.env.PROBE_FLAG!, process.env.PI_CLIPBOARD_OSC52 ?? "");
 }
 `), 0o600))
@@ -640,7 +641,7 @@ export default function () {
 	w.ExtraEnv = append(w.ExtraEnv, "TMUX=/tmp/none,1,0")
 	out, err = w.Run(w.Project, args...)
 	require.NoError(t, err, "pi failed:\n%s", out)
-	assert.Contains(t, out, wrapped+"\x1b[1mplain")
+	assert.Contains(t, out, wrapped+"\x1b[1mplain\x1b[0m\x1b]52;c;?\x07", "a query is not a copy")
 	set, err := os.ReadFile(flag)
 	require.NoError(t, err)
 	assert.Equal(t, "1", string(set), "pi is told to print its copies")
