@@ -485,13 +485,16 @@ const WRAP_MARGIN = 4;
 
 // breaksAfterSlash is whether the text before end stops at a slash because
 // what the next line starts with, up to its own first slash, had no room left:
-// OpenCode 2 breaks a URL there rather than at the edge.
+// OpenCode 2 breaks a URL there rather than at the edge. A break short of the
+// edge says less than one at it, so the next line must go on like a path or a
+// query, not just like a long word.
 function breaksAfterSlash(line, end, next, cols) {
   if (!next || line.text[end - 1] !== '/' || line.text.length !== end) return false;
   const row = line.rows[line.rows.length - 1];
   const col = row.offsets.findIndex((o, c) => o === end - 1 && row.cells[c] !== '');
-  const word = carriedPiece(next).piece.match(/^[^/]*\/?/)[0];
-  return col >= 0 && word !== '' && col + 1 + word.length > cols - WRAP_MARGIN;
+  const { piece } = carriedPiece(next);
+  const word = piece.match(/^[^/]*\/?/)[0];
+  return col >= 0 && /[/?#=&]/.test(piece) && col + 1 + word.length > cols - WRAP_MARGIN;
 }
 
 // oscRuns is a line's OSC 8 hyperlinks: each run of cells drawn with one

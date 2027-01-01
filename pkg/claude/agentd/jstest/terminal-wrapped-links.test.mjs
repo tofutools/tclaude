@@ -149,6 +149,8 @@ test('a URL that ends in a slash does not take the next line', () => {
   const first = (rows) => linkAtCell(fakeTerm(rows, 60), 0, 20)?.text;
   // The next word had no room, but the two fit on one row: no broken URL.
   assert.equal(first([['Read the whole page https://example.com/docs/'], ['configuration/reference-manual.']]), 'https://example.com/docs/');
+  // A heading below it, though the two are longer than a row.
+  assert.equal(first([['https://example.com/documentation/setup/overview/'], ['Troubleshooting-guide for Windows']]), 'https://example.com/documentation/setup/overview/');
   // The next word had room: its line starts there on purpose.
   assert.equal(first([['Read this page here https://e.com/'], ['a/very-long-path/that/goes/on/and/on/and/on/and/on/it/is.']]), 'https://e.com/');
 });
