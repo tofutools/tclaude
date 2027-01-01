@@ -111,3 +111,35 @@ func TestScreenAwaitsHumanInputVibeDialogs(t *testing.T) {
 		require.False(t, ScreenAwaitsHumanInput(text), text)
 	}
 }
+
+// The screens are captured from Copilot CLI 1.0.129 panes, the narrow one at 50
+// columns.
+func TestScreenAwaitsHumanInputCopilotDialogs(t *testing.T) {
+	approval := "│ Do you want to run this command?                                  │\n" +
+		"│                                                                   │\n" +
+		"│ ❯ 1. Yes                                                          │\n" +
+		"│   2. No, and tell Copilot what to do differently (Esc to stop)    │\n" +
+		"│                                                                   │\n" +
+		"│ ↑/↓ to navigate · enter to select · esc to cancel                 │\n" +
+		"╰───────────────────────────────────────────────────────────────────╯\n\n"
+	narrow := "│ ❯ 1. Yes                                       │\n" +
+		"│   2. No, and tell Copilot what to do           │\n" +
+		"│   differently (Esc to stop)                    │\n" +
+		"│                                                │\n" +
+		"│ ↑/↓ to navigate · enter to select · esc to     │\n" +
+		"│ cancel                                         │\n" +
+		"╰────────────────────────────────────────────────╯\n"
+	choice := " Copilot needs information.\n Which colour?\n Colour:\n ❯ Red\n   Blue\n" +
+		"   Other (type your answer)\n ↑/↓ select · enter accept · ctrl+d decline · esc cancel\n" +
+		"────────────────────────────────\n"
+	words := " Copilot needs information.\n Your name?\n Name\n ───────\n ❯\n ───────\n" +
+		" enter accept · ctrl+d decline · esc cancel\n────────────────────────────────\n"
+	input := " ~/p\n────────────────────────────────\n❯\n────────────────────────────────\n" +
+		" ← open sidebar · Interactive · Manual Approval · / commands · ? help · tab next tab\n"
+	for name, screen := range map[string]string{"approval": approval, "narrow": narrow, "choice": choice, "words": words} {
+		require.True(t, ScreenAwaitsHumanInput(screen), name)
+		require.False(t, ScreenAwaitsHumanInput(screen+input), name+" quoted above the input box")
+	}
+	require.False(t, ScreenAwaitsHumanInput(input))
+	require.False(t, ScreenAwaitsHumanInput(""))
+}

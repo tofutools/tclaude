@@ -51,7 +51,8 @@ func CheckHumanInput(lockTarget string) error {
 // Vibe has no tclaude hook at all, so its three modals are recognised only
 // here, and a pasted message with Enter would otherwise answer them: in Vibe
 // 3.2.9 it selects "Trust folder" on the folder-trust dialog and "Allow once"
-// on a tool approval.
+// on a tool approval. Copilot CLI reports no status for its questions, so they
+// too are recognised only here.
 func ScreenAwaitsHumanInput(screen string) bool {
 	screen = strings.ToLower(screen)
 	if containsAll(screen, "do you want to proceed?", "esc to cancel") {
@@ -63,7 +64,18 @@ func ScreenAwaitsHumanInput(screen string) bool {
 			return true
 		}
 	}
-	return false
+	return endsWithKeyHints(lines)
+}
+
+// endsWithKeyHints reports a dialog of Copilot CLI (checked against 1.0.129):
+// it takes the place of the input box and the status bar, so its key hints are
+// the last thing on the screen. In a narrow pane they wrap, hence the joined
+// lines. The same words higher up are only text.
+func endsWithKeyHints(lines []string) bool {
+	lines = slices.DeleteFunc(slices.Clone(lines), func(line string) bool { return line == "" })
+	end := strings.Join(lines[max(0, len(lines)-6):], " ")
+	return strings.HasSuffix(end, "enter to select · esc to cancel") ||
+		strings.HasSuffix(end, "enter accept · ctrl+d decline · esc cancel")
 }
 
 type modalLine struct {
