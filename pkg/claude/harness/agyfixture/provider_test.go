@@ -124,4 +124,7 @@ func TestLocalProvider(t *testing.T) {
 	require.Contains(t, requests[2], "--first-9831")
 	require.Contains(t, requests[2], "followup-7148")
 	require.NotContains(t, requests[2], "second-7624")
+	require.Contains(t, requests[3], "second-7624")
+	require.NotContains(t, requests[3], "--first-9831")
+	require.NotContains(t, requests[3], "followup-7148")
 }
