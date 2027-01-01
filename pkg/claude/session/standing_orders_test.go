@@ -852,3 +852,53 @@ func TestGeminiNativeSelectorMatchesDirectAndBrokeredNormalization(t *testing.T)
 	require.Empty(t, brokered.NativeHookEvent)
 	require.Len(t, observe(brokered), 1, "brokered selector uses native event")
 }
+
+// Vibe takes added text at a session's start, at a prompt and after a tool, in
+// its own spelling. Before a tool it takes none, and its other events reach
+// the model as a message.
+func TestVibeStandingOrdersInTheSameTurn(t *testing.T) {
+	groupID := standingOrderFixture(t, harness.VibeName)
+	insertOrder(t, groupID)
+	for name, event := range map[string]string{
+		"prompt": db.StandingTriggerUserPrompt, "before": db.StandingTriggerToolBefore, "after": db.StandingTriggerToolAfter,
+	} {
+		insertOrder(t, groupID, func(o *db.StandingOrder) {
+			o.Name, o.Summary, o.TriggerEvent, o.TriggerSources = name, "order "+name, event, nil
+		})
+	}
+	insertOrder(t, groupID, func(o *db.StandingOrder) {
+		o.Name, o.Summary, o.TriggerEvent, o.TriggerSources, o.Timing = "native", "order native", db.StandingTriggerHookEvent, nil, db.StandingTimingNextTurn
+		o.HookSelectors = []hookevents.Selector{{Harness: hookevents.HarnessVibe, Event: "post_agent"}}
+	})
+	for payload, want := range map[string]string{
+		`"session_start","source":"startup"`:         "Push the PR early",
+		`"pre_agent","prompt":"go"`:                  "order prompt",
+		`"pre_tool","tool_name":"file_system.bash"`:  "",
+		`"post_tool","tool_name":"file_system.bash"`: "order after",
+		`"post_llm"`:   "",
+		`"post_agent"`: "",
+	} {
+		input, err := DecodeHookCallbackInput([]byte(`{"session_id":"conv-1","hook_event_name":` + payload + `}`))
+		require.NoError(t, err)
+		for _, native := range []string{input.NativeHookEvent, ""} { // direct, and as a broker hands it on
+			input.NativeHookEvent = native
+			out := dispatch(t, input)
+			if want == "" {
+				assert.Empty(t, out, payload)
+				continue
+			}
+			var doc struct {
+				Output struct {
+					Context string `json:"additional_context"`
+				} `json:"hook_specific_output"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(out), &doc), payload)
+			assert.Contains(t, doc.Output.Context, want, payload)
+			assert.NotContains(t, out, "hookSpecificOutput")
+		}
+	}
+	messages, err := db.ListAgentMessagesForConv("conv-1", 10)
+	require.NoError(t, err)
+	require.Len(t, messages, 2, "one per post_agent")
+	assert.Contains(t, messages[0].Body, "order native")
+}

@@ -16,6 +16,7 @@ const (
 	HarnessGemini   = "gemini"
 	HarnessCopilot  = "copilot"
 	HarnessPi       = "pi"
+	HarnessVibe     = "vibe"
 )
 
 // Selector is one exact harness-native hook branch. A standing order with
@@ -117,6 +118,17 @@ var definitions = []Definition{
 	def(HarnessPi, "PreCompact", true, false),
 	def(HarnessPi, "PostCompact", true, false),
 	def(HarnessPi, "SessionEnd", true, false),
+
+	// Vibe reports through tclaude's plugin, in its own event names. It adds
+	// text from these three: session_start's goes with the next prompt.
+	def(HarnessVibe, "session_start", true, true),
+	def(HarnessVibe, "pre_agent", true, true),
+	def(HarnessVibe, "post_tool", true, true),
+	def(HarnessVibe, "pre_tool", true, false),
+	def(HarnessVibe, "post_llm", true, false),
+	def(HarnessVibe, "post_agent", true, false),
+	def(HarnessVibe, "notification", true, false),
+	def(HarnessVibe, "session_end", true, false),
 
 	// OpenCode. These are native event-stream/plugin names. The question.* and
 	// permission.v2.* spellings are emitted by released servers even though

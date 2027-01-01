@@ -35,6 +35,9 @@ type HookResponse struct {
 	// Reason accompanies a non-empty Decision.
 	Reason string
 
+	// vibe makes Write speak Mistral Vibe's dialect.
+	vibe bool
+
 	// commit is run once the response has been written successfully. It exists
 	// so a producer can defer a durable side effect — recording that a standing
 	// order was delivered — until the bytes are actually out, rather than
@@ -107,6 +110,14 @@ type hookContextDocument struct {
 	} `json:"hookSpecificOutput"`
 }
 
+// vibeContextDocument is the same in Mistral Vibe's spelling. Vibe ignores
+// Claude Code's.
+type vibeContextDocument struct {
+	HookSpecificOutput struct {
+		AdditionalContext string `json:"additional_context"`
+	} `json:"hook_specific_output"`
+}
+
 // Write serializes a response for one event and writes it to w.
 //
 // A block decision wins over additional context when both are set. On a
@@ -123,6 +134,14 @@ func (r HookResponse) Write(w io.Writer, hookEventName string) error {
 	if r.Decision != "" {
 		if err := enc.Encode(hookDecisionDocument{Decision: r.Decision, Reason: r.Reason}); err != nil {
 			return fmt.Errorf("hook response: failed to write %s decision: %w", hookEventName, err)
+		}
+		return nil
+	}
+	if r.vibe {
+		var doc vibeContextDocument
+		doc.HookSpecificOutput.AdditionalContext = r.AdditionalContext
+		if err := enc.Encode(doc); err != nil {
+			return fmt.Errorf("hook response: failed to write %s context: %w", hookEventName, err)
 		}
 		return nil
 	}
