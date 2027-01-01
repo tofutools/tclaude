@@ -102,7 +102,7 @@ type NewParams struct {
 	// rest of runNew stays harness-agnostic. Direct `--harness shell` keeps the
 	// lightweight session path; agentd's managed form uses the registered shell
 	// pseudo-harness so profiles and tclaude's sandbox still apply. See shell.go.
-	Harness string `long:"harness" optional:"true" help:"Coding harness to launch: claude | codex | opencode | copilot | gemini | shell | pi | vibe. Unset = global profile, then an installed harness (claude preferred)"`
+	Harness string `long:"harness" optional:"true" help:"Coding harness to launch: claude | codex | opencode | opencode2 | copilot | gemini | shell | pi | vibe. Unset = global profile, then an installed harness (claude preferred)"`
 
 	// Shell is shorthand for --harness shell: it sets Harness to
 	// ShellHarnessName in runNew before any harness resolution happens.
@@ -2207,7 +2207,7 @@ func resolveResumeConv(h *harness.Harness, shortID string, global bool, cwd stri
 	// OpenCode conversation discovery/listing is TCL-669. Managed relaunches
 	// already carry the full server-issued id and the durable cwd, so they can
 	// resume without pretending a partial-id ConvStore exists.
-	if h.Name == harness.OpenCodeName && strings.HasPrefix(shortID, "ses_") {
+	if h.AcceptsServerID(shortID) {
 		return shortID, cwd, nil
 	}
 	// A harness with ResumeFullIDWithoutStore (Gemini CLI): a FULL session
@@ -2256,8 +2256,12 @@ func validatePresetSessionID(h *harness.Harness, sessionID, resume string, manag
 		if !clcommon.IsValidUUID(sessionID) {
 			return fmt.Errorf("--session-id must be a valid UUID, got %q", sessionID)
 		}
+	case harness.PresetSessionIDPrefixed:
+		if !managedLaunch || !h.AcceptsServerID(sessionID) {
+			return fmt.Errorf("--session-id for %s must be minted by agentd", h.DisplayName)
+		}
 	case harness.PresetSessionIDManagedServer:
-		if !managedLaunch || !strings.HasPrefix(sessionID, "ses_") {
+		if !managedLaunch || !h.AcceptsServerID(sessionID) {
 			return fmt.Errorf("--session-id for %s is an internal agentd-minted ses_ id", h.DisplayName)
 		}
 	default:
@@ -2268,7 +2272,7 @@ func validatePresetSessionID(h *harness.Harness, sessionID, resume string, manag
 
 func resumeIDFromParam(h *harness.Harness, value string) string {
 	value = strings.TrimSpace(value)
-	if h.Name == harness.OpenCodeName && strings.HasPrefix(value, "ses_") {
+	if h.AcceptsServerID(value) {
 		return value
 	}
 	return clcommon.ExtractIDFromCompletion(value)

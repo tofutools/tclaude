@@ -278,16 +278,18 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 // platform-specific smoke evidence above or explain why it is not activated.
 var proxyEngineUnavailableReasons = map[string]map[string]string{
 	"linux": {
-		CopilotName: "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
-		ShellName:   "No shell-specific proxy carriage smoke has activated this target",
-		VibeName:    "No Vibe-specific proxy carriage smoke has activated this target",
+		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
+		ShellName:     "No shell-specific proxy carriage smoke has activated this target",
+		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
+		VibeName:      "No Vibe-specific proxy carriage smoke has activated this target",
 	},
 	"darwin": {
-		GeminiName:  "No Gemini-specific Darwin proxy carriage smoke has activated this target",
-		CopilotName: "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
-		ShellName:   "No shell-specific Darwin proxy carriage smoke has activated this target",
-		PiName:      "No pi-specific Darwin proxy carriage smoke has activated this target",
-		VibeName:    "No Vibe-specific Darwin proxy carriage smoke has activated this target",
+		GeminiName:    "No Gemini-specific Darwin proxy carriage smoke has activated this target",
+		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
+		ShellName:     "No shell-specific Darwin proxy carriage smoke has activated this target",
+		PiName:        "No pi-specific Darwin proxy carriage smoke has activated this target",
+		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
+		VibeName:      "No Vibe-specific Darwin proxy carriage smoke has activated this target",
 	},
 }
 

@@ -701,7 +701,7 @@ func reaperFallbackExitReason(h string) string {
 	if h == harness.PiName {
 		return unexpectedExitReason
 	}
-	if h == harness.CodexName || h == harness.OpenCodeName ||
+	if h == harness.CodexName || h == harness.OpenCodeName || h == harness.OpenCode2Name ||
 		h == harness.CopilotName || h == harness.GeminiName ||
 		h == harness.VibeName || h == session.ShellHarnessName {
 		return ""

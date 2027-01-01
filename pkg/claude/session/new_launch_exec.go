@@ -84,6 +84,9 @@ func resolveLaunchExecutable(params *NewParams, h *harness.Harness, outerLayer b
 				return launchExecutable{}, fmt.Errorf("find %s executable: %w", h.DisplayName, err)
 			}
 		}
+		if h.PinCheckedExecutable {
+			executablePath = binary
+		}
 		if err := h.CheckVersion(binary); err != nil {
 			return launchExecutable{}, err
 		}

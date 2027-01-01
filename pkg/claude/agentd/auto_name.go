@@ -128,11 +128,12 @@ func markAutoNameAttempt(agentID string) bool {
 // A naming call must have a tested unattended read-only launch posture, not
 // merely an Ask adapter. Keep unsupported harnesses explicit for parity checks.
 var autoNameUnsupported = map[string]string{
-	harness.GeminiName:   "Gemini has no tested host-control sandbox posture for unattended naming",
-	harness.CopilotName:  "Copilot has no tested host-control sandbox posture for unattended naming",
-	harness.OpenCodeName: "OpenCode has no tested host-control sandbox posture for unattended naming",
-	harness.ShellName:    "shell has no model",
-	harness.VibeName:     "Vibe has no Ask surface yet",
+	harness.GeminiName:    "Gemini has no tested host-control sandbox posture for unattended naming",
+	harness.CopilotName:   "Copilot has no tested host-control sandbox posture for unattended naming",
+	harness.OpenCodeName:  "OpenCode has no tested host-control sandbox posture for unattended naming",
+	harness.ShellName:     "shell has no model",
+	harness.OpenCode2Name: "OpenCode 2 has no verified unattended naming path",
+	harness.VibeName:      "Vibe has no Ask surface yet",
 }
 
 func runAutoName(agentID, convID, harnessName, cwd, fallback, prompt string) {

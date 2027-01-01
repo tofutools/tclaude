@@ -251,3 +251,17 @@ var piBackup = &BackupContract{
 // piOwnSessions is where a session directory that the operator configured
 // outside the home folder is restored. pi's default one may exist as well.
 const piOwnSessions = ".pi/configured-sessions"
+
+// V2 stores provider credentials and environment secrets in its database.
+// Only include global instructions until a V2-specific scrubber is verified.
+var openCode2Backup = &BackupContract{
+	LoginFiles: []string{"auth.json", "mcp-auth.json"},
+	Stores: func() []BackupStore {
+		home := backupHome()
+		if home == "" {
+			return nil
+		}
+		const root = ".config/tclaude-opencode2/opencode"
+		return backupStoreAt(filepath.Join(home, root), BackupStore{Default: root, Include: []string{"AGENTS.md"}})
+	},
+}
