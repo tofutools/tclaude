@@ -28,7 +28,7 @@ func TestClone_VibeCopiesTheConversation(t *testing.T) {
 	history := harness.MustGet(harness.VibeName).History
 	const sent = "7bc02c1f-1c72-422a-9238-8851afe83eb4"
 	source, _, err := history.Import([]byte(`{"format":"vibe-session-json","id":"`+sent+`","model":"lab","title":"Birds","preview":"one","created":1,
-"checkpoint":{"checkpoint_version":1,"context":{"messages":[]},"turn":{"type":"terminal"}},
+"checkpoint":{"checkpoint_version":1,"compaction_count":0,"turn":{"type":"terminal"}},
 "messages":[[{"message":{"role":"user","content":[{"type":"text","text":"remember PELICAN"}]}}]],"entries":[],
 "sparse_history":{},"history_positions":{},"turn_outcomes":{},"latest_turn":null,"last_input_id":1,"snapshot_sequence":3,"watermark":1}`), sent, t.TempDir())
 	require.NoError(t, err)

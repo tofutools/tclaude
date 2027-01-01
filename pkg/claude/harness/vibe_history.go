@@ -8,10 +8,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -64,7 +66,7 @@ type vibeTransfer struct {
 	Preview string `json:"preview,omitempty"`
 	Created int64  `json:"created"` // milliseconds
 	// Checkpoint is the model's side. Messages are its context's chunks.
-	Checkpoint vibeObject     `json:"checkpoint"`
+	Checkpoint vibeCheckpoint `json:"checkpoint"`
 	Messages   [][]vibeObject `json:"messages"`
 	// Entries are the screen's side, in chunks, with what indexes them.
 	Entries      [][]vibeObject `json:"entries"`
@@ -77,6 +79,24 @@ type vibeTransfer struct {
 	Watermark    int64          `json:"watermark"`
 }
 
+// vibeCheckpoint is what travels of Vibe's checkpoint.json. Its messages are
+// in vibeTransfer.Messages. What the sender spent, and the notices of its own
+// processes, stay there (vibeCheckpointLeft).
+type vibeCheckpoint struct {
+	Version    int     `json:"checkpoint_version"`
+	Compacted  int64   `json:"compaction_count"`
+	LastTurn   *string `json:"last_finished_turn_id,omitempty"`
+	LastTokens *int64  `json:"last_reported_context_tokens,omitempty"`
+	Rebuilt    *bool   `json:"rebuilt_since_reply,omitempty"`
+	Turn       struct {
+		Type    string     `json:"type"`
+		ID      *string    `json:"turn_id,omitempty"`
+		Outcome vibeObject `json:"outcome,omitempty"`
+	} `json:"turn"`
+}
+
+var vibeCheckpointLeft = []string{"committed_token_usage", "turn_token_usage", "notifications", "context"}
+
 type vibeStatePart struct {
 	Path   string   `json:"path"`
 	SHA256 string   `json:"sha256"`
@@ -87,10 +107,20 @@ var vibeDigestRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func (vibeHistory) Format() string { return vibeHistoryFormat }
 
-func decodeVibeJSON(raw []byte, into any) error {
+// decodeVibeDocument decodes raw, which must be one JSON document.
+func decodeVibeDocument(raw []byte, into any, strict bool) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.UseNumber()
-	return decoder.Decode(into)
+	if strict {
+		decoder.DisallowUnknownFields()
+	}
+	if err := decoder.Decode(into); err != nil {
+		return err
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return errors.New("more than one document")
+	}
+	return nil
 }
 
 // encodeVibeJSON writes JSON as Vibe does: sorted keys, no spaces, nothing
@@ -134,19 +164,40 @@ func vibeDigest(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// readVibeStored reads one file of a session and checks its digest.
-func readVibeStored(path, digest string, into any) error {
-	raw, err := readRegularFile(path, false, agentbundle.MaxBytes)
+// readVibeStored reads one file of the session in root, which no link leads
+// out of, and checks its digest.
+func readVibeStored(root *os.Root, name, digest string, into any) error {
+	if !vibeDigestRe.MatchString(digest) {
+		return fmt.Errorf("vibe session file %s has no valid checksum", name)
+	}
+	raw, err := readVibeRooted(root, name)
 	if err != nil {
 		return err
 	}
-	if digest != "" && vibeDigest(raw) != digest {
-		return fmt.Errorf("vibe session file %s does not match its checksum", filepath.Base(path))
+	if vibeDigest(raw) != digest {
+		return fmt.Errorf("vibe session file %s does not match its checksum", name)
 	}
-	if err := decodeVibeJSON(raw, into); err != nil {
-		return fmt.Errorf("vibe session file %s: %w", filepath.Base(path), err)
+	if err := decodeVibeDocument(raw, into, false); err != nil {
+		return fmt.Errorf("vibe session file %s: %w", name, err)
 	}
 	return nil
+}
+
+func readVibeRooted(root *os.Root, name string) ([]byte, error) {
+	// A pipe in the place of a file must not hold the daemon up.
+	file, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() || info.Size() > agentbundle.MaxBytes {
+		return nil, fmt.Errorf("vibe session file %s is not a regular file of a usable size", name)
+	}
+	return io.ReadAll(io.LimitReader(file, agentbundle.MaxBytes))
 }
 
 func (h vibeHistory) Export(id, _ string) ([]byte, error) {
@@ -172,19 +223,34 @@ func (h vibeHistory) Export(id, _ string) ([]byte, error) {
 }
 
 func exportVibeSession(dir, id string) (*vibeTransfer, error) {
+	if info, err := os.Lstat(dir); err != nil {
+		return nil, err
+	} else if !info.IsDir() {
+		return nil, fmt.Errorf("vibe session %s is not a folder", id)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
 	var current struct {
 		Format     string `json:"store_format"`
 		Generation string `json:"generation"`
 		Manifest   string `json:"manifest_sha256"`
 		ID         string `json:"session_id"`
 	}
-	if err := readVibeStored(filepath.Join(dir, "CURRENT"), "", &current); err != nil {
+	// CURRENT is where the checksums start.
+	raw, err := readVibeRooted(root, "CURRENT")
+	if err != nil {
 		return nil, err
+	}
+	if err := decodeVibeDocument(raw, &current, false); err != nil {
+		return nil, fmt.Errorf("vibe session file CURRENT: %w", err)
 	}
 	if current.Format != vibeStoreFormat || current.ID != id || !vibeGenerationRe.MatchString(current.Generation) {
 		return nil, fmt.Errorf("vibe session %s has an unknown store format (%q)", id, current.Format)
 	}
-	generation := filepath.Join(dir, "generations", current.Generation)
+	generation := filepath.Join("generations", current.Generation)
 	var manifest struct {
 		Version    int           `json:"manifest_version"`
 		State      string        `json:"execution_state"`
@@ -193,7 +259,7 @@ func exportVibeSession(dir, id string) (*vibeTransfer, error) {
 		Projection vibeStatePart `json:"projection_state"`
 		Runtime    vibeStatePart `json:"runtime_state"`
 	}
-	if err := readVibeStored(filepath.Join(generation, "manifest.json"), current.Manifest, &manifest); err != nil {
+	if err := readVibeStored(root, filepath.Join(generation, "manifest.json"), current.Manifest, &manifest); err != nil {
 		return nil, err
 	}
 	if manifest.Version != vibeManifestVersion || manifest.State != "quiescent" {
@@ -203,16 +269,13 @@ func exportVibeSession(dir, id string) (*vibeTransfer, error) {
 		if part.Path != file {
 			return nil, fmt.Errorf("vibe session %s keeps its state in an unknown file", id)
 		}
-		if err := readVibeStored(filepath.Join(generation, file), part.SHA256, into); err != nil {
+		if err := readVibeStored(root, filepath.Join(generation, file), part.SHA256, into); err != nil {
 			return nil, err
 		}
 		chunks := make([][]vibeObject, 0, len(part.Chunks))
 		for _, digest := range part.Chunks {
-			if !vibeDigestRe.MatchString(digest) {
-				return nil, fmt.Errorf("vibe session %s names an invalid chunk", id)
-			}
 			var chunk []vibeObject
-			if err := readVibeStored(filepath.Join(dir, "chunks", digest+".json"), digest, &chunk); err != nil {
+			if err := readVibeStored(root, filepath.Join("chunks", digest+".json"), digest, &chunk); err != nil {
 				return nil, err
 			}
 			chunks = append(chunks, chunk)
@@ -220,14 +283,29 @@ func exportVibeSession(dir, id string) (*vibeTransfer, error) {
 		return chunks, nil
 	}
 	t := &vibeTransfer{Format: vibeHistoryFormat, ID: id, Sequence: manifest.Sequence}
-	var err error
-	if t.Messages, err = read(manifest.Checkpoint, "checkpoint.json", &t.Checkpoint); err != nil {
+	var checkpoint map[string]json.RawMessage
+	if t.Messages, err = read(manifest.Checkpoint, "checkpoint.json", &checkpoint); err != nil {
 		return nil, err
 	}
-	// What the sender spent, and notices of its own processes, stay there.
-	delete(t.Checkpoint, "committed_token_usage")
-	delete(t.Checkpoint, "turn_token_usage")
-	delete(t.Checkpoint, "notifications")
+	var context struct {
+		Messages []vibeObject `json:"messages"`
+	}
+	if err := decodeVibeDocument(checkpoint["context"], &context, true); err != nil {
+		return nil, fmt.Errorf("vibe session %s: context: %w", id, err)
+	}
+	if len(context.Messages) > 0 {
+		t.Messages = append(t.Messages, context.Messages)
+	}
+	for _, key := range vibeCheckpointLeft {
+		delete(checkpoint, key)
+	}
+	if raw, err = json.Marshal(checkpoint); err != nil {
+		return nil, err
+	}
+	// Strictly: a field that tclaude doesn't know may matter.
+	if err := decodeVibeDocument(raw, &t.Checkpoint, true); err != nil {
+		return nil, fmt.Errorf("vibe session %s: checkpoint: %w", id, err)
+	}
 	var projection struct {
 		Version int `json:"projection_state_version"`
 		API     struct {
@@ -286,21 +364,15 @@ func parseVibeTransfer(raw []byte, sourceID string) (*vibeTransfer, error) {
 	if sourceID == "" {
 		return nil, errors.New("vibe history source identity is empty")
 	}
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	decoder.DisallowUnknownFields()
 	var t vibeTransfer
-	if err := decoder.Decode(&t); err != nil {
+	if err := decodeVibeDocument(raw, &t, true); err != nil {
 		return nil, fmt.Errorf("invalid vibe history: %w", err)
-	}
-	if decoder.More() {
-		return nil, errors.New("invalid vibe history: more than one document")
 	}
 	if t.Format != vibeHistoryFormat || t.ID != sourceID {
 		return nil, errors.New("vibe history has no matching session header")
 	}
-	if version := fmt.Sprint(t.Checkpoint["checkpoint_version"]); version != fmt.Sprint(vibeStateVersion) {
-		return nil, fmt.Errorf("vibe checkpoint version %s is not one tclaude knows", version)
+	if t.Checkpoint.Version != vibeStateVersion {
+		return nil, fmt.Errorf("vibe checkpoint version %d is not one tclaude knows", t.Checkpoint.Version)
 	}
 	messages := 0
 	for _, chunk := range t.Messages {
@@ -315,7 +387,7 @@ func parseVibeTransfer(raw []byte, sourceID string) (*vibeTransfer, error) {
 	if messages == 0 {
 		return nil, errors.New("the Vibe session has no finished turn to copy yet")
 	}
-	if turn, _ := t.Checkpoint["turn"].(vibeObject); turn["type"] != "terminal" {
+	if turn := t.Checkpoint.Turn.Type; turn != "terminal" && turn != "idle" {
 		return nil, errors.New("vibe history stops in the middle of a turn")
 	}
 	if t.LastInput < 0 || t.Sequence < 0 || t.Watermark < 0 {
@@ -370,7 +442,7 @@ func storeVibeSession(dir, id, cwd string, t *vibeTransfer) error {
 		Projection vibeObject `json:"projection_state"`
 		Meta       vibeObject `json:"meta"`
 	}
-	if err := decodeVibeJSON(vibeSessionTemplate, &template); err != nil {
+	if err := decodeVibeDocument(vibeSessionTemplate, &template, false); err != nil {
 		return err
 	}
 	now := time.Now().UTC()
@@ -444,7 +516,16 @@ func storeVibeSession(dir, id, cwd string, t *vibeTransfer) error {
 		}
 	}
 	none := vibeObject{"cached_input_tokens": 0, "input_tokens": 0, "output_tokens": 0}
-	set(t.Checkpoint, "committed_token_usage", none, "turn_token_usage", none, "notifications", []any{})
+	raw, err := json.Marshal(t.Checkpoint)
+	if err != nil {
+		return err
+	}
+	var checkpoint vibeObject
+	if err := decodeVibeDocument(raw, &checkpoint, false); err != nil {
+		return err
+	}
+	set(checkpoint, "committed_token_usage", none, "turn_token_usage", none, "notifications", []any{},
+		"context", vibeObject{"messages": []any{}})
 
 	stamp := now.Format("2006-01-02T15:04:05.000000-07:00")
 	meta := template.Meta
@@ -476,7 +557,7 @@ func storeVibeSession(dir, id, cwd string, t *vibeTransfer) error {
 		state      vibeObject
 		chunks     [][]vibeObject
 	}{
-		{"checkpoint", "checkpoint.json", t.Checkpoint, t.Messages},
+		{"checkpoint", "checkpoint.json", checkpoint, t.Messages},
 		{"projection_state", "projection-state.json", projection, t.Entries},
 		{"runtime_state", "runtime-state.json", runtime, noPlugins},
 	} {

@@ -21,7 +21,7 @@ const vibeTransferID = "7bc02c1f-1c72-422a-9238-8851afe83eb4"
 func vibeTransferForTest(t *testing.T) []byte {
 	t.Helper()
 	raw := `{"format":"vibe-session-json","id":"` + vibeTransferID + `","model":"lab","title":"Birds","named":true,"preview":"one","created":1798828917212,
-"checkpoint":{"checkpoint_version":1,"compaction_count":0,"context":{"messages":[]},"last_finished_turn_id":"turn-1","last_reported_context_tokens":1030,"turn":{"outcome":{"type":"completed"},"turn_id":"turn-1","type":"terminal"}},
+"checkpoint":{"checkpoint_version":1,"compaction_count":1,"rebuilt_since_reply":true,"last_finished_turn_id":"turn-1","last_reported_context_tokens":1030,"turn":{"outcome":{"type":"completed"},"turn_id":"turn-1","type":"terminal"}},
 "messages":[[{"message":{"role":"user","content":[{"type":"text","text":"a<b & \u2028 \\u2028 å","_meta":{"vibe.inputId":"` + vibeTransferID + `/queue-1"}},{"type":"image","attachment":{"source":{"data":"iVBOR"}}}]},"turn_id":"turn-1","turn_index":0}],
 [{"message":{"role":"assistant","content":[{"type":"text","text":"I was in /old/place, session ` + vibeTransferID + `"}]},"turn_id":"turn-1","turn_index":0,"weight":1.50}]],
 "entries":[[{"type":"message","id":"e1","sessionId":"` + vibeTransferID + `","content":[]}]],
@@ -60,9 +60,9 @@ func TestVibeHistoryRoundTrip(t *testing.T) {
 	raw, err := h.Export(id, cwd)
 	require.NoError(t, err)
 	var got, want vibeTransfer
-	require.NoError(t, decodeVibeJSON(raw, &got))
-	require.NoError(t, decodeVibeJSON([]byte(strings.ReplaceAll(strings.ReplaceAll(string(vibeTransferForTest(t)),
-		vibeTransferID+"/queue", id+"/queue"), `"`+vibeTransferID+`"`, `"`+id+`"`)), &want))
+	require.NoError(t, decodeVibeDocument(raw, &got, true))
+	require.NoError(t, decodeVibeDocument([]byte(strings.ReplaceAll(strings.ReplaceAll(string(vibeTransferForTest(t)),
+		vibeTransferID+"/queue", id+"/queue"), `"`+vibeTransferID+`"`, `"`+id+`"`)), &want, true))
 	assert.Equal(t, want, got, "only identities change; the text keeps the old id and path")
 
 	// A second copy, from the first, leaves that one as it was.
@@ -135,6 +135,9 @@ func TestVibeHistoryBringsNoRights(t *testing.T) {
 		"a running turn":     strings.Replace(good, `"terminal"`, `"active"`, 1),
 		"no role":            strings.Replace(good, `"role":"user"`, `"role":""`, 1),
 		"a second document":  good + good,
+		"a stray bracket":    good + "]",
+		"inline messages":    strings.Replace(good, `"compaction_count":1`, `"compaction_count":1,"context":{"messages":[{"message":{}}]}`, 1),
+		"an unknown field":   strings.Replace(good, `"compaction_count":1`, `"compaction_count":1,"grants":{}`, 1),
 		"half a document":    good[:len(good)/2],
 	} {
 		_, _, err := h.Import([]byte(bad), vibeTransferID, cwd)
@@ -143,4 +146,42 @@ func TestVibeHistoryBringsNoRights(t *testing.T) {
 	after, err := os.ReadDir(filepath.Join(home, "logs", "session", "unified"))
 	require.NoError(t, err)
 	assert.Len(t, after, len(sessions), "a refused import leaves nothing behind")
+}
+
+// The store belongs to whoever runs Vibe, sandboxed or not; an export must
+// read nothing but the session, and trust nothing that has no checksum.
+func TestVibeHistoryExportStaysInTheSession(t *testing.T) {
+	home := vibeHomeForTest(t)
+	store := filepath.Join(home, "logs", "session", "unified")
+	outside := testutil.CanonicalTempDir(t)
+	h := vibeHistory{}
+	fresh := func() (string, string) {
+		t.Helper()
+		id, _, err := h.Import(vibeTransferForTest(t), vibeTransferID, outside)
+		require.NoError(t, err)
+		_, err = h.Export(id, "")
+		require.NoError(t, err)
+		return id, filepath.Join(store, id)
+	}
+	for _, name := range []string{"chunks", "generations", filepath.Join("generations", "0000000000000055"), ""} {
+		id, dir := fresh()
+		moved := filepath.Join(outside, id)
+		require.NoError(t, os.Rename(filepath.Join(dir, name), moved))
+		require.NoError(t, os.Symlink(moved, filepath.Join(dir, name)))
+		_, err := h.Export(id, "")
+		require.Error(t, err, "a link in the place of %q", name)
+	}
+
+	id, dir := fresh()
+	path := filepath.Join(dir, "CURRENT")
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	var current map[string]any
+	require.NoError(t, json.Unmarshal(raw, &current))
+	current["manifest_sha256"] = ""
+	raw, err = json.Marshal(current)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, raw, 0o600))
+	_, err = h.Export(id, "")
+	require.ErrorContains(t, err, "no valid checksum")
 }
