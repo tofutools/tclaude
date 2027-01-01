@@ -34,12 +34,14 @@ func TestAskGeminiStream(t *testing.T) {
 			require.NoError(t, err)
 		}
 		require.Equal(t, "Grüße 🌍", out.String())
-		_, err := io.WriteString(p.Stdout, `{"type":"message","role":"assistant","content":"!","delta":true}
+		_, err := io.WriteString(p.Stdout, `{"type":"tool_use","tool_name":"read_file"}
+{"type":"tool_result","output":"private"}
+{"type":"message","role":"assistant","content":"Done!","delta":true}
 {"type":"result","status":"success"}`)
 		return true, err
 	}
 	require.NoError(t, runAsk(in, aio))
-	require.Equal(t, "Grüße 🌍!\n", out.String())
+	require.Equal(t, "Grüße 🌍\nDone!\n", out.String())
 	require.Empty(t, stderr.String())
 	for _, tc := range []struct {
 		name, wire string

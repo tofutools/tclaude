@@ -168,6 +168,8 @@ func (s *geminiStream) decodeLine(line []byte) (streamLineKind, string) {
 		if e.Role == "assistant" && e.Delta {
 			return streamLineDelta, e.Content
 		}
+	case "tool_use":
+		return streamLineSection, ""
 	case "result":
 		s.finished = true
 		if e.Status != "success" {
