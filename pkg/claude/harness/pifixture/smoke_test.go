@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"image"
+	pngenc "image/png"
 	"io"
 	"os"
 	"os/exec"
@@ -613,4 +615,51 @@ func TestPiToolGovernance(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, w.Mock.LastMessages(), "tool calls are disabled")
 	require.NotContains(t, w.Mock.LastMessages(), "extension executed")
+}
+
+// A picture pasted into tclaude's terminal arrives as the path of its upload.
+// The model gets the picture, and only for a path in tclaude's upload folders.
+func TestPiExtensionAttachesPastedPictures(t *testing.T) {
+	w := NewWorld(t)
+	root := filepath.Dir(w.Project)
+	png := func(parts ...string) string {
+		path := filepath.Join(append([]string{root}, parts...)...)
+		require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+		f, err := os.Create(path)
+		require.NoError(t, err)
+		defer func() { _ = f.Close() }()
+		require.NoError(t, pngenc.Encode(f, image.NewRGBA(image.Rect(0, 0, 32, 32))))
+		return path
+	}
+	shared := png("tclaude-spawn-attachments", "batch", "pasted-image-1-1.png")
+	private := png("api", "spawn-attachments", "session", "batch", "it's mine.png")
+	elsewhere := png("private", "secret.png")
+	link := filepath.Join(filepath.Dir(shared), "link.png")
+	require.NoError(t, os.Symlink(elsewhere, link))
+	notPicture := filepath.Join(filepath.Dir(shared), "text.png")
+	require.NoError(t, os.WriteFile(notPicture, []byte("no picture"), 0o600))
+	extension := materializedExtension(t)
+
+	for name, tc := range map[string]struct {
+		prompt, model string
+		pictures      int
+	}{
+		"shared folder":            {shared + " what is this?", MockVisionModel, 1},
+		"private folder, quoted":   {"'" + strings.ReplaceAll(private, "'", `'\''`) + "' what is this?", MockVisionModel, 1},
+		"both, one of them twice":  {shared + " " + shared + " '" + strings.ReplaceAll(private, "'", `'\''`) + "'", MockVisionModel, 2},
+		"another folder":           {elsewhere + " what is this?", MockVisionModel, 0},
+		"out of the folder again":  {filepath.Dir(shared) + "/../../private/secret.png", MockVisionModel, 0},
+		"a link out of the folder": {link + " what is this?", MockVisionModel, 0},
+		"not a picture":            {notPicture + " what is this?", MockVisionModel, 0},
+		"model that takes none":    {shared + " what is this?", MockModel, 0},
+		"no longer there":          {shared + ".gone.png what is this?", MockVisionModel, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := w.Run(w.Project, "-p", tc.prompt, "--model", tc.model, "--extension", extension)
+			require.NoError(t, err, "pi failed:\n%s", out)
+			sent := w.Mock.LastMessages()
+			assert.Equal(t, tc.pictures, strings.Count(sent, `"type":"image_url"`), sent)
+			assert.Contains(t, sent, ".png", "the path stays in the text")
+		})
+	}
 }

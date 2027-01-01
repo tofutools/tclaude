@@ -22,10 +22,10 @@
 // Keep it dependency-free: pi loads it with jiti, outside any project.
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { lstatSync, readFileSync } from "node:fs";
 import { request } from "node:http";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { isAbsolute, join, normalize } from "node:path";
 
 export const TCLAUDE_PI_EXTENSION_VERSION = 4;
 
@@ -66,6 +66,44 @@ const SHUTDOWN_FLUSH_MS = 3_000;
 const PRECOMPACT_DECISION_MS = 2_000;
 const MAX_FIELD_BYTES = 32 * 1024;
 const MAX_RESPONSE_BYTES = 64 * 1024;
+
+// A picture pasted into tclaude's terminal arrives as the path of its upload.
+// pi sends such a path on as plain text, so the picture is attached here; pi
+// then scales it, or leaves it out where the model takes none. Only files in
+// tclaude's own upload folders count, never another path that a text names.
+const UPLOADED_PICTURE = /'(\/(?:[^'\n]|'\\'')*)'|(\/[\w@%+=:,.\/-]+)/g;
+const MAX_PICTURES = 10;
+const MAX_PICTURE_BYTES = 20 * 1024 * 1024;
+
+function pictureType(data: Buffer): string {
+	if (data.subarray(0, 8).equals(Buffer.from("89504e470d0a1a0a", "hex"))) return "image/png";
+	if (data.subarray(0, 3).equals(Buffer.from("ffd8ff", "hex"))) return "image/jpeg";
+	if (/^GIF8[79]a$/.test(data.toString("latin1", 0, 6))) return "image/gif";
+	if (data.toString("latin1", 0, 4) === "RIFF" && data.toString("latin1", 8, 12) === "WEBP") return "image/webp";
+	return "";
+}
+
+function uploadedPictures(text: string): { type: "image"; data: string; mimeType: string }[] {
+	const pictures: { type: "image"; data: string; mimeType: string }[] = [];
+	if (!text.includes("spawn-attachments/")) return pictures;
+	const seen = new Set<string>();
+	for (const match of text.matchAll(UPLOADED_PICTURE)) {
+		const path = normalize(match[1]?.replaceAll("'\\''", "'") ?? match[2]);
+		if (seen.has(path) || !/\/(?:tclaude-)?spawn-attachments\/.+\.(?:png|jpe?g|gif|webp)$/i.test(path)) continue;
+		seen.add(path);
+		try {
+			const info = lstatSync(path);
+			if (!info.isFile() || info.size > MAX_PICTURE_BYTES) continue;
+			const data = readFileSync(path);
+			const mimeType = pictureType(data);
+			if (mimeType) pictures.push({ type: "image", data: data.toString("base64"), mimeType });
+		} catch {
+			// The path stays in the text; the agent can still see what was meant.
+		}
+		if (pictures.length === MAX_PICTURES) break;
+	}
+	return pictures;
+}
 
 type Payload = Record<string, unknown>;
 
@@ -541,7 +579,10 @@ export default function tclaudePi(pi: any): void {
 	// slash text that does (a prompt template, a skill, an unknown command) is
 	// a real turn for the model.
 	pi.on("input", (event: any, ctx: any) => {
-		emit("UserPromptSubmit", ctx, { prompt: typeof event?.text === "string" ? event.text : "" });
+		const text = typeof event?.text === "string" ? event.text : "";
+		emit("UserPromptSubmit", ctx, { prompt: text });
+		const pictures = uploadedPictures(text);
+		if (pictures.length > 0) return { action: "transform", text, images: [...(event.images ?? []), ...pictures] };
 	});
 
 	pi.on("tool_execution_start", (event: any, ctx: any) => {
