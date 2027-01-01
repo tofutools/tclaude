@@ -149,6 +149,89 @@ func planGeminiDirTrust(data []byte, dir string) (bool, []byte, error) {
 	return true, append(out, '\n'), nil
 }
 
+// GeminiOpensFolderUnasked reports whether a launch with this environment takes
+// dir as a second workspace folder without a question: folder trust is switched
+// off, or the nearest rule trusts it. What can't be read counts as no.
+func GeminiOpensFolderUnasked(getenv func(string) string, dir string) bool {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	if !geminiFolderTrustEnabled(getenv) {
+		return true
+	}
+	path, err := geminiTrustedFoldersPathForLaunch(getenv, getenv("HOME"))
+	if err != nil {
+		return false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var rules map[string]string
+	if json.Unmarshal(stripJSONComments(data), &rules) != nil {
+		return false
+	}
+	trusted, longest := false, -1
+	for _, spelling := range dirTrustSpellings(filepath.Clean(dir)) {
+		for rule, level := range rules {
+			rule = filepath.Clean(rule)
+			covers := rule
+			if level == geminiTrustParent {
+				covers = filepath.Dir(rule)
+			}
+			if len(rule) < longest || !geminiTrustPathCovers(covers, spelling) {
+				continue
+			}
+			// Of two equally long ones, a distrust counts.
+			trusting := level == geminiTrustFolder || level == geminiTrustParent
+			trusted = trusting && (trusted || len(rule) > longest)
+			longest = len(rule)
+		}
+	}
+	return trusted
+}
+
+func geminiTrustPathCovers(parent, dir string) bool {
+	for {
+		if geminiSameTrustPath(parent, dir) {
+			return true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
+}
+
+// geminiFolderTrustEnabled is security.folderTrust.enabled, on by default.
+// Gemini reads it before it knows the folder, so a project's settings don't
+// count (settings.ts loadSettings). An unreadable file leaves it on.
+func geminiFolderTrustEnabled(getenv func(string) string) bool {
+	home := strings.TrimSpace(getenv(GeminiHomeEnvVar))
+	if home == "" {
+		home = strings.TrimSpace(getenv("HOME"))
+	}
+	enabled := true
+	for _, path := range geminiSettingsPaths(getenv, home, "") {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var settings struct {
+			Security struct {
+				FolderTrust struct {
+					Enabled *bool `json:"enabled"`
+				} `json:"folderTrust"`
+			} `json:"security"`
+		}
+		if json.Unmarshal(stripJSONComments(data), &settings) == nil && settings.Security.FolderTrust.Enabled != nil {
+			enabled = *settings.Security.FolderTrust.Enabled
+		}
+	}
+	return enabled
+}
+
 func geminiIsTrustLevel(level string) bool {
 	switch level {
 	case geminiTrustFolder, geminiTrustParent, geminiDoNotTrust:

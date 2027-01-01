@@ -105,7 +105,12 @@ func FinishHarnessSpawnSpec(
 // and pasted files land in the shared folder, as the dashboard checks for it
 // (agentd's terminalAttachmentBase). `session new` and the conv resume paths
 // both call it.
-func PrepareUploadDir(h *harness.Harness, spec *harness.SpawnSpec, sessionID string) (created string) {
+//
+// Gemini asks whether it may trust a folder that is added to its workspace. The
+// folder is named to it only if it won't: --trust-dir trusts the folder that
+// holds them all (prepareLaunchDirTrust). Otherwise Gemini asks for a pasted
+// picture instead, and only then.
+func PrepareUploadDir(h *harness.Harness, spec *harness.SpawnSpec, sessionID string, overrides []sandboxpolicy.EnvironmentEntry) (created string) {
 	if !h.OwnUploadDir {
 		return ""
 	}
@@ -114,7 +119,11 @@ func PrepareUploadDir(h *harness.Harness, spec *harness.SpawnSpec, sessionID str
 		slog.Warn("no upload folder for the session", "session_id", sessionID, "error", err)
 		return ""
 	}
-	spec.UploadDir = dir
+	environment := launchModelEnvironment(overrides)
+	if h.Name != harness.GeminiName ||
+		harness.GeminiOpensFolderUnasked(func(name string) string { return environment[name] }, dir) {
+		spec.UploadDir = dir
+	}
 	if made {
 		return dir
 	}

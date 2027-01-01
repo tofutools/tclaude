@@ -87,3 +87,35 @@ func TestGeminiDirTrustIsWiredThroughTheSeam(t *testing.T) {
 	require.NoError(t, EnsureDirTrustedForLaunch(h, project, func(string) string { return "" }, home))
 	assert.FileExists(t, filepath.Join(home, ".gemini", "trustedFolders.json"))
 }
+
+func TestGeminiOpensFolderUnasked(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "uploads", "one")
+	require.NoError(t, os.MkdirAll(dir, 0o700))
+	store := filepath.Join(home, "store.json")
+	getenv := func(name string) string {
+		return map[string]string{"HOME": home, GeminiTrustedFoldersPathEnvVar: store,
+			geminiSystemSettingsEnvVar: filepath.Join(home, "none.json")}[name]
+	}
+	uploads := filepath.Dir(dir)
+	for _, tc := range []struct {
+		name  string
+		rules map[string]string
+		want  bool
+	}{
+		{"no rule", nil, false},
+		{"the folder", map[string]string{dir: geminiTrustFolder}, true},
+		{"above it", map[string]string{uploads: geminiTrustFolder}, true},
+		{"parent rule", map[string]string{dir: geminiTrustParent}, true},
+		{"a name that only starts alike", map[string]string{dir[:len(dir)-1]: geminiTrustFolder}, false},
+		{"nearer distrust", map[string]string{uploads: geminiTrustFolder, dir: geminiDoNotTrust}, false},
+		{"nearer trust", map[string]string{uploads: geminiDoNotTrust, dir: geminiTrustFolder}, true},
+	} {
+		raw, err := json.Marshal(tc.rules)
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(store, raw, 0o600))
+		assert.Equal(t, tc.want, GeminiOpensFolderUnasked(getenv, dir), tc.name)
+	}
+	require.NoError(t, os.WriteFile(store, []byte("broken"), 0o600))
+	assert.False(t, GeminiOpensFolderUnasked(getenv, dir))
+}

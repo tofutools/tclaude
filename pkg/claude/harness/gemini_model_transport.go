@@ -210,11 +210,25 @@ func GeminiAuthBilledPerToken(authType string) bool {
 // geminiSelectedAuthType reads security.auth.selectedType from Gemini's merged
 // settings, returning the value and the file that set it ("" when none did).
 func geminiSelectedAuthType(getenv func(string) string, home, cwd string) (selected, source string, err error) {
-	// Gemini's merge order, lowest first: system defaults, user, workspace,
-	// system (settings.ts loadSettings). Workspace settings apply only in a
-	// trusted folder; they are honoured here regardless, since a daemon
-	// launch runs in a trusted folder, and a misread route is denied at the
-	// wall rather than widened.
+	// Workspace settings apply only in a trusted folder; they are honoured here
+	// regardless, since a daemon launch runs in a trusted folder, and a misread
+	// route is denied at the wall rather than widened.
+	for _, path := range geminiSettingsPaths(getenv, home, cwd) {
+		value, set, err := geminiSettingsSelectedAuthType(path)
+		if err != nil {
+			return "", "", err
+		}
+		if set {
+			selected, source = value, path
+		}
+	}
+	return selected, source, nil
+}
+
+// geminiSettingsPaths is Gemini's merge order, lowest first: system defaults,
+// user, workspace, system (settings.ts loadSettings). cwd "" leaves the
+// workspace out.
+func geminiSettingsPaths(getenv func(string) string, home, cwd string) []string {
 	systemPath := strings.TrimSpace(getenv(geminiSystemSettingsEnvVar))
 	if systemPath == "" {
 		systemPath = geminiDefaultSystemSettingsPath()
@@ -227,18 +241,7 @@ func geminiSelectedAuthType(getenv func(string) string, home, cwd string) (selec
 	if cwd != "" && filepath.IsAbs(cwd) {
 		paths = append(paths, filepath.Join(cwd, geminiDirName, "settings.json"))
 	}
-	paths = append(paths, systemPath)
-
-	for _, path := range paths {
-		value, set, err := geminiSettingsSelectedAuthType(path)
-		if err != nil {
-			return "", "", err
-		}
-		if set {
-			selected, source = value, path
-		}
-	}
-	return selected, source, nil
+	return append(paths, systemPath)
 }
 
 func geminiDefaultSystemSettingsPath() string {
