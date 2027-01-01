@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
@@ -66,6 +67,7 @@ func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume str
 	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "acp", "--disable-telemetry")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir = cwd
 	cmd.Env = append(env, "PWD="+cwd)
 	in, err := cmd.StdinPipe()
@@ -80,7 +82,15 @@ func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume str
 	if err = cmd.Start(); err != nil {
 		return "", err
 	}
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	// Keep the child unreaped until after the group signal, so its PID
+	// cannot be reused for another group. An MCP process can inherit the
+	// pipes even if agy itself exits. Close them explicitly at the deadline.
+	stop := context.AfterFunc(ctx, func() { _ = out.Close(); _ = in.Close() })
+	defer func() {
+		stop()
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		_ = cmd.Wait()
+	}()
 	id, err := agyHandshake(in, io.LimitReader(out, 16<<20), cwd, resume)
 	if ctx.Err() != nil {
 		return "", ctx.Err()

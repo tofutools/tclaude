@@ -144,7 +144,9 @@ To select a model, use a model ID from `agy models`.
 For resume, supply `--resume` with the full conversation UUID from the
 same account, in the same project. tclaude uses the Agent Client Protocol
 to create or check the exact conversation before opening the pane.
-It never resumes by recency. A launch failure after allocation can leave
+It never resumes by recency. If you change conversations inside a running
+pane, tclaude still tracks and resumes the original ID. Open a separate
+session for a different conversation. A launch failure after allocation can leave
 an empty Antigravity conversation. Conversation search, status hooks,
 message delivery and sandbox profiles are still unverified.
 

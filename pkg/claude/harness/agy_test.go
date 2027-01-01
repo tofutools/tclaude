@@ -2,9 +2,13 @@ package harness
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/testutil"
@@ -72,4 +76,27 @@ func TestAgyPaneCommand(t *testing.T) {
 	require.Contains(t, cmd, "gemini-4-neon")
 	s.ResumeID, s.SessionID = s.SessionID, ""
 	require.Equal(t, cmd, h.Spawn.BuildCommand(s))
+}
+
+func TestAgyCancellationWithInheritedStdout(t *testing.T) {
+	dir := testutil.CanonicalTempDir(t)
+	bin := filepath.Join(dir, "agy")
+	// The child inherits stdout. Killing just the CLI would leave Decode
+	// waiting on the child after cancellation.
+	require.NoError(t, os.WriteFile(bin, []byte("#!/bin/sh\nread -r request\n/bin/sleep 30 &\necho ready > started\nwait\n"), 0700))
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := (agySpawner{}).PrepareSession(ctx, bin, dir, "", nil)
+		done <- err
+	}()
+	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(dir, "started")); return err == nil }, 5*time.Second, 10*time.Millisecond)
+	cancel()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(3 * time.Second):
+		t.Fatal("ACP child still holds the launch open")
+	}
 }
