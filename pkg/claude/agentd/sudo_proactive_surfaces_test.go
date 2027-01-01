@@ -110,3 +110,21 @@ func TestSudoProactive_BothSurfacesRefuseAnExternalSteward(t *testing.T) {
 		})
 	}
 }
+
+// A short name is tried before the start of an ID for a message's address only
+// (agentwire.ResolveAddress): agents choose their names, so a name must not
+// draw a grant to itself.
+func TestSudoProactive_ShortNameDoesNotDrawTheGrant(t *testing.T) {
+	setupTestDB(t)
+	const meant, posing = "b7434c80-1111-4222-8333-444444444444", "03f9dc56-1111-4222-8333-444444444444"
+	seedSudoTarget(t, meant, "ann")
+	seedSudoTarget(t, posing, "b743")
+	rec := sudoSurfaces()[0].grant(t, "b743", "", []string{"groups.members.spawn"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rows, err := db.ListActiveSudoGrants(meant)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	rows, err = db.ListActiveSudoGrants(posing)
+	require.NoError(t, err)
+	require.Empty(t, rows)
+}
