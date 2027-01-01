@@ -1,11 +1,18 @@
 package db
 
+import "fmt"
+
 // NoteVibeCompactions records that a Vibe conversation has been compacted
 // count times so far and reports whether that is more than when it was last
 // noted. Of several callers with the same news only one hears true. The first
 // note of a conversation is only where counting starts: what it went through
-// before, as a copy or in a pane without tclaude, is not news.
+// before, as a copy or in a pane without tclaude, is not news. Several
+// compactions between two notes are one piece of news. The highest count stays,
+// so a hook that comes late with an older one changes nothing.
 func NoteVibeCompactions(convID string, count int) (bool, error) {
+	if count < 0 {
+		return false, fmt.Errorf("vibe conversation %s: %d compactions", convID, count)
+	}
 	d, err := Open()
 	if err != nil {
 		return false, err
@@ -21,10 +28,5 @@ func NoteVibeCompactions(convID string, count int) (bool, error) {
 	if first, err := changed(`INSERT INTO vibe_compactions (conv_id, seen) VALUES (?, ?) ON CONFLICT (conv_id) DO NOTHING`, convID, count); err != nil || first {
 		return false, err
 	}
-	if more, err := changed(`UPDATE vibe_compactions SET seen = ? WHERE conv_id = ? AND seen < ?`, count, convID, count); err != nil || more {
-		return more, err
-	}
-	// Fewer after a rewind in Vibe: the next one is news again.
-	_, err = changed(`UPDATE vibe_compactions SET seen = ? WHERE conv_id = ? AND seen > ?`, count, convID, count)
-	return false, err
+	return changed(`UPDATE vibe_compactions SET seen = ? WHERE conv_id = ? AND seen < ?`, count, convID, count)
 }
