@@ -22,6 +22,7 @@ func init() {
 		Spawn:                         openCode2Spawner{},
 		Ask:                           openCode2Asker{},
 		Convs:                         openCode2ConvStore{},
+		History:                       openCode2History{},
 		Models:                        openCode2Models{},
 		CheckVersion:                  checkOpenCode2Version,
 		FreshPromptOnly:               true,
