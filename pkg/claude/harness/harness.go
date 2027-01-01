@@ -426,8 +426,13 @@ type Harness struct {
 	DirTrust bool
 
 	// Backup names the directories and login files a fleet backup needs to
-	// know about. nil = the harness keeps nothing of its own (the shell).
-	Backup *BackupContract
+	// know about. An experimental harness without safe export must say why.
+	Backup                  *BackupContract
+	BackupUnavailableReason string
+
+	// ManualPaneOnly holds automated pane input for a CLI whose composer
+	// cannot yet be reliably distinguished from a modal prompt.
+	ManualPaneOnly bool
 }
 
 // SupportsDirTrust reports whether tclaude can pre-trust a launch directory

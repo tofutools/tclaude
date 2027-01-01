@@ -147,8 +147,10 @@ to create or check the exact conversation before opening the pane.
 It never resumes by recency. If you change conversations inside a running
 pane, tclaude still tracks and resumes the original ID. Open a separate
 session for a different conversation. A launch failure after allocation can leave
-an empty Antigravity conversation. Conversation search, status hooks,
-message delivery and sandbox profiles are still unverified.
+an empty Antigravity conversation. Use the terminal directly. Automatic
+pane input stays off because the CLI can show a question while reporting
+idle. Fleet backups omit Antigravity's own conversation store. Conversation
+search, status hooks and sandbox profiles are still unverified.
 
 ## OpenCode 2
 

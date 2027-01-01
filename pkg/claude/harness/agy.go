@@ -20,6 +20,8 @@ func init() {
 		Name:                          AgyName,
 		DisplayName:                   "Antigravity CLI",
 		Experimental:                  true,
+		ManualPaneOnly:                true,
+		BackupUnavailableReason:       "Antigravity conversation storage and credential separation are not verified",
 		Ask:                           agyAsk{},
 		Models:                        agyAsk{},
 		Spawn:                         agySpawner{},

@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 )
 
 // ErrAwaitingHumanInput means nothing may be typed or submitted until the
@@ -32,11 +33,11 @@ func CheckHumanInput(lockTarget string) error {
 		return fmt.Errorf("read pane input state: %w", err)
 	}
 	name, _, _ := strings.Cut(strings.TrimPrefix(lockTarget, "="), ":")
-	status, err := db.LatestSessionStatusForTmux(name)
+	status, cli, err := db.LatestSessionInputStateForTmux(name)
 	if err != nil {
 		return fmt.Errorf("read pane input state: %w", err)
 	}
-	if IsAwaitingHumanInput(status) {
+	if h, ok := harness.Get(cli); (ok && h.ManualPaneOnly) || IsAwaitingHumanInput(status) {
 		return ErrAwaitingHumanInput
 	}
 	return nil
