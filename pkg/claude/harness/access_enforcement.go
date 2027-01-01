@@ -386,7 +386,7 @@ func accessEnforcementTable(
 				"network.namespace %q requires the Linux private-network prerequisites (user/network namespaces, bubblewrap, pasta, nftables, and required capabilities)",
 				axes.Network.Namespace)
 		}
-		if (h.Name == CopilotName || h.Name == VibeName) && axes.Network.Engine == sandboxpolicy.NetworkEngineProxy {
+		if h.Name == CopilotName && axes.Network.Engine == sandboxpolicy.NetworkEngineProxy {
 			discriminating, discriminatingErr :=
 				sandboxpolicy.NetworkRulesAreDiscriminating(axes.Network)
 			if discriminatingErr != nil {

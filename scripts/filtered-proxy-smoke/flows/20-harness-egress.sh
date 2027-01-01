@@ -51,7 +51,7 @@ flow::run() {
   # proxy resolves it.
   fixture::hosts_add \
     "$allowed allowed.proxy.tclaude.test" \
-    "$allowed api.anthropic.com api.openai.com generativelanguage.googleapis.com" \
+    "$allowed api.anthropic.com api.openai.com generativelanguage.googleapis.com vibe-model.example.com" \
     "127.0.0.1 egress.proxy.tclaude.test"
 
   local port
@@ -78,12 +78,12 @@ flow::run() {
 
 # The cooperation arm launches every pinned plain-CLI harness — see
 # proxy_harness_cooperation_smoke_linux_test.go, which requires the pinned
-# `claude`, `codex`, `gemini` and `pi` binaries by name and version before it
+# `claude`, `codex`, `gemini`, `pi` and `vibe` binaries by name and version before it
 # measures anything.
 # The tool-egress arm in the same flow needs curl, git and go, which are
 # prerequisites rather than harnesses (lib/prereqs.sh).
 flow::harnesses() {
-  echo claude codex gemini pi
+  echo claude codex gemini pi vibe
 }
 
 flow::describe() {
