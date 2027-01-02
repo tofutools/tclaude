@@ -183,7 +183,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"search-typos":   {215, "open", docChecks(5, 2)},
 			"sale-load-test": {219, "open", docChecks(3, 0)},
 		}
-	case "learn-library", "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-keep", "learn-power", "learn-find",
+	case "learn-library", "learn", "learn-chat", "learn-new", "learn-lead", "learn-setup", "learn-profile", "learn-keep", "learn-power", "learn-find",
 		"learn-backups", "learn-link", "learn-link-joined", "learn-link-trusted", "learn-link-shared", "learn-link-admin":
 		repo = learnRepo
 		prs = map[string]docPR{
@@ -217,7 +217,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		haveLearnRepo(t, filepath.Join(f.World.HomeDir, "code/my-project"))
 	} else if _, linked := linkFixtures[fixture]; linked || fixture == "learn-lead" {
 		seedLearnAlone(t, f, learnProject)
-	} else if fixture == "learn-library" || fixture == "learn-setup" || fixture == "learn-keep" || fixture == "learn-power" || fixture == "learn-find" {
+	} else if fixture == "learn-library" || fixture == "learn-setup" || fixture == "learn-profile" || fixture == "learn-keep" || fixture == "learn-power" || fixture == "learn-find" {
 		// A real folder lets the dashboard restart a stopped agent.
 		project := filepath.Join(f.World.HomeDir, "code/my-project")
 		haveLearnRepo(t, project)
@@ -422,6 +422,25 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 		mux = answered(t, f, mux, aliceAnswers)
 	case "learn-setup", "story-team", "story-sale", "story-app", "story-back":
 		mux = newAgentsWork(t, f, mux)
+	case "learn-profile": // the new agent has done its task
+		mux = afterPost(mux, "/spawn", func(body []byte) {
+			var spawned struct {
+				Label string `json:"label"`
+			}
+			if err := json.Unmarshal(body, &spawned); err != nil {
+				t.Errorf("new agent: %v", err)
+				return
+			}
+			row, err := db.LoadSession(spawned.Label)
+			if err != nil {
+				t.Errorf("session of the new agent: %v", err)
+				return
+			}
+			row.Status = "idle"
+			if err := db.SaveSession(row); err != nil {
+				t.Errorf("new agent idle: %v", err)
+			}
+		})
 	case "story-clone":
 		mux = copyIsNamed(t, f, mux, "ben-c-1")
 	case "story-split":
