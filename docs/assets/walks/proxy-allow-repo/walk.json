@@ -30,7 +30,7 @@
    ]
   },
   {
-   "say": "Write the one repository. Everything else stays closed.",
+   "say": "Write the repository's address.",
    "at": [
     283,
     395,
@@ -64,7 +64,7 @@
    ]
   },
   {
-   "say": "The proxy may work with this repository now. main and master stay protected. No agent can use it before you give the right.",
+   "say": "The proxy may work with this repository now. main and master are protected by default. Agents that already have a matching right can use it at once.",
    "look": [
     283,
     395,

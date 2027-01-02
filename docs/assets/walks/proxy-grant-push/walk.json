@@ -49,7 +49,7 @@
    ]
   },
   {
-   "say": "Limit it to the one repository. Without this, it counts for every allowed one.",
+   "say": "Limit it to the one repository and press Enter. Without this, it counts for every allowed one.",
    "at": [
     187,
     531,
@@ -69,7 +69,7 @@
    ]
   },
   {
-   "say": "Saved: ben can push, and only to acme/shop. Do the same for proxy.git.read, so that ben can fetch too.",
+   "say": "Saved: this grant lets ben push to acme/shop. Do the same for proxy.git.read, so that ben can list remotes and fetch.",
    "look": [
     39,
     337,

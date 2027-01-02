@@ -4,7 +4,10 @@ Ben needs to push a fix. Keep his sandbox closed to `~/.ssh` and `~/.config/gh`.
 Give him access to the repository through the daemon, which uses your credentials
 on the host. [Audit](permissions-and-audit.md#the-audit-trail) records the call.
 
-First allow the repository. No agent can use it yet.
+First allow the repository. The list counts for every agent, as soon as you save:
+
+- An agent that already has a matching right can use the repository at once.
+- Once the list has an entry, agents can no longer use repositories that aren't on it, even with a right of their own. Add those too.
 
 1. Open [Config › Git & forges](dashboard-config.md#git-forges).
 2. Under **Allowed remotes**, click **+ add** and write `github.com/acme/shop`.
@@ -16,12 +19,12 @@ Then let Ben push to it.
 
 1. Open Ben's ⚙ menu and choose **permissions**.
 2. Click **Add a permission** and pick `proxy.git.push`.
-3. Under `remote`, write `github.com/acme/shop`. Left empty, the right counts for every allowed repository.
-4. Click **Save**. Do the same for `proxy.git.read`, so Ben can fetch too.
+3. Under `remote`, write `github.com/acme/shop` and press Enter. Left empty, the right counts for every allowed repository.
+4. Click **Save**. Do the same for `proxy.git.read`, so Ben can list remotes and fetch.
 
 ![Ben's permissions, with proxy.git.push limited to github.com/acme/shop](assets/proxy-grant-push.png)
 
-Ask Ben to run `tclaude proxy git remotes` and check the verdict before pushing.
+Ask Ben to run `tclaude proxy git remotes`. It checks the read right, not the push right. Then Ben can push a branch of his own. By default `main` and `master` are protected.
 
 **Ben pushes with the daemon’s credentials.** Protect the main branch and check
 inherited permissions before adding either grant. Keep direct access to other
