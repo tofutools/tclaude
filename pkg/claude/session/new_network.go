@@ -66,7 +66,8 @@ func resolveTclaudeLayerNetwork(
 			deployedEngine == sandboxpolicy.NetworkEnginePacket
 		if requestedNetworkPosture == sandboxpolicy.NetworkFiltered {
 			if runtime.GOOS == "darwin" &&
-				sandboxpolicy.NetworkRulesAreLoopbackOnly(axes.Network) {
+				(sandboxpolicy.NetworkRulesAreLoopbackOnly(axes.Network) ||
+					ProxyEngineFloorApplies(axes.Network)) {
 				tclaudeLayerPosture = sandboxpolicy.NetworkFiltered
 			} else if runtime.GOOS == "linux" {
 				if ProxyEngineFloorApplies(axes.Network) {

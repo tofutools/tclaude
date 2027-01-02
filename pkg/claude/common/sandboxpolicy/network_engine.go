@@ -2,6 +2,7 @@ package sandboxpolicy
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 )
 
@@ -229,7 +230,8 @@ func sortNetworkEngineSelections(in []NetworkEngineSelection) {
 // layer selected. Selecting an engine for such a policy is not an error (the
 // selection is latent and takes effect when a rule is added); it simply does not
 // start a process. Selecting nothing under a discriminating policy keeps the
-// packet gateway, which is what every launch ran before an engine existed.
+// packet gateway on Linux. macOS has no packet gateway, so there the same policy
+// deploys the proxy: its rules apply without a second choice by the operator.
 //
 // It requires materialized launch intent for the same reason the discrimination
 // predicate does: a caller that forgot to expand packs fails closed rather than
@@ -237,6 +239,7 @@ func sortNetworkEngineSelections(in []NetworkEngineSelection) {
 func DeployedNetworkEngine(
 	rules NetworkRules,
 	selected NetworkEngine,
+	goos string,
 ) (NetworkEngine, error) {
 	if err := ValidateNetworkEngine(selected); err != nil {
 		return NetworkEngineUnset, err
@@ -249,6 +252,9 @@ func DeployedNetworkEngine(
 		return NetworkEngineUnset, nil
 	}
 	if selected == NetworkEngineUnset {
+		if goos == "darwin" {
+			return NetworkEngineProxy, nil
+		}
 		return NetworkEnginePacket, nil
 	}
 	return selected, nil
@@ -259,7 +265,13 @@ func DeployedNetworkEngine(
 // resolution has run. Preview and launch both reach the engine this way, so
 // neither can pair one policy's rules with another policy's selection.
 func DeployedNetworkEngineForRules(rules NetworkRules) (NetworkEngine, error) {
-	return DeployedNetworkEngine(rules, rules.Engine)
+	return DeployedNetworkEngineForRulesOn(rules, runtime.GOOS)
+}
+
+// DeployedNetworkEngineForRulesOn answers for a named platform. A prediction
+// for another platform than this one must use it.
+func DeployedNetworkEngineForRulesOn(rules NetworkRules, goos string) (NetworkEngine, error) {
+	return DeployedNetworkEngine(rules, rules.Engine, goos)
 }
 
 // NetworkRulesAreDiscriminating implements the proposal's Discriminating()

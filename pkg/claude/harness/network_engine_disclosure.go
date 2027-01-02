@@ -76,6 +76,11 @@ const ProxyEngineNotActivatedNotice = "The proxy filtering engine is selected bu
 	"so these rules are not enforced and outbound network access remains open. " +
 	"Activation is per harness, platform and sandbox implementation, and lands with the carriage smokes that prove each one."
 
+// ProxyEngineUntestedHarnessNotice is for macOS, where the rules apply to every
+// harness, but not every harness has been tried behind the proxy.
+const ProxyEngineUntestedHarnessNotice = "This harness has not been tested with the proxy on macOS. " +
+	"The rules apply, but it may have no network if it ignores the proxy settings."
+
 // ProxyEngineLatentSelectionNotice is §1.3-4. Selecting an engine for a policy
 // that needs no filtering is not an error; the selection is latent and takes
 // effect the moment a rule makes the policy discriminating.
@@ -132,12 +137,15 @@ func proxyEngineMechanism(goos string) string {
 // decided it: a disclosure that re-answered the activation question could tell
 // an operator the rules are unenforced while the cells beside it say Full.
 func networkEngineDisclosure(
-	harnessName string,
+	harnessName, goos string,
 	selected, deployed sandboxpolicy.NetworkEngine,
 	activated bool,
 ) string {
 	if selected == sandboxpolicy.NetworkEngineUnset {
-		return ""
+		if deployed != sandboxpolicy.NetworkEngineProxy {
+			return ""
+		}
+		selected = deployed
 	}
 	sentences := []string{
 		"Filtering engine: " + sandboxpolicy.NetworkEngineLabel(selected) + ".",
@@ -156,6 +164,8 @@ func networkEngineDisclosure(
 		}
 		if !activated {
 			sentences = append(sentences, ProxyEngineNotActivatedNotice)
+		} else if goos == "darwin" && !proxyEngineActivated(harnessName, goos) {
+			sentences = append(sentences, ProxyEngineUntestedHarnessNotice)
 		}
 	case deployed == sandboxpolicy.NetworkEngineUnset &&
 		selected == sandboxpolicy.NetworkEngineProxy:
@@ -279,6 +289,12 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 		GeminiName:   {"TestPinnedProxyHarnessCooperationDarwin"},
 		PiName:       {"TestPinnedProxyHarnessCooperationDarwin"},
 		OpenCodeName: {"TestOpenCodeProxyCooperationDarwin"},
+		// Copilot's arm signs in with an invalid token, so it proves the route
+		// to GitHub's control plane. Its native runtime sends every request,
+		// model traffic included, through the same proxy settings.
+		CopilotName: {"TestPinnedProxyHarnessCooperationDarwin"},
+		// The shell has no traffic of its own. Its arm is an ordinary tool (curl).
+		ShellName: {"TestPinnedProxyHarnessCooperationDarwin"},
 	},
 }
 
@@ -292,8 +308,6 @@ var proxyEngineUnavailableReasons = map[string]map[string]string{
 		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
 	},
 	"darwin": {
-		CopilotName:   "Copilot's private networking contract does not enforce proxy destination rules; use its supported private routed posture",
-		ShellName:     "No shell-specific Darwin proxy carriage smoke has activated this target",
 		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
 		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
 		VibeName:      "No Vibe-specific Darwin proxy carriage smoke has activated this target",

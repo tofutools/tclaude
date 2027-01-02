@@ -25,6 +25,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/harness/copilotfixture"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -96,6 +97,20 @@ func TestPinnedProxyHarnessCooperationDarwin(t *testing.T) {
 			},
 		},
 	}
+
+	copilot := requirePinnedDarwinProxyHarness(t, "copilot", copilotfixture.PinnedCLIVersion)
+	scenarios = append(scenarios, darwinProxyCooperationScenario{
+		name: "copilot", binary: copilot, version: copilotfixture.PinnedCLIVersion,
+		// The token is refused before any model request, so the route to the
+		// control plane is what this shows.
+		args:   []string{"--no-auto-update", "--model", "claude-sonnet-4.5", "--prompt", "Reply with exactly ok."},
+		origin: harness.CopilotControlPlaneHost,
+		env:    []string{"COPILOT_GITHUB_TOKEN=github_pat_invalid_ci_evidence"},
+	}, darwinProxyCooperationScenario{
+		name: "shell", binary: "/usr/bin/curl", version: "of macOS",
+		args:   []string{"--silent", "--show-error", "--max-time", "30", "--output", "/dev/null", "https://api.github.com/"},
+		origin: "api.github.com",
+	})
 
 	pi := requirePinnedDarwinProxyHarness(t, "pi", filteredPiPinnedVersion)
 	for _, resume := range []bool{false, true} {

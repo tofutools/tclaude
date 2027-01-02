@@ -62,9 +62,11 @@ runs:
       run: |
         npm install --global \
           @anthropic-ai/claude-code@2.1.220 \
-          @openai/codex@0.145.0
+          @openai/codex@0.145.0 \
+          @github/copilot@1.0.77
         claude --version | grep -qF '2.1.220'
         codex --version | grep -qF '0.145.0'
+        copilot --version | grep -qF '1.0.77'
         scripts/ci/install-pi.sh
         source scripts/filtered-proxy-smoke/lib/harnesses.sh
         npm install --global "@google/gemini-cli@${HARNESS_GEMINI_VERSION}"
