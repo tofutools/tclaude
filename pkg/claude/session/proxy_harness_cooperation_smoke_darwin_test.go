@@ -239,6 +239,8 @@ func runDarwinProxyCooperationScenario(
 	cmd.WaitDelay = 10 * time.Second
 
 	var stopped atomic.Bool
+	var groups []int // and groupsErr: written before stopped is set, read after
+	var groupsErr error
 	done := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
@@ -251,6 +253,7 @@ func runDarwinProxyCooperationScenario(
 				decisions := readDarwinProxyDecisions(home)
 				if darwinProxyDecisionsIncludeHTTP(decisions, scenario.origin, 443, "allowed") &&
 					darwinProxyDecisionsIncludeRefusal(decisions, darwinProxyCooperationDenied) {
+					groups, groupsErr = darwinLaunchProcessGroups(cmd.Process.Pid)
 					stopped.Store(true)
 					cancel()
 					return
@@ -266,10 +269,14 @@ func runDarwinProxyCooperationScenario(
 	close(done)
 	// The first program can be gone while a harness still shuts down and
 	// writes to its home, which the test then can't remove.
-	require.Eventually(t, func() bool {
-		return errors.Is(syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL), syscall.ESRCH)
-	}, 10*time.Second, 20*time.Millisecond, "the launch's processes didn't end")
-	if !stopped.Load() {
+	if stopped.Load() {
+		require.NoError(t, groupsErr)
+		for _, group := range groups {
+			require.Eventually(t, func() bool {
+				return errors.Is(syscall.Kill(-group, syscall.SIGKILL), syscall.ESRCH)
+			}, 10*time.Second, 20*time.Millisecond, "the launch's processes didn't end")
+		}
+	} else {
 		require.NoErrorf(t, ctx.Err(), "Darwin cooperation smoke timed out; output:\n%s", output)
 		require.NoErrorf(t, runErr, "Darwin cooperation launch exited before evidence; output:\n%s", output)
 	}
@@ -278,6 +285,35 @@ func runDarwinProxyCooperationScenario(
 		"the shipped launcher left no proxy decision record in %s; output:\n%s",
 		common.OutputLogPath(), output)
 	return decisions, string(output)
+}
+
+// darwinLaunchProcessGroups lists the process groups of a launch: its own, and
+// that of the sandbox, which the launcher starts in a group by itself.
+func darwinLaunchProcessGroups(launch int) ([]int, error) {
+	output, err := exec.Command("/bin/ps", "-axo", "pid=,ppid=,pgid=").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list the launch's processes: %w", err)
+	}
+	parents, groupOf := map[int]int{}, map[int]int{}
+	for line := range strings.Lines(string(output)) {
+		var pid, parent, group int
+		if _, err := fmt.Sscan(line, &pid, &parent, &group); err != nil {
+			return nil, fmt.Errorf("read process line %q: %w", line, err)
+		}
+		parents[pid], groupOf[pid] = parent, group
+	}
+	groups := []int{launch}
+	for pid, group := range groupOf {
+		for at := pid; at > 1; at = parents[at] {
+			if at == launch {
+				if !slices.Contains(groups, group) {
+					groups = append(groups, group)
+				}
+				break
+			}
+		}
+	}
+	return groups, nil
 }
 
 // TestPinnedProxyHarnessCooperationDarwinFailureControl proves the smoke's
