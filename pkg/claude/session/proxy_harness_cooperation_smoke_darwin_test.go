@@ -273,6 +273,11 @@ func runDarwinProxyCooperationScenario(
 		<-fallbackDone
 	}
 	close(done)
+	decisions := readDarwinProxyDecisions(home)
+	// A harness that is refused quickly can exit before the next tick.
+	observed := darwinProxyDecisionsIncludeHTTP(decisions, scenario.origin, 443, "allowed") &&
+		darwinProxyDecisionsIncludeRefusal(decisions, darwinProxyCooperationDenied)
+
 	// The first program can be gone while a harness still shuts down and
 	// writes to its home, which the test then can't remove.
 	if stopped.Load() {
@@ -282,11 +287,10 @@ func runDarwinProxyCooperationScenario(
 				return errors.Is(syscall.Kill(-group, syscall.SIGKILL), syscall.ESRCH)
 			}, 10*time.Second, 20*time.Millisecond, "the launch's processes didn't end")
 		}
-	} else {
+	} else if !observed {
 		require.NoErrorf(t, ctx.Err(), "Darwin cooperation smoke timed out; output:\n%s", output)
 		require.NoErrorf(t, runErr, "Darwin cooperation launch exited before evidence; output:\n%s", output)
 	}
-	decisions := readDarwinProxyDecisions(home)
 	require.NotEmptyf(t, decisions,
 		"the shipped launcher left no proxy decision record in %s; output:\n%s",
 		common.OutputLogPath(), output)
