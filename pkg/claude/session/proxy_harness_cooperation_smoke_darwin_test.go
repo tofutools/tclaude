@@ -3,6 +3,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -242,6 +243,10 @@ func runDarwinProxyCooperationScenario(
 	var groups []int // and groupsErr: written before stopped is set, read after
 	var groupsErr error
 	done := make(chan struct{})
+	var outputBuffer bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &outputBuffer, &outputBuffer
+	require.NoError(t, cmd.Start())
+	launch := cmd.Process.Pid
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
@@ -253,7 +258,7 @@ func runDarwinProxyCooperationScenario(
 				decisions := readDarwinProxyDecisions(home)
 				if darwinProxyDecisionsIncludeHTTP(decisions, scenario.origin, 443, "allowed") &&
 					darwinProxyDecisionsIncludeRefusal(decisions, darwinProxyCooperationDenied) {
-					groups, groupsErr = darwinLaunchProcessGroups(cmd.Process.Pid)
+					groups, groupsErr = darwinLaunchProcessGroups(launch)
 					stopped.Store(true)
 					cancel()
 					return
@@ -261,7 +266,8 @@ func runDarwinProxyCooperationScenario(
 			}
 		}
 	}()
-	output, runErr := cmd.CombinedOutput()
+	runErr := cmd.Wait()
+	output := outputBuffer.Bytes()
 	close(processDone)
 	if fallbackStarted.Load() {
 		<-fallbackDone
@@ -306,7 +312,7 @@ func darwinLaunchProcessGroups(launch int) ([]int, error) {
 	for pid, group := range groupOf {
 		for at := pid; at > 1; at = parents[at] {
 			if at == launch {
-				if !slices.Contains(groups, group) {
+				if group > 1 && !slices.Contains(groups, group) {
 					groups = append(groups, group)
 				}
 				break
