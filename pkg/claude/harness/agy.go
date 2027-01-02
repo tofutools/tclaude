@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -82,7 +83,12 @@ func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume str
 			return "", err
 		}
 	}
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// Cancellation closes the protocol pipes below. CommandContext's
+	// immediate SIGKILL would bypass the Linux supervisor's teardown.
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir = cwd
 	cmd.Env = append(env, "PWD="+cwd)
@@ -104,6 +110,13 @@ func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume str
 	stop := context.AfterFunc(ctx, func() { _ = out.Close(); _ = in.Close() })
 	defer func() {
 		stop()
+		if wrap != nil && runtime.GOOS == "linux" {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			fallback := time.AfterFunc(2*time.Second, func() { _ = cmd.Process.Kill() })
+			_ = cmd.Wait()
+			fallback.Stop()
+			return
+		}
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Wait()
 	}()

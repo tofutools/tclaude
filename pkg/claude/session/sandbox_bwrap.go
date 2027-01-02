@@ -3507,7 +3507,7 @@ func TclaudeLayerHarnessStateRoot(harnessName string) (string, error) {
 			return "", err
 		}
 		if resolved != path {
-			return "", fmt.Errorf("Antigravity sandbox directory %q must not contain links", path)
+			return "", fmt.Errorf("agy sandbox directory %q must not contain links", path)
 		}
 		return path, nil
 	case harness.OpenCode2Name:
@@ -3745,7 +3745,7 @@ func sandboxLaunchContractReadDirsForEffective(
 // where the wrapped pane cannot contain the process that executes tools.
 func ValidateTclaudeLayerHarness(harnessName string) error {
 	if harnessName == harness.AgyName && runtime.GOOS != "linux" {
-		return fmt.Errorf("Antigravity supports tclaude’s sandbox only on Linux")
+		return fmt.Errorf("agy supports tclaude’s sandbox only on Linux")
 	}
 	if harnessName == harness.OpenCode2Name && runtime.GOOS != "linux" {
 		return fmt.Errorf("OpenCode 2 supports tclaude’s sandbox only on Linux")

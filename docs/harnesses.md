@@ -191,6 +191,7 @@ transfers. Fleet backups omit Antigravity’s conversation store.
 
 On Linux, tclaude applies the same filesystem and network rules to
 conversation setup and the running terminal, including on resume.
+CPU and memory limits apply to the terminal only.
 The [Linux smoke test](https://github.com/tofutools/tclaude/tree/main/scripts/agy-smoke)
 uses a mock provider and checks a model command, a project hook and an MCP
 server. Tool approval alone leaves hooks and MCP servers free to run.

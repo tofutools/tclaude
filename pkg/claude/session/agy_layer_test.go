@@ -43,6 +43,7 @@ func TestAgyLayer(t *testing.T) {
 	_, err = TclaudeLayerHarnessStateRoot(h.Name)
 	require.ErrorContains(t, err, "must not contain links")
 }
+
 func TestAgyPacketPlan(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("Linux packet engine")

@@ -287,6 +287,52 @@ echo '{{}}'
         wait(lambda: len(events) >= 4, 24)
         verify()
         print("PASS fresh and resumed tool, hook and MCP filesystem and packet rules")
+        # Host networking previously ran ACP without the supervising relay.
+        # A failed handshake must release the sandboxed process's file lock
+        # even if it ignores EOF and keeps running in its own session.
+        import fcntl
+
+        fake = root / "bin/agy"
+        fake.unlink()
+        fake.write_text("""#!/bin/bash
+if [[ $1 == --version ]]; then echo 1.6.7; exit; fi
+[[ $1 == acp ]] || exit 1
+exec 8>held
+flock -x 8 || exit 1
+read -r request
+echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32002}}'
+exec sleep 30
+""")
+        fake.chmod(0o700)
+        failed = sp.run(
+            [
+                "tclaude",
+                "session",
+                "new",
+                "-d",
+                "--harness",
+                "agy",
+                "--sandbox-impl",
+                "tclaude-layer",
+            ],
+            cwd=work,
+            env=env,
+            text=True,
+            capture_output=True,
+            timeout=25,
+        )
+        assert failed.returncode and "initialize" in failed.stderr, failed.stderr
+        with (work / "held").open() as lock:
+
+            def released():
+                try:
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return True
+                except BlockingIOError:
+                    return False
+
+            wait(released, 3)
+        print("PASS setup stopped after a failed handshake")
     finally:
         tm("kill-server")
         proc.terminate()

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"runtime"
 
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
@@ -276,8 +277,7 @@ func HarnessPaneCommand(in HarnessPaneCommandInput) (string, error) {
 	return cmd, nil
 }
 
-// layerSessionCommand runs the preparation protocol over pipes, without
-// a terminal relay. Environment exports belong inside the same wall as
+// layerSessionCommand runs the preparation protocol over pipes. Environment exports belong inside the same wall as
 // the pane. The user's pre-launch script runs once, in the pane only.
 func layerSessionCommand(binary string, spec TclaudeLayerLaunchSpec, exports string) harness.SessionCommandWrapper {
 	// Only the pane may claim the one-use group routing credential.
@@ -286,6 +286,15 @@ func layerSessionCommand(binary string, spec TclaudeLayerLaunchSpec, exports str
 		command := exports + "exec"
 		for _, arg := range argv {
 			command += " " + clcommon.ShellQuoteArg(arg)
+		}
+		if runtime.GOOS == "linux" {
+			// Even with host networking, use the relay. It pins the
+			// bubblewrap child and handles SIGTERM across --new-session.
+			wrapped, err := WrapTclaudeLayerSpec(binary, spec, command)
+			if err != nil {
+				return nil, err
+			}
+			return []string{"/bin/sh", "-c", "exec " + wrapped}, nil
 		}
 		wrapped, err := WrapTclaudeLayerServerSpec(binary, spec, command)
 		if err != nil {
