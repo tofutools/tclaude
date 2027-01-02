@@ -62,7 +62,7 @@ pass `--harness` there or use `conv resume`.)
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ✅ | ❌ | ❌ |
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ⚠️ V2 titles and first prompts | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ | ❌ |
-| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ [standalone pane](#opencode-2) | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell | ⚠️ group spawn, delivery unverified |
+| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ [standalone pane](#opencode-2) | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell | ⚠️ [guarded terminal delivery](#antigravity-cli) |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ✅ one-shot without tools | ❌ no model | ❌ |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ❌ | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ✅ inline or next-turn; before a tool next-turn only | ❌ no hook source | ❌ |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | — multiple providers | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ Vibe shows a plan budget only to a signed-in account; tclaude doesn’t read it | ❌ no model | ❌ |
@@ -147,9 +147,14 @@ to create or check the exact conversation before opening the pane.
 It never resumes by recency. If you change conversations inside a running
 pane, tclaude still tracks and resumes the original ID. Open a separate
 session for a different conversation. A launch failure after allocation can leave
-an empty Antigravity conversation. Use the terminal directly. Automatic
-pane input stays off because the CLI can show a question while reporting
-idle. If a startup briefing is too long for the launch prompt, read it
+an empty Antigravity conversation. With Antigravity 1.6.7, incoming messages
+wait for the empty terminal prompt and its `? for shortcuts` hint. After
+you answer or cancel a question, tclaude checks the prompt again. Notices
+over 150 bytes or containing line breaks or tabs use an inbox command
+so a collapsed paste cannot hide the text being submitted. If
+you see an unfinished paste, clear the draft to let delivery retry.
+Other automated keystrokes stay off. If the prompt looks different or
+a startup briefing is too long for the launch prompt, read it
 with `tclaude agent inbox ls` and `tclaude agent inbox read <id>`.
 Fleet backups omit Antigravity's own conversation store. Conversation
 search, status hooks and sandbox profiles are still unverified.
