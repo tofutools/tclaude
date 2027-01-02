@@ -172,18 +172,18 @@ func idempotencyFingerprint(r *http.Request, requestDigest string) string {
 
 func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Handler, key, ownerID string) {
 	rec := newBufferedResponse(w)
-	returned := false
+	recorded := false
 	defer func() {
-		if returned {
+		if recorded {
 			return
 		}
-		// The handler panicked. A retry must not wait for it, nor run it again.
+		// The handler panicked, or its answer could not be recorded. A retry must
+		// not wait for it, nor run the operation again.
 		if err := db.AbandonAgentdRequest(key, ownerID, time.Now().Add(idempotencyTTL)); err != nil {
-			slog.Warn("request record of a panicked handler not closed", "error", err, "module", "agentd")
+			slog.Warn("record of a request without an answer not closed", "error", err, "module", "agentd")
 		}
 	}()
 	h.ServeHTTP(rec, r)
-	returned = true
 	headersJSON, err := json.Marshal(rec.header)
 	if err != nil {
 		writeIdempotencyUnknown(w,
@@ -198,6 +198,7 @@ func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Han
 			"the operation ran, but its response could not be recorded; its outcome is unknown and the mutation was not retried: "+err.Error())
 		return
 	}
+	recorded = true
 	writeBufferedResponse(w, rec)
 }
 

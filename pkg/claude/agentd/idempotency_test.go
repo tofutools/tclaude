@@ -310,6 +310,34 @@ func TestIdempotencyConcurrentRetryWaitsForOriginal(t *testing.T) {
 	assert.Equal(t, "true", second.Header().Get(idempotencyReplayHeader))
 }
 
+// The answer couldn't be recorded, and the record is still there: a retry doesn't wait for it.
+func TestIdempotencyRetryAfterFailedRecordingDoesNotWait(t *testing.T) {
+	setupTestDB(t)
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`CREATE TRIGGER no_answers BEFORE UPDATE OF state ON agentd_idempotency
+		WHEN NEW.state = 'completed' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	require.NoError(t, err)
+	key := uuid.NewString()
+	runs := 0
+	h := idempotencyRequestsWithOwnerAndWaitHook(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		runs++
+		w.WriteHeader(http.StatusCreated)
+	}), "daemon-a", func() { panic("the retry waits") })
+
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, idempotencyRequest(t, key, `{"n":1}`))
+	assert.Equal(t, http.StatusConflict, first.Code)
+	_, err = d.Exec(`DROP TRIGGER no_answers`)
+	require.NoError(t, err)
+
+	retry := httptest.NewRecorder()
+	h.ServeHTTP(retry, idempotencyRequest(t, key, `{"n":1}`))
+	assert.Equal(t, http.StatusConflict, retry.Code)
+	assert.Contains(t, retry.Body.String(), "idempotency_unknown")
+	assert.Equal(t, 1, runs)
+}
+
 // A spawn --non-interactive can run for an hour, while other requests come and go.
 func TestIdempotencyAnswerOfALongRequestIsKept(t *testing.T) {
 	setupTestDB(t)
