@@ -135,7 +135,7 @@ jobs:
           } >> "$GITHUB_ENV"
           # The smoke sets up its own Go. On the small RAM disk of the
           # self-hosted Mac it needs the room for the harnesses it installs.
-          rm -rf "$RUNNER_TEMP/release-build/toolchain"
+          rm -rf "${RUNNER_TEMP:?}/release-build/toolchain"
 
       # Runs even when the build failed, so one red check does not hide the
       # other; any failure still fails the job.
