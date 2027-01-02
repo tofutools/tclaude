@@ -7,6 +7,7 @@ import (
 	"io"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -20,6 +21,8 @@ func init() {
 		Name:                          AgyName,
 		DisplayName:                   "Antigravity CLI",
 		Experimental:                  true,
+		Sandbox:                       agySandbox{},
+		TclaudeLayerMode:              AgySandboxOff,
 		ManualPaneOnly:                true,
 		NoticeReady:                   agyNoticeReady,
 		BackupUnavailableReason:       "Antigravity conversation storage and credential separation are not verified",
@@ -34,10 +37,13 @@ func init() {
 	})
 }
 
-// LaunchSessionProvider creates the conversation before committing the session
-// row, or checks an exact resume. Only available on direct launches.
+// SessionCommandWrapper puts the entire preparation command inside the pane’s sandbox.
+type SessionCommandWrapper func(argv []string) ([]string, error)
+
+// LaunchSessionProvider creates a conversation or checks an exact resume
+// before committing the session row. A wrapper error must abort the launch.
 type LaunchSessionProvider interface {
-	PrepareSession(ctx context.Context, binary, cwd, resume string, env []string) (string, error)
+	PrepareSession(ctx context.Context, binary, cwd, resume string, env []string, wrap SessionCommandWrapper) (string, error)
 }
 
 type agySpawner struct{}
@@ -63,13 +69,26 @@ func (agySpawner) BuildCommand(spec SpawnSpec) string {
 	return cmd
 }
 
-func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume string, env []string) (string, error) {
+func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume string, env []string, wrap SessionCommandWrapper) (string, error) {
 	if !filepath.IsAbs(cwd) || !filepath.IsAbs(binary) || (resume != "" && !agyID(resume)) {
 		return "", fmt.Errorf("agy requires an absolute executable and directory and a full resume ID")
 	}
 	ctx, cancel := context.WithTimeout(parent, 20*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, binary, "acp", "--disable-telemetry")
+	argv := []string{binary, "acp", "--disable-telemetry"}
+	if wrap != nil {
+		var err error
+		argv, err = wrap(argv)
+		if err != nil {
+			return "", err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	// Cancellation closes the protocol pipes below. CommandContext's
+	// immediate SIGKILL would bypass the Linux supervisor's teardown.
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Dir = cwd
 	cmd.Env = append(env, "PWD="+cwd)
@@ -91,6 +110,13 @@ func (agySpawner) PrepareSession(parent context.Context, binary, cwd, resume str
 	stop := context.AfterFunc(ctx, func() { _ = out.Close(); _ = in.Close() })
 	defer func() {
 		stop()
+		if wrap != nil && runtime.GOOS == "linux" {
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			fallback := time.AfterFunc(2*time.Second, func() { _ = cmd.Process.Kill() })
+			_ = cmd.Wait()
+			fallback.Stop()
+			return
+		}
 		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Wait()
 	}()

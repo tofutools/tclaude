@@ -295,7 +295,7 @@ func TestDashboardAgyOptIn(t *testing.T) {
 	t.Cleanup(harness.SetExperimentalHarnessEnabledForTest(harness.AgyName, true))
 	agy := findDashHarness(fetchDashSnapshot(t, handler), harness.AgyName)
 	require.NotNil(t, agy)
-	assert.False(t, agy.CanSandbox)
+	assert.True(t, agy.CanSandbox)
 	assert.False(t, agy.CanCompact)
 	assert.False(t, agy.CanBuiltinOSSandbox)
 	assert.False(t, agy.CanObserveAwaitingInput)

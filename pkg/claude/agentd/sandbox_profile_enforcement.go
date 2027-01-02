@@ -1122,7 +1122,7 @@ func parseSandboxProfileEnforcementTarget(raw string) (parsedSandboxProfileEnfor
 		harnessName = parts[1]
 	}
 	switch harnessName {
-	case harness.DefaultName, harness.CodexName, harness.OpenCodeName, harness.CopilotName, harness.GeminiName, harness.PiName, harness.VibeName, harness.OpenCode2Name:
+	case harness.DefaultName, harness.CodexName, harness.OpenCodeName, harness.CopilotName, harness.GeminiName, harness.PiName, harness.VibeName, harness.OpenCode2Name, harness.AgyName:
 	default:
 		return parsedSandboxProfileEnforcementTarget{}, invalidSandboxProfileTarget(raw)
 	}

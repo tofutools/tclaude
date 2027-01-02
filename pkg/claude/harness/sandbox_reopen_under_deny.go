@@ -116,12 +116,10 @@ func ValidateSandboxReopenUnderDeny(harnessName, harnessBuiltinMode string, gran
 		return &SandboxCapabilityError{Harness: OpenCodeName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf(
 			"OpenCode has no tclaude OS containment; it can reopen a path beneath a deny (%s) only in soft access-control mode %q, while sandbox %q does not render directory rules",
 			detail, OpenCodeSandboxAccessControl, harnessBuiltinMode)}
-	case GeminiName, CopilotName, ShellName, PiName, OpenCode2Name:
+	case GeminiName, CopilotName, ShellName, PiName, OpenCode2Name, AgyName:
 		return &SandboxCapabilityError{Harness: harnessName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf(
 			"%s's harness-builtin sandbox cannot render narrower path grants beneath a deny (%s); use --sandbox-impl tclaude-layer to enforce this profile",
 			harnessName, detail)}
-	case AgyName:
-		return &SandboxCapabilityError{Harness: harnessName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf("%s has no verified tclaude-layer support for narrower path grants beneath a deny (%s)", MustGet(harnessName).DisplayName, detail)}
 	case VibeName:
 		return &SandboxCapabilityError{Harness: harnessName, Kind: SandboxCapabilityReopenUnderDeny, Message: fmt.Sprintf(
 			"Mistral Vibe has no sandbox of its own and does not yet run under --sandbox-impl tclaude-layer, so narrower path grants beneath a deny (%s) cannot be enforced for it",
