@@ -360,10 +360,10 @@ func TestCapabilityLadderKeepsTheEngineThroughWidening(t *testing.T) {
 			Engine: sandboxpolicy.NetworkEngineProxy,
 		},
 	}
-	// A darwin tclaude-layer target cannot express this list, so the ladder
+	// Without its floor a Linux target cannot express this list, so the ladder
 	// widens it rather than refusing.
 	row, err := accessEnforcementTable(
-		Default(), sandboxpolicy.ImplementationTclaudeLayer, axes, "", "darwin", false,
+		Default(), sandboxpolicy.ImplementationTclaudeLayer, axes, "", "linux", false,
 	)
 	require.NoError(t, err)
 	rendered, notices, err := PlanAccessEnforcement(

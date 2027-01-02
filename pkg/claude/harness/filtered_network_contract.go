@@ -111,7 +111,7 @@ const (
 	// of the Mac is directly reachable. The operator ruled document-and-disclose
 	// and ruled against a launch-time collision check.
 	// DarwinNetworkListRefusal is shown instead of a start with open network.
-	DarwinNetworkListRefusal = "macOS can't apply this list of network hosts with the packet engine; " +
+	DarwinNetworkListRefusal = "macOS can't apply this list of network hosts as chosen; " +
 		"set the profile's network engine to proxy, or leave it unset, which means proxy on macOS"
 	SeatbeltProxyFloorCondition = "The macOS proxy floor is port-exact but not confined to loopback: " +
 		"an unrelated service listening on the launcher's proxy port at another address of this machine is directly reachable from the sandbox. " +

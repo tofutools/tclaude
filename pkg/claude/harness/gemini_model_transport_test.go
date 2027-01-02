@@ -179,7 +179,8 @@ func TestGeminiFilteredNetworkUsesThePacketGateway(t *testing.T) {
 	row, err = accessEnforcementTable(h, sandboxpolicy.ImplementationTclaudeLayer, axes,
 		GeminiSandboxOff, "darwin", true)
 	require.NoError(t, err)
-	assert.Equal(t, EnforceNone, row.NetworkList, "the gateway is Linux-only")
+	assert.Equal(t, EnforcePartial, row.NetworkList)
+	assert.NotContains(t, row.Mechanism, "gateway", "the gateway is Linux-only, macOS uses the proxy")
 }
 
 func TestGeminiSelectedAuthTypeClassifiesBilling(t *testing.T) {
