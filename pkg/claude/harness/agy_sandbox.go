@@ -23,7 +23,7 @@ func (agySandbox) ValidateMode(mode string) (string, error) {
 
 func (agySandbox) ModeHelp(mode string) string {
 	if strings.TrimSpace(mode) == AgySandboxOff {
-		return "On Linux, use --sandbox-impl tclaude-layer to confine Antigravity setup and its terminal"
+		return "Use --sandbox-impl tclaude-layer to confine Antigravity setup and its terminal"
 	}
 	return ""
 }
