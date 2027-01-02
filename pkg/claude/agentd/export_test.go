@@ -205,3 +205,6 @@ func SetWorktreePrepareStepsForTest(t *testing.T, proved, added func()) {
 
 // ProfilesMissingChecksForTest is the Doctor's line on agents without their sandbox profiles.
 var ProfilesMissingChecksForTest = profilesMissingChecks
+
+// CloseHostRoutesOfForTest closes the host endpoints that a test opened on a route.
+func CloseHostRoutesOfForTest(routeID string) { closeHostRoutesOf(routeID, "test cleanup") }

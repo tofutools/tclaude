@@ -1196,9 +1196,6 @@ func seedDocFleetMap(t *testing.T, f *testharness.Flow) {
 
 func orgAgentConv(n int) string { return "0a900000-0000-4000-8000-0000000000" + itoa(10+n) }
 
-// seedDocOrg builds the largest moment of the story in
-// docs/changing-organization.md: a webshop with two subgroups, one of them a task
-// force, and a second project that shares the reviewer.
 // seedOrgRoute has ben publish a preview of the shop in webshop, through the real
 // broker, so that a shot can open it on the host.
 func seedOrgRoute(t *testing.T) {
@@ -1218,27 +1215,39 @@ func seedOrgRoute(t *testing.T) {
 	require.NoError(t, err)
 	ben, _, err := db.EnsureAgentForConv(orgBen, "ben")
 	require.NoError(t, err)
+	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "webshop preview") }))
+	t.Cleanup(shop.Close)
 	const launch = "docs-launch"
-	route, err := db.CreateAgentRoute(group.ID, ben, orgBen, launch, group.RouteGeneration, "preview", "tcp", "tcp://127.0.0.1:43130")
+	route, err := db.CreateAgentRoute(group.ID, ben, orgBen, launch, group.RouteGeneration, "preview", "tcp", "tcp://"+shop.Listener.Addr().String())
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	ours, theirs := net.Pipe()
-	t.Cleanup(func() { cancel(); _ = ours.Close(); _ = theirs.Close() })
+	var publisher sync.WaitGroup
+	t.Cleanup(func() { // before the database goes: an open host endpoint keeps asking it
+		agentd.CloseHostRoutesOfForTest(route.ID)
+		cancel()
+		_ = ours.Close()
+		_ = theirs.Close()
+		publisher.Wait()
+	})
 	ready := make(chan error, 1)
-	go func() {
+	publisher.Go(func() {
 		_ = agentd.GroupRouteBroker().AttachPublisherReady(ctx, routebroker.PublisherAuth{
 			RouteID: route.ID, AgentID: ben, ConvID: orgBen, LaunchGeneration: launch, GroupGeneration: group.RouteGeneration,
 		}, theirs, func(err error) { ready <- err })
-	}()
+	})
 	select {
 	case err := <-ready:
 		require.NoError(t, err)
 	case <-time.After(10 * time.Second):
 		t.Fatal("the broker did not take ben's route")
 	}
-	go func() { _ = routeadapter.RunPublisher(ctx, ours, route.Target) }()
+	publisher.Go(func() { _ = routeadapter.RunPublisher(ctx, ours, route.Target) })
 }
 
+// seedDocOrg builds the largest moment of the story in
+// docs/changing-organization.md: a webshop with two subgroups, one of them a task
+// force, and a second project that shares the reviewer.
 func seedDocOrg(t *testing.T, f *testharness.Flow) {
 	t.Helper()
 	// The header's node chip defaults to the real user@host; pin a fake one.

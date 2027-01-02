@@ -85,7 +85,7 @@ host endpoints and active connections. Host listeners remain ephemeral across da
 
 ## Open a published route on the host
 
-An agent runs a preview of your app and has published its port. Open it in your own browser:
+An agent runs a web preview of your app and has published its port. Open it from a dashboard on the same machine:
 
 1. Once, turn on **Config › Experimental › Feature flags › Groups Route map**.
 2. In **Groups**, open **Route map** and choose the agent's group.
@@ -94,7 +94,7 @@ An agent runs a preview of your app and has published its port. Open it in your 
 
 ![The route map of group webshop, with ben's route preview open on the host and its address in the details](assets/route-open.png)
 
-**Every program on this machine can reach the address while it's open.** Only open services you mean to share, and click **Close host endpoint** when you're done.
+**Other programs on this machine can reach the address while it's open, and closing the browser tab leaves it open.** Click **Close host endpoint** to stop it and disconnect everyone. It also closes when the agent withdraws the route.
 
 <details markdown="1">
 <summary>What the preview passes on, other protocols and limits</summary>
