@@ -97,7 +97,7 @@ pass `--harness` there or use `conv resume`.)
 | [Task runner](tasks.md) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | Native sandbox-profile path rules / reopen beneath deny | ✅ sandbox on; caveats | ✅ managed Linux profile + probe | ⚠️ soft tool permissions only | ❌ | ❌ native command sandbox does not cover file tools; use tclaude-layer | ❌ fixed native sandbox profile; use tclaude-layer | ❌ no native sandbox | ❌ no native sandbox | ❌ use tclaude-layer | ❌ |
 | Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy | ❌ |
-| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ⚠️ macOS only, not tested | ⚠️ macOS only | ⚠️ Linux and macOS (tclaude Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ Linux; on macOS not tested | ⚠️ macOS only | ⚠️ macOS only, not tested |
+| Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ⚠️ macOS only | ⚠️ macOS only | ⚠️ Linux and macOS (tclaude Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ macOS only | ❌ needs a random listener port |
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ | ❌ |
 | [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ [standalone](#opencode-2) | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ✅ [interactive](#antigravity-cli) |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ⚠️ what-if cost, without subagents; see [Mistral Vibe](#mistral-vibe) | ❌ | ❌ |
@@ -200,7 +200,10 @@ Antigravity keeps its state in `~/.gemini/antigravity-cli`. On Linux with
 `filesystem_root: separate`, grant read access to `~/.gemini/config` if
 you need the shared configuration. For destination rules on Linux, use the packet
 engine and allow the provider address and port yourself. The model name
-doesn't tell tclaude where to connect. On macOS a list of hosts applies too, through tclaude's proxy, but that isn't tested with Antigravity yet.
+doesn't tell tclaude where to connect. On macOS, Antigravity 1.6.7 requires a random local
+port for its language server. Seatbelt can't reserve just that port ahead of
+time, so tclaude refuses a launch that requires the Mac proxy. Profiles
+with only file rules work as usual.
 Filtered proxy routing is unavailable on both platforms. Use `--sandbox-impl off` only if you intend
 to run without confinement. This support covers interactive sessions.
 [Print questions](ask.md#antigravity-cli) have separate restrictions.
@@ -264,7 +267,9 @@ Choose a trusted project. Project settings still apply. If you use Linux
 packet filtering, allow the provider host and port in your profile.
 Selecting a model in the terminal adds no destinations. The filtered
 proxy engine stays unavailable for V2 on Linux. On macOS a list of hosts
-applies through the proxy, but that isn't tested with V2 yet.
+applies through the proxy. The client and its private server use a single
+assigned local port and a fresh password for each launch. Both run inside the
+sandbox. With only file rules, V2 uses its usual standalone mode.
 
 Tested with 2.7.0 and a local mock provider on Linux and macOS. To switch back,
 use `--harness opencode` with V1 installed. Each version keeps its own

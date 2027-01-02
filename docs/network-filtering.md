@@ -218,11 +218,14 @@ on another interface can still be reached. The proxy’s protection is partial.
 | Proxy filtering | Applies to | Tested with |
 |---|---|---|
 | Linux | The harnesses it is tested with | Claude Code, Codex, OpenCode, Gemini CLI, pi, Vibe |
-| macOS (partial) | Every harness | Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, shell |
+| macOS (partial) | Every harness except Antigravity | Claude Code, Codex, OpenCode, OpenCode 2, Copilot, Gemini CLI, pi, Vibe, shell |
 
 On Linux, other combinations can start **without filtering** and show a notice.
-On macOS, a harness that isn't tested yet is limited too, but may have no network
-if it ignores the proxy settings. Linux defaults to packet filtering.
+Linux defaults to packet filtering. On macOS, programs that ignore the proxy
+lose network access under a host list. Antigravity needs a random listener
+port, so tclaude refuses its launch when the Mac proxy is required.
+OpenCode 2 uses one additional local TCP port for its private server, with
+the same Seatbelt address limitation described above.
 
 ### Group routes ride the proxy
 

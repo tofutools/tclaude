@@ -1,0 +1,61 @@
+name: Mac proxy harness checks
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mac-proxy-harnesses.yml
+      - scripts/mac-network-smoke/**
+      - scripts/ci/install-vibe.sh
+      - scripts/ci/vibe/**
+      - pkg/claude/session/*proxy*darwin*
+      - pkg/claude/session/new_network.go
+      - pkg/claude/session/new_launch_command.go
+      - pkg/claude/session/sandbox_seatbelt_darwin.go
+      - pkg/claude/harness/network_engine_disclosure.go
+      - pkg/claude/harness/agy*.go
+      - pkg/claude/harness/opencode2*.go
+      - pkg/claude/harness/vibe*.go
+permissions:
+  contents: read
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "30"
+jobs:
+  smoke:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: |
+          mkdir -p "$RUNNER_TEMP/extra"
+          scripts/ci/install-vibe.sh "$RUNNER_TEMP/venv" "$RUNNER_TEMP/extra"
+      - run: |
+          cd "$RUNNER_TEMP/extra"
+          curl -fsSL --retry 3 -o agy.tar.gz https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.7-6098544143237120/darwin-arm/cli_mac_arm64.tar.gz
+          echo "09abca1355013b26cc7a711bd058c5a21318e4ba1a2f29dcef569bb3901e576088f3bcdcc30a0d680e43ce419aad9db336d89226582b897930c570ea68a75852  agy.tar.gz" | shasum -a 512 -c
+          tar -xzf agy.tar.gz antigravity
+          mv antigravity agy
+          chmod 700 agy
+          curl -fsSL --retry 3 -o oc.zip https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-darwin-arm64.zip
+          echo "241b846a3008c6b5ca091f50d9cedcfcebd21b298d51e9b83c451bb2821a055c  oc.zip" | shasum -a 256 -c
+          unzip -q oc.zip opencode
+          mv opencode opencode2
+      - shell: bash
+        run: |
+          export TCLAUDE_SANDBOX_V2_SMOKE=1 TCLAUDE_SANDBOX_V2_TCLAUDE_BINARY="$RUNNER_TEMP/tclaude"
+          export PATH="$RUNNER_TEMP:$RUNNER_TEMP/extra:$PATH"
+          go build -o "$RUNNER_TEMP/tclaude" .
+          command -v tmux || brew install tmux
+          python3 -u scripts/mac-network-smoke/harnesses.py
+          log="$RUNNER_TEMP/extra-proxy.log"
+          go test ./pkg/claude/session ./pkg/claude/harness -run '^Test(AdditionalDarwinProxyHarnesses|OpenCode2PrivateServer|AgyMacProxy)$' -v -count=1 -timeout=660s | tee "$log"
+          for name in OpenCode2PrivateServer AgyMacProxy AdditionalDarwinProxyHarnesses{,/vibe,/opencode2}; do
+            grep -Eq "^[[:space:]]*--- PASS: Test$name " "$log"
+          done

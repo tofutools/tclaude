@@ -197,12 +197,18 @@ func runDarwinProxyCooperationScenario(
 	}
 	t.Cleanup(func() { darwinProxyLauncherPrefix = previousPrefix })
 
+	var opts tclaudeLayerLaunchOpts
+	cli := clcommon.ShellQuoteArg(scenario.binary) + " " + strings.Join(shellQuoteDarwinArgs(scenario.args), " ")
+	if scenario.name == harness.OpenCode2Name {
+		opts.LoopbackBindPort, err = openCode2PrivatePort()
+		require.NoError(t, err)
+		cli = harness.OpenCode2PrivateCommand(scenario.binary, opts.LoopbackBindPort, "", scenario.args...)
+	}
 	harnessCommand := clcommon.ShellQuoteArg(os.Args[0]) +
-		" -test.run=^TestDarwinProxyCooperationProbeHelper$ -test.v; " +
-		clcommon.ShellQuoteArg(scenario.binary) + " " + strings.Join(shellQuoteDarwinArgs(scenario.args), " ")
+		" -test.run=^TestDarwinProxyCooperationProbeHelper$ -test.v; " + cli
 	command, err := tclaudeLayerCommand(tclaudeLayerRenderInput{
 		Binary: darwinSeatbeltExecutable, Phase0WriteDirs: []string{workspace}, Plan: plan,
-	}, tclaudeLayerLaunchOpts{}, harnessCommand)
+	}, opts, harnessCommand)
 	require.NoError(t, err)
 	require.Contains(t, command, tclaudeLayerDarwinProxyLauncherCommand)
 
@@ -274,7 +280,7 @@ func runDarwinProxyCooperationScenario(
 	}
 	close(done)
 	decisions := readDarwinProxyDecisions(home)
-	// A harness that is refused quickly can exit before the next tick.
+	// An unreachable test origin can fail before the first tick.
 	observed := darwinProxyDecisionsIncludeHTTP(decisions, scenario.origin, 443, "allowed") &&
 		darwinProxyDecisionsIncludeRefusal(decisions, darwinProxyCooperationDenied)
 

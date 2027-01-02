@@ -7,6 +7,8 @@ package harness
 // command, so "unset" reliably means "let the harness use its own
 // default".
 type SpawnSpec struct {
+	// OpenCode2PrivatePort pins the standalone server behind Seatbelt's proxy.
+	OpenCode2PrivatePort int
 	// ModelProxy is a non-secret named gateway reference; only the launch bridge consumes it.
 	ModelProxy string
 	// ClaudeSubscription runs Claude Code on a peer operator's subscription

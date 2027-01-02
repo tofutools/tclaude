@@ -70,6 +70,7 @@ func (s openCode2Spawner) BuildCommand(spec SpawnSpec) string {
 	if binary == "" {
 		binary = s.Binary()
 	}
+	rawBinary := binary
 	binary = clcommon.ShellQuoteArg(binary)
 	// OPENCODE_DB alone still imports legacy credentials from the data root.
 	// Keep data and state separate, but leave XDG_CONFIG_HOME and XDG_CACHE_HOME
@@ -79,6 +80,16 @@ func (s openCode2Spawner) BuildCommand(spec SpawnSpec) string {
 		`export OPENCODE_CONFIG_DIR="$HOME/.config/tclaude-opencode2/opencode" ` +
 		`XDG_DATA_HOME="$HOME/.local/share/tclaude-opencode2" XDG_STATE_HOME="$HOME/.local/state/tclaude-opencode2"; `
 	id := spec.SessionID
+	if spec.OpenCode2PrivatePort != 0 {
+		if spec.ResumeID != "" {
+			id = spec.ResumeID
+		}
+		args := []string{"--session", id}
+		if spec.InitialPrompt != "" {
+			args = append(args, "--prompt="+spec.InitialPrompt)
+		}
+		return prefix + OpenCode2PrivateCommand(rawBinary, spec.OpenCode2PrivatePort, spec.ResumeID, args...)
+	}
 	if spec.ResumeID != "" {
 		id = spec.ResumeID
 		// --session is create-or-open. Refuse missing history before invoking the TUI.

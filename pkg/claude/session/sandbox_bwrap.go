@@ -1131,6 +1131,11 @@ func ValidateTclaudeLayerNetwork(
 	if sandboxpolicy.NetworkRulesArePrivateRoutedOpen(axes.Network) {
 		return nil, nil
 	}
+	// The embedded language server binds a random TCP port even with
+	// --no-server. Seatbelt cannot express a bind to port zero alone.
+	if runtime.GOOS == "darwin" && h != nil && h.Name == harness.AgyName && ProxyEngineFloorApplies(axes.Network) {
+		return nil, fmt.Errorf("%s", harness.AgyMacProxyRefusal)
+	}
 	switch axes.Network.Mode {
 	case sandboxpolicy.AccessModeUnset:
 		return nil, nil

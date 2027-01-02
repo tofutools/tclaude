@@ -67,3 +67,22 @@ func TestAgyPacketPlan(t *testing.T) {
 	require.Len(t, notices, 1)
 	require.Contains(t, notices[0].Detail, "Antigravity")
 }
+
+func TestAgyMacProxy(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("Seatbelt only")
+	}
+	h := harness.MustGet(harness.AgyName)
+	entries := []sandboxpolicy.NetworkAllowEntry{{Host: "example.com", Ports: []int{443}}}
+	for _, network := range []sandboxpolicy.NetworkRules{
+		{Mode: sandboxpolicy.AccessModeList, Allow: entries},
+		{Mode: sandboxpolicy.AccessModeOpen, Deny: entries, Engine: sandboxpolicy.NetworkEngineProxy},
+	} {
+		effective := sandboxpolicy.EmptySnapshot().Effective
+		effective.Network = &network
+		_, err := ValidateTclaudeLayerNetwork(h, effective, harness.ResolvedModelTransport{})
+		require.ErrorContains(t, err, "random listener port")
+	}
+	_, err := ValidateTclaudeLayerNetwork(h, sandboxpolicy.EmptySnapshot().Effective, harness.ResolvedModelTransport{})
+	require.NoError(t, err)
+}
