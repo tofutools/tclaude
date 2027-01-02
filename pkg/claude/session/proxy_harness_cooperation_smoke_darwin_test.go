@@ -264,6 +264,11 @@ func runDarwinProxyCooperationScenario(
 		<-fallbackDone
 	}
 	close(done)
+	// The first program can be gone while a harness still shuts down and
+	// writes to its home, which the test then can't remove.
+	require.Eventually(t, func() bool {
+		return errors.Is(syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL), syscall.ESRCH)
+	}, 10*time.Second, 20*time.Millisecond, "the launch's processes didn't end")
 	if !stopped.Load() {
 		require.NoErrorf(t, ctx.Err(), "Darwin cooperation smoke timed out; output:\n%s", output)
 		require.NoErrorf(t, runErr, "Darwin cooperation launch exited before evidence; output:\n%s", output)
