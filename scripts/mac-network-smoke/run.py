@@ -93,6 +93,9 @@ def main(tclaude, root):
                 got = "no start: " + (started.stdout + started.stderr)[-600:]
             else:
                 pane = wait_for(lambda: sessions() - before, name).pop()
+                # What is typed before the shell's prompt is there can get lost.
+                wait_for(lambda: tmux("capture-pane", "-p", "-t", pane).rstrip().endswith("$"),
+                         name + "'s prompt")
                 tmux("send-keys", "-t", pane, "bash probe.sh", "Enter")
                 result = work / "result"
                 try:
