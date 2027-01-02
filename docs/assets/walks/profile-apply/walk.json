@@ -1,0 +1,60 @@
+{
+ "width": 1150,
+ "height": 800,
+ "frames": [
+  {
+   "say": "You've changed the profile worker. New agents follow it, but dave still has the old copy. Open its menu.",
+   "at": [
+    1104,
+    270,
+    29,
+    18
+   ]
+  },
+  {
+   "say": "Choose Edit.",
+   "at": [
+    1007,
+    298,
+    120,
+    27
+   ]
+  },
+  {
+   "say": "Look at the running agents.",
+   "at": [
+    360,
+    634,
+    176,
+    30
+   ]
+  },
+  {
+   "say": "Here's what would change for dave. Model and effort stay as they are. Click Apply to selected.",
+   "at": [
+    360,
+    605,
+    130,
+    30
+   ]
+  },
+  {
+   "say": "dave is idle, so dave is restarted now. Confirm.",
+   "at": [
+    676,
+    644,
+    87,
+    30
+   ]
+  },
+  {
+   "say": "Result says how it went.",
+   "look": [
+    811,
+    121,
+    52,
+    34
+   ]
+  }
+ ]
+}

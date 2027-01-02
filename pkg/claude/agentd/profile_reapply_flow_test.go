@@ -22,6 +22,7 @@ type reapplyPreview struct {
 	Agents  []struct {
 		AgentID string `json:"agent_id"`
 		ConvID  string `json:"conv_id"`
+		Title   string `json:"title"`
 		Tier    string `json:"tier"`
 		Fields  []struct {
 			Key    string `json:"key"`
@@ -85,7 +86,14 @@ func TestProfileReapply_PreviewShowsPerAgentDiff(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &saved))
 	assert.Equal(t, 2, saved.RunningAgentsWithCopy, "the retired agent is not counted")
 
+	// A new agent's conversation may not be in the index yet.
+	require.NoError(t, db.DeleteConvIndex(plain.ConvID))
 	preview := profileReapplyPreview(t, f, "worker")
+	for _, a := range preview.Agents {
+		if a.ConvID == plain.ConvID {
+			assert.Equal(t, "plain", a.Title, "the list names the agent")
+		}
+	}
 	assert.True(t, preview.Apply.Enabled, "Apply is offered (tcl-hxuwnc)")
 	assert.Contains(t, preview.Apply.Reason, "a busy agent is skipped")
 	assert.Contains(t, preview.GrantsNote, "only the grants the profile gave at spawn")

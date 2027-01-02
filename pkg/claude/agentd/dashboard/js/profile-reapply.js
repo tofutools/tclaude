@@ -33,7 +33,7 @@ const shown = (value) => (value === '' || value == null ? 'unset' : value);
 function FieldChanges({ fields }) {
   if (!fields?.length) return html`<span class="ui-hint">no launch change</span>`;
   return html`<ul class="profile-reapply-changes">${fields.map((f) => html`<li key=${f.key} data-status=${f.status}>
-    <span title=${f.key}>${f.label}</span>: <code>${shown(f.from)}</code> → <code>${shown(f.to)}</code>
+    <span title=${f.key}>${f.label}</span>: <code>${shown(f.from)}</code> → <code>${shown(f.to)}</code>${' '}
     <span class=${f.status === 'changes' ? 'ui-tag' : 'ui-hint'}>${f.status}</span>
   </li>`)}</ul>`;
 }

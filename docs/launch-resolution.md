@@ -22,9 +22,18 @@ Check **Changed since last launch** after waking an agent. If a sandbox profile 
 
 ### Apply an edited profile
 
-Open the profile’s **Running agents** preview. Check which values change, especially role grants and environment entries. Explicit choices and higher priority profiles win. Harness, model, effort and directory stay fixed.
+You changed a profile, and an agent started from it should follow too:
 
-Choose **Apply to selected** and check **Result** for each agent. A running worker restarts only if fully idle. Busy workers are skipped. Stopped agents use the edit next time. Retry skipped agents after work and background shells finish. A refused restart restores the previous settings. Review linked roles, startup text, environment and usage profiles in the preview. Initial tasks and model gateways stay as they were.
+1. In the Library beside **Groups**, open the profile's menu and choose **Edit**.
+2. At **Running agents**, click **Review running agents…**.
+3. Check what would change for each agent, and tick the right ones.
+4. Click **Apply to selected** and confirm.
+
+![The profile worker, with what a re-apply would change for dave: the startup text changes, explicit settings are kept](assets/profile-apply.png)
+
+**An idle agent is restarted, a busy one is skipped.** Try those again when their work and background shells are finished. A stopped agent uses the edit next time. **Result** says how it went for each.
+
+Harness, model, effort and directory stay as they are, and so do explicit choices, initial tasks and model gateways. Profiles with a higher priority win. Look closest at role grants and environment entries. A refused restart restores the previous settings.
 
 <details markdown="1">
 <summary>Permissions and grant changes</summary>

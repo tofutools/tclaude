@@ -336,9 +336,7 @@ func profileReapplyPreview(prof *db.SpawnProfile) (out []profileReapplyAgent, un
 		if conv, _ := db.CurrentConvForAgent(id); conv != "" {
 			row.ConvID = conv
 			row.Online = isConvOnline(conv)
-			if idx, _ := db.GetConvIndex(conv); idx != nil {
-				row.Title = agentwire.DisplayTitle(idx)
-			}
+			row.Title = convDisplayTitle(conv) // also of an agent too new for the index
 		}
 		row.Fields = profileReapplyFields(profileJSONMap(tier.Profile), current, layers, higher)
 		was, err := copiedGrantInputs(tier.Profile)
