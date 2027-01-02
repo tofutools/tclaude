@@ -35,9 +35,9 @@ Start with the one you already have an account for. Agents on different harnesse
 | Want the most of tclaude's features | Claude Code or Codex CLI | Both have a sandbox of their own, and tclaude's works too. |
 | Have a GitHub Copilot plan | Copilot CLI | Its own sandbox doesn't cover the file tools. Use tclaude's. Cost is an estimate. |
 | Use many model providers | OpenCode, OpenCode 2 or pi | None has a sandbox of its own. Use tclaude's. For OpenCode 2 it's on Linux only. |
-| Use Google's models | Gemini CLI (beta) | Its own sandbox works on macOS only. Use tclaude's. |
+| Use Google's models | Gemini CLI (beta) | Its own sandbox works only on macOS, and only with an API key or Vertex AI. Use tclaude's. |
 | Use Mistral's models | Vibe (beta) | It has no sandbox of its own. Use tclaude's. |
-| Want to try Antigravity | Antigravity CLI (experimental) | No sandbox works with it. Use it only in folders you trust. |
+| Want to try Antigravity | Antigravity CLI (experimental) | tclaude's sandbox doesn't work with it. Use it only in folders you trust. |
 | Need a command, not a model | Shell | Messages wait in the inbox. Nothing types them into a shell. |
 
 The [matrix](#capability-matrix) below compares every feature.
