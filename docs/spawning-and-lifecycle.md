@@ -84,6 +84,14 @@ resolved independently, highest tier first:
 
 Run `tclaude agent profiles default show` and `tclaude agent groups ls` to inspect defaults. Check the launch output for the source of each value. The harness resolves first. If a profile suggests an incompatible setting, the resolver tries the next tier. An incompatible explicit flag stops launch.
 
+**Codex approvals.** Codex CLI 0.180.0 rejects `untrusted` and `on-failure`.
+Older installations can still use those saved policies. Before opening or
+resuming a pane, tclaude checks those two values with the installed CLI’s
+help parser. A confirmed rejection stops the launch. If the check is
+inconclusive, the CLI receives the original value. Check `codex --help`
+and choose a policy explicitly or use a compatible version. tclaude
+leaves saved profiles and resume settings unchanged.
+
 Environment variables use name-by-name overlay precedence, lowest to highest:
 sandbox profile, group, global default spawn profile, group default spawn
 profile, explicitly selected spawn profile, and explicit `--env` / spawn-dialog
