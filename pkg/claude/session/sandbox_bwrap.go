@@ -3744,9 +3744,6 @@ func sandboxLaunchContractReadDirsForEffective(
 // ValidateTclaudeLayerHarness rejects unsupported platforms and topologies
 // where the wrapped pane cannot contain the process that executes tools.
 func ValidateTclaudeLayerHarness(harnessName string) error {
-	if harnessName == harness.AgyName && runtime.GOOS != "linux" {
-		return fmt.Errorf("agy supports tclaude’s sandbox only on Linux")
-	}
 	return validateTclaudeLayerHarness(harnessName)
 }
 

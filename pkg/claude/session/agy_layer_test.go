@@ -15,10 +15,6 @@ import (
 func TestAgyLayer(t *testing.T) {
 	h := harness.MustGet(harness.AgyName)
 	err := ValidateTclaudeLayerHarness(h.Name)
-	if runtime.GOOS != "linux" {
-		require.ErrorContains(t, err, "only on Linux")
-		return
-	}
 	require.NoError(t, err)
 	home := testutil.CanonicalTempDir(t)
 	t.Setenv("HOME", home)
@@ -32,10 +28,14 @@ func TestAgyLayer(t *testing.T) {
 	require.Equal(t, root, spec.Contract.StateRoot)
 	require.Contains(t, spec.Contract.HarnessConfigFloor, settings)
 	require.NoError(t, PrepareTclaudeLayerHarnessState(spec))
-	argv, err := layerSessionCommand("/usr/bin/bwrap", spec, "")([]string{"/opt/agy", "acp", "--disable-telemetry"})
+	binary := "/usr/bin/bwrap"
+	if runtime.GOOS == "darwin" {
+		binary = "/usr/bin/sandbox-exec"
+	}
+	argv, err := layerSessionCommand(binary, spec, "")([]string{"/opt/agy", "acp", "--disable-telemetry"})
 	require.NoError(t, err)
 	require.Equal(t, []string{"/bin/sh", "-c"}, argv[:2])
-	for _, part := range []string{"/usr/bin/bwrap", settings, work, "/opt/agy", "--disable-telemetry"} {
+	for _, part := range []string{binary, settings, work, "/opt/agy", "--disable-telemetry"} {
 		require.Contains(t, argv[2], part)
 	}
 	t.Setenv("HOME", testutil.CanonicalTempDir(t))
