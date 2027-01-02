@@ -185,8 +185,12 @@ def exercise(root, server):
                 "--initial-message", "turn-first", environment=operator)
             label = next(name for name in tmux("list-sessions", "-F", "#S").splitlines() if name.startswith("spwn-"))
             # The seeded prompt can run before 2.7.0 loads the custom provider.
-            wait_for(lambda: server.probed or "Mock lab" in pane(label), "model selection")
+            wait_for(lambda: server.probed or "Model unavailable:" in pane(label), "provider startup")
             if not server.probed:
+                send(label, "/models")
+                wait_for(lambda: "Mock" in pane(label), "fixture model")
+                tmux("send-keys", "-t", label, "Enter")
+                wait_for(lambda: "Mock lab" in pane(label), "model selection")
                 send(label, "turn-first")
             wait_for(lambda: (project / "workspace-proof").exists(), "packet and filesystem proof")
             return
