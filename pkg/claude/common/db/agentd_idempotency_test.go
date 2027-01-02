@@ -17,7 +17,7 @@ func TestClaimAgentdRequestPrunesExpiredRecords(t *testing.T) {
 	_, err = d.Exec(`INSERT INTO agentd_idempotency
 		(request_key, fingerprint, owner_id, state, status, headers_json, response_body, created_at, expires_at)
 		VALUES
-			('expired-pending', 'expired-pending-fingerprint', 'daemon-a', 'pending', 0, '', NULL, ?, ?),
+			('expired-abandoned', 'expired-abandoned-fingerprint', '', 'pending', 0, '', NULL, ?, ?),
 			('expired-completed', 'expired-completed-fingerprint', 'daemon-a', 'completed', 201, '{}', X'646F6E65', ?, ?),
 			('live-pending', 'live-pending-fingerprint', 'daemon-a', 'pending', 0, '', NULL, ?, ?),
 			('live-completed', 'live-completed-fingerprint', 'daemon-a', 'completed', 201, '{}', X'646F6E65', ?, ?)`,

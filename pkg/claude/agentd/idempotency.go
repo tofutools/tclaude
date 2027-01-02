@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -19,6 +20,7 @@ import (
 )
 
 const (
+	// idempotencyTTL counts from the answer. A request that still runs is kept for as long as it takes.
 	idempotencyTTL          = 30 * time.Minute
 	idempotencyPollInterval = 25 * time.Millisecond
 	idempotencyReplayHeader = "X-Tclaude-Idempotent-Replay"
@@ -135,7 +137,7 @@ func idempotencyRequestsWithOwnerAndWaitHook(h http.Handler, ownerID string, wai
 		}
 		if record.OwnerID != ownerID {
 			writeIdempotencyUnknown(w,
-				"the previous agentd stopped while this operation was pending; its outcome is unknown and the mutation was not retried")
+				"this operation was cut off, by a restart of agentd or a fault in it; its outcome is unknown and the mutation was not retried")
 			return
 		}
 
@@ -170,6 +172,17 @@ func idempotencyFingerprint(r *http.Request, requestDigest string) string {
 
 func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Handler, key, ownerID string) {
 	rec := newBufferedResponse(w)
+	recorded := false
+	defer func() {
+		if recorded {
+			return
+		}
+		// The handler panicked, or its answer could not be recorded. A retry must
+		// not wait for it, nor run the operation again.
+		if err := db.AbandonAgentdRequest(key, ownerID, time.Now().Add(idempotencyTTL)); err != nil {
+			slog.Warn("record of a request without an answer not closed", "error", err, "module", "agentd")
+		}
+	}()
 	h.ServeHTTP(rec, r)
 	headersJSON, err := json.Marshal(rec.header)
 	if err != nil {
@@ -177,7 +190,7 @@ func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Han
 			"the operation ran, but its response could not be encoded; its outcome is unknown and the mutation was not retried: "+err.Error())
 		return
 	}
-	if err := db.CompleteAgentdRequest(key, ownerID, rec.status, string(headersJSON), rec.body.Bytes()); err != nil {
+	if err := db.CompleteAgentdRequest(key, ownerID, rec.status, string(headersJSON), rec.body.Bytes(), time.Now().Add(idempotencyTTL)); err != nil {
 		// The endpoint has already run. If its response cannot be made durable,
 		// callers must not treat this as an ordinary failed request and retry the
 		// mutation under a fresh key: the side effect may have committed.
@@ -185,6 +198,7 @@ func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Han
 			"the operation ran, but its response could not be recorded; its outcome is unknown and the mutation was not retried: "+err.Error())
 		return
 	}
+	recorded = true
 	writeBufferedResponse(w, rec)
 }
 

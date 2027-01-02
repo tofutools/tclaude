@@ -214,7 +214,7 @@ func TestIdempotencyReplayDecodeFailureReportsUnknown(t *testing.T) {
 		"daemon-a", now, now.Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, claimed)
-	require.NoError(t, db.CompleteAgentdRequest(key, "daemon-a", http.StatusCreated, `{`, []byte(`{"id":42}`)))
+	require.NoError(t, db.CompleteAgentdRequest(key, "daemon-a", http.StatusCreated, `{`, []byte(`{"id":42}`), time.Now().Add(idempotencyTTL)))
 
 	var calls atomic.Int32
 	handler := http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) })
@@ -308,6 +308,109 @@ func TestIdempotencyConcurrentRetryWaitsForOriginal(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, second.Code)
 	assert.Equal(t, first.Body.String(), second.Body.String())
 	assert.Equal(t, "true", second.Header().Get(idempotencyReplayHeader))
+}
+
+// The answer couldn't be recorded, and the record is still there: a retry doesn't wait for it.
+func TestIdempotencyRetryAfterFailedRecordingDoesNotWait(t *testing.T) {
+	setupTestDB(t)
+	d, err := db.Open()
+	require.NoError(t, err)
+	_, err = d.Exec(`CREATE TRIGGER no_answers BEFORE UPDATE OF state ON agentd_idempotency
+		WHEN NEW.state = 'completed' BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+	require.NoError(t, err)
+	key := uuid.NewString()
+	runs := 0
+	h := idempotencyRequestsWithOwnerAndWaitHook(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		runs++
+		w.WriteHeader(http.StatusCreated)
+	}), "daemon-a", func() { panic("the retry waits") })
+
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, idempotencyRequest(t, key, `{"n":1}`))
+	assert.Equal(t, http.StatusConflict, first.Code)
+	_, err = d.Exec(`DROP TRIGGER no_answers`)
+	require.NoError(t, err)
+
+	retry := httptest.NewRecorder()
+	h.ServeHTTP(retry, idempotencyRequest(t, key, `{"n":1}`))
+	assert.Equal(t, http.StatusConflict, retry.Code)
+	assert.Contains(t, retry.Body.String(), "idempotency_unknown")
+	assert.Equal(t, 1, runs)
+}
+
+// A spawn --non-interactive can run for an hour, while other requests come and go.
+func TestIdempotencyAnswerOfALongRequestIsKept(t *testing.T) {
+	setupTestDB(t)
+	d, err := db.Open()
+	require.NoError(t, err)
+	long, other := uuid.NewString(), uuid.NewString()
+	runs := 0
+	var h http.Handler
+	h = idempotencyRequestsWithOwner(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get(agentwire.IdempotencyKeyHeader) == long {
+			runs++
+			// Its time is up while it runs, and somebody else's request comes in.
+			_, err := d.Exec(`UPDATE agentd_idempotency SET expires_at = 1 WHERE request_key = ?`, long)
+			assert.NoError(t, err)
+			h.ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, other, `{"other":true}`))
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"output": "done"})
+	}), "daemon-a")
+
+	first := httptest.NewRecorder()
+	h.ServeHTTP(first, idempotencyRequest(t, long, `{"n":1}`))
+	require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+
+	// The connection broke before the answer arrived: the same request again, after yet another one.
+	h.ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, uuid.NewString(), `{"other":true}`))
+	retry := httptest.NewRecorder()
+	h.ServeHTTP(retry, idempotencyRequest(t, long, `{"n":1}`))
+	assert.Equal(t, http.StatusOK, retry.Code, retry.Body.String())
+	assert.Equal(t, first.Body.String(), retry.Body.String())
+	assert.Equal(t, 1, runs, "the operation ran once")
+}
+
+// A cut off operation may have done its work: for a while a retry is told so, and doesn't run it.
+func TestIdempotencyCutOffRequestIsNotRunAgain(t *testing.T) {
+	for _, tc := range []struct{ name, retryOwner string }{{"same daemon", "daemon-a"}, {"after a restart", "daemon-b"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupTestDB(t)
+			d, err := db.Open()
+			require.NoError(t, err)
+			key := uuid.NewString()
+			runs := 0
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get(agentwire.IdempotencyKeyHeader) != key {
+					return
+				}
+				runs++
+				panic("cut off")
+			})
+			assert.Panics(t, func() {
+				idempotencyRequestsWithOwner(handler, "daemon-a").ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, key, `{"n":1}`))
+			})
+			if tc.retryOwner != "daemon-a" { // killed instead, long after the request began
+				_, err := d.Exec(`UPDATE agentd_idempotency SET owner_id = 'daemon-a', expires_at = 1 WHERE request_key = ?`, key)
+				require.NoError(t, err)
+			}
+			h := idempotencyRequestsWithOwner(handler, tc.retryOwner)
+			for range 2 { // the second after another request has pruned
+				h.ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, uuid.NewString(), `{"other":true}`))
+				retry := httptest.NewRecorder()
+				h.ServeHTTP(retry, idempotencyRequest(t, key, `{"n":1}`))
+				assert.Equal(t, http.StatusConflict, retry.Code)
+				assert.Contains(t, retry.Body.String(), "idempotency_unknown")
+			}
+			assert.Equal(t, 1, runs)
+
+			// The record doesn't stay for good.
+			_, err = d.Exec(`UPDATE agentd_idempotency SET expires_at = 1 WHERE request_key = ?`, key)
+			require.NoError(t, err)
+			h.ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, uuid.NewString(), `{"other":true}`))
+			_, err = db.GetAgentdRequest(key)
+			assert.ErrorIs(t, err, sql.ErrNoRows)
+		})
+	}
 }
 
 func TestIdempotencyRejectsRequestIDReuseWithDifferentPayload(t *testing.T) {
