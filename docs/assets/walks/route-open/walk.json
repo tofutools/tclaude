@@ -1,0 +1,51 @@
+{
+ "width": 1100,
+ "height": 740,
+ "frames": [
+  {
+   "say": "ben has published a preview of the shop. Open Route map in Groups.",
+   "at": [
+    115,
+    118,
+    95,
+    30
+   ]
+  },
+  {
+   "say": "The group webshop is chosen. Click Exact list.",
+   "at": [
+    392,
+    166,
+    65,
+    22
+   ]
+  },
+  {
+   "say": "Select ben's route.",
+   "at": [
+    37,
+    259,
+    244,
+    15
+   ]
+  },
+  {
+   "say": "Click Open on host.",
+   "at": [
+    759,
+    430,
+    91,
+    22
+   ]
+  },
+  {
+   "say": "Here's the address for your browser. It works on this machine only. Close it again with the button beside it.",
+   "look": [
+    759,
+    538,
+    212,
+    37
+   ]
+  }
+ ]
+}

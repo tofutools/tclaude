@@ -16,6 +16,7 @@ package agentd_test
 
 import (
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,8 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/process/model"
 	"github.com/tofutools/tclaude/pkg/claude/process/store"
 	"github.com/tofutools/tclaude/pkg/claude/remoteaccess"
+	"github.com/tofutools/tclaude/pkg/claude/routeadapter"
+	"github.com/tofutools/tclaude/pkg/claude/routebroker"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 	"github.com/tofutools/tclaude/pkg/testutil"
 )
@@ -173,7 +176,7 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			"gemini-onboarding": {1488, "open", docChecks(12, 0)},
 			"payments-retry":    {1469, "open", docChecks(11, 1, "fail")},
 		}
-	case "org-cron-results", "org-map", "org", "org-workflow", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
+	case "org-cron-results", "org-map", "org", "org-workflow", "org-glance", "org-sandbox", "org-sandbox-real", "org-checkout", "org-route", "org-arrange", "org-topics", "org-chat", "org-chat-ben", "org-chat-thread", "org-chat-waiting", "org-board", "org-board-next", "org-asks", "org-phone", "org-phone-terminal", "story-new", "story-team", "story-split", "story-clone", "story-sale", "story-app", "story-small", "story-back":
 		repo = docRepo
 		prs = map[string]docPR{
 			"checkout-steps": {212, "open", docChecks(8, 0)},
@@ -374,6 +377,8 @@ func seedDocFixture(t *testing.T, fixture string) (mux http.Handler, page bool) 
 			require.NoError(t, err)
 			require.NoError(t, db.UpdateAgentCronJobLastRun(job.ID, at, "send_failed"))
 		}
+	case "org-route":
+		seedOrgRoute(t)
 	case "org-board":
 		seedOrgChat(t, f)
 		seedOrgBoard(t, f)
@@ -1190,6 +1195,55 @@ func seedDocFleetMap(t *testing.T, f *testharness.Flow) {
 }
 
 func orgAgentConv(n int) string { return "0a900000-0000-4000-8000-0000000000" + itoa(10+n) }
+
+// seedOrgRoute has ben publish a preview of the shop in webshop, through the real
+// broker, so that a shot can open it on the host.
+func seedOrgRoute(t *testing.T) {
+	t.Helper()
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	if cfg.Features == nil {
+		cfg.Features = &config.FeaturesConfig{}
+	}
+	cfg.Features.GroupsRouteMap = true
+	require.NoError(t, config.Save(cfg))
+
+	group, err := db.GetAgentGroupByName("webshop")
+	require.NoError(t, err)
+	require.NoError(t, db.ReplaceAgentGroupPermissions(group.ID, []string{agentd.PermRoutesPublish}, "docs"))
+	group, err = db.GetAgentGroupByID(group.ID) // the change gave it a new route generation
+	require.NoError(t, err)
+	ben, _, err := db.EnsureAgentForConv(orgBen, "ben")
+	require.NoError(t, err)
+	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "webshop preview") }))
+	t.Cleanup(shop.Close)
+	const launch = "docs-launch"
+	route, err := db.CreateAgentRoute(group.ID, ben, orgBen, launch, group.RouteGeneration, "preview", "tcp", "tcp://"+shop.Listener.Addr().String())
+	require.NoError(t, err)
+	ctx, cancel := context.WithCancel(context.Background())
+	ours, theirs := net.Pipe()
+	var publisher sync.WaitGroup
+	t.Cleanup(func() { // before the database goes: an open host endpoint keeps asking it
+		agentd.CloseHostRoutesOfForTest(route.ID)
+		cancel()
+		_ = ours.Close()
+		_ = theirs.Close()
+		publisher.Wait()
+	})
+	ready := make(chan error, 1)
+	publisher.Go(func() {
+		_ = agentd.GroupRouteBroker().AttachPublisherReady(ctx, routebroker.PublisherAuth{
+			RouteID: route.ID, AgentID: ben, ConvID: orgBen, LaunchGeneration: launch, GroupGeneration: group.RouteGeneration,
+		}, theirs, func(err error) { ready <- err })
+	})
+	select {
+	case err := <-ready:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the broker did not take ben's route")
+	}
+	publisher.Go(func() { _ = routeadapter.RunPublisher(ctx, ours, route.Target) })
+}
 
 // seedDocOrg builds the largest moment of the story in
 // docs/changing-organization.md: a webshop with two subgroups, one of them a task

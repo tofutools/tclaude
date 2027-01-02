@@ -145,9 +145,9 @@ function HostRouteControls({ route, local }) {
     } catch (error) { setMessage(String(error.message || error)); }
     finally { setBusy(false); }
   };
-  return html`<div>
-    <${Button} size="sm" disabled=${busy || route.state !== 'ready' || route.generation_health !== 'current'} onClick=${() => act('')}>Open on host<//>
-    <${Button} size="sm" disabled=${busy || route.state !== 'ready' || route.generation_health !== 'current'} onClick=${() => act('', 'tcp')}>Open TCP endpoint<//>
+  return html`<div class="route-map-host">
+    <div class="route-map-host-open"><${Button} size="sm" disabled=${busy || route.state !== 'ready' || route.generation_health !== 'current'} onClick=${() => act('')}>Open on host<//>
+    <${Button} size="sm" disabled=${busy || route.state !== 'ready' || route.generation_health !== 'current'} onClick=${() => act('', 'tcp')}>Open TCP endpoint<//></div>
     <p class="route-map-muted">Open on host creates an HTTP preview with the Host header set to the published target. Use Open TCP endpoint for other protocols. Both close when withdrawn.</p>
     ${!local && html`<p class="route-map-muted">These endpoints are on the daemon host. Forward the endpoint port with an SSH tunnel to access it from this machine.</p>`}
     ${(route.consumers || []).filter((consumer) => consumer.consumer_kind === 'host').map((consumer) => html`<p key=${consumer.id}><${HostEndpointLink} lease=${consumer} local=${local} /> <${Button} size="sm" disabled=${busy} onClick=${() => act(consumer.id)}>Close host endpoint<//></p>`)}
