@@ -1,0 +1,42 @@
+{
+ "width": 1000,
+ "height": 700,
+ "frames": [
+  {
+   "say": "greeter is retired, but its worktree was kept. Open the ⚙ menu of the group.",
+   "at": [
+    111,
+    166,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose cleanup worktrees.",
+   "at": [
+    116,
+    677,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "These are all the worktrees of the group's repositories. greeter's has no agent and no changes, so it's ticked already. Click Remove 1 worktree.",
+   "at": [
+    663,
+    545,
+    144,
+    30
+   ]
+  },
+  {
+   "say": "The worktree and its branch are gone. Click Done.",
+   "at": [
+    748,
+    433,
+    59,
+    30
+   ]
+  }
+ ]
+}
