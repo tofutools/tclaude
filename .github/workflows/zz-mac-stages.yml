@@ -1,0 +1,26 @@
+name: Mac stages (temporary)
+on:
+  push:
+    branches: [try/mac-stages]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        script: [stages, main]
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with: {fetch-depth: 0}
+      - run: |
+          if [ "${{ matrix.script }}" = main ]; then git checkout -q origin/main; fi
+          export TCLAUDE_RELEASE_VERSION=v0.0.9999
+          w="$RUNNER_TEMP/release-build"
+          ( while sleep 0.5; do du -sm "$w" 2>/dev/null | cut -f1; done > "$HOME/sizes" ) & m=$!
+          time scripts/ci/build-darwin-release.sh
+          kill $m
+          echo "LEFT peak of the whole folder: $(sort -n "$HOME/sizes" | tail -1) MB"
+          for b in $(find dist -type f -name 'tclaude*' -perm -u+x); do echo "LEFT $(stat -f %z $b) $b"; "$b" --tclaude-build-info | head -c 300; echo; done
