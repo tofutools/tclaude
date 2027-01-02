@@ -200,3 +200,25 @@ runs:
           echo "::error::TestOpenCodeTclaudeLayerDarwinExecutorSmoke did not report an explicit pass"
           exit 1
         fi
+
+    # OpenCode 2 isn't on npm. The pinned official file is checked before it runs.
+    - name: Run OpenCode 2 Seatbelt smoke
+      shell: bash
+      run: |
+        # A runner started as a service doesn't have Homebrew's tools on its PATH.
+        export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+        if ! command -v tmux; then
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo "::error::the OpenCode 2 smoke needs tmux on this runner"
+            exit 1
+          fi
+          brew install tmux
+        fi
+        dir="$RUNNER_TEMP/opencode2"
+        mkdir -p "$dir"
+        curl -fsSL --retry 3 --max-time 300 -o "$dir/opencode.zip" \
+          https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-darwin-arm64.zip
+        echo "241b846a3008c6b5ca091f50d9cedcfcebd21b298d51e9b83c451bb2821a055c  $dir/opencode.zip" | shasum -a 256 -c
+        unzip -q "$dir/opencode.zip" opencode -d "$dir"
+        rm "$dir/opencode.zip"
+        python3 scripts/opencode2-smoke/run.py "$RUNNER_TEMP/tclaude-sandbox-v2" "$dir/opencode"

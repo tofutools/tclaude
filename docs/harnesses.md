@@ -253,8 +253,9 @@ Use `tclaude session new --harness opencode2 --sandbox-impl tclaude-layer`
 to run the terminal and its standalone server inside the same sandbox.
 OpenCode 2 has no native OS sandbox. Its own mode stays `off` inside
 tclaude’s sandbox. A host-inherited root can still read V1 settings
-and logins. Use a profile with `filesystem_root: separate` to keep those
-files out of view, and avoid granting access back to their directories.
+and logins. On Linux, use a profile with `filesystem_root: separate` to keep
+those files out of view, and avoid granting access back to their directories.
+On macOS, add `deny` rules for them in the profile.
 The V2 configuration directory is read-only
 by default. Set up providers before launching. Use ordinary directories
 for V2 data, settings and state. A symlink in those paths stops launch.
@@ -262,7 +263,8 @@ for V2 data, settings and state. A symlink in those paths stops launch.
 Choose a trusted project. Project settings still apply. If you use Linux
 packet filtering, allow the provider host and port in your profile.
 Selecting a model in the terminal adds no destinations. The filtered
-proxy engine stays unavailable for V2.
+proxy engine stays unavailable for V2. On macOS, tclaude can't limit V2 to
+chosen network hosts. Rules for files apply there as usual.
 
 Tested with 2.7.0 and a local mock provider on Linux and macOS. To switch back,
 use `--harness opencode` with V1 installed. Each version keeps its own
