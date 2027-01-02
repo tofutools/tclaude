@@ -127,12 +127,12 @@ branch too.
 Agents come and go, and some leave a worktree behind. Find and remove the leftovers in the [dashboard](dashboard.md):
 
 1. Open the group's `⚙` menu and choose **cleanup worktrees…**.
-2. Check the list. What looks safe to remove is ticked already.
-3. Click **Remove**. The feature branches go too if their commits are merged or pushed.
+2. Check the ticks. Clean worktrees with no agent, or only retired ones, start ticked unless Git finds unpublished commits. Look closer where a row says **Git signals unavailable**.
+3. Click **Remove**. Local feature branches go too, when tclaude can verify that their commits are on the upstream, or on the base branch if there's no upstream left.
 
 ![The cleanup of group hello: the worktree of the retired agent greeter is ticked, the main checkout can't be](assets/worktree-cleanup.png)
 
-**Removing a worktree also discards its uncommitted changes.** Worktrees with changes or unpublished commits start unticked, and so do those of agents that aren't retired. An offline agent can't resume in a worktree you've removed.
+**Removing a worktree discards its uncommitted changes and untracked files.** The separate **Also delete** box, off from the start, can lose commits that exist nowhere else. An offline agent can't resume in a worktree you've removed.
 
 For all groups at once, open the Groups tab's own `⚙` menu, choose **clean up**, then **Review worktrees across all groups…**.
 
@@ -173,7 +173,7 @@ removing it: removal is forced, so selecting a dirty worktree discards its
 uncommitted changes. Removing an offline agent's worktree also breaks its
 resume from that directory. **Also delete the feature branch** is checked by
 default and deletes removed worktrees' local branches once their commits are
-merged or pushed; untick it to keep them all. A selected branch whose commits
+on the recorded upstream, or on the base if no upstream survives; untick it to keep them all. A selected branch whose commits
 exist nowhere else, or can't be checked, is kept. The dialog lists those
 branches with their commit counts behind a separate, unticked **Also delete**
 option, which permanently loses the listed commits, and changing the selection
