@@ -2,6 +2,8 @@ package session
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -9,6 +11,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 func setGlobalLaunchProfile(t *testing.T, prof db.SpawnProfile) {
@@ -379,4 +382,32 @@ func TestTerminalResumeAppliesProfileAfterRecordedPosture(t *testing.T) {
 		"runNewWithGlobalDefault must call all three: %v", order)
 	assert.Less(t, int(recorded), int(profile), "the record must win over the profile")
 	assert.Less(t, int(profile), int(launch), "the profile must be applied before launch")
+}
+
+func TestCodexProfileApprovalAtPaneLaunch(t *testing.T) {
+	setGlobalLaunchProfile(t, db.SpawnProfile{Name: "older", Harness: harness.CodexName, Approval: harness.ApprovalOnFailure})
+	bin := testutil.CanonicalTempDir(t)
+	exe := filepath.Join(bin, "codex")
+	require.NoError(t, os.WriteFile(exe, []byte(`#!/bin/sh
+[ "$*" = "--ask-for-approval on-failure --help" ] || exit 1
+echo "error: invalid value 'on-failure' for '--ask-for-approval <APPROVAL_POLICY>'" >&2
+exit 2
+`), 0700))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	params := &NewParams{}
+	require.NoError(t, applyGlobalDefaultLaunchProfile(params, explicitLaunchFields{}))
+	require.Equal(t, "on-failure", params.Approval)
+	input := HarnessPaneCommandInput{Harness: harness.MustGet(params.Harness), Spec: harness.SpawnSpec{ApprovalPolicy: params.Approval}}
+	cmd, err := HarnessPaneCommand(input)
+	require.ErrorContains(t, err, "--ask-for-approval on-failure")
+	require.Empty(t, cmd)
+
+	// A compatible installation keeps the exact same saved setting.
+	require.NoError(t, os.WriteFile(exe, []byte("#!/bin/sh\nexit 0\n"), 0700))
+	params = &NewParams{}
+	require.NoError(t, applyGlobalDefaultLaunchProfile(params, explicitLaunchFields{}))
+	input.Spec.ApprovalPolicy = params.Approval
+	cmd, err = HarnessPaneCommand(input)
+	require.NoError(t, err)
+	require.Contains(t, cmd, "--ask-for-approval on-failure")
 }

@@ -169,3 +169,9 @@ func ResolveAutoReview(h *Harness, requested bool) (bool, error) {
 	}
 	return requested, nil
 }
+
+// PaneApprovalChecker is an optional parser check on the resolved launch.
+// Profile storage stays independent of the CLI installed on this machine.
+type PaneApprovalChecker interface {
+	CheckPaneApproval(SpawnSpec) error
+}

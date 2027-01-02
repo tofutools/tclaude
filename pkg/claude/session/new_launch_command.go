@@ -251,6 +251,11 @@ type HarnessPaneCommandInput struct {
 // the tclaude CLI that tclaude's sandbox can reach when the pane is wrapped,
 // and wraps it in that sandbox.
 func HarnessPaneCommand(in HarnessPaneCommandInput) (string, error) {
+	if checker, ok := in.Harness.Approval.(harness.PaneApprovalChecker); ok {
+		if err := checker.CheckPaneApproval(in.Spec); err != nil {
+			return "", err
+		}
+	}
 	gatewayCLIPath := clcommon.SelfTclaudePath()
 	if in.LayerSpec != nil {
 		var err error

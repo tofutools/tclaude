@@ -1,6 +1,8 @@
 package conv
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -8,6 +10,7 @@ import (
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/testutil"
 )
 
 // JOH-217 — the watch-mode resume (createSessionForConv) used to hardcode
@@ -58,6 +61,10 @@ func TestResumeLaunchCmd_PreservesRecordedApprovalPosture(t *testing.T) {
 
 func TestResumeLaunchCmd_PreservesUnmanagedPostureAfterSessionPrune(t *testing.T) {
 	setupTestDB(t)
+	// Exercise a Codex that accepts the saved policy, independent of PATH.
+	bin := testutil.CanonicalTempDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nexit 0\n"), 0700))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 	const cwd = "/tmp/plain-codex-resume"
 	require.NoError(t, db.SaveSession(&db.SessionRow{
 		ID: "plain-codex-pruned", ConvID: resumeConvCodex, Cwd: cwd,
@@ -141,4 +148,24 @@ func TestResumeLaunchCmd_ExtraArgsPassthrough(t *testing.T) {
 	assert.Contains(t, cmd, "codex resume "+resumeConvCodex)
 	assert.Contains(t, cmd, "--foo")
 	assert.Contains(t, cmd, "'a b'", "an arg with a space is shell-quoted by the Spawner")
+}
+
+func TestResumeLaunchCmd_CodexRefusesUnsupportedRecordedApproval(t *testing.T) {
+	setupTestDB(t)
+	bin := testutil.CanonicalTempDir(t)
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "codex"), []byte(`#!/bin/sh
+[ "$*" = "resume --ask-for-approval untrusted --help" ] || exit 1
+echo "error: invalid value 'untrusted' for '--ask-for-approval <APPROVAL_POLICY>'" >&2
+exit 2
+`), 0700))
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	require.NoError(t, db.SaveSession(&db.SessionRow{
+		ID: "old-policy", ConvID: resumeConvCodex, Harness: harness.CodexName, ApprovalPolicy: harness.ApprovalUntrusted,
+	}))
+	cmd, _, _, err := resumeLaunchCmd(harness.CodexName, resumeConvCodex[:8], resumeConvCodex, nil)
+	require.ErrorContains(t, err, "--ask-for-approval untrusted")
+	require.Empty(t, cmd)
+	state, err := resumeApprovalState(harness.MustGet(harness.CodexName), resumeConvCodex)
+	require.NoError(t, err)
+	require.Equal(t, harness.ApprovalUntrusted, state.Policy)
 }
