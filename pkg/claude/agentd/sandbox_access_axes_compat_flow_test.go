@@ -821,8 +821,8 @@ func TestSandboxProfileDraftEnforcementDistinguishesDarwinLocalAndMixedLists(t *
 				map[string]any{"domain": "api.openai.com", "ports": []int{443}},
 			},
 			platform: "darwin",
-			outcome:  harness.AccessPredictionNotEnforced,
-			detail:   "all outbound connections are permitted",
+			outcome:  harness.AccessPredictionEnforcedPartial,
+			detail:   harness.SeatbeltProxyFloorCondition,
 		},
 		{
 			name: "linux-local-model-apis",
@@ -1058,15 +1058,14 @@ func TestSandboxProfileDraftEnforcementActivatesOpenCodeLinuxDenyRows(t *testing
 			harness.OpenCodeFilteredExplicitProviderCaveat)
 	}
 
-	// macOS has no OpenCode filtered gateway, so its deny rows stay omitted.
+	// macOS has no packet gateway. Its proxy applies the deny rows, partially.
 	_, rows = request(t, map[string]any{
 		"baseline": "allow",
 		"deny":     denies,
 	}, "darwin")
 	require.Len(t, rows, 2)
 	for _, row := range rows {
-		assert.Equal(t, harness.AccessPredictionNotEnforced, row.Outcome)
-		assert.Equal(t, harness.PredictedNetworkDenyNotEnforcedDetail, row.Detail)
+		assert.Equal(t, harness.AccessPredictionEnforcedPartial, row.Outcome)
 	}
 
 	// Local presets enforce their deny rows without inventing a provider
@@ -1143,8 +1142,8 @@ func TestSandboxProfileDraftEnforcementProjectsPolarityAwareDenyRows(t *testing.
 			"the effective preview gets per-rule outcomes for its selected context")
 		for _, row := range target.NetworkEntries {
 			assert.Equal(t, "deny", row.Mode)
-			// The three Linux tclaude-layer harnesses enforce denies; the
-			// Darwin cell still does not.
+			// The three Linux tclaude-layer harnesses enforce denies. On
+			// Darwin the proxy does, partially.
 			if i < 3 {
 				if row.Entry.CIDR != "" {
 					assert.Equal(t, harness.AccessPredictionEnforced, row.Outcome)
@@ -1157,11 +1156,9 @@ func TestSandboxProfileDraftEnforcementProjectsPolarityAwareDenyRows(t *testing.
 				}
 			} else {
 				assert.Equal(t,
-					harness.AccessPredictionNotEnforced,
+					harness.AccessPredictionEnforcedPartial,
 					row.Outcome)
-				assert.Equal(t,
-					harness.PredictedNetworkDenyNotEnforcedDetail,
-					row.Detail)
+				assert.NotContains(t, row.Detail, "encrypted DNS")
 			}
 		}
 	}

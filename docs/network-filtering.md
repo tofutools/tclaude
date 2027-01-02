@@ -12,8 +12,8 @@ Use the [profile editor](#expressing-policy-in-a-profile) and check the launch w
 | Let an agent push without reading your key | [Credential proxies](proxies.md) |
 
 **Check enforcement before trusting the list.** Missing Linux packet tools can leave
-the host network open. [Copilot](#copilot) cannot enforce destination lists.
-On macOS only the [proxy engine](#macos) filters destinations, with limits.
+the host network open. On Linux, [Copilot](#copilot) cannot enforce destination lists.
+On macOS the [proxy](#macos) applies them for every harness.
 
 In the dashboard:
 
@@ -205,19 +205,24 @@ client, launch fails. Check [platform support](#activation) separately.
 
 ### macOS
 
+macOS has no packet engine. As soon as a profile limits destinations, tclaude uses
+the proxy there, also if you don't choose an engine. If the limit can't be applied,
+the agent doesn't start. A profile without such rules leaves the network alone.
+
 **On macOS, check other services listening on the allowed port.** Seatbelt treats
 `localhost` as every address on this Mac. A second service listening on that port
 on another interface can still be reached. The proxy’s protection is partial.
 
 ### Activation
 
-| Proxy filtering | Harnesses with enforcement |
-|---|---|
-| Linux | Claude Code, Codex, OpenCode, Gemini CLI, pi, Vibe |
-| macOS (partial) | Claude Code, Codex, OpenCode, Gemini CLI, pi |
+| Proxy filtering | Applies to | Tested with |
+|---|---|---|
+| Linux | The harnesses it is tested with | Claude Code, Codex, OpenCode, Gemini CLI, pi, Vibe |
+| macOS (partial) | Every harness | Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, shell |
 
-Other combinations can start **without filtering** and show a notice.
-Linux defaults to packet filtering. Select the proxy explicitly on macOS.
+On Linux, other combinations can start **without filtering** and show a notice.
+On macOS, a harness that isn't tested yet is limited too, but may have no network
+if it ignores the proxy settings. Linux defaults to packet filtering.
 
 ### Group routes ride the proxy
 
@@ -230,8 +235,9 @@ only.
 
 ## Copilot
 
-Copilot has filesystem protection but neither engine filters its destinations.
-Even with `net-github-copilot`, assume host access. Linux can isolate local sockets
+On macOS the proxy filters Copilot's destinations. Include `net-github-copilot`.
+On Linux Copilot has filesystem protection but neither engine filters its destinations.
+There, even with `net-github-copilot`, assume host access. Linux can isolate local sockets
 with a private namespace. Combining private networking, proxy and destination
 rules for Copilot stops the launch.
 
@@ -298,7 +304,7 @@ without them.
 | Claude Code loses the model hours into a filtered session | A subscription login cannot reach `platform.claude.com:443` to refresh its token; the launch warned about it. Include `net-anthropic` or allow that host |
 | Launch refused over `HTTP_PROXY`/`ALL_PROXY` | A foreign proxy variable in the launch environment; remove it or use network open |
 | Filtered rules silently became host-open (warning recorded) | A packet-engine prerequisite (`bwrap`, `pasta`, `nft`, pidfds) was missing before enforcement was selected |
-| Rules recorded but "not enforced" notice on the launch | Non-activated engine cell — e.g. Copilot, or macOS packet filtering |
+| Rules recorded but "not enforced" notice on the launch | Non-activated engine cell — e.g. Copilot on Linux |
 | Host loopback reachable despite no loopback row | The synthetic-address reservation gap — a CIDR or DNS-derived rule can reach host loopback on its ports |
 
 ## See also

@@ -629,7 +629,9 @@ func accessEnforcementTable(
 				},
 			}
 			caps.NetworkDenyPorts = EnforceFull
-			caps.NetworkListCondition = ProxyEngineLaunchCondition
+			if goos == "linux" {
+				caps.NetworkListCondition = ProxyEngineLaunchCondition
+			}
 			if h.Name == OpenCodeName {
 				// Match the packet branch's disclosure of selected-model
 				// validation versus user-managed no-model access.
