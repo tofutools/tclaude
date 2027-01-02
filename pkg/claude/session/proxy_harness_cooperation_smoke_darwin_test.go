@@ -3,6 +3,7 @@
 package session
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	clcommon "github.com/tofutools/tclaude/pkg/claude/common"
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
 	"github.com/tofutools/tclaude/pkg/claude/harness"
+	"github.com/tofutools/tclaude/pkg/claude/harness/copilotfixture"
 	"github.com/tofutools/tclaude/pkg/common"
 )
 
@@ -96,6 +98,20 @@ func TestPinnedProxyHarnessCooperationDarwin(t *testing.T) {
 			},
 		},
 	}
+
+	copilot := requirePinnedDarwinProxyHarness(t, "copilot", copilotfixture.PinnedCLIVersion)
+	scenarios = append(scenarios, darwinProxyCooperationScenario{
+		name: "copilot", binary: copilot, version: copilotfixture.PinnedCLIVersion,
+		// The token is refused before any model request, so the route to the
+		// control plane is what this shows.
+		args:   []string{"--no-auto-update", "--model", "claude-sonnet-4.5", "--prompt", "Reply with exactly ok."},
+		origin: harness.CopilotControlPlaneHost,
+		env:    []string{"COPILOT_GITHUB_TOKEN=github_pat_invalid_ci_evidence"},
+	}, darwinProxyCooperationScenario{
+		name: "shell", binary: "/usr/bin/curl", version: "of macOS",
+		args:   []string{"--silent", "--show-error", "--max-time", "30", "--output", "/dev/null", "https://api.github.com/"},
+		origin: "api.github.com",
+	})
 
 	pi := requirePinnedDarwinProxyHarness(t, "pi", filteredPiPinnedVersion)
 	for _, resume := range []bool{false, true} {
@@ -224,7 +240,13 @@ func runDarwinProxyCooperationScenario(
 	cmd.WaitDelay = 10 * time.Second
 
 	var stopped atomic.Bool
+	var groups []int // and groupsErr: written before stopped is set, read after
+	var groupsErr error
 	done := make(chan struct{})
+	var outputBuffer bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &outputBuffer, &outputBuffer
+	require.NoError(t, cmd.Start())
+	launch := cmd.Process.Pid
 	go func() {
 		ticker := time.NewTicker(100 * time.Millisecond)
 		defer ticker.Stop()
@@ -236,6 +258,7 @@ func runDarwinProxyCooperationScenario(
 				decisions := readDarwinProxyDecisions(home)
 				if darwinProxyDecisionsIncludeHTTP(decisions, scenario.origin, 443, "allowed") &&
 					darwinProxyDecisionsIncludeRefusal(decisions, darwinProxyCooperationDenied) {
+					groups, groupsErr = darwinLaunchProcessGroups(launch)
 					stopped.Store(true)
 					cancel()
 					return
@@ -243,21 +266,64 @@ func runDarwinProxyCooperationScenario(
 			}
 		}
 	}()
-	output, runErr := cmd.CombinedOutput()
+	runErr := cmd.Wait()
+	output := outputBuffer.Bytes()
 	close(processDone)
 	if fallbackStarted.Load() {
 		<-fallbackDone
 	}
 	close(done)
-	if !stopped.Load() {
+	decisions := readDarwinProxyDecisions(home)
+	// A harness that is refused quickly can exit before the next tick.
+	observed := darwinProxyDecisionsIncludeHTTP(decisions, scenario.origin, 443, "allowed") &&
+		darwinProxyDecisionsIncludeRefusal(decisions, darwinProxyCooperationDenied)
+
+	// The first program can be gone while a harness still shuts down and
+	// writes to its home, which the test then can't remove.
+	if stopped.Load() {
+		require.NoError(t, groupsErr)
+		for _, group := range groups {
+			require.Eventually(t, func() bool {
+				return errors.Is(syscall.Kill(-group, syscall.SIGKILL), syscall.ESRCH)
+			}, 10*time.Second, 20*time.Millisecond, "the launch's processes didn't end")
+		}
+	} else if !observed {
 		require.NoErrorf(t, ctx.Err(), "Darwin cooperation smoke timed out; output:\n%s", output)
 		require.NoErrorf(t, runErr, "Darwin cooperation launch exited before evidence; output:\n%s", output)
 	}
-	decisions := readDarwinProxyDecisions(home)
 	require.NotEmptyf(t, decisions,
 		"the shipped launcher left no proxy decision record in %s; output:\n%s",
 		common.OutputLogPath(), output)
 	return decisions, string(output)
+}
+
+// darwinLaunchProcessGroups lists the process groups of a launch: its own, and
+// that of the sandbox, which the launcher starts in a group by itself.
+func darwinLaunchProcessGroups(launch int) ([]int, error) {
+	output, err := exec.Command("/bin/ps", "-axo", "pid=,ppid=,pgid=").Output()
+	if err != nil {
+		return nil, fmt.Errorf("list the launch's processes: %w", err)
+	}
+	parents, groupOf := map[int]int{}, map[int]int{}
+	for line := range strings.Lines(string(output)) {
+		var pid, parent, group int
+		if _, err := fmt.Sscan(line, &pid, &parent, &group); err != nil {
+			return nil, fmt.Errorf("read process line %q: %w", line, err)
+		}
+		parents[pid], groupOf[pid] = parent, group
+	}
+	groups := []int{launch}
+	for pid, group := range groupOf {
+		for at := pid; at > 1; at = parents[at] {
+			if at == launch {
+				if group > 1 && !slices.Contains(groups, group) {
+					groups = append(groups, group)
+				}
+				break
+			}
+		}
+	}
+	return groups, nil
 }
 
 // TestPinnedProxyHarnessCooperationDarwinFailureControl proves the smoke's

@@ -433,7 +433,8 @@ func planSandboxProfileAccessForLaunch(
 		} else if requestedNetworkPosture == sandboxpolicy.NetworkFiltered &&
 			implementation == sandboxpolicy.ImplementationTclaudeLayer {
 			if runtime.GOOS == "darwin" &&
-				sandboxpolicy.NetworkRulesAreLoopbackOnly(axes.Network) {
+				(sandboxpolicy.NetworkRulesAreLoopbackOnly(axes.Network) ||
+					session.ProxyEngineFloorApplies(axes.Network)) {
 				posture = sandboxpolicy.NetworkFiltered
 			} else if runtime.GOOS == "linux" {
 				if session.ProxyEngineFloorApplies(axes.Network) {

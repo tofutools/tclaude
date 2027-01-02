@@ -700,7 +700,7 @@ func TestLinuxTclaudeLayerDenyCapabilityDrivesPredictionAndLaunchPlan(t *testing
 	// A cell without any executing deny smoke still omits each deny row.
 	row, err := accessEnforcementTable(
 		Default(), sandboxpolicy.ImplementationTclaudeLayer,
-		axes, ClaudeSandboxOff, "darwin", true,
+		axes, ClaudeSandboxOff, "linux", false,
 	)
 	require.NoError(t, err)
 	rendered, notices, err := PlanAccessEnforcement(
@@ -1302,18 +1302,19 @@ func TestDarwinTclaudeLayerEnforcesOnlyLoopbackOnlyLists(t *testing.T) {
 		mixed, ClaudeSandboxOff, "darwin", false,
 	)
 	require.NoError(t, err)
-	assert.Equal(t, EnforceNone, row.NetworkList,
-		"existing mixed Darwin lists must keep their historical NotEnforced result")
-	assert.Empty(t, row.NetworkListRefusal)
-	assert.Empty(t, row.NetworkSelectorRefusal)
-	rendered, notices, err = PlanAccessEnforcement(
-		mixed, accessEnforcementFromTable(row))
+	assert.Equal(t, EnforceNone, row.NetworkList)
+	_, _, err = PlanAccessEnforcement(mixed, accessEnforcementFromTable(row))
+	require.ErrorContains(t, err, DarwinNetworkListRefusal,
+		"without its floor, macOS must refuse the list and never start with open network")
+
+	row, err = accessEnforcementTable(
+		Default(), sandboxpolicy.ImplementationTclaudeLayer,
+		mixed, ClaudeSandboxOff, "darwin", true,
+	)
 	require.NoError(t, err)
-	assert.Equal(t, sandboxpolicy.AccessModeOpen, rendered.Network.Mode)
-	require.Len(t, notices, 1)
-	assert.Equal(t, "no_mechanism", notices[0].Reason)
-	assert.Equal(t, sandboxpolicy.AccessNoticeEffectNotEnforced, notices[0].Effect)
-	assert.Contains(t, notices[0].Detail, "outbound network access remains open")
+	rendered, _, err = PlanAccessEnforcement(mixed, accessEnforcementFromTable(row))
+	require.NoError(t, err)
+	assert.Equal(t, mixed, rendered, "the proxy carries a list with other hosts too")
 }
 
 func TestClosedPartialEnforcesAndWarnsButClosedNoneRefuses(t *testing.T) {

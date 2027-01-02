@@ -104,6 +104,10 @@ const (
 		"a service listening on an allowed port at another of this machine's addresses is reachable from the sandbox as well. " +
 		"A rule that names no ports allows every port on this machine."
 
+	// DarwinNetworkListRefusal is shown instead of a start with open network.
+	DarwinNetworkListRefusal = "macOS can't apply this list of network hosts as chosen; " +
+		"set the profile's network engine to proxy, or leave it unset, which means proxy on macOS"
+
 	// SeatbeltProxyFloorCondition carries TCL-917's narrower proxy-floor form
 	// of the same SBPL limitation. The launcher owns an ephemeral port, so this
 	// does not widen an authored destination or port. It does mean that an

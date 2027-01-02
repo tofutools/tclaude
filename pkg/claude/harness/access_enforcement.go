@@ -332,7 +332,7 @@ func PredictAccessEnforcement(
 	filteredNetworkReady := platform == "linux"
 	if platform == "darwin" {
 		deployedEngine, engineErr :=
-			sandboxpolicy.DeployedNetworkEngineForRules(axes.Network)
+			sandboxpolicy.DeployedNetworkEngineForRulesOn(axes.Network, platform)
 		if engineErr != nil {
 			return PredictedAccessEnforcement{}, engineErr
 		}
@@ -425,7 +425,7 @@ func accessEnforcementTable(
 		// cannot disagree about which engine a policy deploys — and therefore
 		// cannot disagree about which mechanism the disclosure may name.
 		deployedEngine, engineErr :=
-			sandboxpolicy.DeployedNetworkEngineForRules(axes.Network)
+			sandboxpolicy.DeployedNetworkEngineForRulesOn(axes.Network, goos)
 		if engineErr != nil {
 			return accessEnforcementTableRow{}, engineErr
 		}
@@ -556,9 +556,13 @@ func accessEnforcementTable(
 		// floor resolved — a floor that needs neither — so a host without pasta
 		// reaches these cells exactly as the posture's operational headline
 		// promises.
+		// On macOS the floor is the same for every harness: all but the proxy is
+		// blocked, whether or not the harness uses it. So the rules always apply
+		// there, and the record only says whether the harness is known to work
+		// behind them.
 		proxyCellsActivated := implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 			!packetGateway && filteredNetworkReady &&
-			proxyEngineActivated(h.Name, goos)
+			(goos == "darwin" || proxyEngineActivated(h.Name, goos))
 		if proxyCellsActivated {
 			caps.NetworkList = EnforceFull
 			caps.NetworkSelectors = []NetworkSelectorCapability{
@@ -625,7 +629,9 @@ func accessEnforcementTable(
 				},
 			}
 			caps.NetworkDenyPorts = EnforceFull
-			caps.NetworkListCondition = ProxyEngineLaunchCondition
+			if goos == "linux" {
+				caps.NetworkListCondition = ProxyEngineLaunchCondition
+			}
 			if h.Name == OpenCodeName {
 				// Match the packet branch's disclosure of selected-model
 				// validation versus user-managed no-model access.
@@ -653,7 +659,7 @@ func accessEnforcementTable(
 		}
 		if implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 			goos == "darwin" && filteredNetworkReady &&
-			(h.Name == DefaultName || h.Name == CodexName) &&
+			h.Name != OpenCodeName &&
 			sandboxpolicy.NetworkRulesAreLoopbackOnly(axes.Network) {
 			// TCL-927: Partial, not Full. The row and its loopback selector
 			// shipped at Full from TCL-833 (#1688) and claimed a confinement
@@ -713,6 +719,13 @@ func accessEnforcementTable(
 			// list would be unenforced with or without one.
 			caps.NetworkListRefusal =
 				"missing capability unsupported_filtered_network_posture: this platform does not enforce this OpenCode restricted network list, so the launch would start with outbound network access fully open rather than restricted to the authored destinations; use Claude Code or Codex, which enforce this list here, or use network open deliberately if unrestricted outbound is intended"
+		}
+		// Never start with open network on macOS when the rules can't apply. What
+		// is left here is an explicitly chosen packet engine, which macOS lacks.
+		if implementation == sandboxpolicy.ImplementationTclaudeLayer &&
+			goos == "darwin" && axes.Network.Mode == sandboxpolicy.AccessModeList &&
+			caps.NetworkList == EnforceNone && caps.NetworkListRefusal == "" {
+			caps.NetworkListRefusal = DarwinNetworkListRefusal
 		}
 		networkPosture, postureErr := sandboxpolicy.NetworkPostureForRules(
 			axes.Network)
@@ -900,7 +913,7 @@ func accessEnforcementTable(
 		// at all and must keep its native mechanism sentence.
 		caps.NetworkEngine = deployedEngine
 		caps.NetworkEngineDetail = networkEngineDisclosure(
-			h.Name, axes.Network.Engine, deployedEngine,
+			h.Name, goos, axes.Network.Engine, deployedEngine,
 			deployedEngine == sandboxpolicy.NetworkEngineProxy &&
 				caps.NetworkList != EnforceNone)
 		return caps, nil

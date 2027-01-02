@@ -70,7 +70,7 @@ func TestProxyEngineDoesNotClaimThePacketGatewaysCells(t *testing.T) {
 // §1.3-4's latent selection, both of which are read from the network axis.
 func TestProxyEngineWholePostureDisclosure(t *testing.T) {
 	unactivated := networkEngineDisclosure(
-		DefaultName, sandboxpolicy.NetworkEngineProxy, sandboxpolicy.NetworkEngineProxy, false)
+		DefaultName, "linux", sandboxpolicy.NetworkEngineProxy, sandboxpolicy.NetworkEngineProxy, false)
 	assert.Contains(t, unactivated, "Filtering engine: Proxy filter.")
 	assert.Contains(t, unactivated, ProxyEngineCarriageNotice)
 	assert.Contains(t, unactivated, ProxyEngineNotActivatedNotice)
@@ -81,12 +81,12 @@ func TestProxyEngineWholePostureDisclosure(t *testing.T) {
 	// sentence retires. A row whose cells say Full while the sentence beside
 	// them says nothing is enforced is the contradiction this pins against.
 	activated := networkEngineDisclosure(
-		DefaultName, sandboxpolicy.NetworkEngineProxy, sandboxpolicy.NetworkEngineProxy, true)
+		DefaultName, "linux", sandboxpolicy.NetworkEngineProxy, sandboxpolicy.NetworkEngineProxy, true)
 	assert.Contains(t, activated, ProxyEngineCarriageNotice)
 	assert.NotContains(t, activated, ProxyEngineNotActivatedNotice)
 
 	latent := networkEngineDisclosure(
-		DefaultName, sandboxpolicy.NetworkEngineProxy, sandboxpolicy.NetworkEngineUnset, false)
+		DefaultName, "linux", sandboxpolicy.NetworkEngineProxy, sandboxpolicy.NetworkEngineUnset, false)
 	assert.Contains(t, latent, ProxyEngineLatentSelectionNotice)
 	assert.NotContains(t, latent, ProxyEngineCarriageNotice,
 		"a policy that deploys no proxy must not describe what a proxy carries")
@@ -99,7 +99,7 @@ func TestProxyEngineWholePostureDisclosure(t *testing.T) {
 	// sentence that appeared for every harness would say nothing about
 	// OpenCode, and one that appeared for none would lose the measured fact.
 	openCode := networkEngineDisclosure(
-		OpenCodeName, sandboxpolicy.NetworkEngineProxy,
+		OpenCodeName, "linux", sandboxpolicy.NetworkEngineProxy,
 		sandboxpolicy.NetworkEngineProxy, true)
 	assert.Contains(t, openCode, ProxyEngineCarriageNotice,
 		"what the engine carries is unchanged by which client is on top of it")
@@ -108,7 +108,7 @@ func TestProxyEngineWholePostureDisclosure(t *testing.T) {
 		"a harness whose tool egress is measured over both carriages must not claim SOCKS is unreachable")
 
 	assert.Empty(t, networkEngineDisclosure(
-		DefaultName, sandboxpolicy.NetworkEngineUnset, sandboxpolicy.NetworkEnginePacket, false),
+		DefaultName, "linux", sandboxpolicy.NetworkEngineUnset, sandboxpolicy.NetworkEnginePacket, false),
 		"an unset selection renders nothing")
 }
 
@@ -360,10 +360,10 @@ func TestCapabilityLadderKeepsTheEngineThroughWidening(t *testing.T) {
 			Engine: sandboxpolicy.NetworkEngineProxy,
 		},
 	}
-	// A darwin tclaude-layer target cannot express this list, so the ladder
+	// Without its floor a Linux target cannot express this list, so the ladder
 	// widens it rather than refusing.
 	row, err := accessEnforcementTable(
-		Default(), sandboxpolicy.ImplementationTclaudeLayer, axes, "", "darwin", false,
+		Default(), sandboxpolicy.ImplementationTclaudeLayer, axes, "", "linux", false,
 	)
 	require.NoError(t, err)
 	rendered, notices, err := PlanAccessEnforcement(
@@ -498,7 +498,7 @@ func TestProxyEngineActivationIsScopedToItsEvidence(t *testing.T) {
 	// Boundary 2: Darwin has its own evidence rows. Every harness activates at
 	// Partial because TCL-917 caps the Seatbelt floor, while OpenCode cites its
 	// distinct agentd-owned server smoke rather than the plain-CLI smoke.
-	for _, name := range []string{DefaultName, CodexName, GeminiName, PiName} {
+	for _, name := range []string{DefaultName, CodexName, GeminiName, PiName, CopilotName, ShellName} {
 		activated := MustGet(name)
 		darwin, err := PredictAccessEnforcement(
 			activated, sandboxpolicy.ImplementationTclaudeLayer, axes, "", "darwin",

@@ -348,7 +348,7 @@ func TestDeployedNetworkEngineDeploysOnlyForDiscriminatingPolicies(t *testing.T)
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := DeployedNetworkEngine(tc.rules, tc.selected)
+			got, err := DeployedNetworkEngine(tc.rules, tc.selected, "linux")
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -386,7 +386,7 @@ func TestDeployedNetworkEngineFailsClosed(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := DeployedNetworkEngine(tc.rules, tc.selected)
+			got, err := DeployedNetworkEngine(tc.rules, tc.selected, "linux")
 			if err == nil {
 				t.Fatal("expected an error, got none")
 			}

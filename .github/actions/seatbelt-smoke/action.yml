@@ -62,9 +62,11 @@ runs:
       run: |
         npm install --global \
           @anthropic-ai/claude-code@2.1.220 \
-          @openai/codex@0.145.0
+          @openai/codex@0.145.0 \
+          @github/copilot@1.0.77
         claude --version | grep -qF '2.1.220'
         codex --version | grep -qF '0.145.0'
+        copilot --version | grep -qF '1.0.77'
         scripts/ci/install-pi.sh
         source scripts/filtered-proxy-smoke/lib/harnesses.sh
         npm install --global "@google/gemini-cli@${HARNESS_GEMINI_VERSION}"
@@ -216,6 +218,7 @@ runs:
         fi
         # A new folder each time: a failed job can leave its files behind.
         dir="$(mktemp -d "$RUNNER_TEMP/opencode2.XXXXXX")"
+        trap 'tmux -L opencode2-smoke kill-server 2>/dev/null || true; rm -rf "$dir"' EXIT
         curl -fsSL --retry 3 --max-time 300 -o "$dir/opencode.zip" \
           https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-darwin-arm64.zip
         echo "241b846a3008c6b5ca091f50d9cedcfcebd21b298d51e9b83c451bb2821a055c  $dir/opencode.zip" | shasum -a 256 -c
@@ -229,6 +232,25 @@ runs:
         EOF
         tmux -L opencode2-smoke new-session -d "bash '$dir/run.sh'"
         for _ in $(seq 300); do
+          [ -s "$dir/status" ] && break
+          sleep 1
+        done
+        cat "$dir/log"
+        [ "$(cat "$dir/status")" = 0 ]
+
+    # Starts agents through a daemon, as a user does. In tmux for the reason above.
+    - name: Run the network start smoke
+      shell: bash
+      run: |
+        export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+        dir="$(mktemp -d "$RUNNER_TEMP/mac-network.XXXXXX")"
+        trap 'tmux -L mac-network-smoke kill-server 2>/dev/null || true; rm -rf "$dir"' EXIT
+        cat > "$dir/run.sh" <<EOF
+        python3 "$PWD/scripts/mac-network-smoke/run.py" "$RUNNER_TEMP/tclaude-sandbox-v2" > "$dir/log" 2>&1
+        echo \$? > "$dir/status"
+        EOF
+        tmux -L mac-network-smoke new-session -d "bash '$dir/run.sh'"
+        for _ in $(seq 420); do
           [ -s "$dir/status" ] && break
           sleep 1
         done
