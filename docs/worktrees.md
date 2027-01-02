@@ -124,10 +124,20 @@ branch too.
 
 ## Dashboard cleanup sweep
 
-In the [dashboard](dashboard.md), open a group's `⚙` actions menu and choose
-**🧹 cleanup worktrees…**. To scan every group's repositories, open the
-Groups tab's top-level `⚙` menu, choose **clean up**, then
-**🧹 Review worktrees across all groups…** in the bulk cleanup dialog.
+Agents come and go, and some leave a worktree behind. Find and remove the leftovers in the [dashboard](dashboard.md):
+
+1. Open the group's `⚙` menu and choose **cleanup worktrees…**.
+2. Check the list. What looks safe to remove is ticked already.
+3. Click **Remove**. The feature branches go too if their commits are merged or pushed.
+
+![The cleanup of group hello: the worktree of the retired agent greeter is ticked, the main checkout can't be](assets/worktree-cleanup.png)
+
+**Removing a worktree also discards its uncommitted changes.** Worktrees with changes or unpublished commits start unticked, and so do those of agents that aren't retired. An offline agent can't resume in a worktree you've removed.
+
+For all groups at once, open the Groups tab's own `⚙` menu, choose **clean up**, then **Review worktrees across all groups…**.
+
+<details markdown="1">
+<summary>What the list shows, and how it decides what to tick</summary>
 
 The sweep resolves repositories from group default directories and members'
 recorded directory history, then lists all linked worktrees in those
@@ -180,6 +190,8 @@ This repo-wide sweep is separate from the associated-worktree cleanup offered
 when retiring or deleting an agent: that one removes the worktree that was
 created for the agent, and others it worked in only if you tick them, while the sweep lets you review leftovers across the repositories
 without retiring or deleting agents.
+
+</details>
 
 ## Switching between worktrees
 
