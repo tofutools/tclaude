@@ -19,6 +19,7 @@ import (
 )
 
 const (
+	// idempotencyTTL counts from the answer. A request that still runs is kept for as long as it takes.
 	idempotencyTTL          = 30 * time.Minute
 	idempotencyPollInterval = 25 * time.Millisecond
 	idempotencyReplayHeader = "X-Tclaude-Idempotent-Replay"
@@ -177,7 +178,7 @@ func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Han
 			"the operation ran, but its response could not be encoded; its outcome is unknown and the mutation was not retried: "+err.Error())
 		return
 	}
-	if err := db.CompleteAgentdRequest(key, ownerID, rec.status, string(headersJSON), rec.body.Bytes()); err != nil {
+	if err := db.CompleteAgentdRequest(key, ownerID, rec.status, string(headersJSON), rec.body.Bytes(), time.Now().Add(idempotencyTTL)); err != nil {
 		// The endpoint has already run. If its response cannot be made durable,
 		// callers must not treat this as an ordinary failed request and retry the
 		// mutation under a fresh key: the side effect may have committed.

@@ -26,6 +26,10 @@ type AgentdIdempotencyRecord struct {
 // ClaimAgentdRequest reserves requestKey for one daemon instance. Claimed is
 // true only for the caller that inserted the pending row; all other callers
 // receive the existing record and must replay, wait, or report ambiguity.
+//
+// It also drops expired records, but never a pending one of this same daemon:
+// that request still runs, however long it takes. Without its record the answer
+// would be lost, and a retry would run the operation again.
 func ClaimAgentdRequest(requestKey, fingerprint, ownerID string, now, expiresAt time.Time) (record AgentdIdempotencyRecord, claimed bool, err error) {
 	if requestKey == "" || fingerprint == "" || ownerID == "" {
 		return record, false, fmt.Errorf("idempotency key, fingerprint, and owner are required")
@@ -39,7 +43,8 @@ func ClaimAgentdRequest(requestKey, fingerprint, ownerID string, now, expiresAt 
 		return record, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.Exec(`DELETE FROM agentd_idempotency WHERE expires_at <= ?`, dbTime(now)); err != nil {
+	if _, err := tx.Exec(`DELETE FROM agentd_idempotency
+		WHERE expires_at <= ? AND NOT (state = 'pending' AND owner_id = ?)`, dbTime(now), ownerID); err != nil {
 		return record, false, err
 	}
 	res, err := tx.Exec(`INSERT OR IGNORE INTO agentd_idempotency
@@ -77,16 +82,16 @@ func GetAgentdRequest(requestKey string) (AgentdIdempotencyRecord, error) {
 }
 
 // CompleteAgentdRequest atomically turns this daemon instance's pending claim
-// into a replayable response.
-func CompleteAgentdRequest(requestKey, ownerID string, status int, headersJSON string, body []byte) error {
+// into a replayable response, kept until expiresAt.
+func CompleteAgentdRequest(requestKey, ownerID string, status int, headersJSON string, body []byte, expiresAt time.Time) error {
 	d, err := Open()
 	if err != nil {
 		return err
 	}
 	res, err := d.Exec(`UPDATE agentd_idempotency
-		SET state = 'completed', status = ?, headers_json = ?, response_body = ?
+		SET state = 'completed', status = ?, headers_json = ?, response_body = ?, expires_at = ?
 		WHERE request_key = ? AND owner_id = ? AND state = 'pending'`,
-		status, headersJSON, body, requestKey, ownerID)
+		status, headersJSON, body, dbTime(expiresAt), requestKey, ownerID)
 	if err != nil {
 		return err
 	}
