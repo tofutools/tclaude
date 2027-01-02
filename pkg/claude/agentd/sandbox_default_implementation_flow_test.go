@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentd"
 	"github.com/tofutools/tclaude/pkg/claude/common/db"
+	"github.com/tofutools/tclaude/pkg/claude/harness"
 	"github.com/tofutools/tclaude/pkg/testdata/testharness"
 )
 
@@ -35,10 +36,18 @@ func TestSandboxImplInstallDefaultIsTheLowestTier(t *testing.T) {
 	assert.Equal(t, "tclaude-layer", layered.Implementation)
 	assert.Contains(t, layered.ResolvedBy, "install default")
 
-	// Every registered harness can host the layer, so the default reaches them
-	// all — including OpenCode, whose unset posture is only a command filter.
+	// The default reaches OpenCode, whose unset posture is only a command filter.
 	opencode := getLaunchDefaults(t, f, "?group=crew&harness=opencode")
 	assert.Equal(t, "tclaude-layer", opencode.Implementation)
+
+	// Antigravity has no layer mapping on either platform. An ambient
+	// default cannot give this launch a confinement claim.
+	t.Cleanup(harness.SetExperimentalHarnessEnabledForTest(harness.AgyName, true))
+	agy := getLaunchDefaults(t, f, "?group=crew&harness=agy")
+	assert.Equal(t, "agy", agy.Harness)
+	assert.NotEqual(t, "tclaude-layer", agy.Implementation)
+	assert.Contains(t, agy.ResolvedBy, "harness default")
+	assert.NotContains(t, agy.ResolvedBy, "install default")
 
 	// Any profile tier that sets the field outranks the install default.
 	_, err = db.CreateSpawnProfile(&db.SpawnProfile{
