@@ -284,11 +284,13 @@ var proxyEngineActivatedSmokes = map[string]map[string][]string{
 		},
 	},
 	"darwin": {
-		DefaultName:  {"TestPinnedProxyHarnessCooperationDarwin"},
-		CodexName:    {"TestPinnedProxyHarnessCooperationDarwin"},
-		GeminiName:   {"TestPinnedProxyHarnessCooperationDarwin"},
-		PiName:       {"TestPinnedProxyHarnessCooperationDarwin"},
-		OpenCodeName: {"TestOpenCodeProxyCooperationDarwin"},
+		DefaultName:   {"TestPinnedProxyHarnessCooperationDarwin"},
+		CodexName:     {"TestPinnedProxyHarnessCooperationDarwin"},
+		GeminiName:    {"TestPinnedProxyHarnessCooperationDarwin"},
+		PiName:        {"TestPinnedProxyHarnessCooperationDarwin"},
+		VibeName:      {"TestAdditionalDarwinProxyHarnesses"},
+		OpenCode2Name: {"TestAdditionalDarwinProxyHarnesses"},
+		OpenCodeName:  {"TestOpenCodeProxyCooperationDarwin"},
 		// Copilot's arm signs in with an invalid token, so it proves the route
 		// to GitHub's control plane. Its native runtime sends every request,
 		// model traffic included, through the same proxy settings.
@@ -308,9 +310,7 @@ var proxyEngineUnavailableReasons = map[string]map[string]string{
 		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
 	},
 	"darwin": {
-		OpenCode2Name: "OpenCode 2 proxy transport has no verified smoke test on this platform",
-		AgyName:       "Antigravity proxy transport has no verified smoke test on this platform",
-		VibeName:      "No Vibe-specific Darwin proxy carriage smoke has activated this target",
+		AgyName: "Antigravity needs a random listener port under Seatbelt",
 	},
 }
 

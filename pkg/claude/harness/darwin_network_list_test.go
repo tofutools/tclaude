@@ -24,14 +24,18 @@ func TestDarwinNetworkListAppliesToEveryHarness(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			list := predict(t, name, sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeList, Allow: host})
 			assert.Equal(t, sandboxpolicy.NetworkEngineProxy, list.NetworkEngine)
-			assert.Equal(t, EnforcePartial, list.NetworkList)
-			assert.NotContains(t, list.NetworkEngineDetail, ProxyEngineNotActivatedNotice)
-			if proxyEngineActivated(name, "darwin") {
-				assert.NotContains(t, list.NetworkEngineDetail, ProxyEngineUntestedHarnessNotice)
+			if name == AgyName {
+				assert.Equal(t, EnforceNone, list.NetworkList)
+				assert.Equal(t, AgyMacProxyRefusal, list.NetworkListRefusal)
 			} else {
-				assert.Contains(t, list.NetworkEngineDetail, ProxyEngineUntestedHarnessNotice)
+				assert.Equal(t, EnforcePartial, list.NetworkList)
+				assert.NotContains(t, list.NetworkEngineDetail, ProxyEngineNotActivatedNotice)
+				if proxyEngineActivated(name, "darwin") {
+					assert.NotContains(t, list.NetworkEngineDetail, ProxyEngineUntestedHarnessNotice)
+				} else {
+					assert.Contains(t, list.NetworkEngineDetail, ProxyEngineUntestedHarnessNotice)
+				}
 			}
-
 			deny := predict(t, name, sandboxpolicy.NetworkRules{Mode: sandboxpolicy.AccessModeOpen, Deny: host})
 			assert.Equal(t, sandboxpolicy.NetworkEngineProxy, deny.NetworkEngine)
 
@@ -54,5 +58,23 @@ func TestDarwinNetworkListAppliesToEveryHarness(t *testing.T) {
 				assert.Equalf(t, EnforceFull, got.NetworkClosed, "%s: closed stays enforced", label)
 			}
 		})
+	}
+}
+
+func TestAgyDarwinProxyPreview(t *testing.T) {
+	host := []sandboxpolicy.NetworkAllowEntry{{Host: "example.com", Ports: []int{443}}}
+	for _, rules := range []sandboxpolicy.NetworkRules{
+		{Mode: sandboxpolicy.AccessModeOpen, Deny: host},
+		{Mode: sandboxpolicy.AccessModeList, Allow: host},
+	} {
+		axes := sandboxpolicy.ResolvedAxes{Network: rules}
+		got, err := PredictAccessEnforcement(MustGet(AgyName), sandboxpolicy.ImplementationTclaudeLayer, axes, "", "darwin")
+		require.NoError(t, err)
+		pred := DescribePredictedAccess(axes, got)
+		assert.Equal(t, AccessPredictionRefused, pred.Network.Outcome)
+		assert.Equal(t, AgyMacProxyRefusal, pred.Network.Detail)
+		for _, row := range DescribePredictedNetworkDenyEntries(rules.Deny, got) {
+			assert.Equal(t, AccessPredictionRefused, row.Outcome)
+		}
 	}
 }

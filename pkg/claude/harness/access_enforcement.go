@@ -34,6 +34,9 @@ type AccessEnforcementOptions struct {
 	AllowReducedNetworkDeny      bool
 }
 
+// AgyMacProxyRefusal is shared by the dashboard preview and launch validation.
+const AgyMacProxyRefusal = "this macOS network profile requires the proxy, but Antigravity needs a random listener port that Seatbelt cannot safely allow. Choose another harness for this host list"
+
 // AccessEnforcement is an opaque launch-only capability token. Its fields stay
 // private so callers cannot fabricate one or convert the display-only
 // PredictedAccessEnforcement into it; ResolveAccessEnforcement is the only
@@ -912,6 +915,16 @@ func accessEnforcementTable(
 		// including a loopback-only policy on Darwin, which deploys no engine
 		// at all and must keep its native mechanism sentence.
 		caps.NetworkEngine = deployedEngine
+		if implementation == sandboxpolicy.ImplementationTclaudeLayer && goos == "darwin" && h.Name == AgyName && deployedEngine == sandboxpolicy.NetworkEngineProxy {
+			caps.NetworkList = EnforceNone
+			caps.NetworkSelectors = nil
+			caps.NetworkPorts = EnforceNone
+			caps.NetworkDenySelectors = nil
+			caps.NetworkDenyPorts = EnforceNone
+			caps.NetworkListCondition = ""
+			caps.NetworkListRefusal = AgyMacProxyRefusal
+			return caps, nil
+		}
 		caps.NetworkEngineDetail = networkEngineDisclosure(
 			h.Name, goos, axes.Network.Engine, deployedEngine,
 			deployedEngine == sandboxpolicy.NetworkEngineProxy &&
@@ -1287,6 +1300,8 @@ func DescribePredictedNetworkDenyEntries(
 		capability, ok := networkSelectorCapability(
 			caps.NetworkDenySelectors, networkSelectorForEntry(entry))
 		switch {
+		case caps.NetworkListRefusal != "" && caps.NetworkList == EnforceNone:
+			outcome, detail = AccessPredictionRefused, caps.NetworkListRefusal
 		case !ok || capability.Level == EnforceNone:
 			if ok && capability.Detail != "" {
 				detail = capability.Detail
@@ -1363,6 +1378,9 @@ func predictNetworkAxis(
 	rules sandboxpolicy.NetworkRules,
 	caps PredictedAccessEnforcement,
 ) PredictedAccessAxis {
+	if rules.Mode == sandboxpolicy.AccessModeOpen && len(rules.Deny) > 0 && caps.NetworkListRefusal != "" && caps.NetworkList == EnforceNone {
+		return predictedRefused(predictedTier(rules.Mode), caps.NetworkListRefusal)
+	}
 	return withNetworkEngineDetail(
 		predictNetworkAxisWithoutEngine(rules, caps), caps)
 }
@@ -1766,6 +1784,11 @@ func PlanAccessEnforcement(
 		))
 	}
 
+	// A required filtering engine can refuse the launch for an open
+	// baseline with deny entries just as it can for an allow list.
+	if axes.Network.Mode == sandboxpolicy.AccessModeOpen && len(axes.Network.Deny) > 0 && caps.networkList == EnforceNone && caps.networkListRefusal != "" {
+		return sandboxpolicy.ResolvedAxes{}, nil, &SandboxCapabilityError{Kind: SandboxCapabilityNetworkDeny, Message: caps.networkListRefusal}
+	}
 	if axes.Network.Mode == sandboxpolicy.AccessModeList {
 		switch caps.networkList {
 		case EnforceNone:

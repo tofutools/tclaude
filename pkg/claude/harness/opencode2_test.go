@@ -1,10 +1,13 @@
 package harness
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/testutil"
@@ -65,4 +68,56 @@ printf '%s\n' "$XDG_DATA_HOME" "$@"
 	got, err = run()
 	require.NoError(t, err)
 	require.Equal(t, want, got)
+}
+
+func TestOpenCode2PrivateServer(t *testing.T) {
+	zsh, err := exec.LookPath("zsh")
+	if err != nil {
+		t.Skip("requires zsh as shipped on macOS")
+	}
+	dir := testutil.CanonicalTempDir(t)
+	t.Setenv("HOME", dir)
+	t.Setenv("OPENCODE_PASSWORD", "inherited")
+	binary := filepath.Join(dir, "OpenCode 2")
+	require.NoError(t, os.WriteFile(binary, []byte(`#!/bin/sh
+set -eu
+[ "${#OPENCODE_PASSWORD}" -eq 64 ]
+case "$1" in
+ serve)
+  test "$*" = "serve --stdio --hostname 127.0.0.1 --port 49152"
+  printf '%s\n' '{"url":"http://127.0.0.1:'"${READY_PORT:-49152}"'"}'
+  cat >/dev/null
+  ;;
+ session)
+  test "$*" = "session export --server http://127.0.0.1:49152 ses_existing"
+  exit "${EXPORT_EXIT:-0}"
+  ;;
+ *)
+  test "$#" -eq 5
+  printf '%s\n' "$@"
+  ;;
+esac
+`), 0700))
+	spec := SpawnSpec{ExecutablePath: binary, ResumeID: "ses_existing", InitialPrompt: "hello ' $(exit 2)", OpenCode2PrivatePort: 49152}
+	command := MustGet(OpenCode2Name).Spawn.BuildCommand(spec)
+	run := func() (string, error) {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "/bin/sh", "-c", strings.Replace(command, "/bin/zsh", zsh, 1))
+		cmd.WaitDelay = time.Second
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	out, err := run()
+	require.NoError(t, err, out)
+	require.Equal(t, "--session\nses_existing\n--prompt="+spec.InitialPrompt+"\n--server\nhttp://127.0.0.1:49152\n", out)
+	t.Setenv("EXPORT_EXIT", "1")
+	out, err = run()
+	require.Error(t, err)
+	require.Empty(t, out)
+	t.Setenv("EXPORT_EXIT", "0")
+	t.Setenv("READY_PORT", "49153")
+	out, err = run()
+	require.Error(t, err)
+	require.Contains(t, out, "assigned port")
 }

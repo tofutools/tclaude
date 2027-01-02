@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"runtime"
 
@@ -247,6 +248,16 @@ type HarnessPaneCommandInput struct {
 	LoopbackBindPort int
 }
 
+// The private server proves it bound this exact port on its own pipe
+// before we connect. A port collision fails the launch.
+func openCode2PrivatePort() (int, error) {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return 0, err
+	}
+	return l.Addr().(*net.TCPAddr).Port, l.Close()
+}
+
 // HarnessPaneCommand is the pane-command step `session new` and the conv
 // resume share. It renders the harness's model-gateway spawn command, through
 // the tclaude CLI that tclaude's sandbox can reach when the pane is wrapped,
@@ -263,6 +274,23 @@ func HarnessPaneCommand(in HarnessPaneCommandInput) (string, error) {
 		gatewayCLIPath, err = HTTPProxyCLIForLayerSpec(in.LayerSpec)
 		if err != nil {
 			return "", fmt.Errorf("resolve HTTP proxy launch CLI: %w", err)
+		}
+	}
+	if runtime.GOOS == "darwin" && in.LayerSpec != nil && in.Harness.Name == harness.OpenCode2Name {
+		engine, err := TclaudeLayerNetworkEngine(in.LayerSpec.Effective)
+		if err != nil {
+			return "", err
+		}
+		if engine == sandboxpolicy.NetworkEngineProxy {
+			if in.LoopbackBindPort != 0 {
+				return "", fmt.Errorf("OpenCode 2 requires its own private port")
+			}
+			port, err := openCode2PrivatePort()
+			if err != nil {
+				return "", err
+			}
+			in.LoopbackBindPort = port
+			in.Spec.OpenCode2PrivatePort = port
 		}
 	}
 	cmd := HTTPProxySpawnCommand(in.SessionID, in.Harness, in.Spec, gatewayCLIPath)
