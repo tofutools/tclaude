@@ -81,7 +81,7 @@ func TestTclaudeLayerHarnessBuiltinModeUsesHarnessCapability(t *testing.T) {
 		})
 	}
 
-	_, err := TclaudeLayerHarnessBuiltinMode(&Harness{Name: "future"})
+	_, err := TclaudeLayerHarnessBuiltinMode(&Harness{Name: "future", BuiltinOSSandbox: true})
 	if err == nil ||
 		!strings.Contains(err.Error(), "single-wall launch-mode capability") ||
 		!strings.Contains(err.Error(), "--sandbox-impl harness-builtin") {

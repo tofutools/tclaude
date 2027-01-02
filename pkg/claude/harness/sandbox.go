@@ -215,6 +215,9 @@ func TclaudeLayerHarnessBuiltinMode(h *Harness) (string, error) {
 	}
 	mode := strings.TrimSpace(h.TclaudeLayerMode)
 	if mode == "" {
+		if !h.SupportsBuiltinOSSandbox() {
+			return "", fmt.Errorf("harness %q supports neither tclaude’s sandbox nor a built-in OS sandbox; choose another harness for confinement or explicitly use --sandbox-impl off in a trusted workspace", h.Name)
+		}
 		return "", fmt.Errorf(
 			"harness %q has no tclaude’s sandbox single-wall launch-mode capability; "+
 				"use a harness that supports tclaude’s sandbox or select --sandbox-impl harness-builtin",

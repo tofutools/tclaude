@@ -156,8 +156,29 @@ you see an unfinished paste, clear the draft to let delivery retry.
 Other automated keystrokes stay off. If the prompt looks different or
 a startup briefing is too long for the launch prompt, read it
 with `tclaude agent inbox ls` and `tclaude agent inbox read <id>`.
-Fleet backups omit Antigravity's own conversation store. Conversation
-search, status hooks and sandbox profiles are still unverified.
+
+### Finding an Antigravity conversation
+
+Run `agy conversations list --limit 0` under the account that created the
+conversation. Copy the full UUID for resume. The native list includes empty
+conversations. In 1.6.7, ACP listed a conversation only after its first turn.
+It supported filtering by the exact project directory. A missing entry in
+that listing alone does not mean the conversation was deleted.
+
+The 1.6.7 CLI offers no conversation export or full-text search command.
+tclaude leaves Antigravity out of its history search and conversation
+transfers. Fleet backups omit Antigravity’s conversation store.
+
+### Isolation limits
+
+An install-wide sandbox default cannot confine Antigravity. Choose another
+harness if you need filesystem or destination rules. In a Linux
+[fixture with a mock provider](https://github.com/tofutools/tclaude/tree/main/pkg/claude/harness/agyfixture),
+print mode used an ordinary HTTP proxy. Project hooks and MCP servers ran
+even when the model’s command was denied. An external bubblewrap process
+restricted their writes in that test. tclaude has no equivalent verified
+boundary covering both ACP setup and the running pane, so sandbox profiles
+and filtered proxy routing remain unavailable.
 
 ## OpenCode 2
 

@@ -100,3 +100,11 @@ func TestAgyCancellationWithInheritedStdout(t *testing.T) {
 		t.Fatal("ACP child still holds the launch open")
 	}
 }
+
+func TestAgySandboxRefusal(t *testing.T) {
+	h := MustGet(AgyName)
+	require.Error(t, ValidateHarnessBuiltinOSSandbox(h))
+	_, err := TclaudeLayerHarnessBuiltinMode(h)
+	require.ErrorContains(t, err, "--sandbox-impl off")
+	require.NotContains(t, err.Error(), "harness-builtin")
+}

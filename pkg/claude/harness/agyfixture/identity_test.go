@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +25,10 @@ type response struct {
 	ID     *int   `json:"id"`
 	Method string `json:"method"`
 	Result struct {
+		Sessions []struct {
+			ID  string `json:"sessionId"`
+			Cwd string `json:"cwd"`
+		} `json:"sessions"`
 		SessionID    string `json:"sessionId"`
 		Protocol     int    `json:"protocolVersion"`
 		Capabilities struct {
@@ -170,12 +175,22 @@ func TestCLI(t *testing.T) {
 
 func probeSessionPair(t *testing.T, cmd *exec.Cmd, cwd string, signedOut bool) [2]string {
 	t.Helper()
+	c, stop := startACP(t, cmd)
+	defer stop()
+	ids, err := c.pair(cwd, signedOut)
+	require.NoError(t, err)
+	return ids
+}
+
+func startACP(t *testing.T, cmd *exec.Cmd) (client, func()) {
+	t.Helper()
 	in, err := cmd.StdinPipe()
 	require.NoError(t, err)
 	out, err := cmd.StdoutPipe()
 	require.NoError(t, err)
 	require.NoError(t, cmd.Start())
-	defer func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() }()
+	stop := sync.OnceFunc(func() { _ = in.Close(); _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	t.Cleanup(stop)
 	c := client{json.NewEncoder(in), json.NewDecoder(out)}
 	require.NoError(t, c.request(1, "initialize", map[string]any{"protocolVersion": 1, "clientCapabilities": struct{}{}}))
 	init, err := c.read()
@@ -183,7 +198,5 @@ func probeSessionPair(t *testing.T, cmd *exec.Cmd, cwd string, signedOut bool) [
 	require.Equal(t, 1, *init.ID)
 	require.Equal(t, 1, init.Result.Protocol)
 	require.True(t, init.Result.Capabilities.Load)
-	ids, err := c.pair(cwd, signedOut)
-	require.NoError(t, err)
-	return ids
+	return c, stop
 }

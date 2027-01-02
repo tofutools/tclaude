@@ -124,9 +124,15 @@ func TestLocalProvider(t *testing.T) {
 	ask(ids[1], "permission-check", 2, 4)
 	require.NoFileExists(t, filepath.Join(cwd, "command-marker"))
 	require.NoFileExists(t, filepath.Join(cwd, "write-marker"))
+	checkHistory(t, command, cwd, ids[:], fresh)
+	ask(fresh, "third-4082", 1, 1)
+	checkHistory(t, command, cwd, append(ids[:], fresh), "")
+	status, err := command("server", "status").CombinedOutput()
+	require.NoError(t, err)
+	require.Contains(t, string(status), "Status: inactive")
 	mu.Lock()
 	defer mu.Unlock()
-	require.Len(t, requests, 6)
+	require.Len(t, requests, 7)
 	require.Contains(t, requests[4], "Permission denied for command")
 	require.Contains(t, requests[5], "Permission denied for write_file")
 	require.Contains(t, requests[0], "--first-9831")
@@ -138,4 +144,41 @@ func TestLocalProvider(t *testing.T) {
 	require.Contains(t, requests[3], "second-7624")
 	require.NotContains(t, requests[3], "--first-9831")
 	require.NotContains(t, requests[3], "followup-7148")
+}
+
+// Compare native IDs, including a session created but never prompted.
+// The disposable account fits on a single page. Never parse a title as an ID.
+func checkHistory(t *testing.T, command func(...string) *exec.Cmd, cwd string, ids []string, empty string) {
+	t.Helper()
+	out, err := command("conversations", "list", "--limit", "0").CombinedOutput()
+	require.NoError(t, err)
+	if empty != "" {
+		require.Contains(t, string(out), empty)
+	}
+	for _, id := range ids {
+		require.Contains(t, string(out), id)
+	}
+	c, stop := startACP(t, command("acp", "--disable-telemetry"))
+	defer stop()
+	for i, path := range []string{"", cwd, testutil.CanonicalTempDir(t)} {
+		params := map[string]string{}
+		if path != "" {
+			params["cwd"] = path
+		}
+		require.NoError(t, c.request(i+2, "session/list", params))
+		reply, err := c.read()
+		require.NoError(t, err)
+		require.Equal(t, i+2, *reply.ID)
+		require.Nil(t, reply.Error)
+		if path != "" && path != cwd {
+			require.Empty(t, reply.Result.Sessions)
+			continue
+		}
+		var got []string
+		for _, session := range reply.Result.Sessions {
+			require.Equal(t, cwd, session.Cwd)
+			got = append(got, session.ID)
+		}
+		require.ElementsMatch(t, ids, got, "filter %q", path)
+	}
 }

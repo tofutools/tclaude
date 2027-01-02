@@ -35,3 +35,34 @@ no marker files. This checks those tools only, not OS isolation.
 
 Run this before changing the pinned CLI. It does not exercise interactive
 pane adoption, real Google credentials, or live provider billing.
+
+## Conversation list and server lifecycle
+
+The provider test compares `agy conversations list --limit 0` with ACP
+`session/list` in a fresh home. The native list contains three UUIDs.
+ACP returns two until the empty session gets a turn, then all three.
+The test repeats with the exact project folder and an unrelated folder.
+It checks that `agy server status` reports the shared server inactive
+after ACP and embedded print processes exit. This does not test pagination,
+arbitrary child processes or reconnecting to a pre-existing server.
+
+## Linux boundary probe
+
+Use an unprivileged user on a disposable Linux host with bubblewrap,
+user namespaces, a merged `/usr` and a network namespace containing
+only loopback. Build before entering the network namespace. Place the
+fixture home outside `/tmp` so mounting a private `/tmp` cannot hide it.
+
+```bash
+go test -c -o ./agy-probe ./pkg/claude/harness/agyfixture
+# In the isolated namespace with loopback up
+TMPDIR=/var/tmp TCLAUDE_TEST_AGY="$(command -v agy)" TCLAUDE_AGY_BOUNDARY=1 ./agy-probe -test.v
+```
+
+The proxy handles requests for a synthetic HTTP origin locally. It never
+forwards them. The mock asks for a command that the print policy denies.
+A project hook and a project MCP process each read a sentinel, fail to
+write to its read-only folder and write a marker in the workspace.
+The test supplies its own bubblewrap command. It does not certify
+Antigravity’s native terminal restrictions, HTTPS, tclaude’s filtered
+proxy or the interactive launch path.
