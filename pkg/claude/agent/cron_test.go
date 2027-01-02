@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/tofutools/tclaude/pkg/claude/agentwire"
@@ -67,10 +68,10 @@ func TestCronCLI_RetiredOwnerDenialIsAnError(t *testing.T) {
 		run  func(stdout, stderr *bytes.Buffer) int
 	}{
 		{name: "enable", run: func(stdout, stderr *bytes.Buffer) int {
-			return runCronEnable(&cronIDOnlyParams{ID: "7"}, true, stdout, stderr)
+			return runCronEnable(&CronIDOnlyParams{ID: "7"}, true, stdout, stderr)
 		}},
 		{name: "run now", run: func(stdout, stderr *bytes.Buffer) int {
-			return runCronRunNow(&cronIDOnlyParams{ID: "7"}, stdout, stderr)
+			return runCronRunNow(&CronIDOnlyParams{ID: "7"}, stdout, stderr)
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -83,4 +84,15 @@ func TestCronCLI_RetiredOwnerDenialIsAnError(t *testing.T) {
 				stderr.String())
 		})
 	}
+}
+
+func TestCronCLI_JobCommandsTakeAnIDAndANode(t *testing.T) {
+	for _, cmd := range []*cobra.Command{cronEnableCmd(), cronDisableCmd(), cronRunNowCmd(), cronRmCmd()} {
+		t.Run(cmd.Name(), func(t *testing.T) {
+			assert.NoError(t, cmd.Args(cmd, []string{"251"}))
+			assert.NotNil(t, cmd.Flags().Lookup("remote"))
+			assert.Contains(t, cmd.UsageString(), "<id>")
+		})
+	}
+	assert.NotNil(t, cronEnableCmd().Flags().Lookup("ask-human"))
 }

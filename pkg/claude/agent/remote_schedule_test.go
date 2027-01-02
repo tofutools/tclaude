@@ -105,9 +105,9 @@ func TestRemoteCronJobVerbs(t *testing.T) {
 	assert.Equal(t, rcInvalidArg, rc, "no self target on a peer")
 
 	stdout.Reset()
-	require.Equal(t, rcOK, runCronRunNow(&cronIDOnlyParams{ID: "9", Remote: "bob"}, &stdout, &stderr))
+	require.Equal(t, rcOK, runCronRunNow(&CronIDOnlyParams{ID: "9", Remote: "bob"}, &stdout, &stderr))
 	assert.Contains(t, stdout.String(), "Fired cron job #9 on bob (status: ok)")
-	require.Equal(t, rcOK, runCronEnable(&cronIDOnlyParams{ID: "9", Remote: "bob"}, true, &stdout, &stderr))
+	require.Equal(t, rcOK, runCronEnable(&CronIDOnlyParams{ID: "9", Remote: "bob"}, true, &stdout, &stderr))
 	require.Equal(t, rcOK, runCronRm(&cronRmParams{ID: "9", Remote: "bob"}, &stdout, &stderr))
 	assert.Contains(t, stdout.String(), "Deleted cron job #9 on bob")
 	assert.Equal(t, []string{

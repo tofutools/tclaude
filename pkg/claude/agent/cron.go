@@ -439,13 +439,14 @@ func runCronRm(p *cronRmParams, stdout, stderr io.Writer) int {
 
 // ---- enable / disable / run-now ----
 
-type cronIDOnlyParams struct {
+// CronIDOnlyParams is exported because boa skips an embedded type that is not.
+type CronIDOnlyParams struct {
 	ID     string `pos:"true" help:"Cron job ID (from 'tclaude agent cron ls')."`
 	Remote string `long:"remote" optional:"true" help:"Act on a linked node instead, through its peer view under the grants it gave this node: the job is your node's there, sends messages only, and only you (or your operator) change, fire or delete it."`
 }
 
 type cronEnableParams struct {
-	cronIDOnlyParams
+	CronIDOnlyParams
 	AskHuman string `long:"ask-human" optional:"true" help:"When agents could not be started by it as things are, or on permission denial, ask the human via popup with this timeout (e.g. 60s). Capped at 300s; timeout means deny."`
 }
 
@@ -466,30 +467,30 @@ func cronEnableCmd() *cobra.Command {
 }
 
 func cronDisableCmd() *cobra.Command {
-	return boa.CmdT[cronIDOnlyParams]{
+	return boa.CmdT[CronIDOnlyParams]{
 		Use:         "disable",
 		Short:       "Pause a cron job without deleting it",
 		Long:        "Flips enabled=false. The row stays — `cron enable` reactivates it. Use to silence a noisy job temporarily. " + CronJobAuth(),
 		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *cronIDOnlyParams, _ *cobra.Command, _ []string) {
+		RunFunc: func(p *CronIDOnlyParams, _ *cobra.Command, _ []string) {
 			os.Exit(runCronEnable(p, false, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
 func cronRunNowCmd() *cobra.Command {
-	return boa.CmdT[cronIDOnlyParams]{
+	return boa.CmdT[CronIDOnlyParams]{
 		Use:         "run-now",
 		Short:       "Fire a cron job immediately (without waiting for the next tick)",
 		Long:        "Manually triggers one fire. Useful for testing a freshly-added job or for a one-off nudge between regular runs. Updates last_run_at + appends a row to the run history. " + CronJobAuth(),
 		ParamEnrich: common.DefaultParamEnricher(),
-		RunFunc: func(p *cronIDOnlyParams, _ *cobra.Command, _ []string) {
+		RunFunc: func(p *CronIDOnlyParams, _ *cobra.Command, _ []string) {
 			os.Exit(runCronRunNow(p, cliStdout, cliStderr))
 		},
 	}.ToCobra()
 }
 
-func runCronEnable(p *cronIDOnlyParams, enabled bool, stdout, stderr io.Writer) int {
+func runCronEnable(p *CronIDOnlyParams, enabled bool, stdout, stderr io.Writer) int {
 	return runCronSetEnabled(p.ID, p.Remote, enabled, 0, stdout, stderr)
 }
 
@@ -524,7 +525,7 @@ func runCronSetEnabled(rawID, remote string, enabled bool, ask time.Duration, st
 	return rcOK
 }
 
-func runCronRunNow(p *cronIDOnlyParams, stdout, stderr io.Writer) int {
+func runCronRunNow(p *CronIDOnlyParams, stdout, stderr io.Writer) int {
 	id, err := strconv.ParseInt(strings.TrimSpace(p.ID), 10, 64)
 	if err != nil {
 		fmt.Fprintf(stderr, "Error: id must be an integer; got %q\n", p.ID)
