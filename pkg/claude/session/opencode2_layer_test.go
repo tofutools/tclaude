@@ -23,11 +23,13 @@ func TestOpenCode2SandboxContract(t *testing.T) {
 	}
 	h := harness.MustGet(harness.OpenCode2Name)
 	require.Error(t, harness.ValidateHarnessBuiltinOSSandbox(h))
-	mode, err := harness.TclaudeLayerHarnessBuiltinMode(h)
+	err := ValidateTclaudeLayerHarness(h.Name)
 	if runtime.GOOS != "linux" {
 		require.ErrorContains(t, err, "only on Linux")
 		return
 	}
+	require.NoError(t, err)
+	mode, err := harness.TclaudeLayerHarnessBuiltinMode(h)
 	require.NoError(t, err)
 	require.Equal(t, "off", mode)
 	_, err = h.Sandbox.ValidateMode("access-control")

@@ -3725,9 +3725,12 @@ func sandboxLaunchContractReadDirsForEffective(
 	return out
 }
 
-// ValidateTclaudeLayerHarness refuses topologies where the wrapped pane does
-// not contain the process that executes tools.
+// ValidateTclaudeLayerHarness rejects unsupported platforms and topologies
+// where the wrapped pane cannot contain the process that executes tools.
 func ValidateTclaudeLayerHarness(harnessName string) error {
+	if harnessName == harness.OpenCode2Name && runtime.GOOS != "linux" {
+		return fmt.Errorf("OpenCode 2 supports tclaude’s sandbox only on Linux")
+	}
 	return validateTclaudeLayerHarness(harnessName)
 }
 
