@@ -200,3 +200,37 @@ runs:
           echo "::error::TestOpenCodeTclaudeLayerDarwinExecutorSmoke did not report an explicit pass"
           exit 1
         fi
+
+    # OpenCode 2 isn't on npm. The pinned official file is checked before it runs.
+    - name: Run OpenCode 2 Seatbelt smoke
+      shell: bash
+      run: |
+        # A runner started as a service doesn't have Homebrew's tools on its PATH.
+        export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+        if ! command -v tmux; then
+          if [ "$RUNNER_ENVIRONMENT" = self-hosted ]; then
+            echo "::error::the OpenCode 2 smoke needs tmux on this runner"
+            exit 1
+          fi
+          brew install tmux
+        fi
+        # A new folder each time: a failed job can leave its files behind.
+        dir="$(mktemp -d "$RUNNER_TEMP/opencode2.XXXXXX")"
+        curl -fsSL --retry 3 --max-time 300 -o "$dir/opencode.zip" \
+          https://github.com/anomalyco/opencode/releases/download/v2.7.0/opencode-darwin-arm64.zip
+        echo "241b846a3008c6b5ca091f50d9cedcfcebd21b298d51e9b83c451bb2821a055c  $dir/opencode.zip" | shasum -a 256 -c
+        unzip -q "$dir/opencode.zip" opencode -d "$dir"
+        rm "$dir/opencode.zip"
+        # A self-hosted runner's service is started by node, and tclaude starts no
+        # session under node, which could be Claude Code. tmux's server isn't.
+        cat > "$dir/run.sh" <<EOF
+        python3 "$PWD/scripts/opencode2-smoke/run.py" "$RUNNER_TEMP/tclaude-sandbox-v2" "$dir/opencode" > "$dir/log" 2>&1
+        echo \$? > "$dir/status"
+        EOF
+        tmux -L opencode2-smoke new-session -d "bash '$dir/run.sh'"
+        for _ in $(seq 300); do
+          [ -s "$dir/status" ] && break
+          sleep 1
+        done
+        cat "$dir/log"
+        [ "$(cat "$dir/status")" = 0 ]

@@ -1,7 +1,7 @@
 """Run with python3 run.py /absolute/path/to/tclaude /absolute/path/to/opencode.
 
-Linux, tmux and OpenCode 2.7.0. Uses an empty home, a private tmux socket
-and a loopback provider. Requires bubblewrap and user namespaces. Only synthetic prompts go to the server.
+Linux or macOS, tmux and OpenCode 2.7.0. Uses an empty home, a private tmux socket
+and a loopback provider. Linux needs bubblewrap and user namespaces. Only synthetic prompts go to the server.
 Set OC2_SMOKE_V1 to an absolute V1 executable to check switching back.
 Set OC2_SMOKE_PROXY=1 to require plain HTTP proxy carriage in the panes.
 Set OC2_SMOKE_PACKET=1 separately in an isolated Linux network namespace
@@ -12,6 +12,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -42,8 +43,9 @@ class Provider(BaseHTTPRequestHandler):
             call = dict(name="shell", arguments=json.dumps({
                 "command": self.server.checks +
                            'test -r "$OPENCODE_CONFIG_DIR/opencode.json" && '
-                           'test ! -w "$OPENCODE_CONFIG_DIR/opencode.json" && '
-                           'test ! -w "$OPENCODE_CONFIG_DIR" && echo ok > workspace-proof',
+                           '! (echo x >> "$OPENCODE_CONFIG_DIR/opencode.json") 2>/dev/null && '
+                           '! touch "$OPENCODE_CONFIG_DIR/escaped" 2>/dev/null && '
+                           '! touch "$HOME/escaped" 2>/dev/null && echo ok > workspace-proof',
                 "description": "Check the disposable V1 and V2 homes",
             }))
             delta = dict(role="assistant", tool_calls=[dict(index=0, id="call_probe", type="function", function=call)])
@@ -121,8 +123,12 @@ def exercise(root, server):
     bindir.mkdir()
     for name, binary in zip(("tclaude", "opencode2"), sys.argv[1:]):
         (bindir / name).symlink_to(pathlib.Path(binary).resolve(strict=True))
-    env = dict(PATH=f"{bindir}:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", HOME=str(home), TERM="xterm-256color",
-               TMUX_TMPDIR=str(root), OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1")
+    # macOS keeps its tools elsewhere, and its sandbox needs the user's own TMPDIR.
+    mac = sys.platform == "darwin"
+    extra = dict(TMPDIR=os.environ["TMPDIR"]) if mac else {}
+    tools = str(pathlib.Path(shutil.which("tmux")).parent) + ":" if mac else ""
+    env = dict(PATH=f"{bindir}:{tools}/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", HOME=str(home), TERM="xterm-256color",
+               TMUX_TMPDIR=str(root), **extra, OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1")
     v2 = dict(env, OPENCODE_CONFIG_DIR=str(config), XDG_DATA_HOME=str(home / ".local/share/tclaude-opencode2"),
               XDG_STATE_HOME=str(home / ".local/state/tclaude-opencode2"))
 
@@ -314,7 +320,7 @@ if __name__ == "__main__":
         srv.release = threading.Event()
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         try:
-            exercise(pathlib.Path(tmp), srv)
+            exercise(pathlib.Path(tmp).resolve(), srv)
         finally:
             srv.shutdown()
         print("PASS packet profile" if addr != "127.0.0.1" else "PASS sandboxed shell, two panes, exact restart, interrupted turn, ask, usage, native restore and V1 isolation")
