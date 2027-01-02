@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -136,7 +137,7 @@ func idempotencyRequestsWithOwnerAndWaitHook(h http.Handler, ownerID string, wai
 		}
 		if record.OwnerID != ownerID {
 			writeIdempotencyUnknown(w,
-				"the previous agentd stopped while this operation was pending; its outcome is unknown and the mutation was not retried")
+				"this operation was cut off, by a restart of agentd or a fault in it; its outcome is unknown and the mutation was not retried")
 			return
 		}
 
@@ -171,7 +172,18 @@ func idempotencyFingerprint(r *http.Request, requestDigest string) string {
 
 func executeIdempotentRequest(w http.ResponseWriter, r *http.Request, h http.Handler, key, ownerID string) {
 	rec := newBufferedResponse(w)
+	returned := false
+	defer func() {
+		if returned {
+			return
+		}
+		// The handler panicked. A retry must not wait for it, nor run it again.
+		if err := db.AbandonAgentdRequest(key, ownerID, time.Now().Add(idempotencyTTL)); err != nil {
+			slog.Warn("request record of a panicked handler not closed", "error", err, "module", "agentd")
+		}
+	}()
 	h.ServeHTTP(rec, r)
+	returned = true
 	headersJSON, err := json.Marshal(rec.header)
 	if err != nil {
 		writeIdempotencyUnknown(w,

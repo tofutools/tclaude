@@ -342,6 +342,49 @@ func TestIdempotencyAnswerOfALongRequestIsKept(t *testing.T) {
 	assert.Equal(t, 1, runs, "the operation ran once")
 }
 
+// A cut off operation may have done its work: for a while a retry is told so, and doesn't run it.
+func TestIdempotencyCutOffRequestIsNotRunAgain(t *testing.T) {
+	for _, tc := range []struct{ name, retryOwner string }{{"same daemon", "daemon-a"}, {"after a restart", "daemon-b"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			setupTestDB(t)
+			d, err := db.Open()
+			require.NoError(t, err)
+			key := uuid.NewString()
+			runs := 0
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get(agentwire.IdempotencyKeyHeader) != key {
+					return
+				}
+				runs++
+				panic("cut off")
+			})
+			assert.Panics(t, func() {
+				idempotencyRequestsWithOwner(handler, "daemon-a").ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, key, `{"n":1}`))
+			})
+			if tc.retryOwner != "daemon-a" { // killed instead, long after the request began
+				_, err := d.Exec(`UPDATE agentd_idempotency SET owner_id = 'daemon-a', expires_at = 1 WHERE request_key = ?`, key)
+				require.NoError(t, err)
+			}
+			h := idempotencyRequestsWithOwner(handler, tc.retryOwner)
+			for range 2 { // the second after another request has pruned
+				h.ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, uuid.NewString(), `{"other":true}`))
+				retry := httptest.NewRecorder()
+				h.ServeHTTP(retry, idempotencyRequest(t, key, `{"n":1}`))
+				assert.Equal(t, http.StatusConflict, retry.Code)
+				assert.Contains(t, retry.Body.String(), "idempotency_unknown")
+			}
+			assert.Equal(t, 1, runs)
+
+			// The record doesn't stay for good.
+			_, err = d.Exec(`UPDATE agentd_idempotency SET expires_at = 1 WHERE request_key = ?`, key)
+			require.NoError(t, err)
+			h.ServeHTTP(httptest.NewRecorder(), idempotencyRequest(t, uuid.NewString(), `{"other":true}`))
+			_, err = db.GetAgentdRequest(key)
+			assert.ErrorIs(t, err, sql.ErrNoRows)
+		})
+	}
+}
+
 func TestIdempotencyRejectsRequestIDReuseWithDifferentPayload(t *testing.T) {
 	setupTestDB(t)
 	key := uuid.NewString()
