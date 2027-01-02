@@ -89,11 +89,11 @@ func TestProfileReapply_PreviewShowsPerAgentDiff(t *testing.T) {
 	// A new agent's conversation may not be in the index yet.
 	require.NoError(t, db.DeleteConvIndex(plain.ConvID))
 	preview := profileReapplyPreview(t, f, "worker")
+	titles := map[string]string{}
 	for _, a := range preview.Agents {
-		if a.ConvID == plain.ConvID {
-			assert.Equal(t, "plain", a.Title, "the list names the agent")
-		}
+		titles[a.AgentID] = a.Title
 	}
+	assert.Equal(t, "plain", titles[plain.AgentID], "the list names the agent")
 	assert.True(t, preview.Apply.Enabled, "Apply is offered (tcl-hxuwnc)")
 	assert.Contains(t, preview.Apply.Reason, "a busy agent is skipped")
 	assert.Contains(t, preview.GrantsNote, "only the grants the profile gave at spawn")

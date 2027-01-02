@@ -31,9 +31,11 @@ You changed a profile, and an agent started from it should follow too:
 
 ![The profile worker, with what a re-apply would change for dave: the startup text changes, explicit settings are kept](assets/profile-apply.png)
 
-**An idle agent is restarted, a busy one is skipped.** Try those again when their work and background shells are finished. A stopped agent uses the edit next time. **Result** says how it went for each.
+**An idle agent is restarted, a busy one is skipped.** An agent with a running subagent, background shell or monitor counts as busy too. Try those again when that has finished. A stopped agent uses the edit next time. **Result** says how it went for each.
 
-Harness, model, effort and directory stay as they are, and so do explicit choices, initial tasks and model gateways. Profiles with a higher priority win. Look closest at role grants and environment entries. A refused restart restores the previous settings.
+Startup text, role grants, environment entries and linked usage profiles can follow the edit. Harness, model, effort and directory stay as they are, and so do explicit choices, initial tasks and model gateways. Profiles with a higher priority win. Look closest at role grants and environment entries.
+
+If the change is refused, the agent goes on with its old settings. If the change went in but the agent didn't come back, the new settings stay: wake the agent again.
 
 <details markdown="1">
 <summary>Permissions and grant changes</summary>
