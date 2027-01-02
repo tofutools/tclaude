@@ -3486,6 +3486,8 @@ func TclaudeLayerHarnessStateRoot(harnessName string) (string, error) {
 			host = filepath.Join(home, ".pi", "agent")
 		}
 		return harness.PiWalledAgentDir(host, "")
+	case harness.OpenCode2Name:
+		return openCode2LayerDir(home, ".local/share")
 	case harness.VibeName:
 		if root := harness.VibeHome(); root != "" {
 			return root, nil

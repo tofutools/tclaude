@@ -1,7 +1,10 @@
 """Run with python3 run.py /absolute/path/to/tclaude /absolute/path/to/opencode.
 
 Linux, tmux and OpenCode 2.7.0. Uses an empty home, a private tmux socket
-and a loopback provider. Only synthetic prompts go to the server.
+and a loopback provider. Requires bubblewrap and user namespaces. Only synthetic prompts go to the server.
+Set OC2_SMOKE_V1 to an absolute V1 executable to check switching back.
+Set OC2_SMOKE_PROXY=1 to require plain HTTP proxy carriage in the panes.
+This does not activate the filtered proxy engine.
 """
 import json
 import os
@@ -20,7 +23,9 @@ class Provider(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self):
-        if self.path != "/v1/chat/completions":
+        if self.path == "http://oc2.lab.invalid/v1/chat/completions":
+            self.server.proxied = True
+        elif self.path != "/v1/chat/completions":
             return self.send_error(404)
         request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         self.send_response(200)
@@ -28,6 +33,22 @@ class Provider(BaseHTTPRequestHandler):
         self.end_headers()
         hold = "hold-for-cancel" in json.dumps(request["messages"][-1])
         text = "LAB-HOLD" if hold else "LAB-PONG"
+        if ("turn-first" in json.dumps(request["messages"][-1]) and request.get("tools")
+                and not getattr(self.server, "probed", False)):
+            self.server.probed = True
+            call = dict(name="shell", arguments=json.dumps({
+                "command": 'test ! -r "$HOME/.config/opencode/opencode.json" && '
+                           'test ! -r "$HOME/.local/share/opencode/auth.json" && '
+                           'test -r "$OPENCODE_CONFIG_DIR/opencode.json" && '
+                           'test ! -w "$OPENCODE_CONFIG_DIR/opencode.json" && '
+                           'test ! -w "$OPENCODE_CONFIG_DIR" && echo ok > workspace-proof',
+                "description": "Check the disposable V1 and V2 homes",
+            }))
+            delta = dict(role="assistant", tool_calls=[dict(index=0, id="call_probe", type="function", function=call)])
+            event = dict(id="chatcmpl-demo", object="chat.completion.chunk", created=1, model="mock",
+                         choices=[dict(index=0, delta=delta, finish_reason="tool_calls")])
+            self.wfile.write(("data: " + json.dumps(event) + "\n\ndata: [DONE]\n\n").encode())
+            return
         if "first-question" in json.dumps(request["messages"][-1]) and request.get("tools"):
             self.server.tools = {tool["function"]["name"] for tool in request.get("tools", [])}
             if not getattr(self.server, "sent_call", False):
@@ -69,15 +90,23 @@ def exercise(root, server):
     config = home / ".config/tclaude-opencode2/opencode"
     config.mkdir(parents=True)
     (config / "opencode.json").write_text(json.dumps({
-        "enabled_providers": ["lab"], "model": "lab/mock", "provider": {"lab": {
+        "permission": {"shell": "allow"}, "enabled_providers": ["lab"], "model": "lab/mock", "provider": {"lab": {
             "npm": "@ai-sdk/openai-compatible", "name": "lab",
             "options": {"baseURL": f"http://127.0.0.1:{server.server_port}/v1", "apiKey": "test"},
             "models": {"mock": {"name": "Mock"}},
         }},
     }))
+    settings = config / "opencode.json"
+    direct = settings.read_text()
+    proxy = os.environ.get("OC2_SMOKE_PROXY") == "1"
+    if proxy:
+        settings.write_text(direct.replace(f"http://127.0.0.1:{server.server_port}", "http://oc2.lab.invalid"))
     legacy = home / ".config/opencode/opencode.json"
     legacy.parent.mkdir()
     legacy.write_text('{"model":"legacy/never"}')
+    auth = home / ".local/share/opencode/auth.json"
+    auth.parent.mkdir(parents=True)
+    auth.write_text('{"legacy":{"type":"api","key":"fixture-only"}}')
     bindir = root / "bin"
     bindir.mkdir()
     for name, binary in zip(("tclaude", "opencode2"), sys.argv[1:]):
@@ -109,18 +138,38 @@ def exercise(root, server):
 
     if run("opencode2", "--version").strip() != "opencode v2.7.0":
         raise RuntimeError("use OpenCode 2.7.0")
-    launch = ["tclaude", "session", "new", "-d", "--harness", "opencode2", "--sandbox-impl", "off"]
+    v1 = os.environ.get("OC2_SMOKE_V1")
+    legacy_db = auth.parent / "opencode.db"
+    if v1:
+        if not run(v1, "--version").strip().startswith("1."):
+            raise RuntimeError("expected OpenCode 1")
+        before = run(v1, "session", "list", "--format", "json")
+        if not legacy_db.is_file():
+            raise RuntimeError("missing V1 database")
+        stat = legacy_db.stat()
+    launch = ["tclaude", "session", "new", "-d", "--harness", "opencode2", "--sandbox-impl", "tclaude-layer"]
     try:
         labels = ("first", "second")
         for label in labels:
-            run(*launch, "--label", label)
+            inherited = dict(env, OPENCODE_CONFIG=str(legacy), OPENCODE_DB=str(auth.parent / "opencode.db"),
+                             OPENCODE_CONFIG_DIR=str(legacy.parent), OPENCODE_CONFIG_CONTENT=legacy.read_text())
+            if proxy:
+                address = f"http://127.0.0.1:{server.server_port}"
+                inherited.update(HTTP_PROXY=address, http_proxy=address, NO_PROXY="localhost,127.0.0.1")
+            run(*launch, "--label", label, environment=inherited)
         for label in labels:
             wait_for(lambda: "Mock lab" in pane(label), "model selection")
             send(label, "turn-" + label)
         for label in labels:
-            wait_for(lambda: "LAB-PONG" in pane(label), label)
+            wait_for(lambda: "LAB-PONG" in pane(label).partition("turn-" + label)[2], label)
         for label in labels:
             tmux("kill-session", "-t", label)
+        if proxy:
+            if not getattr(server, "proxied", False):
+                raise RuntimeError("no request for the fixture host reached the proxy")
+            settings.write_text(direct)
+        if (project / "workspace-proof").read_text().strip() != "ok":
+            raise RuntimeError("model shell did not confirm the filesystem boundary")
         rows = json.loads(run("opencode2", "session", "list", "--format", "json", "--standalone", environment=v2))
         ids = {tuple(history(row["id"])): row["id"] for row in rows}
         if len(rows) != 2 or set(ids) != {("turn-first",), ("turn-second",)}:
@@ -188,8 +237,15 @@ def exercise(root, server):
         restored = export(clean)
         if restored["info"]["id"] != fresh or restored["messages"] != original["messages"]:
             raise RuntimeError("native restore lost identity or messages")
-        if legacy.read_text() != '{"model":"legacy/never"}' or (home / ".local/share/opencode/opencode.db").exists():
+        if auth.read_text() != '{"legacy":{"type":"api","key":"fixture-only"}}':
+            raise RuntimeError("V1 credentials changed")
+        if legacy.read_text() != '{"model":"legacy/never"}' or (not v1 and legacy_db.exists()):
             raise RuntimeError("V1 state touched")
+        if v1:
+            if legacy_db.stat().st_mtime_ns != stat.st_mtime_ns:
+                raise RuntimeError("V1 database changed")
+            if before != run(v1, "session", "list", "--format", "json"):
+                raise RuntimeError("switching back changed the V1 list")
     finally:
         server.release.set()
         socket = root / f"tmux-{os.getuid()}/tclaude"
@@ -209,4 +265,4 @@ if __name__ == "__main__":
             exercise(pathlib.Path(tmp), srv)
         finally:
             srv.shutdown()
-        print("PASS two panes, exact restart, interrupted turn, ask, usage, native restore and V1 isolation")
+        print("PASS sandboxed shell, two panes, exact restart, interrupted turn, ask, usage, native restore and V1 isolation")
