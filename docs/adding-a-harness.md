@@ -14,7 +14,9 @@ go doc ./pkg/claude/harness ModelCatalog
 
 ## The minimum bar
 
-Supply both `Spawn` and `Models`. If either is missing, `ResolveSpawnable` refuses the harness and the dashboard leaves it out.
+Begin with `Spawn` and `Models`. Without both, `ResolveSpawnable` refuses the harness and the dashboard leaves it out. Then add one optional part at a time, and try what it makes possible.
+
+![A harness needs Spawn and Models to start agents. Life, Convs, Hooks, Ask, Sandbox and Approval are optional, and each can enable more of tclaude's features](assets/harness-parts.svg)
 
 <details markdown="1">
 <summary>Check what depends on each optional field</summary>
