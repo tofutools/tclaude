@@ -15,6 +15,7 @@ import os
 import pathlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -120,5 +121,7 @@ def main(tclaude, root):
 if __name__ == "__main__":
     if len(sys.argv) != 2 or sys.platform != "darwin":
         sys.exit(__doc__)
+    # So that its tmux server and daemon are stopped then too.
+    signal.signal(signal.SIGHUP, lambda *_: sys.exit(1))
     with tempfile.TemporaryDirectory(dir="/var/tmp") as folder:
         main(sys.argv[1], pathlib.Path(folder).resolve())
