@@ -1155,9 +1155,13 @@ func ValidateTclaudeLayerNetwork(
 		// When resolution is unknown, the authored rules are the complete policy:
 		// do not invent model access or refuse the launch merely because inference
 		// may be unreachable.
-		if h != nil && h.Name == harness.OpenCodeName &&
+		if h != nil && (h.Name == harness.OpenCodeName || h.Name == harness.OpenCode2Name) &&
 			!resolvedModel.ProviderResolved {
-			return []sandboxpolicy.AccessNotice{openCodeUnresolvedModelNotice(axes.Network.Mode, resolvedModel)}, nil
+			notice := openCodeUnresolvedModelNotice(axes.Network.Mode, resolvedModel)
+			if h.Name == harness.OpenCode2Name {
+				notice.Detail = "OpenCode 2 selects its provider in the terminal. Only your network rules apply. Check that they allow the provider host and port."
+			}
+			return []sandboxpolicy.AccessNotice{notice}, nil
 		}
 		if resolvedModel.SessionGateway && h != nil && h.SupportsModelProxy() {
 			return []sandboxpolicy.AccessNotice{{Class: sandboxpolicy.AccessNoticeClassDegradation, Axis: "network", Reason: sandboxpolicy.AccessNoticeReasonFilteredModelTraffic, Effect: sandboxpolicy.AccessNoticeEffectLaunchGated, Detail: "Model traffic uses the launch-bound loopback gateway and authenticated daemon socket, authorized separately by models.proxy. The authored IP network rules still govern tool traffic; no upstream model IP access is added."}}, nil
@@ -1277,6 +1281,10 @@ func WrapTclaudeLayerSpecWithLoopbackBind(
 		return "", err
 	}
 	in.Binary = binary
+	if spec.Contract.HarnessName == harness.OpenCode2Name {
+		// The default cache belongs to V1 and is not writable inside the layer.
+		harnessCommand = `export XDG_CACHE_HOME="$HOME/.local/state/tclaude-opencode2/opencode/cache"; ` + harnessCommand
+	}
 	opts := tclaudeLayerLaunchOpts{LoopbackBindPort: loopbackBindPort, RouteHelper: spec.Contract.RouteHelper}
 	if h, ok := harness.Get(spec.Contract.HarnessName); ok {
 		opts.ForwardTerminalInterrupts = h.ForwardTerminalInterruptsInSandbox

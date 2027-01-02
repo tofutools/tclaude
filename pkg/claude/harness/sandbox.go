@@ -2,6 +2,7 @@ package harness
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 	"unicode"
 
@@ -212,6 +213,9 @@ func ResolveSandboxImplementationMode(
 func TclaudeLayerHarnessBuiltinMode(h *Harness) (string, error) {
 	if h == nil {
 		return "", fmt.Errorf("tclaude’s sandbox requires a harness with a single-wall launch-mode capability; got nil harness")
+	}
+	if h.Name == OpenCode2Name && runtime.GOOS != "linux" {
+		return "", fmt.Errorf("OpenCode 2 supports tclaude’s sandbox only on Linux")
 	}
 	mode := strings.TrimSpace(h.TclaudeLayerMode)
 	if mode == "" {

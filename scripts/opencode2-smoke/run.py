@@ -4,11 +4,14 @@ Linux, tmux and OpenCode 2.7.0. Uses an empty home, a private tmux socket
 and a loopback provider. Requires bubblewrap and user namespaces. Only synthetic prompts go to the server.
 Set OC2_SMOKE_V1 to an absolute V1 executable to check switching back.
 Set OC2_SMOKE_PROXY=1 to require plain HTTP proxy carriage in the panes.
+Set OC2_SMOKE_PACKET=1 separately in an isolated Linux network namespace
+with 198.18.0.1/32 on lo, pasta and nft. Launch a group with a packet profile.
 This does not activate the filtered proxy engine.
 """
 import json
 import os
 import pathlib
+import re
 import sqlite3
 import subprocess
 import sys
@@ -33,12 +36,11 @@ class Provider(BaseHTTPRequestHandler):
         self.end_headers()
         hold = "hold-for-cancel" in json.dumps(request["messages"][-1])
         text = "LAB-HOLD" if hold else "LAB-PONG"
-        if ("turn-first" in json.dumps(request["messages"][-1]) and request.get("tools")
-                and not getattr(self.server, "probed", False)):
+        if ((self.server.checks or "turn-first" in json.dumps(request["messages"][-1])) and request.get("tools")
+                and not self.server.probed):
             self.server.probed = True
             call = dict(name="shell", arguments=json.dumps({
-                "command": 'test ! -r "$HOME/.config/opencode/opencode.json" && '
-                           'test ! -r "$HOME/.local/share/opencode/auth.json" && '
+                "command": self.server.checks +
                            'test -r "$OPENCODE_CONFIG_DIR/opencode.json" && '
                            'test ! -w "$OPENCODE_CONFIG_DIR/opencode.json" && '
                            'test ! -w "$OPENCODE_CONFIG_DIR" && echo ok > workspace-proof',
@@ -99,6 +101,11 @@ def exercise(root, server):
     settings = config / "opencode.json"
     direct = settings.read_text()
     proxy = os.environ.get("OC2_SMOKE_PROXY") == "1"
+    packet = os.environ.get("OC2_SMOKE_PACKET") == "1"
+    if packet:
+        if proxy:
+            raise RuntimeError("run the proxy and packet cases separately")
+        settings.write_text(direct.replace("127.0.0.1", "198.18.0.1"))
     if proxy:
         settings.write_text(direct.replace(f"http://127.0.0.1:{server.server_port}", "http://oc2.lab.invalid"))
     legacy = home / ".config/opencode/opencode.json"
@@ -114,7 +121,7 @@ def exercise(root, server):
     bindir.mkdir()
     for name, binary in zip(("tclaude", "opencode2"), sys.argv[1:]):
         (bindir / name).symlink_to(pathlib.Path(binary).resolve(strict=True))
-    env = dict(PATH=f"{bindir}:/usr/local/bin:/usr/bin:/bin", HOME=str(home), TERM="xterm-256color",
+    env = dict(PATH=f"{bindir}:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", HOME=str(home), TERM="xterm-256color",
                TMUX_TMPDIR=str(root), OPENCODE_DISABLE_AUTOUPDATE="1", OPENCODE_DISABLE_MODELS_FETCH="1")
     v2 = dict(env, OPENCODE_CONFIG_DIR=str(config), XDG_DATA_HOME=str(home / ".local/share/tclaude-opencode2"),
               XDG_STATE_HOME=str(home / ".local/state/tclaude-opencode2"))
@@ -150,8 +157,39 @@ def exercise(root, server):
         if not legacy_db.is_file():
             raise RuntimeError("missing V1 database")
         stat = legacy_db.stat()
+    server.probed = False
+    server.checks = ""
+    if packet:
+        server.checks = ('test ! -r "$HOME/.config/opencode/opencode.json" && '
+                         'test ! -r "$HOME/.local/share/opencode/auth.json" && '
+                         f"timeout 3 bash -c 'echo > /dev/tcp/198.18.0.1/{server.server_port}' && "
+                         f"if timeout 3 bash -c 'echo > /dev/tcp/198.18.0.1/{server.other}'; then exit 78; fi && ")
     launch = ["tclaude", "session", "new", "-d", "--harness", "opencode2", "--sandbox-impl", "tclaude-layer"]
+    daemon = None
     try:
+        if packet:
+            log = root / "daemon.log"
+            with log.open("w") as out:
+                daemon = subprocess.Popen(["tclaude", "agentd", "serve", "--no-tray", "--print-human-token=always"],
+                                          cwd=project, env=env, stdout=out, stderr=subprocess.STDOUT)
+            wait_for(lambda: re.search(r"tclo_[a-zA-Z0-9_-]{43}", log.read_text()), "daemon")
+            operator = dict(env, TCLAUDE_HUMAN_TOKEN=re.search(r"tclo_[a-zA-Z0-9_-]{43}", log.read_text())[0])
+            run("tclaude", "agent", "groups", "create", "lab", environment=operator)
+            profile = root / "profile.json"
+            profile.write_text(json.dumps(dict(name="packet", filesystem_root="separate",
+                unix_sockets=dict(mode="closed"),
+                network=dict(mode="list", engine="packet",
+                             allow=[dict(cidr="198.18.0.1/32", ports=[server.server_port])]))))
+            run("tclaude", "agent", "sandbox-profiles", "create", "--file", str(profile), environment=operator)
+            run(*launch, "--join-group", "lab", "--name", "probe", "--sandbox-profile", "packet",
+                "--initial-message", "turn-first", environment=operator)
+            label = next(name for name in tmux("list-sessions", "-F", "#S").splitlines() if name.startswith("spwn-"))
+            # The seeded prompt can run before 2.7.0 loads the custom provider.
+            wait_for(lambda: server.probed or "Mock lab" in pane(label), "model selection")
+            if not server.probed:
+                send(label, "turn-first")
+            wait_for(lambda: (project / "workspace-proof").exists(), "packet and filesystem proof")
+            return
         labels = ("first", "second")
         for label in labels:
             inherited = dict(env, OPENCODE_CONFIG=str(legacy), OPENCODE_DB=str(auth.parent / "opencode.db"),
@@ -251,6 +289,9 @@ def exercise(root, server):
                 raise RuntimeError("switching back changed the V1 list")
     finally:
         server.release.set()
+        if daemon:
+            daemon.terminate()
+            daemon.wait(timeout=10)
         socket = root / f"tmux-{os.getuid()}/tclaude"
         if socket.is_socket():
             subprocess.run(["tmux", "-S", str(socket), "kill-server"], env=env,
@@ -260,7 +301,11 @@ def exercise(root, server):
 if __name__ == "__main__":
     if len(sys.argv) != 3:
         sys.exit(__doc__)
-    with tempfile.TemporaryDirectory(dir="/tmp") as tmp, ThreadingHTTPServer(("127.0.0.1", 0), Provider) as srv:
+    addr = "198.18.0.1" if os.environ.get("OC2_SMOKE_PACKET") == "1" else "127.0.0.1"
+    with (tempfile.TemporaryDirectory(dir="/var/tmp") as tmp,
+          ThreadingHTTPServer((addr, 0), Provider) as srv,
+          ThreadingHTTPServer((addr, 0), Provider) as other):
+        srv.other = other.server_port
         srv.waiting = threading.Event()
         srv.release = threading.Event()
         threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -268,4 +313,4 @@ if __name__ == "__main__":
             exercise(pathlib.Path(tmp), srv)
         finally:
             srv.shutdown()
-        print("PASS sandboxed shell, two panes, exact restart, interrupted turn, ask, usage, native restore and V1 isolation")
+        print("PASS packet profile" if addr != "127.0.0.1" else "PASS sandboxed shell, two panes, exact restart, interrupted turn, ask, usage, native restore and V1 isolation")

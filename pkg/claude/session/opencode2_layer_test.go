@@ -24,6 +24,10 @@ func TestOpenCode2SandboxContract(t *testing.T) {
 	h := harness.MustGet(harness.OpenCode2Name)
 	require.Error(t, harness.ValidateHarnessBuiltinOSSandbox(h))
 	mode, err := harness.TclaudeLayerHarnessBuiltinMode(h)
+	if runtime.GOOS != "linux" {
+		require.ErrorContains(t, err, "only on Linux")
+		return
+	}
 	require.NoError(t, err)
 	require.Equal(t, "off", mode)
 	_, err = h.Sandbox.ValidateMode("access-control")
@@ -44,6 +48,9 @@ func TestOpenCode2SandboxContract(t *testing.T) {
 }
 
 func TestOpenCode2SandboxLinkedRoots(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux filesystem layout")
+	}
 	for _, base := range []string{".local/share", ".local/state", ".config"} {
 		t.Run(base, func(t *testing.T) {
 			home := testutil.CanonicalTempDir(t)
@@ -71,4 +78,28 @@ func TestOpenCode2SandboxExecutable(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, bin, exe.Path)
 	require.Equal(t, []string{bin}, exe.ReadPaths)
+}
+
+func TestOpenCode2PacketPlan(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("Linux packet engine")
+	}
+	h := harness.MustGet(harness.OpenCode2Name)
+	axes := sandboxpolicy.ResolvedAxes{Network: sandboxpolicy.NetworkRules{
+		Mode: sandboxpolicy.AccessModeList, Engine: sandboxpolicy.NetworkEnginePacket,
+		Allow: []sandboxpolicy.NetworkAllowEntry{{CIDR: "198.18.0.1/32", Ports: []int{443}}},
+	}}
+	caps, err := harness.ResolveAccessEnforcement(h, sandboxpolicy.ImplementationTclaudeLayer,
+		axes, TclaudeLayerLaunchOSSandbox(sandboxpolicy.NetworkFiltered, sandboxpolicy.RootConstructed), "off")
+	require.NoError(t, err)
+	rendered, _, err := harness.PlanAccessEnforcement(axes, caps)
+	require.NoError(t, err)
+	require.Equal(t, sandboxpolicy.AccessModeList, rendered.Network.Mode)
+	require.Equal(t, axes.Network.Allow, rendered.Network.Allow)
+	snapshot := sandboxpolicy.EmptySnapshot()
+	snapshot.Effective.Network = &axes.Network
+	notices, err := ValidateTclaudeLayerNetwork(h, snapshot.Effective, harness.ResolvedModelTransport{})
+	require.NoError(t, err)
+	require.Len(t, notices, 1)
+	require.Contains(t, notices[0].Detail, "OpenCode 2")
 }

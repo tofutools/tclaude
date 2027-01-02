@@ -168,7 +168,8 @@ or run `tclaude session new --harness opencode2`. Select the model in the TUI.
 Each pane starts a private server. V2 uses separate directories under
 `~/.config/tclaude-opencode2`, `~/.local/share/tclaude-opencode2` and
 `~/.local/state/tclaude-opencode2`. Tools started by V2 inherit these data and
-state roots. They keep their usual configuration and cache directories.
+state roots. They keep their usual configuration directory. Inside tclaude’s
+sandbox the cache lives under V2 state. Outside it the usual cache applies.
 Configure your provider in the V2 UI or in
 `~/.config/tclaude-opencode2/opencode/opencode.json`. Project files still apply.
 
@@ -205,8 +206,10 @@ would silently create an empty one.
 On Linux, use `tclaude session new --harness opencode2 --sandbox-impl tclaude-layer`
 to run the terminal and its standalone server inside the same sandbox.
 OpenCode 2 has no native OS sandbox. Its own mode stays `off` inside
-tclaude’s sandbox. The default constructed filesystem leaves V1 settings
-and logins outside the sandbox. The V2 configuration directory is read-only
+tclaude’s sandbox. A host-inherited root can still read V1 settings
+and logins. Use a profile with `filesystem_root: separate` to keep those
+files out of view, and avoid granting access back to their directories.
+The V2 configuration directory is read-only
 by default. Set up providers before launching. Use ordinary directories
 for V2 data, settings and state. A symlink in those paths stops launch.
 
