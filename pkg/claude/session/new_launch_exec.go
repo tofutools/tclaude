@@ -3,6 +3,7 @@ package session
 import (
 	"fmt"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 
 	"github.com/tofutools/tclaude/pkg/claude/common/sandboxpolicy"
@@ -115,6 +116,16 @@ func ResolveTclaudeLayerExecutable(harnessName string, root sandboxpolicy.RootPo
 		return TclaudeLayerExecutable{}, false, nil
 	}
 	switch {
+	case harnessName == harness.OpenCode2Name:
+		binary, err := exec.LookPath(harness.OpenCode2Name)
+		if err != nil {
+			return TclaudeLayerExecutable{}, false, err
+		}
+		resolved, err := filepath.EvalSymlinks(binary)
+		if err != nil {
+			return TclaudeLayerExecutable{}, false, err
+		}
+		return TclaudeLayerExecutable{Path: resolved, ReadPaths: []string{resolved}}, true, nil
 	case harnessName == harness.CodexName:
 		resolvedCodex, resolveErr := harness.ResolveCodexLaunchExecutable()
 		if resolveErr != nil {

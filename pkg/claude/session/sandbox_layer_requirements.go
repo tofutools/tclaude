@@ -32,6 +32,8 @@ func tclaudeLayerHarnessRequirements(
 	stateRoot string,
 ) ([]harness.LayerPathRequirement, error) {
 	switch input.HarnessName {
+	case harness.OpenCode2Name:
+		return openCode2LayerRequirements()
 	case harness.OpenCodeName:
 		return openCodeLayerPathRequirements(input, stateRoot)
 	case harness.CopilotName:
@@ -251,6 +253,42 @@ func foldTclaudeLayerRequirements(
 				path, requirement.Source, requirement.Kind, requirement.Access,
 				requirement.MayCreate)
 		}
+	}
+	return out, nil
+}
+
+// V2 standalone uses fixed roots even if the caller uses custom XDG
+// settings for V1. Do not follow a link to a broader grant.
+func openCode2LayerDir(home, base string) (string, error) {
+	path := filepath.Join(home, base, "tclaude-opencode2", "opencode")
+	canonical, err := canonicalTclaudeLayerStatePath(path)
+	if err != nil {
+		return "", err
+	}
+	if canonical != path {
+		return "", fmt.Errorf("OpenCode 2 sandbox directory %q must not contain links", path)
+	}
+	return path, nil
+}
+
+func openCode2LayerRequirements() ([]harness.LayerPathRequirement, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, err
+	}
+	state, err := openCode2LayerDir(home, ".local/state")
+	if err != nil {
+		return nil, err
+	}
+	config, err := openCode2LayerDir(home, ".config")
+	if err != nil {
+		return nil, err
+	}
+	out := []harness.LayerPathRequirement{{Path: state, Kind: harness.LayerPathDirectory, Access: harness.LayerPathWrite, MayCreate: true, Source: "OpenCode 2 state"}}
+	if _, err := os.Stat(config); err == nil {
+		out = append(out, harness.LayerPathRequirement{Path: config, Kind: harness.LayerPathDirectory, Access: harness.LayerPathRead, Source: "OpenCode 2 settings"})
+	} else if !os.IsNotExist(err) {
+		return nil, err
 	}
 	return out, nil
 }

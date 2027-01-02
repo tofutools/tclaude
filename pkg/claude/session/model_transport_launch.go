@@ -56,7 +56,7 @@ func ResolveTclaudeLayerModelTransport(
 	// inspect, including no claim that an inherited proxy is part of model
 	// transport. The authored network rules are the complete policy in this
 	// user-managed mode, so enter it before the generic provider-proxy gate.
-	if h.Name == harness.OpenCodeName && strings.TrimSpace(context.Model) == "" {
+	if (h.Name == harness.OpenCodeName || h.Name == harness.OpenCode2Name) && strings.TrimSpace(context.Model) == "" {
 		return harness.ResolvedModelTransport{}, nil
 	}
 	if h.Name == harness.PiName && context.ModelProxy != "" && context.ModelProxy != "off" {

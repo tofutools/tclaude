@@ -78,7 +78,7 @@ pass `--harness` there or use `conv resume`.)
 | Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy | ❌ |
 | Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux and macOS (tclaude Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ Linux only; no Darwin carriage smoke | ❌ no shell carriage smoke | ❌ |
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ | ❌ |
-| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ❌ | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ❌ |
+| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ⚠️ [Linux standalone](#opencode-2) | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ❌ |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ⚠️ what-if cost, without subagents; see [Mistral Vibe](#mistral-vibe) | ❌ | ❌ |
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ | ✅ shared skills |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ | ❌ |
@@ -168,7 +168,8 @@ or run `tclaude session new --harness opencode2`. Select the model in the TUI.
 Each pane starts a private server. V2 uses separate directories under
 `~/.config/tclaude-opencode2`, `~/.local/share/tclaude-opencode2` and
 `~/.local/state/tclaude-opencode2`. Tools started by V2 inherit these data and
-state roots. They keep their usual configuration and cache directories.
+state roots. They keep their usual configuration directory. Inside tclaude’s
+sandbox the cache lives under V2 state. Outside it the usual cache applies.
 Configure your provider in the V2 UI or in
 `~/.config/tclaude-opencode2/opencode/opencode.json`. Project files still apply.
 
@@ -202,9 +203,25 @@ leave a resume prompt unsent, so automatic first prompts are limited to fresh
 sessions. A missing session fails the export check. The CLI alone
 would silently create an empty one.
 
-Tested with 2.7.0 and a local mock provider. Use only in trusted directories.
-This adapter has no verified OS sandbox. Fleet backups cover the global
-AGENTS.md only. Keep a separate backup of your V2 conversations.
+On Linux, use `tclaude session new --harness opencode2 --sandbox-impl tclaude-layer`
+to run the terminal and its standalone server inside the same sandbox.
+OpenCode 2 has no native OS sandbox. Its own mode stays `off` inside
+tclaude’s sandbox. A host-inherited root can still read V1 settings
+and logins. Use a profile with `filesystem_root: separate` to keep those
+files out of view, and avoid granting access back to their directories.
+The V2 configuration directory is read-only
+by default. Set up providers before launching. Use ordinary directories
+for V2 data, settings and state. A symlink in those paths stops launch.
+
+Choose a trusted project. Project settings still apply. If you use Linux
+packet filtering, allow the provider host and port in your profile.
+Selecting a model in the terminal adds no destinations. The filtered
+proxy engine stays unavailable for V2.
+
+Tested with 2.7.0 and a local mock provider on Linux. To switch back,
+use `--harness opencode` with V1 installed. Each version keeps its own
+conversations. Fleet backups cover the global AGENTS.md only. Keep a
+separate backup of your V2 conversations.
 
 ## OpenCode
 

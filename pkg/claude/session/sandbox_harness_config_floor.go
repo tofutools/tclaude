@@ -198,6 +198,18 @@ func harnessConfigFloorCatalog(
 		files = under("auth_mechanism.json")
 		emptyable = under("config.toml", "hooks.toml", ".env", "trusted_folders.toml",
 			"managed_config_cache.json", "skills.toml", "AGENTS.md")
+	case harness.OpenCode2Name:
+		// The entire V2 config directory carries provider, permission,
+		// plugin and agent settings. Protect even an initially absent tree.
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		config, err := openCode2LayerDir(home, ".config")
+		if err != nil {
+			return nil, err
+		}
+		dirs = []string{config}
 	case harness.OpenCodeName:
 		// Nothing. OpenCode's config surface is ALREADY floored by its own
 		// state management: agentd's layout binds the whole ambient config

@@ -365,7 +365,7 @@ func accessEnforcementTable(
 	if axes.Network.Namespace == sandboxpolicy.NetworkNamespacePrivate {
 		if implementation != sandboxpolicy.ImplementationTclaudeLayer ||
 			goos != "linux" || h == nil ||
-			(h.Name != DefaultName && h.Name != CodexName && h.Name != OpenCodeName &&
+			(h.Name != DefaultName && h.Name != CodexName && h.Name != OpenCodeName && h.Name != OpenCode2Name &&
 				h.Name != CopilotName && h.Name != GeminiName && h.Name != PiName && h.Name != VibeName && h.Name != ShellName) {
 			harnessName := "<unresolved>"
 			if h != nil {
@@ -461,7 +461,7 @@ func accessEnforcementTable(
 		// and a route the resolver got wrong is denied at the wall, never
 		// widened.
 		filteredGatewayHarness := h.Name == DefaultName || h.Name == CodexName ||
-			h.Name == OpenCodeName || h.Name == GeminiName || h.Name == PiName || h.Name == VibeName || h.Name == ShellName
+			h.Name == OpenCodeName || h.Name == OpenCode2Name || h.Name == GeminiName || h.Name == PiName || h.Name == VibeName || h.Name == ShellName
 		// Without destination rules there is no route to resolve: Copilot has a
 		// smoke for that one posture.
 		privateRoutedOnly := h.Name == CopilotName &&
@@ -1004,7 +1004,7 @@ func linuxHostOpenConstructedRootAvailable(
 		return false
 	}
 	if h == nil || (h.Name != DefaultName && h.Name != CodexName &&
-		h.Name != OpenCodeName && h.Name != CopilotName && h.Name != GeminiName &&
+		h.Name != OpenCodeName && h.Name != OpenCode2Name && h.Name != CopilotName && h.Name != GeminiName &&
 		h.Name != VibeName && h.Name != ShellName) {
 		return false
 	}
@@ -1076,7 +1076,7 @@ func SupportsExplicitFilesystemRoot(
 	return goos == "linux" &&
 		implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 		h != nil && (h.Name == DefaultName || h.Name == CodexName ||
-		h.Name == OpenCodeName || h.Name == CopilotName || h.Name == GeminiName ||
+		h.Name == OpenCodeName || h.Name == OpenCode2Name || h.Name == CopilotName || h.Name == GeminiName ||
 		h.Name == VibeName || h.Name == ShellName)
 }
 

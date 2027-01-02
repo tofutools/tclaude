@@ -18,6 +18,8 @@ func init() {
 	Register(&Harness{
 		Name:                          OpenCode2Name,
 		ManualPaneOnly:                true,
+		Sandbox:                       openCode2Sandbox{},
+		TclaudeLayerMode:              OpenCode2SandboxOff,
 		NoticeReady:                   openCode2NoticeReady,
 		Backup:                        openCode2Backup,
 		DisplayName:                   "OpenCode 2",
