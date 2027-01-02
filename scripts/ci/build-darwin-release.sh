@@ -101,4 +101,15 @@ report_space() {
     awk '{n = split($2, part, "/"); print "  " $1 " MB " part[n]}' || true
 }
 trap report_space EXIT
+
+# go build keeps a copy of every package it compiles in its temp folder until it
+# ends, beside the one in the cache. Compiled a few at a time, dependencies
+# first, only the cache keeps them, and goreleaser finds them there. The cgo
+# settings are those of .goreleaser.yml.
+compile_in_stages() {
+  CGO_ENABLED="$1" go list -deps -f '{{if ne .Name "main"}}{{.ImportPath}}{{end}}' "${@:2}" |
+    grep -v '^vendor/' | CGO_ENABLED="$1" xargs -n 60 go build
+}
+compile_in_stages 1 . ./cmd/tclaude-agentd
+compile_in_stages 0 ./cmd/tclaude-hub
 goreleaser build --single-target --snapshot --clean --parallelism 1
