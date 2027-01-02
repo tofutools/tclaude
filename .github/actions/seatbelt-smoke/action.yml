@@ -236,3 +236,21 @@ runs:
         done
         cat "$dir/log"
         [ "$(cat "$dir/status")" = 0 ]
+
+    # Starts agents through a daemon, as a user does. In tmux for the reason above.
+    - name: Run the network start smoke
+      shell: bash
+      run: |
+        export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin"
+        dir="$(mktemp -d "$RUNNER_TEMP/mac-network.XXXXXX")"
+        cat > "$dir/run.sh" <<EOF
+        python3 "$PWD/scripts/mac-network-smoke/run.py" "$RUNNER_TEMP/tclaude-sandbox-v2" > "$dir/log" 2>&1
+        echo \$? > "$dir/status"
+        EOF
+        tmux -L mac-network-smoke new-session -d "bash '$dir/run.sh'"
+        for _ in $(seq 420); do
+          [ -s "$dir/status" ] && break
+          sleep 1
+        done
+        cat "$dir/log"
+        [ "$(cat "$dir/status")" = 0 ]
