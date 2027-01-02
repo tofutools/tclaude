@@ -17,6 +17,8 @@ const OpenCode2Name = "opencode2"
 func init() {
 	Register(&Harness{
 		Name:                          OpenCode2Name,
+		ManualPaneOnly:                true,
+		NoticeReady:                   openCode2NoticeReady,
 		Backup:                        openCode2Backup,
 		DisplayName:                   "OpenCode 2",
 		Spawn:                         openCode2Spawner{},

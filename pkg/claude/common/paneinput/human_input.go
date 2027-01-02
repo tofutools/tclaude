@@ -26,18 +26,35 @@ func IsAwaitingHumanInput(status string) bool {
 // captured before waiting for a pane lock. lockTarget is session-shaped even
 // when the actual send uses a pane ID.
 func CheckHumanInput(lockTarget string) error {
+	return checkInput(lockTarget, nil, "")
+}
+
+func checkInput(lockTarget string, notice *GuardedNotice, draft string) error {
 	// Legacy, unmanaged task panes may have no tclaude database at all.
 	if _, err := os.Stat(db.DBPath()); errors.Is(err, os.ErrNotExist) {
+		if notice != nil {
+			return ErrAwaitingHumanInput
+		}
 		return nil
 	} else if err != nil {
 		return fmt.Errorf("read pane input state: %w", err)
 	}
 	name, _, _ := strings.Cut(strings.TrimPrefix(lockTarget, "="), ":")
-	status, cli, err := db.LatestSessionInputStateForTmux(name)
+	status, cli, conv, err := db.LatestSessionInputStateForTmux(name)
 	if err != nil {
 		return fmt.Errorf("read pane input state: %w", err)
 	}
-	if h, ok := harness.Get(cli); (ok && h.ManualPaneOnly) || IsAwaitingHumanInput(status) {
+	if IsAwaitingHumanInput(status) {
+		return ErrAwaitingHumanInput
+	}
+	h, ok := harness.Get(cli)
+	if notice != nil {
+		if !ok || h.NoticeReady == nil || conv == "" || conv != notice.ConvID || notice.Capture == nil || !h.NoticeReady(conv, notice.Capture(), draft) {
+			return ErrAwaitingHumanInput
+		}
+		return nil
+	}
+	if ok && h.ManualPaneOnly {
 		return ErrAwaitingHumanInput
 	}
 	return nil

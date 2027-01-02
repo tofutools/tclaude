@@ -509,19 +509,19 @@ func ListSessionsByHarness(harnessName string) ([]*SessionRow, error) {
 	return scanSessions(rows)
 }
 
-// LatestSessionInputStateForTmux returns the status and harness of the newest row
+// LatestSessionInputStateForTmux returns the status, harness and conversation of the newest row
 // associated with an exact tmux session. Unmanaged panes return an empty status.
-func LatestSessionInputStateForTmux(name string) (string, string, error) {
+func LatestSessionInputStateForTmux(name string) (string, string, string, error) {
 	d, err := Open()
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
-	var status, harness string
-	err = d.QueryRow(`SELECT status, harness FROM sessions WHERE tmux_session = ? ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 1`, name).Scan(&status, &harness)
+	var status, harness, conv string
+	err = d.QueryRow(`SELECT status, harness, coalesce(conv_id,'') FROM sessions WHERE tmux_session = ? ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 1`, name).Scan(&status, &harness, &conv)
 	if err == sql.ErrNoRows {
-		return "", "", nil
+		return "", "", "", nil
 	}
-	return status, harness, err
+	return status, harness, conv, err
 }
 
 // FindLatestSessionsByTmux returns, per exact tmux session name, the newest

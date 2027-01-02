@@ -62,7 +62,7 @@ pass `--harness` there or use `conv resume`.)
 | Clone with conversation copy | ✅ native copy | ✅ rollout JSONL; app-server forks the thread | ✅ native export/import | ⚠️ completed text turns | ✅ native event log | ✅ native chat JSONL | ✅ native session JSONL | ✅ conversation only | ❌ | ❌ |
 | [Cross-harness history translation](#cross-harness-history-translation) | ✅ | ✅ | ✅ | ❌ | ✅ images by path | ✅ | ✅ | ✅ | ❌ | ❌ |
 | [Conversation](conversations.md) list & search | ✅ | ✅ | ✅ | ⚠️ V2 titles and first prompts | ✅ | ✅ | ✅ | ✅ titles and first prompts | ❌ | ❌ |
-| Agent groups & messaging | ✅ | ✅ | ✅ | ❌ | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell | ⚠️ group spawn, delivery unverified |
+| Agent groups & messaging | ✅ | ✅ | ✅ | ⚠️ [standalone pane](#opencode-2) | ⚠️ one launch topology only | ✅ [tmux delivery](#gemini-cli) with simulated replies | ⚠️ send-keys; experimental `--pi-drive` | ⚠️ send-keys only | ⚠️ durable inbox only; never injected into the shell | ⚠️ group spawn, delivery unverified |
 | Automatic prompt-based name refinement | ✅ contained one-shot | ✅ read-only one-shot | ❌ generated name retained; no tested unattended sandbox posture | ❌ | ❌ generated name retained; no tested unattended sandbox posture | ❌ generated name retained; no tested unattended sandbox posture | ✅ read-only-tools ephemeral one-shot | ✅ one-shot without tools | ❌ no model | ❌ |
 | Standing-order native hook selectors | ✅ inline or next-turn | ✅ inline or next-turn | ✅ observed events, next-turn | ❌ | ⚠️ installed baseline only, next-turn | ⚠️ installed baseline only, next-turn | ⚠️ next-turn | ✅ inline or next-turn; before a tool next-turn only | ❌ no hook source | ❌ |
 | Account quota spawn gate | ✅ cached quota windows | ✅ cached quota windows | ❌ no single account quota | — multiple providers | ✅ cached quota windows | ❌ account quota is not captured in session logs | ❌ no single account quota | ❌ Vibe shows a plan budget only to a signed-in account; tclaude doesn’t read it | ❌ no model | ❌ |
@@ -166,6 +166,16 @@ Each pane starts a private server. V2 uses separate directories under
 state roots. They keep their usual configuration and cache directories.
 Configure your provider in the V2 UI or in
 `~/.config/tclaude-opencode2/opencode/opencode.json`. Project files still apply.
+
+With OpenCode 2.7.0, incoming messages wait for the conversation to finish
+its turn and for an empty prompt. A pending permission, menu or draft holds
+delivery. After you answer or cancel, tclaude checks again before pasting
+and submits once. For notices longer than 150 bytes or containing line
+breaks or tabs, it sends a short inbox command and leaves the original
+unread. If a redraw interrupts delivery and leaves a draft,
+clear it to let queued mail through. Keep the original conversation open. If the prompt layout
+is unrecognized or the local session record is unavailable, check
+`tclaude agent inbox ls` manually.
 
 Use `tclaude conv list -g` to find standalone sessions created by tclaude.
 The list reads V2 titles and first prompts. Renames stay in tclaude.
