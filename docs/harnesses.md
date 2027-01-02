@@ -28,7 +28,28 @@ Each harness tells tclaude which actions it can perform. Check the [matrix](#cap
 
 ## Choosing a harness
 
-Set `--harness` for one launch or save it in a [spawn profile](spawning-and-lifecycle.md#spawn-profiles-and-roles). See [default resolution](spawning-and-lifecycle.md#default-resolution) if a worker starts with an unexpected harness.
+Start with the one you already have an account for. Agents on different harnesses can share a group and write to each other, so a second harness can check the work of the first.
+
+| If you | Choose | Know before you start |
+| --- | --- | --- |
+| Want the most of tclaude's features | Claude Code or Codex CLI | Both have a sandbox of their own, and tclaude's works too. |
+| Have a GitHub Copilot plan | Copilot CLI | Its own sandbox doesn't cover the file tools. Use tclaude's. Cost is an estimate. |
+| Use many model providers | OpenCode, OpenCode 2 or pi | None has a sandbox of its own. Use tclaude's. For OpenCode 2 it's on Linux only. |
+| Use Google's models | Gemini CLI (beta) | Its own sandbox works on macOS only. Use tclaude's. |
+| Use Mistral's models | Vibe (beta) | It has no sandbox of its own. Use tclaude's. |
+| Want to try Antigravity | Antigravity CLI (experimental) | No sandbox works with it. Use it only in folders you trust. |
+| Need a command, not a model | Shell | Messages wait in the inbox. Nothing types them into a shell. |
+
+The [matrix](#capability-matrix) below compares every feature.
+
+1. In the group, click the button with a person and a plus.
+2. Name the agent `reviewer`.
+3. Choose **Codex CLI** under **Harness**. The choices for model, sandbox and approvals change with it.
+4. Write its first task and click **Spawn**.
+
+![The spawn dialog with Codex CLI chosen as the harness](assets/harness-choose.png)
+
+On the command line, set `--harness` for one launch. To use the same choice again, save it in a [spawn profile](spawning-and-lifecycle.md#spawn-profiles-and-roles). See [default resolution](spawning-and-lifecycle.md#default-resolution) if a worker starts with an unexpected harness.
 
 !!! note "Shell has two launch forms"
     `session new --shell` (and the equivalent direct `--harness shell` form)

@@ -1,0 +1,65 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Start an agent in the group: click the button with a person and a plus.",
+   "at": [
+    74,
+    267,
+    31,
+    19
+   ]
+  },
+  {
+   "say": "Name the agent reviewer.",
+   "at": [
+    285,
+    172,
+    512,
+    32
+   ],
+   "label": 82,
+   "value": "reviewer"
+  },
+  {
+   "say": "Choose Codex CLI under Harness. The choices for model, sandbox and approvals change with it.",
+   "at": [
+    285,
+    662,
+    512,
+    34
+   ],
+   "label": 82
+  },
+  {
+   "say": "Write its first task.",
+   "at": [
+    285,
+    214,
+    512,
+    80
+   ],
+   "label": 82,
+   "value": "Review the last change in this project and tell me what you would improve."
+  },
+  {
+   "say": "Click Spawn.",
+   "at": [
+    730,
+    676,
+    67,
+    30
+   ]
+  },
+  {
+   "say": "reviewer runs on Codex, beside alice on Claude Code. They share the group and can write to each other.",
+   "look": [
+    62,
+    294,
+    914,
+    56
+   ]
+  }
+ ]
+}
