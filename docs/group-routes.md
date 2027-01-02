@@ -85,11 +85,22 @@ host endpoints and active connections. Host listeners remain ephemeral across da
 
 ## Open a published route on the host
 
-In the dashboard, enable **Config › Experimental › Feature flags › Groups Route map**,
-select a local route under **Groups → Route map**, and click **Open on host**.
-The detail panel shows the host endpoint. For HTTP services, use its preview
-link: a unique hostname in the [reserved `.localhost` namespace](https://www.rfc-editor.org/rfc/rfc6761#section-6.3)
-keeps dashboard cookies out of the preview request. Raw `127.0.0.1:<port>` endpoints remain
+An agent runs a preview of your app and has published its port. Open it in your own browser:
+
+1. Once, turn on **Config › Experimental › Feature flags › Groups Route map**.
+2. In **Groups**, open **Route map** and choose the agent's group.
+3. Click **Exact list** and select the route.
+4. Click **Open on host**, then the link that appears.
+
+![The route map of group webshop, with ben's route preview open on the host and its address in the details](assets/route-open.png)
+
+**Every program on this machine can reach the address while it's open.** Only open services you mean to share, and click **Close host endpoint** when you're done.
+
+<details markdown="1">
+<summary>What the preview passes on, other protocols and limits</summary>
+
+For HTTP services, the preview link is a unique hostname in the [reserved `.localhost` namespace](https://www.rfc-editor.org/rfc/rfc6761#section-6.3),
+which keeps dashboard cookies out of the preview request. Raw `127.0.0.1:<port>` endpoints remain
 available for curl and other host tools. **Open on host** creates an HTTP preview: agentd rewrites the
 HTTP Host header to the published target (for example, `127.0.0.1:8080`), so browser access works
 with applications that validate that address. The preview accepts only its displayed hostname,
@@ -119,6 +130,8 @@ client connections; idle connections expire after 30 seconds. Host connections s
 the route broker’s shared limit.
 
 Host listeners bind IPv4 loopback only and choose an ephemeral port. HTTP previews connect to the authorized TCP adapter in memory.
+
+</details>
 
 <details markdown="1">
 <summary>Host API and lease details</summary>
