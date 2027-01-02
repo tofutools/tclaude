@@ -909,10 +909,10 @@ func TestRenderMountPlanWithEngineRecordsTheDeployedEngine(t *testing.T) {
 		{
 			// RenderMountPlan delegates here with no selection, so this is also
 			// the assertion that every pre-engine launch renders unchanged.
-			name:     "no selection keeps the packet gateway",
+			name:     "no selection keeps the platform's engine",
 			rules:    discriminating,
 			selected: NetworkEngineUnset,
-			want:     NetworkEnginePacket,
+			want:     unselectedEngine(),
 		},
 		{
 			name:     "proxy selection on a policy that needs no engine",
@@ -954,8 +954,8 @@ func TestRenderMountPlanReadsTheAuthoredEngine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("render: %v", err)
 	}
-	if plan.NetworkEngine != NetworkEnginePacket {
-		t.Fatalf("plan engine = %q, want the packet gateway", plan.NetworkEngine)
+	if plan.NetworkEngine != unselectedEngine() {
+		t.Fatalf("plan engine = %q, want %q", plan.NetworkEngine, unselectedEngine())
 	}
 
 	rules.Engine = NetworkEngineProxy

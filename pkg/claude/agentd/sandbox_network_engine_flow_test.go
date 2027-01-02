@@ -2,6 +2,7 @@ package agentd_test
 
 import (
 	"net/http"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -87,11 +88,15 @@ func networkEnginePolicyTable() []networkEnginePolicy {
 func TestNetworkEnginePreviewAndLaunchAgreeOnWhatDeploys(t *testing.T) {
 	f := newFlow(t)
 	for _, policy := range networkEnginePolicyTable() {
+		unselected := policy.deploysUnselected
+		if runtime.GOOS == "darwin" && unselected == sandboxpolicy.NetworkEnginePacket {
+			unselected = sandboxpolicy.NetworkEngineProxy
+		}
 		for _, selection := range []struct {
 			engine   sandboxpolicy.NetworkEngine
 			expected sandboxpolicy.NetworkEngine
 		}{
-			{sandboxpolicy.NetworkEngineUnset, policy.deploysUnselected},
+			{sandboxpolicy.NetworkEngineUnset, unselected},
 			{sandboxpolicy.NetworkEngineProxy, policy.deploysUnderProxy},
 		} {
 			name := policy.label + "-engine-" + string(selection.engine)
@@ -121,7 +126,7 @@ func TestNetworkEnginePreviewAndLaunchAgreeOnWhatDeploys(t *testing.T) {
 
 				predicted, err := harness.PredictAccessEnforcement(
 					harness.Default(), sandboxpolicy.ImplementationTclaudeLayer,
-					axes, "", "linux",
+					axes, "", runtime.GOOS,
 				)
 				require.NoError(t, err)
 

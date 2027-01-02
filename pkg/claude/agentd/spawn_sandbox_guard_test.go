@@ -167,6 +167,11 @@ func TestPlanSandboxProfileAccessPersistsDetectedProbeWhenVerdictCannotFlip(t *t
 		session.ModelTransportLaunchContext{},
 		false,
 	)
+	if runtime.GOOS == "darwin" {
+		require.NotNil(t, failure, "macOS never widens a list it can't apply")
+		require.Equal(t, harness.DarwinNetworkListRefusal, failure.Msg)
+		return
+	}
 	require.Nil(t, failure)
 	require.Len(t, notices, 2)
 	require.Equal(t, "no_mechanism", notices[0].Reason,
@@ -231,9 +236,15 @@ func TestPlanSandboxProfileAccessAllowsResolvedOrUnknownOpenCodeProvider(t *test
 		false,
 	)
 	require.Nil(t, failure)
-	require.Len(t, notices, 2)
-	require.Equal(t, "no_mechanism", notices[0].Reason)
-	require.Contains(t, notices[1].Detail, "prerequisite probe: unavailable")
+	if runtime.GOOS == "darwin" {
+		// The proxy applies the list and needs no pasta.
+		require.Len(t, notices, 1)
+		require.Equal(t, "filtered_model_transport", notices[0].Reason)
+	} else {
+		require.Len(t, notices, 2)
+		require.Equal(t, "no_mechanism", notices[0].Reason)
+		require.Contains(t, notices[1].Detail, "prerequisite probe: unavailable")
+	}
 
 	probeFilteredNetworkPrerequisite = func() session.FilteredNetworkPrerequisite {
 		return session.FilteredNetworkPrerequisite{

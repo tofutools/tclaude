@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -136,9 +137,13 @@ func TestRelaunchEcho_FilteredNetworkRelaunchEchoesNothing(t *testing.T) {
 		engine sandboxpolicy.NetworkEngine, _ bool) (harness.LaunchOSSandbox, error) {
 		return verdict(name, posture, root, engine)
 	}))
+	engine := sandboxpolicy.NetworkEnginePacket
+	if runtime.GOOS == "darwin" {
+		engine = sandboxpolicy.NetworkEngineProxy
+	}
 	_, err := db.CreateSandboxProfile(&db.SandboxProfile{Name: "filtered",
 		Network: &sandboxpolicy.NetworkRules{Baseline: sandboxpolicy.NetworkBaselineDeny,
-			Engine: sandboxpolicy.NetworkEnginePacket,
+			Engine: engine,
 			Allow: []sandboxpolicy.NetworkAllowEntry{{Domain: "example.test"},
 				{Domain: "chatgpt.com", Ports: []int{443}}, {Domain: "auth.openai.com", Ports: []int{443}}}}})
 	require.NoError(t, err)

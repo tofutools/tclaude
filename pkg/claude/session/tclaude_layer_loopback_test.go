@@ -1,6 +1,7 @@
 package session
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -90,6 +91,10 @@ func TestTclaudeLayerSharesHostLoopback(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
+			if runtime.GOOS == "darwin" && tc.wantPuture == "filtered" {
+				// The proxy's floor is the isolated one.
+				tc.wantPuture = "isolated-with-agentd"
+			}
 			effective := sandboxpolicy.EffectiveProfile{Network: tc.network}
 			shares, posture, err := TclaudeLayerSharesHostLoopback(tc.impl, effective)
 			require.NoError(t, err)
