@@ -43,6 +43,8 @@ func versionedService(t *testing.T, dir string, bins []Binary, tag string) *Serv
 	t.Helper()
 	s, err := New(filepath.Join(dir, "updates"), bins, Hooks{})
 	require.NoError(t, err)
+	// As in fixture: no job may still write when dir is removed.
+	t.Cleanup(s.Wait)
 	s.SetFakesForTest(TestFakes{
 		Release: func(context.Context, string) (Release, error) { return Release{Tag: tag}, nil },
 		Stage: func(_ context.Context, r Release, name, dir string) (string, error) {

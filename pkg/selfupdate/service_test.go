@@ -42,19 +42,19 @@ func fixture(t *testing.T) (*Service, []Binary) {
 	}
 	return s, binaries
 }
+
+// waitJob returns job id when the service's jobs are over. It has no time
+// limit of its own, which a busy machine could miss.
 func waitJob(t *testing.T, s *Service, id string) Job {
 	t.Helper()
-	var job Job
-	require.Eventually(t, func() bool {
-		status := s.Status()
-		if status.Job == nil || status.Job.ID != id {
-			return false
-		}
-		job = *status.Job
-		return job.State != "running"
-	}, 3*time.Second, time.Millisecond)
-	return job
+	s.Wait()
+	status := s.Status()
+	require.NotNil(t, status.Job)
+	require.Equal(t, id, status.Job.ID)
+	require.NotEqual(t, "running", status.Job.State)
+	return *status.Job
 }
+
 func TestUpdateApplyDurableRestartAndRollback(t *testing.T) {
 	s, binaries := fixture(t)
 	restarted := make(chan struct{}, 1)
