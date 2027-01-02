@@ -1,0 +1,76 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Open Config.",
+   "at": [
+    643,
+    57,
+    75,
+    41
+   ]
+  },
+  {
+   "say": "Choose Git \u0026 forges.",
+   "at": [
+    24,
+    529,
+    220,
+    30
+   ]
+  },
+  {
+   "say": "Under Allowed remotes, click + add.",
+   "at": [
+    283,
+    395,
+    48,
+    22
+   ]
+  },
+  {
+   "say": "Write the one repository. Everything else stays closed.",
+   "at": [
+    283,
+    395,
+    647,
+    27
+   ],
+   "value": "github.com/acme/shop"
+  },
+  {
+   "say": "Click Save changes. You see the change before it's written.",
+   "at": [
+    856,
+    688,
+    120,
+    31
+   ]
+  },
+  {
+   "say": "Check the new line, then confirm.",
+   "at": [
+    698,
+    658,
+    141,
+    30
+   ],
+   "dialog": [
+    140,
+    53,
+    720,
+    654
+   ]
+  },
+  {
+   "say": "The proxy may work with this repository now. main and master stay protected. No agent can use it before you give the right.",
+   "look": [
+    283,
+    395,
+    678,
+    54
+   ]
+  }
+ ]
+}

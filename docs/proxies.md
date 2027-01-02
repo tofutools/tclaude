@@ -4,10 +4,24 @@ Ben needs to push a fix. Keep his sandbox closed to `~/.ssh` and `~/.config/gh`.
 Give him access to the repository through the daemon, which uses your credentials
 on the host. [Audit](permissions-and-audit.md#the-audit-trail) records the call.
 
-1. In [Config › Git & forges](dashboard-config.md#git-forges), add the exact repository
-   to `allowed_remotes`. Check [branch protection](#operator-configuration).
-2. In [Diagnostics → Access](dashboard-access.md), scope both `proxy.git.read` and `proxy.git.push` to that remote.
-3. Ask Ben to run `tclaude proxy git remotes` and check the verdict before pushing.
+First allow the repository. No agent can use it yet.
+
+1. Open [Config › Git & forges](dashboard-config.md#git-forges).
+2. Under **Allowed remotes**, click **+ add** and write `github.com/acme/shop`.
+3. Click **Save changes**, check the new line and confirm.
+
+![Git and forges in Config, with github.com/acme/shop under Allowed remotes](assets/proxy-allow-repo.png)
+
+Then let Ben push to it.
+
+1. Open Ben's ⚙ menu and choose **permissions**.
+2. Click **Add a permission** and pick `proxy.git.push`.
+3. Under `remote`, write `github.com/acme/shop`. Left empty, the right counts for every allowed repository.
+4. Click **Save**. Do the same for `proxy.git.read`, so Ben can fetch too.
+
+![Ben's permissions, with proxy.git.push limited to github.com/acme/shop](assets/proxy-grant-push.png)
+
+Ask Ben to run `tclaude proxy git remotes` and check the verdict before pushing.
 
 **Ben pushes with the daemon’s credentials.** Protect the main branch and check
 inherited permissions before adding either grant. Keep direct access to other
