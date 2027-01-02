@@ -23,7 +23,7 @@ func (openCode2Sandbox) ValidateMode(mode string) (string, error) {
 
 func (openCode2Sandbox) ModeHelp(mode string) string {
 	if strings.TrimSpace(mode) == OpenCode2SandboxOff {
-		return "On Linux, use --sandbox-impl tclaude-layer to confine OpenCode 2 and its standalone server"
+		return "Use --sandbox-impl tclaude-layer to confine OpenCode 2 and its standalone server"
 	}
 	return ""
 }

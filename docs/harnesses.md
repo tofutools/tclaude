@@ -34,7 +34,7 @@ Start with the one you already have an account for. Agents on different harnesse
 | --- | --- | --- |
 | Want the most of tclaude's features | Claude Code or Codex CLI | Both have a sandbox of their own, and tclaude's works too. |
 | Have a GitHub Copilot plan | Copilot CLI | Its own sandbox doesn't cover the file tools. Use tclaude's. Cost is an estimate. |
-| Use many model providers | OpenCode, OpenCode 2 or pi | None has a sandbox of its own. Use tclaude's. For OpenCode 2 it's on Linux only. |
+| Use many model providers | OpenCode, OpenCode 2 or pi | None has a sandbox of its own. Use tclaude's. |
 | Use Google's models | Gemini CLI (beta) | Its own sandbox works only on macOS, and only with an API key or Vertex AI. Use tclaude's. |
 | Use Mistral's models | Vibe (beta) | It has no sandbox of its own. Use tclaude's. |
 | Want to try Antigravity | Antigravity CLI (experimental) | Use tclaude’s sandbox on Linux. Complete setup in a trusted folder first. |
@@ -99,7 +99,7 @@ pass `--harness` there or use `conv resume`.)
 | Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy | ❌ |
 | Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux and macOS (tclaude Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ Linux only; no Darwin carriage smoke | ❌ no shell carriage smoke | ❌ |
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ | ❌ |
-| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ⚠️ [Linux standalone](#opencode-2) | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ⚠️ [Linux](#antigravity-cli) |
+| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ✅ [standalone](#opencode-2) | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ⚠️ [Linux](#antigravity-cli) |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ⚠️ what-if cost, without subagents; see [Mistral Vibe](#mistral-vibe) | ❌ | ❌ |
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ | ✅ shared skills |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ | ❌ |
@@ -249,7 +249,7 @@ leave a resume prompt unsent, so automatic first prompts are limited to fresh
 sessions. A missing session fails the export check. The CLI alone
 would silently create an empty one.
 
-On Linux, use `tclaude session new --harness opencode2 --sandbox-impl tclaude-layer`
+Use `tclaude session new --harness opencode2 --sandbox-impl tclaude-layer`
 to run the terminal and its standalone server inside the same sandbox.
 OpenCode 2 has no native OS sandbox. Its own mode stays `off` inside
 tclaude’s sandbox. A host-inherited root can still read V1 settings
@@ -264,7 +264,7 @@ packet filtering, allow the provider host and port in your profile.
 Selecting a model in the terminal adds no destinations. The filtered
 proxy engine stays unavailable for V2.
 
-Tested with 2.7.0 and a local mock provider on Linux. To switch back,
+Tested with 2.7.0 and a local mock provider on Linux and macOS. To switch back,
 use `--harness opencode` with V1 installed. Each version keeps its own
 conversations. Fleet backups cover the global AGENTS.md only. Keep a
 separate backup of your V2 conversations.

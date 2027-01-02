@@ -3747,9 +3747,6 @@ func ValidateTclaudeLayerHarness(harnessName string) error {
 	if harnessName == harness.AgyName && runtime.GOOS != "linux" {
 		return fmt.Errorf("agy supports tclaude’s sandbox only on Linux")
 	}
-	if harnessName == harness.OpenCode2Name && runtime.GOOS != "linux" {
-		return fmt.Errorf("OpenCode 2 supports tclaude’s sandbox only on Linux")
-	}
 	return validateTclaudeLayerHarness(harnessName)
 }
 

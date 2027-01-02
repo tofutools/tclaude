@@ -23,12 +23,7 @@ func TestOpenCode2SandboxContract(t *testing.T) {
 	}
 	h := harness.MustGet(harness.OpenCode2Name)
 	require.Error(t, harness.ValidateHarnessBuiltinOSSandbox(h))
-	err := ValidateTclaudeLayerHarness(h.Name)
-	if runtime.GOOS != "linux" {
-		require.ErrorContains(t, err, "only on Linux")
-		return
-	}
-	require.NoError(t, err)
+	require.NoError(t, ValidateTclaudeLayerHarness(h.Name))
 	mode, err := harness.TclaudeLayerHarnessBuiltinMode(h)
 	require.NoError(t, err)
 	require.Equal(t, "off", mode)
@@ -50,9 +45,6 @@ func TestOpenCode2SandboxContract(t *testing.T) {
 }
 
 func TestOpenCode2SandboxLinkedRoots(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("Linux filesystem layout")
-	}
 	for _, base := range []string{".local/share", ".local/state", ".config"} {
 		t.Run(base, func(t *testing.T) {
 			home := testutil.CanonicalTempDir(t)
