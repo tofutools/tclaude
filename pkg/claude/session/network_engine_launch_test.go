@@ -1,6 +1,7 @@
 package session
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -100,8 +101,12 @@ func TestFilteredPrerequisiteNoticeFollowsTheEngine(t *testing.T) {
 
 	unset := appendFilteredNetworkPrerequisiteNotice(
 		nil, true, engineLaunchRules(sandboxpolicy.NetworkEngineUnset), true, probe)
-	require.Len(t, unset, 1,
-		"an unset engine keeps the packet gateway and its prerequisites")
+	if runtime.GOOS == "darwin" {
+		assert.Empty(t, unset, "an unset engine is the proxy on macOS")
+	} else {
+		require.Len(t, unset, 1,
+			"an unset engine keeps the packet gateway and its prerequisites")
+	}
 
 	proxy := appendFilteredNetworkPrerequisiteNotice(
 		nil, true, engineLaunchRules(sandboxpolicy.NetworkEngineProxy), true,

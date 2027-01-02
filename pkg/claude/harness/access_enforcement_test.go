@@ -951,9 +951,9 @@ func TestM2cHostDomainEntriesArePreviewedAndLaunchedAsEnforced(t *testing.T) {
 		return
 	}
 	require.NoError(t, err)
-	assert.Equal(t, sandboxpolicy.AccessModeOpen, rendered.Network.Mode)
+	assert.Equal(t, axes, rendered, "macOS applies the same list through the proxy")
 	require.Len(t, notices, 1)
-	assert.Equal(t, "no_mechanism", notices[0].Reason)
+	assert.Equal(t, "selector_partial", notices[0].Reason)
 }
 
 func TestPredictedNetworkEntriesProjectListWideAndPerEntryOutcomes(t *testing.T) {
