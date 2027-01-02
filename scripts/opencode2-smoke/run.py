@@ -103,7 +103,10 @@ def exercise(root, server):
         settings.write_text(direct.replace(f"http://127.0.0.1:{server.server_port}", "http://oc2.lab.invalid"))
     legacy = home / ".config/opencode/opencode.json"
     legacy.parent.mkdir()
-    legacy.write_text('{"model":"legacy/never"}')
+    # V1 adds a schema at startup if missing. Seed it so the comparison
+    # covers the complete run, including the first V1 open.
+    original_config = '{"$schema":"https://opencode.ai/config.json","model":"legacy/never"}'
+    legacy.write_text(original_config)
     auth = home / ".local/share/opencode/auth.json"
     auth.parent.mkdir(parents=True)
     auth.write_text('{"legacy":{"type":"api","key":"fixture-only"}}')
@@ -239,7 +242,7 @@ def exercise(root, server):
             raise RuntimeError("native restore lost identity or messages")
         if auth.read_text() != '{"legacy":{"type":"api","key":"fixture-only"}}':
             raise RuntimeError("V1 credentials changed")
-        if legacy.read_text() != '{"model":"legacy/never"}' or (not v1 and legacy_db.exists()):
+        if legacy.read_text() != original_config or (not v1 and legacy_db.exists()):
             raise RuntimeError("V1 state touched")
         if v1:
             if legacy_db.stat().st_mtime_ns != stat.st_mtime_ns:
