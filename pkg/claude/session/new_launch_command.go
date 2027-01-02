@@ -275,3 +275,22 @@ func HarnessPaneCommand(in HarnessPaneCommandInput) (string, error) {
 	}
 	return cmd, nil
 }
+
+// layerSessionCommand runs the preparation protocol over pipes, without
+// a terminal relay. Environment exports belong inside the same wall as
+// the pane. The user's pre-launch script runs once, in the pane only.
+func layerSessionCommand(binary string, spec TclaudeLayerLaunchSpec, exports string) harness.SessionCommandWrapper {
+	// Only the pane may claim the one-use group routing credential.
+	spec.Contract.RouteHelper = nil
+	return func(argv []string) ([]string, error) {
+		command := exports + "exec"
+		for _, arg := range argv {
+			command += " " + clcommon.ShellQuoteArg(arg)
+		}
+		wrapped, err := WrapTclaudeLayerServerSpec(binary, spec, command)
+		if err != nil {
+			return nil, err
+		}
+		return []string{"/bin/sh", "-c", wrapped}, nil
+	}
+}

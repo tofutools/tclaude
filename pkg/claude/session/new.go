@@ -822,21 +822,9 @@ func runNew(params *NewParams) error {
 		return err
 	}
 	executablePath, executableInterpreter, harnessReadPaths := exe.path, exe.interpreter, exe.readPaths
-	if allocator, ok := h.Spawn.(harness.LaunchSessionProvider); ok {
-		if outerLayer || networkFiltered || launchSandbox != nil && len(launchSandbox.Applied) > 0 {
-			return fmt.Errorf("%s cannot prepare a conversation under this sandbox policy", h.DisplayName)
-		}
-		env := os.Environ()
-		for key, value := range additionalEnv {
-			env = append(env, key+"="+value)
-		}
-		allocated, err := allocator.PrepareSession(ctx, executablePath, cwd, fullConvID, env)
-		if err != nil {
-			return fmt.Errorf("prepare %s conversation: %w", h.DisplayName, err)
-		}
-		if fullConvID == "" {
-			params.SessionID = allocated
-		}
+	allocator, preparesSession := h.Spawn.(harness.LaunchSessionProvider)
+	if preparesSession && !outerLayer && (networkFiltered || launchSandbox != nil && len(launchSandbox.Applied) > 0) {
+		return fmt.Errorf("%s cannot prepare a conversation under this sandbox policy", h.DisplayName)
 	}
 
 	// A preset --session-id makes the conv-id known before launch (fresh CC
@@ -886,16 +874,24 @@ func runNew(params *NewParams) error {
 	// launchPaneCommand is assigned once the pane command is fully assembled,
 	// so the row rollback can report what this launch actually tried to run.
 	launchPaneCommand := ""
-	state, err := createLaunchRow(launchRowInput{
-		sessionID: sessionID, tmuxSession: tmuxSession, cwd: cwd, convID: rowConvID,
-		exitGeneration: exitGeneration, h: h, params: params,
-		harnessBuiltinMode: harnessBuiltinMode, sandboxImplementation: sandboxImplementation,
-		sandboxChosenBy: sandboxChosenBy, osSandbox: launchOSSandbox, effectiveSandbox: effectiveSandbox,
-		approvalPolicy: recordedApprovalPolicy, autoReview: autoReview, askTimeout: askTimeout,
-		envExports: envExports, paneCommand: &launchPaneCommand,
-	}, &launchUndo)
-	if err != nil {
-		return err
+	writeLaunchRow := func() (*SessionState, error) {
+		return createLaunchRow(launchRowInput{
+			sessionID: sessionID, tmuxSession: tmuxSession, cwd: cwd, convID: rowConvID,
+			exitGeneration: exitGeneration, h: h, params: params,
+			harnessBuiltinMode: harnessBuiltinMode, sandboxImplementation: sandboxImplementation,
+			sandboxChosenBy: sandboxChosenBy, osSandbox: launchOSSandbox, effectiveSandbox: effectiveSandbox,
+			approvalPolicy: recordedApprovalPolicy, autoReview: autoReview, askTimeout: askTimeout,
+			envExports: envExports, paneCommand: &launchPaneCommand,
+		}, &launchUndo)
+	}
+	var state *SessionState
+	// CLI-allocated identities need the finished sandbox plan before the
+	// first CLI call. Other launches retain their early row and rollback.
+	if !preparesSession || bwrapCapabilityErr != nil {
+		state, err = writeLaunchRow()
+		if err != nil {
+			return err
+		}
 	}
 	// Save the off/unavailable verdict before refusing so a resume of an
 	// existing conversation cannot leave a stale "on" badge behind.
@@ -995,6 +991,31 @@ func runNew(params *NewParams) error {
 	}, &launchUndo)
 	if err != nil {
 		return err
+	}
+	if preparesSession {
+		var wrap harness.SessionCommandWrapper
+		env := os.Environ()
+		if outerLayer {
+			if !tclaudeLayerWrapsPane(h.Name) {
+				return fmt.Errorf("%s cannot prepare a conversation with a separate server", h.DisplayName)
+			}
+			wrap = layerSessionCommand(bwrapBinary, layerSpec, envExports)
+		} else {
+			for key, value := range additionalEnv {
+				env = append(env, key+"="+value)
+			}
+		}
+		allocated, err := allocator.PrepareSession(ctx, executablePath, cwd, fullConvID, env, wrap)
+		if err != nil {
+			return fmt.Errorf("prepare %s conversation: %w", h.DisplayName, err)
+		}
+		if fullConvID == "" {
+			params.SessionID, spawnSpec.SessionID, rowConvID = allocated, allocated, allocated
+		}
+		state, err = writeLaunchRow()
+		if err != nil {
+			return err
+		}
 	}
 	harnessCmd, executionBoundaryJSON, err := assembleLaunchPaneCommand(launchPaneCommandInput{
 		h: h, params: params, spawnSpec: spawnSpec, layerSpec: &layerSpec, sessionID: sessionID, cwd: cwd,

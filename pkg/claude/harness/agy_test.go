@@ -88,7 +88,7 @@ func TestAgyCancellationWithInheritedStdout(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		_, err := (agySpawner{}).PrepareSession(ctx, bin, dir, "", nil)
+		_, err := (agySpawner{}).PrepareSession(ctx, bin, dir, "", nil, nil)
 		done <- err
 	}()
 	require.Eventually(t, func() bool { _, err := os.Stat(filepath.Join(dir, "started")); return err == nil }, 5*time.Second, 10*time.Millisecond)
@@ -101,10 +101,27 @@ func TestAgyCancellationWithInheritedStdout(t *testing.T) {
 	}
 }
 
-func TestAgySandboxRefusal(t *testing.T) {
+func TestAgyLayerOnly(t *testing.T) {
 	h := MustGet(AgyName)
 	require.Error(t, ValidateHarnessBuiltinOSSandbox(h))
-	_, err := TclaudeLayerHarnessBuiltinMode(h)
-	require.ErrorContains(t, err, "--sandbox-impl off")
-	require.NotContains(t, err.Error(), "harness-builtin")
+	mode, err := TclaudeLayerHarnessBuiltinMode(h)
+	require.NoError(t, err)
+	require.Equal(t, "off", mode)
+}
+
+func TestAgySetupNeverFallsBackOutsideLayer(t *testing.T) {
+	dir := testutil.CanonicalTempDir(t)
+	binary := filepath.Join(dir, "agy")
+	require.NoError(t, os.WriteFile(binary, []byte("#!/bin/sh\ntouch outside\n"), 0700))
+	for _, resume := range []string{"", "a1234567-0000-4000-8000-0123456789ab"} {
+		called := false
+		_, err := (agySpawner{}).PrepareSession(t.Context(), binary, dir, resume, nil, func(argv []string) ([]string, error) {
+			called = true
+			require.Equal(t, []string{binary, "acp", "--disable-telemetry"}, argv)
+			return nil, os.ErrPermission
+		})
+		require.ErrorIs(t, err, os.ErrPermission)
+		require.True(t, called)
+		require.NoFileExists(t, filepath.Join(dir, "outside"))
+	}
 }

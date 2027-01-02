@@ -37,7 +37,7 @@ Start with the one you already have an account for. Agents on different harnesse
 | Use many model providers | OpenCode, OpenCode 2 or pi | None has a sandbox of its own. Use tclaude's. For OpenCode 2 it's on Linux only. |
 | Use Google's models | Gemini CLI (beta) | Its own sandbox works only on macOS, and only with an API key or Vertex AI. Use tclaude's. |
 | Use Mistral's models | Vibe (beta) | It has no sandbox of its own. Use tclaude's. |
-| Want to try Antigravity | Antigravity CLI (experimental) | tclaude's sandbox doesn't work with it. Use it only in folders you trust. |
+| Want to try Antigravity | Antigravity CLI (experimental) | Use tclaude’s sandbox on Linux. Complete setup in a trusted folder first. |
 | Need a command, not a model | Shell | Messages wait in the inbox. Nothing types them into a shell. |
 
 The [matrix](#capability-matrix) below compares every feature.
@@ -99,7 +99,7 @@ pass `--harness` there or use `conv resume`.)
 | Global OS filesystem rules in profile editor | ✅ settings + managed baseline | ✅ managed baseline | ❌ native config is soft tool control | ❌ | ❌ native policy only confines commands | ❌ tools.sandbox selects posture, not path rules | ❌ no native policy | ❌ no native policy | ❌ no native policy | ❌ |
 | Activated proxy destination filtering | ✅ Linux/macOS | ✅ Linux/macOS | ✅ Linux/macOS | ❌ | ❌ private routed posture does not enforce destination rules | ⚠️ Linux and macOS (tclaude Seatbelt partial) | ⚠️ Linux and macOS (Seatbelt partial) | ⚠️ Linux only; no Darwin carriage smoke | ❌ no shell carriage smoke | ❌ |
 | Built-in OS sandbox | ✅ | ✅ | ❌ command filter only | ❌ | ❌ asserted off | ⚠️ macOS only (`seatbelt`) | ❌ | ❌ | ❌ | ❌ |
-| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ⚠️ [Linux standalone](#opencode-2) | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ❌ |
+| [tclaude’s built-in sandbox](sandboxing.md) | ✅ | ✅ | ✅ (wraps the server) | ⚠️ [Linux standalone](#opencode-2) | ✅ | ✅ | ✅ the only boundary | ✅ the only boundary | ✅ | ⚠️ [Linux](#antigravity-cli) |
 | Usage / cost reporting | ✅ real + what-if cost | ✅ what-if cost | ✅ native pricing what-if | ❌ | ⚠️ Copilot AIU units, derived virtual USD | ✅ what-if cost; real spend on API-key or Vertex | ✅ pi's catalog price; what-if under a subscription login | ⚠️ what-if cost, without subagents; see [Mistral Vibe](#mistral-vibe) | ❌ | ❌ |
 | Bundled skills via `setup --install-agent-skills` | ✅ `~/.claude/skills` | ✅ shared `~/.agents/skills` + `$CODEX_HOME/skills` | ✅ shared roots; external skills must be enabled | ✅ shared root | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ✅ shared `~/.agents/skills` | ❌ | ✅ shared skills |
 | Hooks via `tclaude setup` | ✅ | ✅ | ❌ (server liveness instead) | ❌ | ✅ | ✅ settings.json hooks | — per-launch extension, no setup | — per-launch plugin, no setup | ❌ | ❌ |
@@ -146,14 +146,11 @@ Run `tclaude setup --harness codex` to install status hooks. For native permissi
 [Print questions](ask.md#antigravity-cli) work without enabling interactive sessions.
 For a pane, install `agy` 1.6.7 and run it once in the project. Complete
 setup and decide whether to trust the directory yourself. Use only a trusted
-workspace. Antigravity can run project hooks, and this integration has no
-verified OS sandbox. A fresh setup or a new folder can leave a detached
-pane waiting for your decision.
-
-For a single direct launch in a trusted directory with no sandbox profile, run the following command.
+workspace. A fresh setup or a new folder can leave a detached pane waiting
+for your decision. On Linux, launch with tclaude’s sandbox.
 
 ```bash
-TCLAUDE_EXPERIMENTAL_HARNESSES=agy tclaude session new --harness agy --sandbox-impl off
+TCLAUDE_EXPERIMENTAL_HARNESSES=agy tclaude session new --harness agy --sandbox-impl tclaude-layer
 ```
 
 For the dashboard, add `"agy"` to the `experimental_harnesses` list in
@@ -192,14 +189,20 @@ transfers. Fleet backups omit Antigravity’s conversation store.
 
 ### Isolation limits
 
-An install-wide sandbox default cannot confine Antigravity. Choose another
-harness if you need filesystem or destination rules. In a Linux
-[fixture with a mock provider](https://github.com/tofutools/tclaude/tree/main/pkg/claude/harness/agyfixture),
-print mode used an ordinary HTTP proxy. Project hooks and MCP servers ran
-even when the model’s command was denied. An external bubblewrap process
-restricted their writes in that test. tclaude has no equivalent verified
-boundary covering both ACP setup and the running pane, so sandbox profiles
-and filtered proxy routing remain unavailable.
+On Linux, tclaude applies the same filesystem and network rules to
+conversation setup and the running terminal, including on resume.
+The [Linux smoke test](https://github.com/tofutools/tclaude/tree/main/scripts/agy-smoke)
+uses a mock provider and checks a model command, a project hook and an MCP
+server. Tool approval alone leaves hooks and MCP servers free to run.
+
+Antigravity keeps its state in `~/.gemini/antigravity-cli`. With
+`filesystem_root: separate`, grant read access to `~/.gemini/config` if
+you need the shared configuration. For destination rules, use the packet
+engine and allow the provider address and port yourself. The model name
+doesn't tell tclaude where to connect. Filtered proxy routing and macOS
+confinement are unavailable. Use `--sandbox-impl off` only if you intend
+to run without confinement. This support covers interactive sessions.
+[Print questions](ask.md#antigravity-cli) have separate restrictions.
 
 ## OpenCode 2
 

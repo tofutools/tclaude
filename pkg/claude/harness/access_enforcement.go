@@ -365,14 +365,14 @@ func accessEnforcementTable(
 	if axes.Network.Namespace == sandboxpolicy.NetworkNamespacePrivate {
 		if implementation != sandboxpolicy.ImplementationTclaudeLayer ||
 			goos != "linux" || h == nil ||
-			(h.Name != DefaultName && h.Name != CodexName && h.Name != OpenCodeName && h.Name != OpenCode2Name &&
+			(h.Name != DefaultName && h.Name != CodexName && h.Name != OpenCodeName && h.Name != AgyName && h.Name != OpenCode2Name &&
 				h.Name != CopilotName && h.Name != GeminiName && h.Name != PiName && h.Name != VibeName && h.Name != ShellName) {
 			harnessName := "<unresolved>"
 			if h != nil {
 				harnessName = h.Name
 			}
 			return accessEnforcementTableRow{}, fmt.Errorf(
-				"network.namespace %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, Copilot, Gemini CLI, pi, Vibe, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
+				"network.namespace %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, OpenCode 2, Antigravity, Copilot, Gemini CLI, pi, Vibe, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
 				axes.Network.Namespace, harnessName, implementation, goos)
 		}
 		// A deny-all baseline materializes as closed networking. That posture
@@ -461,7 +461,7 @@ func accessEnforcementTable(
 		// and a route the resolver got wrong is denied at the wall, never
 		// widened.
 		filteredGatewayHarness := h.Name == DefaultName || h.Name == CodexName ||
-			h.Name == OpenCodeName || h.Name == OpenCode2Name || h.Name == GeminiName || h.Name == PiName || h.Name == VibeName || h.Name == ShellName
+			h.Name == OpenCodeName || h.Name == AgyName || h.Name == OpenCode2Name || h.Name == GeminiName || h.Name == PiName || h.Name == VibeName || h.Name == ShellName
 		// Without destination rules there is no route to resolve: Copilot has a
 		// smoke for that one posture.
 		privateRoutedOnly := h.Name == CopilotName &&
@@ -1004,7 +1004,7 @@ func linuxHostOpenConstructedRootAvailable(
 		return false
 	}
 	if h == nil || (h.Name != DefaultName && h.Name != CodexName &&
-		h.Name != OpenCodeName && h.Name != OpenCode2Name && h.Name != CopilotName && h.Name != GeminiName &&
+		h.Name != OpenCodeName && h.Name != AgyName && h.Name != OpenCode2Name && h.Name != CopilotName && h.Name != GeminiName &&
 		h.Name != VibeName && h.Name != ShellName) {
 		return false
 	}
@@ -1076,7 +1076,7 @@ func SupportsExplicitFilesystemRoot(
 	return goos == "linux" &&
 		implementation == sandboxpolicy.ImplementationTclaudeLayer &&
 		h != nil && (h.Name == DefaultName || h.Name == CodexName ||
-		h.Name == OpenCodeName || h.Name == OpenCode2Name || h.Name == CopilotName || h.Name == GeminiName ||
+		h.Name == OpenCodeName || h.Name == AgyName || h.Name == OpenCode2Name || h.Name == CopilotName || h.Name == GeminiName ||
 		h.Name == VibeName || h.Name == ShellName)
 }
 
@@ -1101,7 +1101,7 @@ func ValidateExplicitFilesystemRoot(
 		Harness: harnessName,
 		Kind:    SandboxCapabilityFilesystemRoot,
 		Message: fmt.Sprintf(
-			"filesystem_root %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, Copilot, Gemini CLI, Vibe, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
+			"filesystem_root %q requires tclaude’s sandbox on Linux with Claude Code, Codex, OpenCode, OpenCode 2, Antigravity, Copilot, Gemini CLI, Vibe, or shell; resolved target is harness %q, sandbox implementation %q, platform %q",
 			mode, harnessName, implementation, goos),
 	}
 }

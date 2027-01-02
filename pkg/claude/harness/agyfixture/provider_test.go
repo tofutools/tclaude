@@ -109,14 +109,14 @@ func TestLocalProvider(t *testing.T) {
 	}
 	allocator := harness.MustGet(harness.AgyName).Spawn.(harness.LaunchSessionProvider)
 	env := command().Env
-	fresh, err := allocator.PrepareSession(ctx, binary, cwd, "", env)
+	fresh, err := allocator.PrepareSession(ctx, binary, cwd, "", env, nil)
 	require.NoError(t, err)
 	require.NotContains(t, ids, fresh)
-	_, err = allocator.PrepareSession(ctx, binary, cwd, "02345678-1111-4444-8888-0123456789ab", env)
+	_, err = allocator.PrepareSession(ctx, binary, cwd, "02345678-1111-4444-8888-0123456789ab", env, nil)
 	require.Error(t, err)
 	ask(ids[0], "--first-9831", 1, 1)
 	ask(ids[1], "second-7624", 1, 1)
-	loaded, err := allocator.PrepareSession(ctx, binary, cwd, ids[0], env)
+	loaded, err := allocator.PrepareSession(ctx, binary, cwd, ids[0], env, nil)
 	require.NoError(t, err)
 	require.Equal(t, ids[0], loaded)
 	ask(ids[0], "followup-7148", 2, 2)

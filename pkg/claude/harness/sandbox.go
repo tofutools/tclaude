@@ -128,6 +128,8 @@ func SandboxOffMode(h *Harness) (string, error) {
 		mode = GeminiSandboxOff
 	case PiName:
 		mode = PiSandboxOff
+	case AgyName:
+		mode = AgySandboxOff
 	case OpenCode2Name:
 		mode = OpenCode2SandboxOff
 	case VibeName:

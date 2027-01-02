@@ -1151,6 +1151,12 @@ func ValidateTclaudeLayerNetwork(
 		if engineErr != nil {
 			return nil, engineErr
 		}
+		// An Antigravity model ID doesn't identify a network endpoint. Never
+		// open a destination implicitly. The packet engine enforces the list
+		// on setup, inference, and every child process.
+		if h != nil && h.Name == harness.AgyName && deployedEngine != sandboxpolicy.NetworkEngineProxy && runtime.GOOS == "linux" {
+			return []sandboxpolicy.AccessNotice{{Class: sandboxpolicy.AccessNoticeClassDegradation, Axis: "network", Reason: sandboxpolicy.AccessNoticeReasonFilteredModelTraffic, Effect: sandboxpolicy.AccessNoticeEffectLaunchGated, Detail: "Antigravity chooses its provider endpoint. Only your network rules apply. Check that they allow the provider host and port."}}, nil
+		}
 		// OpenCode has no reliable effective-config read for every provider route.
 		// When resolution is unknown, the authored rules are the complete policy:
 		// do not invent model access or refuse the launch merely because inference
@@ -3494,6 +3500,16 @@ func TclaudeLayerHarnessStateRoot(harnessName string) (string, error) {
 			host = filepath.Join(home, ".pi", "agent")
 		}
 		return harness.PiWalledAgentDir(host, "")
+	case harness.AgyName:
+		path := filepath.Join(home, ".gemini", "antigravity-cli")
+		resolved, err := canonicalTclaudeLayerStatePath(path)
+		if err != nil {
+			return "", err
+		}
+		if resolved != path {
+			return "", fmt.Errorf("Antigravity sandbox directory %q must not contain links", path)
+		}
+		return path, nil
 	case harness.OpenCode2Name:
 		return openCode2LayerDir(home, ".local/share")
 	case harness.VibeName:
@@ -3728,6 +3744,9 @@ func sandboxLaunchContractReadDirsForEffective(
 // ValidateTclaudeLayerHarness rejects unsupported platforms and topologies
 // where the wrapped pane cannot contain the process that executes tools.
 func ValidateTclaudeLayerHarness(harnessName string) error {
+	if harnessName == harness.AgyName && runtime.GOOS != "linux" {
+		return fmt.Errorf("Antigravity supports tclaude’s sandbox only on Linux")
+	}
 	if harnessName == harness.OpenCode2Name && runtime.GOOS != "linux" {
 		return fmt.Errorf("OpenCode 2 supports tclaude’s sandbox only on Linux")
 	}

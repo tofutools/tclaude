@@ -198,6 +198,11 @@ func harnessConfigFloorCatalog(
 		files = under("auth_mechanism.json")
 		emptyable = under("config.toml", "hooks.toml", ".env", "trusted_folders.toml",
 			"managed_config_cache.json", "skills.toml", "AGENTS.md")
+	case harness.AgyName:
+		// Protect built-in extensions and the CLI settings across launches.
+		// Shared Gemini configuration lives outside this writable subtree.
+		dirs = under("builtin", "plugins", "skills", "agents")
+		files = under("settings.json", "mcp_config.json", "hooks.json")
 	case harness.OpenCode2Name:
 		// The entire V2 config directory carries provider, permission,
 		// plugin and agent settings. Protect even an initially absent tree.

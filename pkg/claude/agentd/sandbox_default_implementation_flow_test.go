@@ -3,6 +3,7 @@ package agentd_test
 import (
 	"encoding/json"
 	"net/http"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -40,14 +41,17 @@ func TestSandboxImplInstallDefaultIsTheLowestTier(t *testing.T) {
 	opencode := getLaunchDefaults(t, f, "?group=crew&harness=opencode")
 	assert.Equal(t, "tclaude-layer", opencode.Implementation)
 
-	// Antigravity has no layer mapping on either platform. An ambient
-	// default cannot give this launch a confinement claim.
+	// Antigravity supports the layer on Linux only.
 	t.Cleanup(harness.SetExperimentalHarnessEnabledForTest(harness.AgyName, true))
 	agy := getLaunchDefaults(t, f, "?group=crew&harness=agy")
 	assert.Equal(t, "agy", agy.Harness)
-	assert.NotEqual(t, "tclaude-layer", agy.Implementation)
-	assert.Contains(t, agy.ResolvedBy, "harness default")
-	assert.NotContains(t, agy.ResolvedBy, "install default")
+	if runtime.GOOS == "linux" {
+		assert.Equal(t, "tclaude-layer", agy.Implementation)
+	} else {
+		assert.NotEqual(t, "tclaude-layer", agy.Implementation)
+		assert.Contains(t, agy.ResolvedBy, "harness default")
+		assert.NotContains(t, agy.ResolvedBy, "install default")
+	}
 
 	// Any profile tier that sets the field outranks the install default.
 	_, err = db.CreateSpawnProfile(&db.SpawnProfile{

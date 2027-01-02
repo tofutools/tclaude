@@ -116,8 +116,8 @@ func ResolveTclaudeLayerExecutable(harnessName string, root sandboxpolicy.RootPo
 		return TclaudeLayerExecutable{}, false, nil
 	}
 	switch {
-	case harnessName == harness.OpenCode2Name:
-		binary, err := exec.LookPath(harness.OpenCode2Name)
+	case harnessName == harness.OpenCode2Name || harnessName == harness.AgyName:
+		binary, err := exec.LookPath(harnessName)
 		if err != nil {
 			return TclaudeLayerExecutable{}, false, err
 		}
