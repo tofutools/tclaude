@@ -1,0 +1,81 @@
+{
+ "width": 1000,
+ "height": 760,
+ "frames": [
+  {
+   "say": "Open ben's ⚙ menu.",
+   "at": [
+    150,
+    397,
+    22,
+    22
+   ]
+  },
+  {
+   "say": "Choose permissions.",
+   "at": [
+    103,
+    599,
+    150,
+    23
+   ]
+  },
+  {
+   "say": "Click Add a permission.",
+   "at": [
+    812,
+    129,
+    149,
+    30
+   ]
+  },
+  {
+   "say": "Look for the right to push.",
+   "at": [
+    39,
+    171,
+    922,
+    31
+   ],
+   "value": "proxy.git.push"
+  },
+  {
+   "say": "Pick it.",
+   "at": [
+    40,
+    222,
+    920,
+    23
+   ]
+  },
+  {
+   "say": "Limit it to the one repository and press Enter. Without this, it counts for every allowed one.",
+   "at": [
+    187,
+    531,
+    460,
+    25
+   ],
+   "label": 126,
+   "value": "github.com/acme/shop"
+  },
+  {
+   "say": "Click Save.",
+   "at": [
+    907,
+    665,
+    54,
+    30
+   ]
+  },
+  {
+   "say": "Saved: this grant lets ben push to acme/shop. Do the same for proxy.git.read, so that ben can list remotes and fetch.",
+   "look": [
+    39,
+    337,
+    922,
+    57
+   ]
+  }
+ ]
+}
